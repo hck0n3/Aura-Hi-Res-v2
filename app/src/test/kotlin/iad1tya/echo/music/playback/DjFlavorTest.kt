@@ -1,0 +1,107 @@
+package iad1tya.echo.music.playback
+
+import iad1tya.echo.music.playback.audio.DjFlavor
+import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjOutStyle
+import iad1tya.echo.music.playback.audio.DjReverb
+import java.io.File
+import kotlin.math.abs
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry row 2100 (owner 2026-12-22, «verifica los efectos de las transiciones DJ, porque los siento repetitivos»): every style
+ * sounded the same each time. Each transition now plays its style in one of three flavours, never the one it had the last time.
+ */
+class DjFlavorTest {
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .first { File(it, "settings.gradle.kts").isFile }
+
+    private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
+
+    @Test
+    fun `the standard flavour is the sound before row 2100`() {
+        assertEquals(DjMixCurves.ECHO_FEEDBACK, DjFlavor.STANDARD.echoFeedback, 0f)
+        assertEquals(DjReverb.FEEDBACK, DjFlavor.STANDARD.reverbFeedback, 0f)
+        assertEquals(DjMixCurves.TAPE_STOP_MS, DjFlavor.tapeStopMs(DjFlavor.STANDARD))
+        assertEquals(DjMixPlanning.ECHO_FIXED_MS, DjMixPlanning.echoDelayMs(0f, DjFlavor.STANDARD.echoBeats))
+        assertEquals(375, DjMixPlanning.echoDelayMs(120f, DjFlavor.STANDARD.echoBeats))
+        assertEquals(3, DjFlavor.ALL.distinct().size)
+    }
+
+    @Test
+    fun `each flavour sounds different, within the effect's safe range`() {
+        val delaysKnown = DjFlavor.ALL.map { DjMixPlanning.echoDelayMs(120f, it.echoBeats) }
+        assertEquals(listOf(250, 375, 500), delaysKnown)
+        val delaysUnknown = DjFlavor.ALL.map { DjMixPlanning.echoDelayMs(0f, it.echoBeats) }
+        assertEquals(3, delaysUnknown.distinct().size)
+        for (f in DjFlavor.ALL) {
+            assertTrue(f.echoFeedback in 0.2f..0.6f) // each repeat quieter than the one before
+            assertTrue(f.reverbFeedback in 0.75f..0.9f)
+            assertTrue(DjFlavor.tapeStopMs(f) in 800..1_700)
+            for (bpm in listOf(0f, 60f, 90f, 128f, 175f, 200f)) {
+                assertTrue(DjMixPlanning.echoDelayMs(bpm, f.echoBeats) in DjMixCurves.ECHO_MIN_MS..DjMixCurves.ECHO_MAX_MS)
+            }
+        }
+    }
+
+    @Test
+    fun `the deepest room stays bounded and dies away`() {
+        val rate = 48_000
+        val r = DjReverb(rate, 2).apply { feedback = DjFlavor.WIDE.reverbFeedback }
+        val noise = Random(3)
+        var peak = 0f
+        repeat(rate) { for (c in 0 until 2) peak = maxOf(peak, abs(r.process(c, noise.nextFloat() * 2f - 1f))) }
+        assertTrue("bounded: $peak", peak in 0.05f..3f)
+        repeat(rate * 10) { for (c in 0 until 2) r.process(c, 0f) }
+        var late = 0f
+        repeat(rate / 10) { for (c in 0 until 2) late = maxOf(late, abs(r.process(c, 0f))) }
+        assertTrue("gone after seconds: $late", late < 1e-3f)
+    }
+
+    @Test
+    fun `a style never plays the flavour it had the last time, and each one comes up`() {
+        val picker = DjStylePicker(Random(7))
+        for (style in listOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP)) {
+            var prev: DjFlavor? = null
+            val seen = HashSet<DjFlavor>()
+            repeat(60) {
+                val f = picker.flavorFor(style)
+                assertNotEquals(prev, f)
+                prev = f
+                seen += f
+            }
+            assertEquals(DjFlavor.ALL.toSet(), seen)
+        }
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.CLEAN, DjOutStyle.LOOP_ROLL)) {
+            assertEquals(DjFlavor.STANDARD, picker.flavorFor(style))
+        }
+    }
+
+    @Test
+    fun `the flavour reaches the effects and is logged`() {
+        val dj = main("playback/DjMixEngine.kt")
+        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style\) // row 2100""").findAll(dj).count())
+        assertEquals(2, Regex("""DjMixPlanning\.echoDelayMs\(bpm = \(outFacts\?\.bpmZ \?: 0\.0\)\.toFloat\(\), beats = flavor\.echoBeats\)""").findAll(dj).count())
+        assertTrue(dj.contains("flavor = flavor,\n    )"))
+        assertTrue(dj.contains("style = style, flavor = flavor)"))
+        assertEquals(2, Regex("""flavor=\$\{iad1tya\.echo\.music\.playback\.audio\.DjFlavor\.ALL\.indexOf\(flavor\)\}""").findAll(dj).count())
+
+        val engine = main("playback/CrossfadeEngine.kt")
+        assertTrue(engine.contains("if (djOn) djOut?.flavor(djFade.flavor) // row 2100: before the effects read it\n                if (djOn) {\n                    djOut?.sweep("))
+
+        val p = main("playback/audio/CrossfadeDjFilterAudioProcessor.kt")
+        assertTrue(p.contains("echoLine[at] = (echoMix * w + echoFeedback * damped).toFloat()"))
+        assertTrue(p.contains("echoFeedback = flavor.echoFeedback.toDouble() // row 2100: read once per block"))
+        assertTrue(p.contains("reverbFx?.feedback = flavor.reverbFeedback // row 2100"))
+        assertTrue(p.contains("val ms = if (durationMs == DjMixCurves.TAPE_STOP_MS) DjFlavor.tapeStopMs(flavor) else durationMs"))
+        val stop = p.substringAfter("    fun stop() {").substringBefore("\n    }\n")
+        assertTrue(stop.contains("flavor = DjFlavor.STANDARD"))
+        val reset = p.substringAfter("override fun onReset() {").substringBefore("\n    }\n")
+        assertTrue(reset.contains("flavor = DjFlavor.STANDARD"))
+        assertTrue(main("playback/audio/DjFx.kt").contains("line[at] = input + s * feedback"))
+    }
+}

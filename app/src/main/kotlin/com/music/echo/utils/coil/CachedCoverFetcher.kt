@@ -16,7 +16,7 @@ import iad1tya.echo.music.ui.utils.COVER_PLAYER_BUCKET_LEAN
 import kotlinx.coroutines.CancellationException
 
 /**
- * Row 1960 (owner 2026-12-21, data saving): a cover already on disk in another size is not downloaded again. The size is part of a
+ * Row 2100 (owner 2026-12-21, data saving): a cover already on disk in another size is not downloaded again. The size is part of a
  * Google image URL and the URL is the disk key, so the player's 1200/2048 px file, the lists' 544 px one and a screen's raw
  * `=w226-h226` were separate downloads of one picture. Before the network, the same picture is looked up in the renditions
  * the app itself asks for, never a smaller or lower-quality one; with none on disk it answers null and Coil goes on to the network.

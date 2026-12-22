@@ -85,6 +85,17 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     }
 
     @Volatile private var echoAmount = 0f
+
+    /**
+     * Row 2100: this transition's flavour of its effect (echo repeats, reverb room, tape-stop length), set by the fade loop on
+     * the outgoing side before the effects; back to [DjFlavor.STANDARD] on [stop] and reset.
+     */
+    fun flavor(f: DjFlavor) {
+        flavor = f
+        reverbFx?.feedback = f.reverbFeedback
+    }
+
+    @Volatile private var flavor = DjFlavor.STANDARD
     @Volatile private var echoDelayMs = DjMixCurves.ECHO_MIN_MS
 
     /**
@@ -96,6 +107,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val f = inputAudioFormat
         if (amount > 0f && reverbFx?.matches(f.sampleRate, f.channelCount) != true && f.sampleRate > 0 && f.channelCount > 0) {
             reverbFx = DjReverb(f.sampleRate, f.channelCount)
+            reverbFx?.feedback = flavor.reverbFeedback // row 2100
         }
         reverbAmount = amount.coerceIn(0f, 1f)
     }
@@ -103,7 +115,9 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     /** Row 1588 (tape stop): the song from now on slows to a stop over [durationMs], then silence ([DjVarispeed.brake]). */
     fun brake(durationMs: Int) {
         val f = inputAudioFormat
-        if (f.sampleRate > 0 && f.channelCount > 0) varispeed = DjVarispeed.brake(f.sampleRate, f.channelCount, durationMs)
+        // Row 2100: the flavour's length (the call passes the row-1588 length).
+        val ms = if (durationMs == DjMixCurves.TAPE_STOP_MS) DjFlavor.tapeStopMs(flavor) else durationMs
+        if (f.sampleRate > 0 && f.channelCount > 0) varispeed = DjVarispeed.brake(f.sampleRate, f.channelCount, ms)
     }
 
     /**
@@ -126,6 +140,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         filterType = FilterType.OFF
         reverbFx = null
         varispeed = null
+        flavor = DjFlavor.STANDARD
     }
 
     /** Row 1470: once-per-song measures of this player's audio (read in place, before any filtering). */
@@ -163,6 +178,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var echoFrames = 0 // the applied delay, frames
     private var echoIndex = 0 // write position, frames
     private var reverbMix = 0.0 // row 1588: the applied reverb amount, 0..1
+    private var echoFeedback = DjMixCurves.ECHO_FEEDBACK.toDouble() // row 2100: this block's echo repeats
     private var streamStartUs = 0L // row 1588: the media time of the first frame after the last flush
     private var streamTimeKnown = false // row 1588: that flush carried the player's timeline (not the float route's DEFAULT)
     private var framesSinceFlush = 0L
@@ -238,6 +254,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         // Row 1484: a line the flush did not size for this format means no echo, never an allocation here.
         val echoOn = (echoTarget > 0.0 || echoMix > 0.0) && (echoMix > 0.0 || startEcho(channels, format.sampleRate))
         val echoDampK = 1.0 - exp(-2.0 * PI * DjMixCurves.ECHO_DAMP_HZ / format.sampleRate)
+        echoFeedback = flavor.echoFeedback.toDouble() // row 2100: read once per block
         // Row 1588: the reverb and the replay built for this format, if a fade asked for them (one read each per block).
         val rv = reverbFx?.takeIf { it.matches(format.sampleRate, channels) }
         val reverbTarget = if (rv != null) reverbAmount.toDouble() else 0.0
@@ -383,6 +400,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         echoMix = 0.0
         reverbFx = null // row 1588
         varispeed = null
+        flavor = DjFlavor.STANDARD
         reverbMix = 0.0
         resetLimiter()
     }
@@ -404,7 +422,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     /**
      * Row 1473: one sample of the echo on channel [c]: the repeat [echoFrames] ago comes back at [DjMixCurves.ECHO_RETURN]
      * (both scaled by the applied amount, so nothing steps when it glides) over the song stepped back by up to [DjMixCurves.ECHO_DUCK]; the line takes the song plus the darkened repeat
-     * times [DjMixCurves.ECHO_FEEDBACK], so each repeat is quieter than the one before. The limiter after it keeps the
+     * times [DjMixCurves.ECHO_FEEDBACK] (row 2100: the transition's [DjFlavor.echoFeedback]), so each repeat is quieter than the one before. The limiter after it keeps the
      * sum within the song's own peak.
      */
     private fun echo(c: Int, w: Double, channels: Int, dampK: Double): Double {
@@ -412,7 +430,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val repeat = echoLine[at].toDouble()
         val damped = echoDamp[c] + dampK * (repeat - echoDamp[c])
         echoDamp[c] = damped
-        echoLine[at] = (echoMix * w + DjMixCurves.ECHO_FEEDBACK * damped).toFloat()
+        echoLine[at] = (echoMix * w + echoFeedback * damped).toFloat()
         return w * (1.0 - DjMixCurves.ECHO_DUCK * echoMix) + DjMixCurves.ECHO_RETURN * echoMix * repeat
     }
 

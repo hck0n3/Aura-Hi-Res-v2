@@ -11,6 +11,9 @@ import kotlin.math.roundToInt
  * the sample rate; the room size, damping and gain are design choices for a large, dark room.
  */
 class DjReverb(val sampleRate: Int, val channels: Int) {
+    /** Row 2100: this transition's room ([DjFlavor.reverbFeedback]); set on the main thread, read per sample. */
+    @Volatile var feedback: Float = FEEDBACK
+
     private val combs = channels * COMB_MS.size
     private val allpasses = channels * ALLPASS_TUNING.size
     private val len = IntArray(combs + allpasses)
@@ -53,7 +56,7 @@ class DjReverb(val sampleRate: Int, val channels: Int) {
             var s = y * (1f - DAMP) + store[i] * DAMP
             if (abs(s) < DENORMAL) s = 0f
             store[i] = s
-            line[at] = input + s * FEEDBACK
+            line[at] = input + s * feedback
             if (++pos[i] >= len[i]) pos[i] = 0
             sum += y
         }

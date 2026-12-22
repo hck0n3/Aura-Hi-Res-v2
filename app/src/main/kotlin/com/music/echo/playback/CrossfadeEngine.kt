@@ -1691,6 +1691,7 @@ internal fun MusicService.performCrossfadeSwap() {
                         ?.let { from -> from + (1f - from) * (safety / ManualFadeIn.RAMP_MS.toFloat()).coerceIn(0f, 1f) } ?: 1f
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain * outRamp
                 } catch (e: Exception) { break }
+                if (djOn) djOut?.flavor(djFade.flavor) // row 2100: before the effects read it
                 if (djOn) {
                     djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, outP))) // row 1587
                     djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap
