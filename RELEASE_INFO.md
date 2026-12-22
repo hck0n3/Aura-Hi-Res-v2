@@ -1,10 +1,11 @@
-# Aura Hi-Res v2.0.79-beta11 — Los botones bajo el título vuelven a deslizarse
+# Aura Hi-Res v2.0.79-beta11 — La nube sigue por donde iba
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
 ## Beta 11 — lo nuevo
 
 - 1. **Botones bajo el título:** la fila «Ver álbum», «Ir al artista» y «Suscrito» vuelve a deslizarse hacia los lados en el reproductor.
+- 2. **Importación de la nube:** muestra su avance real, canción a canción, y si se corta sigue por donde iba.
 
 ## Beta 10
 
