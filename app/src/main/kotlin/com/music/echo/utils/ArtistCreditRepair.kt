@@ -1,8 +1,11 @@
 package iad1tya.echo.music.utils
 
+import android.content.Context
+import androidx.datastore.preferences.core.edit
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.isDurationText
+import iad1tya.echo.music.constants.ArtistCreditTriedKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.SongArtistMap
@@ -10,6 +13,7 @@ import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.toMediaMetadata
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import timber.log.Timber
 
@@ -18,12 +22,14 @@ import timber.log.Timber
  * («3:45»), and the song was saved like that: the library showed it, and the taste model and the queue learned from an artist that
  * does not exist. The parser no longer does it; this asks YouTube for the artists of the songs already saved.
  *
- * Only the artists of a song change, and only when YouTube names real ones: a failed or empty answer leaves it for the next start.
+ * Only the artists of a song change, and only when YouTube names real ones: a failed request leaves it for the next start,
+ * and a song answered [MAX_ANSWERS] times without a real artist (a deleted video) is not asked again.
  */
 object ArtistCreditRepair {
     /** After the start's own requests (account, visitor id, the first song). */
     const val START_DELAY_MS = 20_000L
     const val BATCH = 50
+    const val MAX_ANSWERS = 3
 
     private val _repaired = MutableStateFlow<Map<String, List<MediaMetadata.Artist>>>(emptyMap())
 
@@ -44,16 +50,33 @@ object ArtistCreditRepair {
         return if (song.artists.any { isLengthArtist(it.id, it.name) }) song.copy(artists = artists) else song
     }
 
+    /** «songId=answers», as [ArtistCreditTriedKey] keeps it. */
+    fun answers(stored: Set<String>): Map<String, Int> =
+        stored.associate { it.substringBeforeLast('=') to (it.substringAfterLast('=').toIntOrNull() ?: 0) }
+
+    /** What to keep after a run: only the songs still wrong ([wrong]), one more answer for each of [unanswered]. */
+    fun afterRun(before: Map<String, Int>, wrong: Set<String>, unanswered: Set<String>): Set<String> =
+        wrong.mapNotNull { id ->
+            val count = (before[id] ?: 0) + (if (id in unanswered) 1 else 0)
+            if (count > 0) "$id=$count" else null
+        }.toSet()
+
     /** Repairs the saved songs and the ones in the queue ([queued]); true when any got its artists. */
-    suspend fun run(database: MusicDatabase, queued: List<MediaMetadata>): Boolean {
+    suspend fun run(context: Context, database: MusicDatabase, queued: List<MediaMetadata>): Boolean {
         val inQueue = queued.filter { song -> song.artists.any { isLengthArtist(it.id, it.name) } }.map { it.id }
-        val ids = (database.songIdsWithLengthAsArtist() + inQueue).distinct()
+        val wrong = (database.songIdsWithLengthAsArtist() + inQueue).distinct()
+        if (wrong.isEmpty()) return false
+        val before = answers(context.dataStore.data.first()[ArtistCreditTriedKey].orEmpty())
+        val ids = wrong.filter { (before[it] ?: 0) < MAX_ANSWERS }
         if (ids.isEmpty()) return false
+        val unanswered = HashSet<String>()
         var fixed = 0
         ids.chunked(BATCH).forEach { batch ->
-            val found = YouTube.queue(batch).getOrNull().orEmpty()
+            val answer = YouTube.queue(batch).getOrNull() ?: return@forEach
+            val found = answer
                 .filter { it.id in batch }
                 .mapNotNull { song -> realArtists(song)?.let { song.id to it } }
+            unanswered += batch - found.map { it.first }.toSet()
             if (found.isEmpty()) return@forEach
             _repaired.update { it + found }
             fixed += found.size
@@ -63,6 +86,10 @@ object ArtistCreditRepair {
                     deleteUnusedLengthArtists()
                 }
             }.onFailure { Timber.tag("ArtistCreditRepair").w("ARTIST_CREDIT_REPAIR batch not saved: %s", it.javaClass.simpleName) }
+        }
+        if (unanswered.isNotEmpty() || before.isNotEmpty()) {
+            val keep = afterRun(before, wrong.toSet() - _repaired.value.keys, unanswered)
+            context.dataStore.edit { it[ArtistCreditTriedKey] = keep }
         }
         // Privacy (AGENTS rule 4): counts only.
         Timber.tag("ArtistCreditRepair").i("ARTIST_CREDIT_REPAIR fixed=%d of %d", fixed, ids.size)

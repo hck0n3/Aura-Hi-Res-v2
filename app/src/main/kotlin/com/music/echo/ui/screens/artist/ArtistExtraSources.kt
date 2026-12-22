@@ -363,7 +363,7 @@ object ArtistExtraSources {
      * Row 1221 (fifth review, owner 2026-12-14: «cosas que nada que ver»): [artists] (a YouTube Music release's or song's credit) are
      * this artist's — by his channel ([channelIds]) when the credit carries ids (the electronic Mora's «La Culpa» shares the urban Mora's
      * name, never his channel), else by one credited artist whose whole name (as [ArtistDiscography.fold]) is in [names]. Sixth review:
-     * a credit YouTube sends as plain text with no link («Mora & Jhayco», innertube `Runs.clean()`) also by its FIRST artist — never by
+     * a credit YouTube sends as plain text with no link («Mora & Jhayco», innertube `artistCredit`) also by its FIRST artist — never by
      * another part: «Jesse & Joy» is not «Joy», «Jhayco & Mora» is not Mora's. Pure.
      */
     internal fun creditsOwn(artists: List<com.music.innertube.models.Artist>, names: Set<String>, channelIds: Set<String>): Boolean {

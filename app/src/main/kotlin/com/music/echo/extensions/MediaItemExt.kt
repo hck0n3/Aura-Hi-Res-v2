@@ -18,6 +18,24 @@ val MediaItem.metadata: MediaMetadata?
     // Row 2005: with its real artists once they were found.
     get() = (localConfiguration?.tag as? MediaMetadata)?.let(iad1tya.echo.music.utils.ArtistCreditRepair::corrected)
 
+/** Row 2005: this item with the artists found for it, also in media3's own metadata; null when there is nothing to change. */
+fun MediaItem.withRepairedArtists(): MediaItem? {
+    val stored = localConfiguration?.tag as? MediaMetadata ?: return null
+    val repaired = iad1tya.echo.music.utils.ArtistCreditRepair.corrected(stored)
+    if (repaired === stored) return null
+    val names = repaired.artists.joinToString { it.name }
+    return buildUpon()
+        .setTag(repaired)
+        .setMediaMetadata(
+            mediaMetadata.buildUpon()
+                .setSubtitle(names)
+                .setArtist(names)
+                .setAlbumArtist(repaired.artists.firstOrNull()?.name)
+                .build(),
+        )
+        .build()
+}
+
 internal fun playbackSeedUri(mediaId: String): String {
     val scheme = mediaId.toUri().scheme?.lowercase(Locale.US)
     return when (scheme) {

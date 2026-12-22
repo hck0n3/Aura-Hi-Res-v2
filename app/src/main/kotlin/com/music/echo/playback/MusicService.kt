@@ -176,6 +176,7 @@ import iad1tya.echo.music.extensions.filterVideoSongs
 import iad1tya.echo.music.extensions.findNextMediaItemById
 import iad1tya.echo.music.extensions.mediaItems
 import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.extensions.withRepairedArtists
 import iad1tya.echo.music.extensions.setOffloadEnabled
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.extensions.toMediaItem
@@ -4552,9 +4553,15 @@ class MusicService :
         scope.launch(Dispatchers.IO) {
             delay(iad1tya.echo.music.utils.ArtistCreditRepair.START_DELAY_MS)
             runCatching {
+                // Offline, or «Ahorro de datos» on a metered network: the next start asks.
+                if (PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)) return@launch
+                if (dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false) &&
+                    runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
+                ) return@launch
                 val queued = withContext(Dispatchers.Main) { player.mediaItems.mapNotNull { it.metadata } }
-                if (iad1tya.echo.music.utils.ArtistCreditRepair.run(database, queued)) withContext(Dispatchers.Main) {
+                if (iad1tya.echo.music.utils.ArtistCreditRepair.run(this@MusicService, database, queued)) withContext(Dispatchers.Main) {
                     queueDirty = true
+                    showRepairedArtists()
                     currentMediaMetadata.value = player.currentMetadata
                 }
             }
@@ -6585,6 +6592,20 @@ class MusicService :
         // re-invoked separately, which is exactly why this looked like an Auto-only bug.
         // Additive and idempotent; null until that controller connects.
         mediaSession.mediaNotificationControllerInfo?.let { mediaSession.setCustomLayout(it, customLayout) }
+    }
+
+    /**
+     * Row 2005: the notification, the lock screen, Bluetooth and the car read media3's own metadata, not Aura's tag. Same URI, so
+     * media3 updates the item in place; the song that is sounding is left alone, and so are the video items (a merged source).
+     */
+    private fun showRepairedArtists() {
+        if (crossfadingNow) return
+        for (index in 0 until player.mediaItemCount) {
+            if (index == player.currentMediaItemIndex && player.playWhenReady) continue
+            val item = player.getMediaItemAt(index)
+            if (videoCoordinator.videoModeItems.containsKey(item.mediaId)) continue
+            item.withRepairedArtists()?.let { player.replaceMediaItem(index, it) }
+        }
     }
 
     internal suspend fun recoverSong(

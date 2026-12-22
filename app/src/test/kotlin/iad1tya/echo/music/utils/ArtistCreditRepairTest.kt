@@ -39,11 +39,37 @@ class ArtistCreditRepairTest {
     }
 
     @Test
+    fun `a song answered without an artist is asked three times at most`() {
+        var stored = emptySet<String>()
+        repeat(ArtistCreditRepair.MAX_ANSWERS) {
+            val before = ArtistCreditRepair.answers(stored)
+            assertTrue((before["dead"] ?: 0) < ArtistCreditRepair.MAX_ANSWERS)
+            stored = ArtistCreditRepair.afterRun(before, wrong = setOf("dead", "offline"), unanswered = setOf("dead"))
+        }
+        assertEquals(setOf("dead=3"), stored)
+        assertEquals("a repaired song is forgotten", emptySet<String>(), ArtistCreditRepair.afterRun(ArtistCreditRepair.answers(stored), emptySet(), emptySet()))
+        assertEquals(mapOf("a=b-_" to 2), ArtistCreditRepair.answers(setOf("a=b-_=2")))
+    }
+
+    @Test
+    fun `offline, the data saver and the lock screen`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        val start = service.substringAfter("ArtistCreditRepair.START_DELAY_MS").substringBefore("ArtistCreditRepair.run(")
+        assertTrue(start.contains("PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)"))
+        assertTrue(start.contains("DataSaverEnabledKey") && start.contains("isActiveNetworkMetered"))
+        val shown = service.substringAfter("private fun showRepairedArtists()").substringBefore("internal suspend fun recoverSong(")
+        assertTrue(shown.contains("index == player.currentMediaItemIndex && player.playWhenReady) continue"))
+        assertTrue(shown.contains("item.withRepairedArtists()?.let { player.replaceMediaItem(index, it) }"))
+    }
+
+    @Test
     fun `the repair runs at start, reads streamed songs only and corrects the queue`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
         fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
-        assertTrue(main("playback/MusicService.kt").contains("ArtistCreditRepair.run(database, queued)"))
+        assertTrue(main("playback/MusicService.kt").contains("ArtistCreditRepair.run(this@MusicService, database, queued)"))
         assertTrue(main("extensions/MediaItemExt.kt").contains("?.let(iad1tya.echo.music.utils.ArtistCreditRepair::corrected)"))
         val query = main("db/DatabaseDao.kt").substringBefore("suspend fun songIdsWithLengthAsArtist()").substringAfterLast("@Query(")
         assertTrue(query.contains("song.isLocal = 0 AND artist.id LIKE 'LA%'"))
