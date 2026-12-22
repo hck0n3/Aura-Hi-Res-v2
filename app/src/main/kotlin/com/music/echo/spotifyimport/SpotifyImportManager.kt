@@ -163,6 +163,7 @@ class SpotifyImportManager @Inject constructor(
             .setContentText(text)
             .setOngoing(false)
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
         notify(NOTIF_ID, n)
     }
@@ -172,6 +173,7 @@ class SpotifyImportManager @Inject constructor(
             .setContentTitle(context.getString(R.string.spotify_import_failed_title))
             .setOngoing(false)
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
         notify(NOTIF_ID, n)
     }

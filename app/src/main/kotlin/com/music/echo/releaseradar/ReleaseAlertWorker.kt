@@ -96,7 +96,7 @@ class ReleaseAlertWorker(
 
         /** The radar's channel and id: a user who silenced «Release radar» in Android's settings keeps it silenced. */
         private const val CHANNEL_ID = "release_radar"
-        private const val NOTIFICATION_ID = 2002
+        private const val NOTIFICATION_ID = iad1tya.echo.music.utils.TemporaryNotices.RELEASE_ALERT_ID
 
         /** One announcement at a time (the daily run and a [runSoon] after a radar pass). */
         private val ANNOUNCE_LOCK = Mutex()
@@ -249,13 +249,14 @@ class ReleaseAlertWorker(
                 .setContentTitle(title)
                 .setContentIntent(pending)
                 .setAutoCancel(true)
+                .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             if (body.isNotEmpty()) builder.setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             NotificationManagerCompat.from(context).notify(SAVED_NOTIFICATION_ID, builder.build())
             return true
         }
 
         /** «Guardar al estrenarse»'s notice: its own id, so it never replaces the day's «Nuevo de…». */
-        private const val SAVED_NOTIFICATION_ID = 2003
+        private const val SAVED_NOTIFICATION_ID = iad1tya.echo.music.utils.TemporaryNotices.RELEASE_SAVED_ID
 
         private fun createChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -307,6 +308,7 @@ class ReleaseAlertWorker(
                 .setContentTitle(text)
                 .setContentIntent(pending)
                 .setAutoCancel(true)
+                .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             if (body.isNotEmpty()) builder.setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

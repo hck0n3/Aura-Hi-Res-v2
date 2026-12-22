@@ -448,6 +448,7 @@ class MainActivity : ComponentActivity() {
         iad1tya.echo.music.utils.NetworkState.refresh()
         // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.
         iad1tya.echo.music.utils.NetworkState.checkInternet()
+        iad1tya.echo.music.utils.TemporaryNotices.clearOnOpen(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -2225,6 +2226,7 @@ class MainActivity : ComponentActivity() {
                                 .setContentText("Aura Hi-Res Player $tag ya está disponible. Toca para actualizar.")
                                 .setContentIntent(pending)
                                 .setAutoCancel(true)
+                                .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
                                 .build()
                             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
                                 androidx.core.app.ActivityCompat.checkSelfPermission(

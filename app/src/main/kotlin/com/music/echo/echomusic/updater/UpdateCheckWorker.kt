@@ -113,6 +113,7 @@ class UpdateCheckWorker(
             .setContentText("Aura Hi-Res Player $tag ya está disponible. Toca para actualizar.")
             .setContentIntent(pending)
             .setAutoCancel(true)
+            .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
             .build()
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

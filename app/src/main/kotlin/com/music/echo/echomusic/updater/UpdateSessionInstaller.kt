@@ -366,12 +366,13 @@ class UpdateReplacedReceiver : BroadcastReceiver() {
                 .setContentText(context.getString(R.string.update_done_body, BuildConfig.VERSION_NAME))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
                 .build()
             NotificationManagerCompat.from(context).notify(UPDATED_NOTIFICATION_ID, notification)
         }
     }
 
     private companion object {
-        const val UPDATED_NOTIFICATION_ID = 2004
+        const val UPDATED_NOTIFICATION_ID = iad1tya.echo.music.utils.TemporaryNotices.UPDATED_ID
     }
 }

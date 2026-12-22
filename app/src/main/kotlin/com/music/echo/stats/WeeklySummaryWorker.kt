@@ -102,7 +102,7 @@ class WeeklySummaryWorker(
         private const val TAG = "WeeklySummaryWorker"
         private const val WORK_NAME = "weekly_summary"
         private const val CHANNEL_ID = "weekly_summary"
-        private const val NOTIFICATION_ID = 2005
+        private const val NOTIFICATION_ID = iad1tya.echo.music.utils.TemporaryNotices.WEEKLY_SUMMARY_ID
 
         /** Android 13+ permission and the app's notifications switched on in the system; never asked for here. */
         fun canNotify(context: Context): Boolean =
@@ -149,6 +149,7 @@ class WeeklySummaryWorker(
                 .setContentText(body)
                 .setContentIntent(pending)
                 .setAutoCancel(true)
+                .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
                 .build()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
