@@ -26,10 +26,29 @@ class CloudLibraryIndexTest {
         CloudFileRecord(CloudSongIds.of(remote, path), remote, path, size, mod, tags, tags?.let { CloudIndexPolicy.fingerprint(size, mod) })
 
     @Test
+    fun `an artist read in the name neither loses a moved song nor splits its album`() {
+        fun file(path: String, tags: CloudTags? = null) = CloudFileRecord(CloudSongIds.of("r", path), "r", path, 7L, null, tags = tags)
+        fun track(record: CloudFileRecord) = CloudLibraryTracks.track(record, LocalArtistSplitRules.Default, "Unknown")
+        val before = track(file("CHINO MONTE/FEELING FREE - Chino monte.mp3"))
+        val after = file("Varios/FEELING FREE - Chino monte.mp3")
+        assertEquals("FEELING FREE", before.title)
+        val title = CloudLibraryTracks.movedTitles(listOf(after))
+        assertEquals(CloudLibraryTracks.identity(track(after)).title, title(7L, before.title))
+        assertEquals("another size is another file", "FEELING FREE", title(8L, before.title))
+        val album = CloudTags(album = "Disco")
+        assertEquals(track(file("Ana/Intro.mp3", album)).albumId, track(file("Ana/Uno - Ana.mp3", album)).albumId)
+    }
+
+    @Test
     fun `a file with no artist takes it from its name only when the folder or the cloud confirms it`() {
         fun named(path: String, tags: CloudTags? = null, known: List<String> = emptyList()) = CloudTagFallback.named(
-            CloudFileRecord(CloudSongIds.of("aura-onedrive", path), "aura-onedrive", path, 1L, null, tags = tags), CloudTagFallback.knownArtists(known),
+            CloudFileRecord(CloudSongIds.of("aura-onedrive", path), "aura-onedrive", path, 1L, null, tags = tags), known.associateBy(CloudWebLookup::fold),
         ).let { it.title to it.artist }
+        // An album folder is not the artist.
+        assertEquals("the title track", "Innuendo" to "Queen", named("Queen/Innuendo/Innuendo - Queen.mp3"))
+        assertEquals("the title track", "Innuendo" to "Queen", named("Queen/Innuendo/Queen - Innuendo.mp3"))
+        assertEquals("Thriller - 01 - Beat It" to "Michael Jackson", named("Michael Jackson/Thriller/Thriller - 01 - Beat It.mp3", known = listOf("Michael Jackson")))
+        assertEquals("the title is tagged, the artist only in the name", "Free" to "Chino monte", named("MUSICA/CHINO MONTE/FEELING FREE - Chino monte.mp3", CloudTags(title = "Free")))
         // The owner's own folder (2026-12-22).
         assertEquals("FEELING FREE" to "Chino monte", named("MUSICA/CHINO MONTE/FEELING FREE - Chino monte.mp3"))
         assertEquals("Uno" to "Ana", named("Ana/Disco/03 - Ana - Uno.mp3"))

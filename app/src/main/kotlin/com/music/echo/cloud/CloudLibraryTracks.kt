@@ -35,6 +35,8 @@ data class CloudTrack(
     val modTimeMs: Long?,
     /** The stored cover ([CloudArtStore.uriOf]), null when the file has none. */
     val thumbnailUrl: String? = null,
+    /** The title tag or the file name, whatever [title] took out of it: the same wherever the file is (row 882). */
+    val fileTitle: String = title,
 )
 
 data class CloudAlbum(
@@ -64,10 +66,13 @@ object CloudLibraryTracks {
         val artists = splitArtistNames(artistTag, rules).ifEmpty { listOf(unknownArtist) }.map { CloudArtistRef(localArtistId(it), it) }
         val albumArtists = tags?.albumArtist?.let { splitArtistNames(it, rules) }.orEmpty().map { CloudArtistRef(localArtistId(it), it) }
         // What the file's tags lack, the internet may fill (album, year, cover: [CloudWebInfo]); the file's own always wins.
-        val albumName = tags?.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+        val taggedAlbum = tags?.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+        val albumName = taggedAlbum
             ?: web?.album?.trim()?.takeIf { it.isNotEmpty() }
+        // An artist read in a file's name never splits the album its tags name (nor changes the id of one already saved).
+        val albumOf = if (taggedAlbum != null && !CloudTagFallback.hasArtistTag(tags)) listOf(localArtistId(unknownArtist)) else artists.map(CloudArtistRef::id)
         val albumId = albumName?.let {
-            albumIdOf(it, localAlbumGroupArtistId(albumArtists.map(CloudArtistRef::id), artists.map(CloudArtistRef::id)))
+            albumIdOf(it, localAlbumGroupArtistId(albumArtists.map(CloudArtistRef::id), albumOf))
         }
         return CloudTrack(
             id = record.id,
@@ -84,6 +89,7 @@ object CloudLibraryTracks {
             sizeBytes = record.size,
             modTimeMs = record.modTimeMs,
             thumbnailUrl = artUri(record.art) ?: web?.cover,
+            fileTitle = CloudTagFallback.title(tags, record.fileName),
         )
     }
 
@@ -114,5 +120,23 @@ object CloudLibraryTracks {
 
     /** What the moved-file match of row 882 compares (size, title, album, duration). */
     internal fun identity(track: CloudTrack): LocalSongIdentity =
-        LocalSongIdentity(track.id, isVideo = false, sizeBytes = track.sizeBytes, durationSeconds = track.durationSeconds, title = track.title, albumName = track.albumName)
+        LocalSongIdentity(track.id, isVideo = false, sizeBytes = track.sizeBytes, durationSeconds = track.durationSeconds, title = track.fileTitle, albumName = track.albumName)
+
+    /**
+     * The title of a library row whose file is gone, as [identity] would name it: a row written with the artist taken out of its
+     * file name («FEELING FREE») is still «FEELING FREE - Chino monte» in the folder it moved to. Unchanged when a file of [seen] has
+     * that very title and size, or when the files that could be it have different names.
+     */
+    internal fun movedTitles(seen: List<CloudFileRecord>): (Long, String) -> String {
+        val direct = HashSet<Pair<Long, String>>()
+        val other = HashMap<Pair<Long, String>, HashSet<String>>()
+        for (record in seen) {
+            val title = CloudTagFallback.title(record.tags, record.fileName)
+            direct += record.size to title
+            if (!CloudTagFallback.hasArtistTag(record.tags)) {
+                CloudTagFallback.otherTitles(record).forEach { other.getOrPut(record.size to it) { HashSet() } += title }
+            }
+        }
+        return { size, title -> if (size to title in direct) title else other[size to title]?.singleOrNull() ?: title }
+    }
 }

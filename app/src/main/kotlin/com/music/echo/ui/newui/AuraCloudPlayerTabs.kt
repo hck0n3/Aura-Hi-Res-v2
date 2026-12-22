@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -645,19 +646,22 @@ internal fun AuraCloudSearchResults(
             item(key = "aura_cloud_found_artists", contentType = "aura_cloud_artist_shelf") {
                 Column {
                     AuraSectionHeader(title = stringResource(R.string.artists))
-                    AuraShelf {
-                        items(found.artists, key = { it.id }, contentType = { "aura_cloud_artist_card" }) { artist ->
-                            AuraCoverCard(
-                                title = artist.name,
-                                subtitle = pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount),
-                                thumbnailUrl = rememberLibraryArtistPhoto(artist.artist) ?: artist.coverUrl,
-                                seed = artist.id,
-                                width = 116.dp,
-                                shape = auraTypeVisual(AuraContentKind.Artist).shape,
-                                centerText = true,
-                                onClick = { taps.artist(artist) },
-                                onLongClick = { taps.artistMenu(artist) },
-                            )
+                    // A song's stand-in cover is not a person's photo.
+                    CompositionLocalProvider(LocalAuraBrandWhenMissing provides false) {
+                        AuraShelf {
+                            items(found.artists, key = { it.id }, contentType = { "aura_cloud_artist_card" }) { artist ->
+                                AuraCoverCard(
+                                    title = artist.name,
+                                    subtitle = pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount),
+                                    thumbnailUrl = rememberLibraryArtistPhoto(artist.artist) ?: artist.coverUrl,
+                                    seed = artist.id,
+                                    width = 116.dp,
+                                    shape = auraTypeVisual(AuraContentKind.Artist).shape,
+                                    centerText = true,
+                                    onClick = { taps.artist(artist) },
+                                    onLongClick = { taps.artistMenu(artist) },
+                                )
+                            }
                         }
                     }
                 }

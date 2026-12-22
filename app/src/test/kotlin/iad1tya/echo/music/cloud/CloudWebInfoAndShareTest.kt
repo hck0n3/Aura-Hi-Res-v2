@@ -139,7 +139,7 @@ class CloudWebInfoAndShareTest {
         val online = indexer.indexOf("if (!metered && !isMetered()) {\n            val asked = lookOnline(")
         assertTrue("after the tags are read", online > indexer.indexOf("async(readers) { readOne("))
         assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
-        assertTrue(indexer.contains("seenAll.filter(CloudIndexPolicy::needsWebLook)"))
+        assertTrue(indexer.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) }"))
         assertTrue(indexer.contains("} catch (e: CloudWebLookup.Limited) {\n                break\n            }"))
         // No network or Deezer down: a few lookups with no answer end the pass; mobile data meanwhile too.
         assertTrue(indexer.contains("if (failedInARow >= MAX_FAILED_IN_A_ROW) break"))
