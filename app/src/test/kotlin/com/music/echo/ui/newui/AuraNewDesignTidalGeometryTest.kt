@@ -70,7 +70,7 @@ class AuraNewDesignTidalGeometryTest {
         timesHeight + timesToTransport + 64.dp + 6.dp + spareHeight
 
     @Test
-    fun `row 2080 - no hole anywhere in the player pane of a foldable or a tablet, in any posture`() {
+    fun `row 2090 - no hole anywhere in the player pane of a foldable or a tablet, in any posture`() {
         // The owner's Fold open and upright, tablets on their side and upright, a small tablet, a desktop window.
         for ((w, h) in listOf(832 to 750, 750 to 832, 1280 to 800, 800 to 1280, 1480 to 924, 924 to 1480, 600 to 960, 1920 to 1080)) {
             val width = auraWidePlayerPaneWidth(w.dp, h.dp, 52.dp)
@@ -87,7 +87,7 @@ class AuraNewDesignTidalGeometryTest {
     }
 
     @Test
-    fun `row 2080 - a tall pane shows the next songs, the lyrics take all the room, and nothing overlaps in a short one`() {
+    fun `row 2090 - a tall pane shows the next songs, the lyrics take all the room, and nothing overlaps in a short one`() {
         assertTrue(pane(304.dp, 1280.dp).spareHeight > 500.dp)
         val lyrics = pane(304.dp, 1280.dp, lyrics = true)
         near(86f, lyrics.slotTop)

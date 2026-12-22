@@ -2055,7 +2055,7 @@ private fun auraQueueReasonText(reason: QueueReason?): String? {
 @Composable
 internal fun AuraWideQueuePane(
     modifier: Modifier = Modifier,
-    /** Row 2080: only what comes after the playing song (the split pane shows that one right above). */
+    /** Row 2090: only what comes after the playing song (the split pane shows that one right above). */
     upNextOnly: Boolean = false,
     /** false: only as many songs as fit, and the drags go to whatever holds this list. */
     scrollable: Boolean = true,

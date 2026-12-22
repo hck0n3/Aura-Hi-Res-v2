@@ -468,7 +468,7 @@ private fun AuraPlayerShape(
     val shufflePlayedIds = rememberPlayedShuffleSet(shuffleContextId)
     val smartMixSource = rememberSmartMixSource(queueWindowsForShuffle)
     val playingWindowIndex by playerConnection.currentWindowIndex.collectAsState()
-    // Row 2080: whether the split pane has a next song to show under its controls.
+    // Row 2090: whether the split pane has a next song to show under its controls.
     val paneHasNext = playingWindowIndex in 0 until queueWindowsForShuffle.lastIndex
     val onShuffleWithMemory = rememberShuffleMemoryPrompt(
         contextId = shuffleContextId,
@@ -4285,7 +4285,7 @@ private fun AuraPlayerShape(
                     // already hold the cover's slot (one lyrics clock, row 369) nor while a video plays there (one surface).
                     val lyricsCardShown = tidalLayout != null && lyricsUnderCover && !showInlineLyrics && !showVideoSurface
                     if (tidalLayout != null) {
-                        // Row 2080: a tall split pane's rest holds the next songs; after the last one the lyrics card rises into it (on
+                        // Row 2090: a tall split pane's rest holds the next songs; after the last one the lyrics card rises into it (on
                         // screen from the start, so its lyrics are live without a scroll).
                         val lyricsCardRaised = if (lyricsCardShown && !paneHasNext) tidalLayout.spareHeight else 0.dp
                         val lyricsCardPageHeight = maxHeight - lyricsCardRaised
@@ -5705,7 +5705,7 @@ internal data class AuraTidalPlayerLayout(
     val timesHeight: Dp,
     val timesToTransport: Dp,
     val transportSidePadding: Dp,
-    /** Row 2080, the split pane only: the room under the controls for the queue or the lyrics card; 0 = none. */
+    /** Row 2090, the split pane only: the room under the controls for the queue or the lyrics card; 0 = none. */
     val spareHeight: Dp = 0.dp,
 )
 
@@ -5761,7 +5761,7 @@ internal fun auraTidalPlayerLayout(
 }
 
 /**
- * Row 2080 (owner 2026-12-22, tablet and foldable: «lo quiero todo sin espacio»): the split pane is as narrow as a phone at any height,
+ * Row 2090 (owner 2026-12-22, tablet and foldable: «lo quiero todo sin espacio»): the split pane is as narrow as a phone at any height,
  * so its blocks follow each other from [headerBottom] down instead of standing at TIDAL's fractions of the height. The cover takes the
  * pane's width, or the height the controls leave. What is left over is never a hole: from [AURA_PANE_SPARE_MIN] on it goes to the next
  * songs (or, after the last one, to the lyrics card), the open lyrics take all of it, and a smaller rest is shared between the blocks.

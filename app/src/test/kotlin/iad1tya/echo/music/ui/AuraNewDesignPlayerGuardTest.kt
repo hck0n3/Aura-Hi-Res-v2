@@ -488,7 +488,7 @@ class AuraNewDesignPlayerGuardTest {
     }
 
     @Test
-    fun `row 2080 - the split pane's rest is the queue's next songs, without the playing one`() {
+    fun `row 2090 - the split pane's rest is the queue's next songs, without the playing one`() {
         val player = main("ui/newui/AuraPlayer.kt")
         val branch = player.substringAfter("val tidalLayout = if (newDesignPlayer) {")
         assertTrue(branch.contains("if (inSplitPane) {\n                            auraPanePlayerLayout("))

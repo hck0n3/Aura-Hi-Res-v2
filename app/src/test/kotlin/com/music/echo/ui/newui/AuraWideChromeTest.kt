@@ -53,7 +53,7 @@ class AuraWideChromeTest {
         // Row 1998 (owner 2026-12-22, «B · La página manda»): 38 % of the window, the page keeps 62 %.
         assertEquals(316.16f, auraWidePlayerPaneWidth(832.dp, 750.dp, 52.dp).value, 0.01f) // unfolded Fold 7: the page gets ~516 dp (was 449)
         assertEquals(300.dp, auraWidePlayerPaneWidth(750.dp, 832.dp, 52.dp))
-        // Row 2080: as wide as its cover can fill at that height, not a fixed 410 dp that left a hole; never past the drag's end.
+        // Row 2090: as wide as its cover can fill at that height, not a fixed 410 dp that left a hole; never past the drag's end.
         assertEquals(401.dp, auraWidePlayerPaneWidth(1280.dp, 800.dp, 52.dp))
         assertEquals(525.dp, auraWidePlayerPaneWidth(1480.dp, 924.dp, 52.dp))
         assertEquals(620.dp, auraWidePlayerPaneWidth(1920.dp, 1080.dp, 52.dp))
