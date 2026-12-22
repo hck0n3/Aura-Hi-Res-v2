@@ -201,7 +201,7 @@ object CloudIndexPolicy {
     // «disc 2.png», «back cover.jpg», «Back 600dpi.jpg», «CD Art.jpg», «contra.jpg» are not: a not-front word that is the
     // last word, or the only kind of word, once the neutral ones (cover, art, dpi, hi-res, photo…) and the numbers are set aside.
     private val NOT_FRONT_WORDS = setOf(
-        "back", "rear", "trasera", "contraportada", "inlay", "inside", "interior", "booklet", "tray", "disc", "disk", "cd",
+        "back", "rear", "trasera", "contra", "contraportada", "contratapa", "contracara", "inlay", "inside", "interior", "booklet", "tray", "disc", "disk", "cd",
         "label", "artist", "logo", "scan", "spine",
     )
     private val NEUTRAL_WORDS = setOf(
@@ -209,7 +209,7 @@ object CloudIndexPolicy {
         "large", "small", "hq", "photo", "image", "img", "pic", "picture", "foto", "imagen", "big", "full", "size",
     )
 
-    private fun isNotFrontWord(word: String): Boolean = word in NOT_FRONT_WORDS || word.startsWith("contra")
+    private fun isNotFrontWord(word: String): Boolean = word in NOT_FRONT_WORDS
 
     private fun isNotAFrontCover(base: String): Boolean {
         val words = base.split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() && it !in NEUTRAL_WORDS }
