@@ -2236,7 +2236,11 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
             AuraBitChordSectionHeading(title = title, onShowAll = null, modifier = Modifier.animateItem().padding(top = AURA_BITCHORD_SHELF_TOP))
         } else if (editorial) {
             AuraArtistEditorialHeading(title = title, onShowAll = null, modifier = Modifier.animateItem())
-        } else AuraSectionHeader(title = title, modifier = Modifier.animateItem(), detailPage = true)
+        } else AuraSectionHeader(
+            title = title,
+            modifier = Modifier.animateItem(),
+            detailPage = true,
+        )
     }
     item(key = "aura_artist_cloud_albums_row", contentType = "aura_artist_local_albums_row") {
         AuraShelf(modifier = Modifier.animateItem()) {

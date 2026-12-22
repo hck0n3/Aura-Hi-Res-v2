@@ -58,6 +58,8 @@ internal object CloudStreamingLink {
         val key = RelatedRelevance.fold(name)
         artists[key]?.let { return it.ifEmpty { null } }
         val found = search(name.trim(), YouTube.SearchFilter.FILTER_ARTIST) ?: return null
+        // Row 61: an answer with no artist at all is a degraded one, not a fact about this artist.
+        if (found.none { it is ArtistItem }) return null
         return pickArtist(name, found).also { artists[key] = it.orEmpty() }
     }
 
@@ -66,11 +68,15 @@ internal object CloudStreamingLink {
         own.map { song -> async { seedOf(song) } }.awaitAll().filterNotNull().distinct()
     }
 
+    /** [seedsOf] when this session already knows them all; null otherwise. */
+    fun cachedSeedsOf(own: List<RelatedRelevance.PageSong>): List<String>? =
+        own.map { songs[it.id] ?: return null }.filter(String::isNotEmpty).distinct()
+
     private suspend fun seedOf(song: RelatedRelevance.PageSong): String? {
         songs[song.id]?.let { return it.ifEmpty { null } }
         val artist = song.artists.firstOrNull()?.name?.takeUnless { ArtistPhotoByName.isPlaceholderName(it) } ?: return null
         val wanted = SameSongTwin.Wanted(song.id, song.title, artist, song.durationSeconds?.takeIf { it > 0 })
-        val found = search("${song.title} $artist".trim(), YouTube.SearchFilter.FILTER_SONG)?.filterIsInstance<SongItem>() ?: return null
+        val found = search("${song.title} $artist".trim(), YouTube.SearchFilter.FILTER_SONG)?.filterIsInstance<SongItem>()?.ifEmpty { null } ?: return null
         // Another song by an artist of that very name still says what the page is about.
         val id = (OwnFileSeeds.pick(wanted, found) ?: OwnFileSeeds.guess(wanted, found))?.id
         songs[song.id] = id.orEmpty()
@@ -100,13 +106,15 @@ internal object CloudStreamingLink {
 /** Owner 2026-12-22: an artist's page shows what the cloud has of it, each song once. Pure. */
 internal object CloudArtistLibrary {
     /** [own] (the liked songs) and the [cloud]'s as one list: of the same song only the best copy stays ([BestSourcePolicy]). */
-    fun merge(own: List<Song>, cloud: List<Song>): List<Song> = merge(own, cloud, ::candidateOf)
+    fun merge(own: List<Song>, cloud: List<Song>): List<Song> = merge(own, cloud, { it.song.isDownloaded || it.song.dateDownload != null }, ::candidateOf)
 
-    fun <T> merge(own: List<T>, cloud: List<T>, candidate: (T) -> BestSourcePolicy.Candidate): List<T> {
+    fun <T> merge(own: List<T>, cloud: List<T>, downloaded: (T) -> Boolean, candidate: (T) -> BestSourcePolicy.Candidate): List<T> {
         if (cloud.isEmpty()) return own
         val all = (own + cloud).associateByTo(LinkedHashMap()) { candidate(it).id }
         val candidates = all.values.map(candidate)
-        val worse = BestSourcePolicy.bestTwins(candidates).keys
+        // A copy downloaded to the phone plays without network: it stays, and its twin of the cloud goes.
+        val worse = BestSourcePolicy.bestTwins(candidates).entries
+            .mapTo(HashSet()) { (id, best) -> if (downloaded(all.getValue(id)) && !downloaded(all.getValue(best))) best else id }
         // The same file in two folders of the cloud.
         val twice = candidates.filter { it.source == BestSourcePolicy.Source.CLOUD && it.id !in worse }
             .groupBy { NoRepeatKey.normalizeTitle(it.title) }.values

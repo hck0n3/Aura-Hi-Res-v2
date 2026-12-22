@@ -44,9 +44,9 @@ class CloudStreamingLinkTest {
         assertFalse(mixed.cloud)
         assertEquals(listOf("aaaaaaaaaa1"), mixed.seeds)
         assertTrue(mixed.ownFiles.isEmpty() && mixed.artistNames.isEmpty())
-        // The phone's files are looked up too, but the page is not the cloud's; nobody known: nothing to look up.
+        // A page of the phone's files stays as it was (row 1082); nobody known: nothing to look up.
         val phone = RelatedRelevance.footerPage(listOf(PageSong("content://media/1", listOf(crowder))))
-        assertTrue(!phone.cloud && phone.ownFiles.size == 1)
+        assertTrue(!phone.cloud && phone.ownFiles.isEmpty())
         assertTrue(RelatedRelevance.footerPage(listOf(PageSong(cloudA, listOf(Artist("Artista desconocido", "LOCAL_ARTIST_0"))))).ownFiles.isEmpty())
         assertTrue(RelatedRelevance.footerPage(emptyList()).ownFiles.isEmpty())
     }
@@ -59,13 +59,28 @@ class CloudStreamingLinkTest {
         val liked = song("aaaaaaaaaa1", "Grave Robber")
         val same = song(cloudA, "Grave Robber", 201)
         val other = song(cloudB, "Good God Almighty")
-        fun merge(own: List<BestSourcePolicy.Candidate>, cloud: List<BestSourcePolicy.Candidate>) = CloudArtistLibrary.merge(own, cloud) { it }.map { it.id }
+        fun merge(own: List<BestSourcePolicy.Candidate>, cloud: List<BestSourcePolicy.Candidate>) = CloudArtistLibrary.merge(own, cloud, { false }) { it }.map { it.id }
         assertEquals("the cloud's copy stands for the liked one", listOf(cloudA, cloudB), merge(listOf(liked), listOf(same, other)))
         assertEquals("no cloud: as before, two versions included", listOf("x", "y"), merge(listOf(song("x", "A"), song("y", "A")), emptyList()))
         assertEquals("a liked song of the cloud is not twice", listOf(cloudB), merge(listOf(other), listOf(other)))
         val flac = song(cloudA + "f", "Grave Robber", lossless = true)
         assertEquals("the same file in two folders", listOf(cloudA + "f"), merge(emptyList(), listOf(same, flac)))
         assertEquals("a live version is another song", 2, merge(emptyList(), listOf(same, song(cloudB, "Grave Robber (Live)"))).size)
+    }
+
+    @Test
+    fun `a liked song downloaded to the phone is not replaced by the cloud's copy`() {
+        val liked = song("aaaaaaaaaa1", "Grave Robber")
+        val same = song(cloudA, "Grave Robber", 201)
+        assertEquals(listOf("aaaaaaaaaa1"), CloudArtistLibrary.merge(listOf(liked), listOf(same), { it.id == "aaaaaaaaaa1" }) { it }.map { it.id })
+    }
+
+    @Test
+    fun `untagged files do not take the place of a known artist`() {
+        val nobody = Artist("Artista desconocido", "LOCAL_ARTIST_0")
+        val page = RelatedRelevance.footerPage(listOf(PageSong(cloudA, listOf(nobody)), PageSong(cloudA + "2", listOf(nobody)), PageSong(cloudB, listOf(Artist("Crowder", "LOCAL_ARTIST_1")))))
+        assertEquals(listOf(cloudB), page.ownFiles.map { it.id })
+        assertEquals(setOf("crowder"), page.anchors.lead)
     }
 
     @Test
@@ -84,13 +99,14 @@ class CloudStreamingLinkTest {
         for (path in listOf("ui/menu/SongMenu.kt", "ui/newui/AuraPlayer.kt", "ui/newui/AuraPlayerMenu.kt")) {
             assertFalse(path, Regex("""resolveOnlineArtistBrowseId\(\w+\.name\)""").containsMatchIn(main(path)))
         }
-        for (path in listOf("ui/menu/AlbumMenu.kt", "ui/menu/QueueMenu.kt", "ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraCloudLibraryScreen.kt")) {
+        for (path in listOf("ui/menu/AlbumMenu.kt", "ui/menu/QueueMenu.kt", "ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraCloudLibraryScreen.kt", "ui/newui/AuraLyricsScreen.kt", "ui/newui/AuraLiveSearch.kt", "ui/tv/TvNowPlaying.kt", "ui/tv/TvCollectionScreens.kt")) {
             assertTrue(path, main(path).contains("rememberOpenArtist(navController)"))
         }
         val footer = main("ui/newui/AuraSuggestedFooter.kt")
         assertTrue(footer.contains(".filter { !cloudPage || it.id in related }"))
         assertTrue("no request offline, with data saver or where the page has its own shelves", footer.contains("if (ownFiles.isEmpty() || !withOnline || offline || dataSaver) return@LaunchedEffect"))
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("LocalAuraSourceBadges.current) AuraSourceBadge(cloud = false)"))
+        assertTrue(footer.contains("LocalAuraSourceBadges provides cloudPage"))
         assertTrue(main("viewmodels/AlbumViewModel.kt").contains("?: withContext(Dispatchers.IO) { loadCloudShelves(album) }"))
         // A name, a title or a search never reaches the log (AGENTS.md rule 4).
         assertFalse(main("cloud/CloudStreamingLink.kt").contains("Timber"))

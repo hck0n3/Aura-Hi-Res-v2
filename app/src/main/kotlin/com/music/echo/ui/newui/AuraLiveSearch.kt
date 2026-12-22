@@ -132,6 +132,7 @@ fun AuraLiveSearchResults(
     viewModel: LiveSearchViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val openLibraryArtist = rememberOpenArtist(navController)
     val database = LocalDatabase.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val menuState = LocalMenuState.current
@@ -332,7 +333,7 @@ fun AuraLiveSearchResults(
                         when (item) {
                             is Song -> if (active) playerConnection.togglePlayPause() else playLibrarySong(item)
                             is Album -> navController.navigateOnce("album/${item.id}")
-                            is Artist -> navController.navigateOnce("artist/${item.id}")
+                            is Artist -> openLibraryArtist(item.id) {}
                             is Playlist -> navController.navigateOnce("local_playlist/${item.id}")
                         }
                     },

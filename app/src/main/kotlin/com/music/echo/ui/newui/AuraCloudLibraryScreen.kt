@@ -102,7 +102,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CloudLibraryScreenHost(navController: NavController) {
     AuraPaletteSync()
-    CompositionLocalProvider(LocalAuraBrandWhenMissing provides true, LocalAuraSourceBadges provides true) { AuraCloudLibraryScreen(navController) }
+    CompositionLocalProvider(LocalAuraBrandWhenMissing provides true) { AuraCloudLibraryScreen(navController) }
 }
 
 /** The search a folder was opened from ([folder]), and where the page was before it: Back returns to both. */
@@ -375,10 +375,13 @@ private fun AuraCloudLibraryScreen(
     // Owner 2026-12-22 («no coinciden las sugerencias con lo que estoy escuchando»): about the artist that plays when it is the
     // cloud's, about the open folder in «Carpetas», about the whole cloud otherwise.
     val playingArtists = mediaMetadata?.takeIf { it.id.isCloudSongId() }?.artists?.mapNotNull { it.id }.orEmpty()
-    val footSongs = remember(everySong, tab, folderSongs, playingArtists, bitChord) {
+    val footSongs = remember(everySong, library, tab, folder, folderSongs, playingArtists, bitChord) {
         when {
             !bitChord -> emptyList()
             tab == AuraCloudTab.FOLDERS && folderSongs.isNotEmpty() -> folderSongs
+            // A folder of folders: what is under it.
+            tab == AuraCloudTab.FOLDERS && folder != CloudFolderTree.ROOT ->
+                library?.let { l -> l.folders.songsUnder(folder).mapNotNull(l.byId::get) }.orEmpty().ifEmpty { everySong }
             else -> everySong.filter { song -> song.artists.any { it.id in playingArtists } }.ifEmpty { everySong }
         }
     }
@@ -387,6 +390,7 @@ private fun AuraCloudLibraryScreen(
         AuraSuggestedFooter(
             footerPage = footerPage,
             withOnline = true,
+            ofCloud = true,
             excludeIds = emptySet(),
             navController = navController,
             modifier = modifier,

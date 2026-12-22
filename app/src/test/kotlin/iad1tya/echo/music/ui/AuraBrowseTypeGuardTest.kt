@@ -27,10 +27,10 @@ class AuraBrowseTypeGuardTest {
         assertTrue(header.contains("style = if (auraInterInForce() && !detailPage) AuraType.RowTitle else AuraType.ContentSection,"))
         // Inicio still draws BitChord's own heading first (row 1031).
         assertTrue(header.indexOf("if (LocalAuraBitChordHome.current) {") < header.indexOf("auraInterInForce() && !detailPage"))
-        // The four headings of the artist page (own songs, albums, sections, library preview) are BitChord's page headings.
+        // The four headings of the artist page (own songs, albums, sections, library preview, the cloud's albums of row 1992) are BitChord's page headings.
         val artist = main("ui/newui/AuraArtistScreen.kt")
-        assertEquals(4, Regex("""AuraSectionHeader\(""").findAll(artist).count())
-        assertEquals(4, Regex("""modifier = Modifier\.animateItem\(\),\n\s+detailPage = true,\n\s+\)""").findAll(artist).count())
+        assertEquals(5, Regex("""AuraSectionHeader\(""").findAll(artist).count())
+        assertEquals(5, Regex("""modifier = Modifier\.animateItem\(\),\n\s+detailPage = true,\n\s+\)""").findAll(artist).count())
     }
 
     @Test

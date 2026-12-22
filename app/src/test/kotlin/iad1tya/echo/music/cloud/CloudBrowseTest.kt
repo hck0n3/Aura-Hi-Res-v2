@@ -218,8 +218,10 @@ class CloudBrowseTest {
         assertTrue("each write of the index is told", store.contains("_revision") && store.contains("val revision: StateFlow<Int>"))
         // A device or cloud album's id means nothing to YouTube, and «not found» there deletes the album from the library.
         val load = main("viewmodels/AlbumViewModel.kt").substringAfter("fun load(")
-        val guard = load.indexOf("if (album?.album?.isLocal == true) return@launch")
+        val guard = load.indexOf("if (album?.album?.isLocal == true) {")
         assertTrue(guard >= 0)
+        // Row 1992: it only asks for the shelves of its artist, then leaves.
+        assertTrue(load.substring(guard).substringBefore("\n            }\n").trimEnd().endsWith("return@launch"))
         assertTrue("before the request", guard < load.indexOf("YouTube.album("))
     }
 

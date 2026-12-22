@@ -151,6 +151,7 @@ fun AuraLyricsScreen(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
+    val openArtist = rememberOpenArtist(navController)
     val menuState = LocalMenuState.current
     val bottomSheetPageState = LocalBottomSheetPageState.current
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -401,8 +402,7 @@ fun AuraLyricsScreen(
                                         ActionLog.tap(ActionId.LYRFULL_ARTIST)
                                         meta.artists.firstOrNull { !it.id.isNullOrBlank() }?.id
                                             ?.let { artistId ->
-                                                navController.navigateOnce("artist/$artistId")
-                                                onClose()
+                                                openArtist(artistId, onClose)
                                             }
                                     },
                                     onLongClick = {

@@ -201,10 +201,7 @@ fun AuraAlbumScreen(
     // Row 1049 (owner 2026-12-09, beta8: albums, EPs and singles «tal cual como se muestran en BitChord»), reversing row 1044 for this
     // page only: the new design (phone, tablet, foldable) draws it as BitChord's release page again (row 1030, LocalAuraBitChordRelease).
     if (auraBitChordChrome() && !LocalAuraBitChordRelease.current) {
-        // Owner 2026-12-22: on an album of the cloud each suggestion says whether it is Aura's streaming or the cloud's.
-        val page by viewModel.albumWithSongs.collectAsState()
-        val cloudPage = remember(page) { page?.songs.orEmpty().any { it.id.isCloudSongId() } }
-        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true, LocalAuraSourceBadges provides cloudPage) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalAuraBitChordRelease provides true) {
             AuraAlbumScreen(navController, scrollBehavior, viewModel)
         }
         return
@@ -361,6 +358,8 @@ fun AuraAlbumScreen(
         .calculateBottomPadding()
 
     val album = albumWithSongs.takeUnless { lookingForBetterEdition || swapping }
+    // Owner 2026-12-22: on an album of the cloud each suggestion says whether it is Aura's streaming or the cloud's.
+    val cloudPage = remember(album) { album?.songs.orEmpty().any { it.id.isCloudSongId() } }
     // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
     val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
     // Row 1205 (review 2): at screen level, not in the foot's list item: the item leaves composition when scrolled away and would
@@ -688,6 +687,7 @@ fun AuraAlbumScreen(
                 val releases = releasesForYou.distinctBy { it.id }.filter { it.id !in fromArtistIds }
                 if (releases.isNotEmpty()) {
                     auraAlbumRelatedShelf(
+                        streamingMark = cloudPage,
                         key = "releases",
                         titleRes = R.string.more_to_listen,
                         items = releases,
@@ -706,6 +706,7 @@ fun AuraAlbumScreen(
                     .filter { item -> item.id != albumWithSongs?.album?.id }
                 if (related.isNotEmpty()) {
                     auraAlbumRelatedShelf(
+                        streamingMark = cloudPage,
                         key = "also_like",
                         titleRes = R.string.album_you_might_also_like,
                         items = related,
@@ -724,6 +725,7 @@ fun AuraAlbumScreen(
                 val featuredOn = appearsOn.distinctBy { it.id }
                 if (featuredOn.isNotEmpty()) {
                     auraAlbumRelatedShelf(
+                        streamingMark = cloudPage,
                         key = "appears_on",
                         titleRes = R.string.appears_on,
                         items = featuredOn,
@@ -744,6 +746,7 @@ fun AuraAlbumScreen(
                 if (fromArtist.isNotEmpty()) {
                     val link = moreFromArtistLink
                     auraAlbumRelatedShelf(
+                        streamingMark = cloudPage,
                         key = "from_artist",
                         titleRes = if (link?.artistName.isNullOrBlank()) R.string.more_from_artist else R.string.more_from_artist_named,
                         titleArg = link?.artistName?.takeIf { it.isNotBlank() },
@@ -768,6 +771,7 @@ fun AuraAlbumScreen(
                 if (bitChordRelease && album.songs.isNotEmpty()) {
                     item(key = "aura_album_suggested", contentType = "aura_album_suggested") {
                         AuraSuggestedFooter(
+                            ofCloud = cloudPage,
                             footerPage = footerPage,
                             withOnline = versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
                                 fromArtist.isEmpty(),
@@ -2252,6 +2256,8 @@ internal fun AuraDetailTopBar(
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf(
+    /** On an album of the cloud: «Aura» on each card, so it is not taken for the cloud's. */
+    streamingMark: Boolean,
     key: String,
     titleRes: Int,
     items: List<YTItem>,
@@ -2292,6 +2298,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
                     isActive = mediaMetadata?.album?.id == item.id || mediaMetadata?.id == item.id,
                     isPlaying = isPlaying,
                     squareArtists = squareArtists,
+                    badge = if (streamingMark && mediaMetadata?.album?.id != item.id && mediaMetadata?.id != item.id) ({ AuraSourceBadge(cloud = false) }) else null,
                     onClick = {
                         ActionLog.tap(ActionId.ALBUM_RELATED)
                         when (item) {

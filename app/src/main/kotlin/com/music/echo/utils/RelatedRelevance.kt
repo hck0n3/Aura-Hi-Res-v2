@@ -30,7 +30,7 @@ object RelatedRelevance {
         val seeds: List<String> = listOfNotNull(seed),
         val keep: (YTItem) -> Boolean = { true },
         /**
-         * Owner 2026-12-22 (the foot of the cloud's pages): a page made only of the person's own files has no song to ask about. These,
+         * Owner 2026-12-22 (the foot of the cloud's pages): a page made only of own files, with the cloud's among them, has no song to ask about. These,
          * one per most credited artist, are first looked up on YouTube Music (CloudStreamingLink). Empty on every other page.
          */
         val ownFiles: List<PageSong> = emptyList(),
@@ -201,18 +201,22 @@ object RelatedRelevance {
     /** [seedOf] and [anchorsOf] at once (off the main thread: a long list costs a pass over all its artists). Row 1717: [seedsOf], [keep]. */
     fun footerPage(songs: List<PageSong>, keep: (YTItem) -> Boolean = { true }): FooterPage {
         val seeds = seedsOf(songs)
-        val own = seeds.isEmpty() && songs.isNotEmpty()
-        val cloud = own && songs.any { it.id.isCloudSongId() }
+        val cloud = seeds.isEmpty() && songs.any { it.id.isCloudSongId() }
         return FooterPage(
             seed = seedOf(songs),
-            anchors = anchorsOf(songs, ownFiles = own),
+            anchors = anchorsOf(if (cloud) songs.map(::withoutPlaceholders) else songs, ownFiles = cloud),
             seeds = seeds,
             keep = keep,
-            ownFiles = if (own) firstOfTopArtists(songs.filter { it.artists.any { a -> artistKey(a) != null } }, SEEDS) else emptyList(),
+            ownFiles = if (cloud) firstOfTopArtists(songs.map(::withoutPlaceholders).filter { it.artists.isNotEmpty() }, SEEDS) else emptyList(),
             cloud = cloud,
             artistNames = if (cloud) topArtistNames(songs) else emptyList(),
         )
     }
+
+    /** «Artista desconocido» is nobody: it is not what a page of untagged files is about. */
+    private fun withoutPlaceholders(song: PageSong): PageSong =
+        if (song.artists.none { ArtistPhotoByName.isPlaceholderName(it.name) }) song
+        else song.copy(artists = song.artists.filterNot { ArtistPhotoByName.isPlaceholderName(it.name) })
 
     private fun topArtistNames(songs: List<PageSong>): List<String> =
         songs.flatMap { it.artists }.map { it.name.trim() }.filterNot { it.isEmpty() || ArtistPhotoByName.isPlaceholderName(it) }

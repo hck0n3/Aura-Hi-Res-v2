@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -111,6 +112,20 @@ internal object AuraFooterSuggestions {
     }
 }
 
+/** What the foot of the cloud's last pages read, so it is drawn at once when it scrolls back in (it is read again behind it). */
+private object CloudFootMemo {
+    private const val MAX = 16
+    private val kept = object : LinkedHashMap<List<String>, Pair<Map<String, Boolean>, List<Album>>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<String>, Pair<Map<String, Boolean>, List<Album>>>?) = size > MAX
+    }
+
+    fun get(names: List<String>): Pair<Map<String, Boolean>, List<Album>>? = synchronized(kept) { kept[names] }
+
+    fun put(names: List<String>, value: Pair<Map<String, Boolean>, List<Album>>) {
+        synchronized(kept) { kept[names] = value }
+    }
+}
+
 /** How long the foot waits for the page's own suggestions before asking YouTube Music for its own. */
 private const val FOOTER_SETTLE_MS = 2_500L
 
@@ -207,6 +222,8 @@ internal fun AuraSuggestedFooter(
     excludeIds: Set<String>,
     navController: NavController,
     modifier: Modifier = Modifier,
+    /** The screen already knows it is the cloud's, so no unrelated list shows while [footerPage] is worked out. */
+    ofCloud: Boolean = false,
 ) {
     val database = LocalDatabase.current
     val offline = rememberOfflineState().offline
@@ -214,10 +231,11 @@ internal fun AuraSuggestedFooter(
     // Row 1717: the songs of the page's most credited artists, not one song.
     // Owner 2026-12-22: a page of the person's own files, about the same songs on YouTube Music (once they are found, below).
     val ownFiles = footerPage?.ownFiles.orEmpty()
-    var ownSeeds by remember(ownFiles) { mutableStateOf(emptyList<String>()) }
+    var ownSeeds by remember(ownFiles) { mutableStateOf(CloudStreamingLink.cachedSeedsOf(ownFiles).orEmpty()) }
     val seeds = footerPage?.seeds.orEmpty().ifEmpty { ownSeeds }
     LaunchedEffect(ownFiles, withOnline, offline, dataSaver) {
         if (ownFiles.isEmpty() || !withOnline || offline || dataSaver) return@LaunchedEffect
+        if (CloudStreamingLink.cachedSeedsOf(ownFiles) != null) return@LaunchedEffect
         delay(FOOTER_SETTLE_MS)
         ownSeeds = CloudStreamingLink.seedsOf(ownFiles)
     }
@@ -229,7 +247,7 @@ internal fun AuraSuggestedFooter(
         if (!fetch) return@LaunchedEffect
         // The page's own suggestion shelves are still arriving when its foot first shows: a short wait lets them land, and
         // [withOnline] turning false cancels this before any request (no shelf that appears and then vanishes).
-        if (AuraFooterSuggestions.cachedOf(seeds) == null) delay(FOOTER_SETTLE_MS)
+        if (ownSeeds.isEmpty() && AuraFooterSuggestions.cachedOf(seeds) == null) delay(FOOTER_SETTLE_MS)
         online = try {
             withContext(Dispatchers.IO) { AuraFooterSuggestions.relatedOf(seeds) }
         } catch (e: CancellationException) {
@@ -241,14 +259,15 @@ internal fun AuraSuggestedFooter(
     val playlists by remember(database) { database.playlistsByNameAsc() }.collectAsState(initial = emptyList())
     // Owner 2026-12-22 («no coinciden las sugerencias con lo que estoy escuchando»): at the foot of the cloud, only his lists with a song
     // of the page's artists (null: not a page of the cloud, or not read yet), and what else the cloud has of those artists.
-    val cloudPage = footerPage?.cloud == true
+    val cloudPage = ofCloud || footerPage?.cloud == true
     val names = footerPage?.artistNames.orEmpty()
-    var related by remember(names) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-    var cloudAlbums by remember(names) { mutableStateOf<List<Album>>(emptyList()) }
+    var related by remember(names) { mutableStateOf(CloudFootMemo.get(names)?.first.orEmpty()) }
+    var cloudAlbums by remember(names) { mutableStateOf(CloudFootMemo.get(names)?.second.orEmpty()) }
     LaunchedEffect(database, names) {
         if (names.isEmpty()) return@LaunchedEffect
         related = withContext(Dispatchers.IO) { database.playlistsWithArtists(names) }.associate { it.playlistId to it.onlyCloud }
         cloudAlbums = names.take(RelatedRelevance.SEEDS).flatMap { database.cloudAlbumsOfArtist(it).first() }.distinctBy { it.id }
+        CloudFootMemo.put(names, related to cloudAlbums)
     }
     val own = remember(playlists, excludeIds, cloudPage, related) {
         playlists.filter { it.id !in excludeIds && it.playlist.browseId !in excludeIds && it.songCount > 0 }
@@ -259,49 +278,51 @@ internal fun AuraSuggestedFooter(
     }
     val ownIds = remember(own) { own.mapTo(HashSet()) { it.id } }
     val moreCloud = remember(cloudAlbums, excludeIds) { cloudAlbums.filter { it.id !in excludeIds }.take(AuraFooterSuggestions.MAX_ITEMS) }
-    Column(modifier) {
-        if (moreCloud.isNotEmpty()) {
-            val scale = LocalAuraBitChordRelease.current
-            AuraBitChordSectionHeading(title = stringResource(R.string.cloud_more_in_cloud), onShowAll = null, modifier = Modifier.padding(top = 22.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = if (scale) AuraReleaseRowGutter else AuraSpacing.Gutter),
-                horizontalArrangement = Arrangement.spacedBy(if (scale) 14.dp else 12.dp),
-                modifier = Modifier.fillMaxWidth().tvFocusRestorer(),
-            ) {
-                items(moreCloud, key = { it.id }) { album ->
-                    AuraCoverCard(
-                        title = album.album.title,
-                        subtitle = album.artists.joinToString { it.name }.takeIf { it.isNotBlank() },
-                        thumbnailUrl = album.album.thumbnailUrl,
-                        seed = album.id,
-                        width = 150.dp,
-                        badge = { AuraSourceBadge(cloud = true) },
-                        onClick = {
-                            ActionLog.tap(ActionId.RELATED_ITEM)
-                            navController.navigateOnce("album/${album.id}")
-                        },
-                    )
+    CompositionLocalProvider(LocalAuraSourceBadges provides cloudPage) {
+        Column(modifier) {
+            if (moreCloud.isNotEmpty()) {
+                val scale = LocalAuraBitChordRelease.current
+                AuraBitChordSectionHeading(title = stringResource(R.string.cloud_more_in_cloud), onShowAll = null, modifier = Modifier.padding(top = 22.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = if (scale) AuraReleaseRowGutter else AuraSpacing.Gutter),
+                    horizontalArrangement = Arrangement.spacedBy(if (scale) 14.dp else 12.dp),
+                    modifier = Modifier.fillMaxWidth().tvFocusRestorer(),
+                ) {
+                    items(moreCloud, key = { it.id }) { album ->
+                        AuraCoverCard(
+                            title = album.album.title,
+                            subtitle = album.artists.joinToString { it.name }.takeIf { it.isNotBlank() },
+                            thumbnailUrl = album.album.thumbnailUrl,
+                            seed = album.id,
+                            width = 150.dp,
+                            badge = { AuraSourceBadge(cloud = true) },
+                            onClick = {
+                                ActionLog.tap(ActionId.RELATED_ITEM)
+                                navController.navigateOnce("album/${album.id}")
+                            },
+                        )
+                    }
                 }
             }
-        }
-        if (withOnline) {
+            if (withOnline) {
+                AuraRelatedShelf(
+                    // Review 4: the session cache's own list (the same one when the item comes back), the page's ids left out inside.
+                    items = rememberRelatedForPage(online, footerPage, AuraFooterSuggestions.MAX_ITEMS, excludeIds),
+                    navController = navController,
+                )
+            }
             AuraRelatedShelf(
-                // Review 4: the session cache's own list (the same one when the item comes back), the page's ids left out inside.
-                items = rememberRelatedForPage(online, footerPage, AuraFooterSuggestions.MAX_ITEMS, excludeIds),
+                items = own,
                 navController = navController,
+                title = stringResource(R.string.keep_listening),
+                fromCloud = { item -> related[item.id] == true },
+                onOpen = { item ->
+                    if (item.id in ownIds) {
+                        navController.navigateOnce("local_playlist/${item.id}")
+                        true
+                    } else false
+                },
             )
         }
-        AuraRelatedShelf(
-            items = own,
-            navController = navController,
-            title = stringResource(R.string.keep_listening),
-            fromCloud = { item -> related[item.id] == true },
-            onOpen = { item ->
-                if (item.id in ownIds) {
-                    navController.navigateOnce("local_playlist/${item.id}")
-                    true
-                } else false
-            },
-        )
     }
 }

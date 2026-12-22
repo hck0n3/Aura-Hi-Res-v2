@@ -23,6 +23,7 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.CloudStreamingLink
 import iad1tya.echo.music.utils.needsOnlineBrowseResolution
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Owner 2026-12-22: true on the cloud's pages, where every suggestion says whether it is Aura's streaming or the person's cloud. */
@@ -67,9 +68,12 @@ internal fun rememberOpenArtist(navController: NavController): (String, () -> Un
     val database = LocalDatabase.current
     val scope = rememberCoroutineScope()
     return remember(navController, database, scope) {
+        // The last tap wins: two artists tapped while the first is looked up never open both.
+        var asked: Job? = null
         { artistId, after ->
+            asked?.cancel()
             if (needsOnlineBrowseResolution(artistId)) {
-                scope.launch {
+                asked = scope.launch {
                     navController.navigateOnce("artist/${CloudStreamingLink.artistPageId(database, artistId)}")
                     after()
                 }
