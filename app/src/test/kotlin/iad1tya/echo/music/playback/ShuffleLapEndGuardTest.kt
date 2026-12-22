@@ -26,12 +26,12 @@ class ShuffleLapEndGuardTest {
     fun `the end of a lap needs no list and never touches repeat`() {
         val finish = body("internal fun finishShuffleLap(natural: Boolean): Boolean {", "private var restoredShuffleHeardIds")
         assertTrue(finish.contains("if (!player.shuffleModeEnabled || player.repeatMode != Player.REPEAT_MODE_OFF) return false"))
-        assertTrue(finish.contains("if (!player.hasNextMediaItem() || !allQueueHeardInLap()) return false"))
+        assertTrue(finish.contains("if (!player.hasNextMediaItem() || !lapEndsQueue()) return false"))
         assertFalse("a queue without a list ends too", finish.substringBefore("applyLapEndOrder(").contains("shuffleContextId"))
         val order = finish.indexOf("applyLapEndOrder(player.currentMediaItemIndex)")
         val seed = finish.indexOf("startRadioSeamlessly()")
         assertTrue("nothing stays ahead before the continuation is asked for", order in 0 until seed)
-        assertTrue(finish.contains("if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight && !currentQueue.hasNextPage())"))
+        assertTrue(finish.contains("shuffleContextId = null\n            if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight) startRadioSeamlessly()"))
     }
 
     @Test
@@ -45,7 +45,7 @@ class ShuffleLapEndGuardTest {
     @Test
     fun `a rebuild of the order never starts another lap with repeat off`() {
         val apply = service.substringAfter("internal fun applyShuffleOrder(")
-        val end = apply.indexOf("if (player.repeatMode == Player.REPEAT_MODE_OFF && totalCount == player.mediaItemCount && allQueueHeardInLap()) {")
+        val end = apply.indexOf("if (totalCount == player.mediaItemCount && lapEndsQueue()) {")
         assertTrue(end > 0)
         assertTrue("before the scores and the old reset", end < apply.indexOf("val applyStartNs = System.nanoTime()"))
         assertTrue(apply.substring(end).substringBefore("val applyStartNs").contains("applyLapEndOrder(currentIndex)\n            return"))
@@ -54,7 +54,25 @@ class ShuffleLapEndGuardTest {
     @Test
     fun `heard songs are not songs left to play when more pages are due`() {
         assertTrue(service.contains("val heardAreDone = player.shuffleModeEnabled && player.repeatMode == Player.REPEAT_MODE_OFF"))
-        assertTrue(service.contains("if (heardAreDone && player.getMediaItemAt(idx).mediaId in shufflePlayedIds) break"))
+        assertTrue(service.contains("if (heardAreDone && player.getMediaItemAt(idx).mediaId in shufflePlayedIds) continue"))
+    }
+
+    @Test
+    fun `offline the library still loops and repeat never ends a queue`() {
+        val rule = body("private fun lapEndsQueue(): Boolean =", "/**")
+        assertTrue(rule.contains("player.repeatMode == Player.REPEAT_MODE_OFF && allQueueHeardInLap() && !offlineQueueModeNow()"))
+    }
+
+    @Test
+    fun `a heard song queued by hand sounds again`() {
+        assertEquals("play next and add to queue", 2, service.split("        rememberQueuedItems(items)\n        countAsUnheard(items)\n").size - 1)
+        assertTrue(service.contains("items.forEach { if (it.mediaId != playing) shufflePlayedIds.remove(it.mediaId) }"))
+    }
+
+    @Test
+    fun `repeat all starts a new lap when it goes round`() {
+        val lap = body("if (natural && playedId != null && !firstTimeHeard && player.repeatMode == REPEAT_MODE_ALL && allQueueHeardInLap()) {", "}")
+        assertTrue(lap.contains("shufflePlayedIds.clear()\n                shufflePlayedIds.add(playedId)"))
     }
 
     @Test

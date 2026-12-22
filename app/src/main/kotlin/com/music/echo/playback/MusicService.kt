@@ -9289,6 +9289,7 @@ class MusicService :
         
         player.addMediaItems(insertIndex, items)
         rememberQueuedItems(items)
+        countAsUnheard(items)
         player.prepare()
 
         if (shuffleEnabled) {
@@ -9384,6 +9385,7 @@ class MusicService :
 
         player.addMediaItems(items)
         rememberQueuedItems(items)
+        countAsUnheard(items)
         if (player.shuffleModeEnabled) {
             val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
             applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
@@ -10699,6 +10701,11 @@ class MusicService :
             // «Previous» onto a heard song keeps the order, so «next» still comes back to where it was.
             val natural = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
             if (firstTimeHeard || natural) scope.launch { finishShuffleLap(natural) }
+            // Repeat all went round: a new lap starts here, so turning repeat off in the middle of it still plays the rest.
+            if (natural && playedId != null && !firstTimeHeard && player.repeatMode == REPEAT_MODE_ALL && allQueueHeardInLap()) {
+                shufflePlayedIds.clear()
+                shufflePlayedIds.add(playedId)
+            }
         }
         // Enhanced Shuffle: record the play into the PERSISTENT per-context memory — ONE single-row IGNORE
         // insert per transition, routed through the single-lane writer so it can never commit AFTER a
@@ -10881,7 +10888,7 @@ class MusicService :
                 while (n <= 5) {
                     idx = timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
                     if (idx == C.INDEX_UNSET) break
-                    if (heardAreDone && player.getMediaItemAt(idx).mediaId in shufflePlayedIds) break
+                    if (heardAreDone && player.getMediaItemAt(idx).mediaId in shufflePlayedIds) continue
                     n++
                 }
                 n
@@ -12172,6 +12179,19 @@ class MusicService :
             playedIds = shufflePlayedIds,
         ) { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() }
 
+    /**
+     * Row 2050: with everything heard, the smart queue is what follows. Never with repeat on, nor offline: there the smart queue
+     * cannot come and the library loops with songs already heard rather than the music stopping (rows 705/717).
+     */
+    private fun lapEndsQueue(): Boolean =
+        player.repeatMode == Player.REPEAT_MODE_OFF && allQueueHeardInLap() && !offlineQueueModeNow()
+
+    /** Row 2050: a song he queues by hand is one he wants to hear (again): it counts as left to play. */
+    private fun countAsUnheard(items: List<MediaItem>) {
+        val playing = player.currentMediaItem?.mediaId
+        items.forEach { if (it.mediaId != playing) shufflePlayedIds.remove(it.mediaId) }
+    }
+
     /** Row 2050: [EnhancedShuffleCycle.lapEndOrder] on the live player. */
     private fun applyLapEndOrder(currentIndex: Int) {
         val rank = HashMap<String, Int>()
@@ -12199,13 +12219,15 @@ class MusicService :
      */
     internal fun finishShuffleLap(natural: Boolean): Boolean {
         if (!player.shuffleModeEnabled || player.repeatMode != Player.REPEAT_MODE_OFF) return false
-        if (!player.hasNextMediaItem() || !allQueueHeardInLap()) return false
+        if (!player.hasNextMediaItem() || !lapEndsQueue()) return false
         applyLapEndOrder(player.currentMediaItemIndex)
         Timber.tag(TAG).i("NO_REPEAT lap-end size=%d natural=%b seeding=%b", player.mediaItemCount, natural, radioSeedInFlight)
         maybeLoadMoreQueuePages(isRepeatTransition = false)
-        if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight && !currentQueue.hasNextPage()) {
+        if (!currentQueue.hasNextPage()) {
+            // Whoever asks for it, the smart queue owns the queue from here: its songs are not the list's (as the handoff on the
+            // last song does), and what was heard is saved with the player.
             shuffleContextId = null
-            startRadioSeamlessly()
+            if (natural && autoLoadMoreHint && player.playWhenReady && !radioSeedInFlight) startRadioSeamlessly()
         }
         scheduleCrossfade()
         return true
@@ -12484,7 +12506,7 @@ class MusicService :
     ) {
         if (totalCount == 0) return
         // Row 2050: everything heard and repeat off = the queue is over, never another lap of the same songs.
-        if (player.repeatMode == Player.REPEAT_MODE_OFF && totalCount == player.mediaItemCount && allQueueHeardInLap()) {
+        if (totalCount == player.mediaItemCount && lapEndsQueue()) {
             if (!radioSeedInFlight) {
                 shuffleContextId?.takeIf {
                     enhancedShuffleHint && EnhancedShuffleCycle.coversContext(totalCount, currentContextCoverage())
