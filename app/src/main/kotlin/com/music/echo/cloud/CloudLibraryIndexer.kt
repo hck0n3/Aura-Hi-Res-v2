@@ -484,9 +484,9 @@ class CloudLibraryIndexer @Inject constructor(
         val changedIds = seen.filter {
             it.id !in existing || previousById[it.id] != it ||
                 // Its name (or the rest of the cloud) says now who sings a song the library has as unknown, or under a folder's name.
-                existing[it.id]?.artists?.singleOrNull()?.name.let { had ->
-                    had != null && trackById[it.id]?.artists?.none { artist -> artist.name == had } == true &&
-                        (had == unknownArtist || CloudTagFallback.mayHaveGiven(it, had))
+                existing[it.id]?.artists?.singleOrNull().let { had ->
+                    had != null && trackById[it.id]?.artists?.none { artist -> artist.id == had.id } == true &&
+                        (had.id == unknownId || CloudTagFallback.mayHaveGiven(it, had.name))
                 }
         }.mapTo(LinkedHashSet(), CloudFileRecord::id)
         // While tags are read (no cloud settled) nothing can be an orphan: the library's ids are not even read.
