@@ -167,10 +167,11 @@ internal val LocalAuraWideSizing = staticCompositionLocalOf { false }
  */
 @Composable
 internal fun auraWideSizingPaneDp(): Float =
-    if (LocalAuraWideSizing.current && auraWindowInfo().let {
-            !it.isCompactHeight && (it.widthDp >= AURA_LARGE_PHONE_MIN_DP || it.widthDp < AURA_SMALL_PHONE_MAX_DP)
-        }
-    ) auraPaneWidthDp() else 0f
+    if (LocalAuraWideSizing.current && auraWindowInfo().let { auraWideSizingApplies(it.widthDp, it.isCompactHeight) }) auraPaneWidthDp() else 0f
+
+/** Whether a window has sizes of its own; a phone of 360 to 479 dp and any phone on its side keep the phone's. Pure. */
+internal fun auraWideSizingApplies(windowWidthDp: Float, compactHeight: Boolean): Boolean =
+    !compactHeight && (windowWidthDp >= AURA_LARGE_PHONE_MIN_DP || windowWidthDp < AURA_SMALL_PHONE_MAX_DP)
 
 /** The band where the caller is laid out, or null (a phone-width pane, the previous design, the TV, the car). */
 @Composable

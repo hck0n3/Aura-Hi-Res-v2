@@ -2170,7 +2170,6 @@ HPLiad1tya/echo/music/ui/newui/AuraVideoFirstFrameKt;->rememberVideoFirstFrameSh
 HPLiad1tya/echo/music/ui/newui/AuraVideoFullScreen;->getInPlace()Z
 HPLiad1tya/echo/music/ui/newui/AuraVideoFullScreen;->getLocked()Z
 HPLiad1tya/echo/music/ui/newui/AuraVideoQualityKt;->AuraVideoFullScreenRelease(ZZLandroidx/compose/runtime/Composer;I)V
-HPLiad1tya/echo/music/ui/newui/AuraWideChromeKt;->auraWidePlayerPaneWidth-0680j_4(F)F
 HPLiad1tya/echo/music/ui/newui/AuraWideChromeKt;->getLocalAuraMiniStartInset()Landroidx/compose/runtime/ProvidableCompositionLocal;
 HPLiad1tya/echo/music/ui/newui/AuraWideChromeKt;->getLocalAuraWidePlayerMode()Landroidx/compose/runtime/ProvidableCompositionLocal;
 HPLiad1tya/echo/music/ui/newui/AuraWideSizingKt;->auraWideItemOf(Liad1tya/echo/music/ui/newui/AuraContentKind;)Liad1tya/echo/music/ui/newui/AuraWideItem;
