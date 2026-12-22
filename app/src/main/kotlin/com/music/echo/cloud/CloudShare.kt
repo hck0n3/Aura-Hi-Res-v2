@@ -135,7 +135,7 @@ object CloudShare {
             val source = if (onPhone) {
                 CloudPlayback.cacheChain(downloads, listen).createDataSource()
             } else {
-                CloudLoopbackDataSource.Factory().createDataSource()
+                CloudLoopbackDataSource.Factory(forPlayer = false).createDataSource()
             }
             try {
                 source.open(DataSpec.Builder().setUri(uri).setKey(songId).build())

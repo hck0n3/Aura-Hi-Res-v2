@@ -21,5 +21,10 @@ internal object CloudPlayLog {
         Timber.tag("Cloud").w("CLOUD_OPEN_FAIL %s http=%d ms=%d", CloudLogLabel.of(root), http, waitedMs)
     }
 
+    /** A cloud song's open refused before the network: [label] is one of a fixed few (no path, no URL). */
+    fun notOpened(label: String) {
+        Timber.tag("Cloud").w("CLOUD_OPEN_FAIL %s", label)
+    }
+
     private const val MAX_CAUSES = 8
 }

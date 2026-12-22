@@ -157,7 +157,7 @@ class CloudWebInfoAndShareTest {
         val share = main("cloud/CloudShare.kt")
         assertTrue("from the phone when whole there", share.contains("CloudPlayback.isComplete(downloads, songId) || CloudPlayback.isComplete(listen, songId)"))
         assertTrue(share.contains("CloudPlayback.cacheChain(downloads, listen).createDataSource()"))
-        assertTrue("from the cloud, never through the listen cache", share.contains("CloudLoopbackDataSource.Factory().createDataSource()"))
+        assertTrue("from the cloud, never through the listen cache", share.contains("CloudLoopbackDataSource.Factory(forPlayer = false).createDataSource()"))
         assertTrue(share.contains("putExtra(Intent.EXTRA_STREAM, uri)"))
         val paths = File(root, "app/src/main/res/xml/provider_paths.xml").readText()
         assertTrue(paths.contains("name=\"shared_audio\"\n        path=\"shared_audio/\""))

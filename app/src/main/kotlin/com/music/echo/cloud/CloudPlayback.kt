@@ -87,7 +87,8 @@ internal object CloudLoopbackHttp {
  * Opens a serve URL of this process with its Authorization header and holds the daemon while it is open. Any other URI
  * goes to [upstream]; with none (the playback chain), it is refused: a cloud song never reaches another network.
  */
-class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
+/** [forPlayer]: the player's chain (the index waits for it, and why it failed goes to the log); a download or a share not. */
+class CloudLoopbackDataSource(private val upstream: DataSource?, private val forPlayer: Boolean = true) : DataSource {
     private val loopback: DataSource = OkHttpDataSource.Factory(CloudLoopbackHttp.client).createDataSource()
     private var current: DataSource? = null
     private var retained = false
@@ -103,7 +104,7 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
         if (authorization == null) {
             val other = upstream ?: run {
                 // Row 1987 review: thrown before the logged open, so said here.
-                timber.log.Timber.tag("Cloud").w("CLOUD_OPEN_FAIL not_resolved")
+                if (forPlayer) CloudPlayLog.notOpened("not_resolved")
                 throw IOException("cloud stream not resolved")
             }
             current = other
@@ -112,20 +113,22 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
         retained = RcloneDaemon.retainForStream()
         // The daemon (and so this serve) is gone: never dial a dead port (a ConnectException reads as «no internet»).
         if (!retained) {
-            timber.log.Timber.tag("Cloud").w("CLOUD_OPEN_FAIL daemon_gone")
+            if (forPlayer) CloudPlayLog.notOpened("daemon_gone")
             throw IOException("cloud stream ended")
         }
         current = loopback
         // The cloud itself is reached here, also when the cached start of a song runs out mid-read: the index's cloud
         // requests wait from here to the first bytes, and a failure says why in the shared log.
-        CloudStreams.beginPlayerOpen()
-        opening = true
+        if (forPlayer) {
+            CloudStreams.beginPlayerOpen()
+            opening = true
+        }
         val startedAt = System.currentTimeMillis()
         return try {
             loopback.open(dataSpec.withAdditionalHeaders(mapOf("Authorization" to authorization)))
         } catch (e: Throwable) {
             opened()
-            CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
+            if (forPlayer) CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
             throw e
         }
     }
@@ -158,8 +161,8 @@ class CloudLoopbackDataSource(private val upstream: DataSource?) : DataSource {
         }
     }
 
-    class Factory(private val upstream: DataSource.Factory? = null) : DataSource.Factory {
-        override fun createDataSource(): DataSource = CloudLoopbackDataSource(upstream?.createDataSource())
+    class Factory(private val upstream: DataSource.Factory? = null, private val forPlayer: Boolean = true) : DataSource.Factory {
+        override fun createDataSource(): DataSource = CloudLoopbackDataSource(upstream?.createDataSource(), forPlayer)
     }
 }
 

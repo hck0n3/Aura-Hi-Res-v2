@@ -427,7 +427,7 @@ constructor(
                             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                             .build(),
                     ),
-            )),
+            ), forPlayer = false),
         ) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
 
