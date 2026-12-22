@@ -9,17 +9,18 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 3. **El artista siempre aparece:** algunas canciones mostraban su duración en lugar del artista; las que ya tenías guardadas se corrigen solas.
 - 4. **Solo vídeos oficiales:** en la página del artista ya no salen vídeos con letra, solo de audio ni subidos por otras personas.
 - 5. **Artista más fiel:** se esconden los sencillos de otros artistas con el mismo nombre que YouTube Music mezcla, y las listas de vídeos con letra.
-- 6. **Foto de «Tu sonido de hoy» nítida:** la foto del artista del día ya no se ve pixelada; si no hay una foto grande, se muestra con otro diseño en vez de estirarse.
-- 7. **Importación de la nube:** aunque se corte varias veces por pasar a datos móviles, sigue por donde iba al volver al Wi-Fi.
-- 8. **Deshacer «No recomendar»:** el mismo botón de la página del artista lo quita y te devuelve tus me gusta, sus álbumes guardados y el seguimiento.
-- 9. **La búsqueda aprende de ti:** al escribir salen primero los artistas y búsquedas a los que más vuelves, aunque borres el historial.
-- 10. **Olvidar lo aprendido:** en Ajustes ▸ Privacidad puedes borrar lo que la búsqueda aprendió.
-- 11. **Tus avisos, en tu foto:** un punto dorado cuando hay algo nuevo, y la lista encima del menú de siempre. Se van solos en 24 horas.
-- 12. **Las notificaciones te llevan a su sitio:** si un artista estrena un disco, al tocar el aviso se abre ese disco, también con Aura cerrada.
-- 13. **Sin punto rojo fijo:** el de Transición suave ya no sale, y los avisos dejan de acumularse.
-- 14. **Tamaños que se adaptan a tu pantalla:** más contenido y portadas menos gigantes en plegables y tabletas, y mejor ajuste en móviles pequeños y grandes.
-- 15. **Plegable y tableta:** la página ocupa más y el reproductor menos; arrastra la barrita del centro para cambiarlo y tócala dos veces para volver al reparto normal.
-- 16. **Reproductor de la derecha:** tiene ahora el diseño nuevo del móvil, con todos sus botones.
+- 6. **Discografía guardada:** la discografía del artista ya no se vuelve a completar ni a reordenar cada vez que entras; solo se añade lo nuevo.
+- 7. **Foto de «Tu sonido de hoy» nítida:** la foto del artista del día ya no se ve pixelada; si no hay una foto grande, se muestra con otro diseño en vez de estirarse.
+- 8. **Importación de la nube:** aunque se corte varias veces por pasar a datos móviles, sigue por donde iba al volver al Wi-Fi.
+- 9. **Deshacer «No recomendar»:** el mismo botón de la página del artista lo quita y te devuelve tus me gusta, sus álbumes guardados y el seguimiento.
+- 10. **La búsqueda aprende de ti:** al escribir salen primero los artistas y búsquedas a los que más vuelves, aunque borres el historial.
+- 11. **Olvidar lo aprendido:** en Ajustes ▸ Privacidad puedes borrar lo que la búsqueda aprendió.
+- 12. **Tus avisos, en tu foto:** un punto dorado cuando hay algo nuevo, y la lista encima del menú de siempre. Se van solos en 24 horas.
+- 13. **Las notificaciones te llevan a su sitio:** si un artista estrena un disco, al tocar el aviso se abre ese disco, también con Aura cerrada.
+- 14. **Sin punto rojo fijo:** el de Transición suave ya no sale, y los avisos dejan de acumularse.
+- 15. **Tamaños que se adaptan a tu pantalla:** más contenido y portadas menos gigantes en plegables y tabletas, y mejor ajuste en móviles pequeños y grandes.
+- 16. **Plegable y tableta:** la página ocupa más y el reproductor menos; arrastra la barrita del centro para cambiarlo y tócala dos veces para volver al reparto normal.
+- 17. **Reproductor de la derecha:** tiene ahora el diseño nuevo del móvil, con todos sus botones.
 
 ## Beta 11
 
