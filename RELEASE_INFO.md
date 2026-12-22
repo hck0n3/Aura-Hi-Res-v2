@@ -11,6 +11,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 5. **Artista más fiel:** se esconden los sencillos de otros artistas con el mismo nombre que YouTube Music mezcla, y las listas de vídeos con letra.
 - 6. **Foto de «Tu sonido de hoy» nítida:** la foto del artista del día ya no se ve pixelada; si no hay una foto grande, se muestra con otro diseño en vez de estirarse.
 - 7. **Importación de la nube:** aunque se corte varias veces por pasar a datos móviles, sigue por donde iba al volver al Wi-Fi.
+- 8. **Deshacer «No recomendar»:** el mismo botón de la página del artista lo quita y te devuelve tus me gusta, sus álbumes guardados y el seguimiento.
 
 ## Beta 11
 
