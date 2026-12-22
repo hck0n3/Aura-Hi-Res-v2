@@ -8,7 +8,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Row 2103: what the user deletes on one paired device is deleted on the others, and no account brings it back. */
+/** Row 2113: what the user deletes on one paired device is deleted on the others, and no account brings it back. */
 class RemovedForGoodGuardTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -59,7 +59,7 @@ class RemovedForGoodGuardTest {
         val lists = body("syncSavedPlaylistsPage")
         assertTrue(lists.indexOf("removed.list(playlist.id)) continue") in 0 until lists.indexOf("database.insert(playlistEntity)"))
         assertTrue("with the app closed too", sync.contains("LibrarySyncAndroid.removedOnDevices(context)"))
-        assertTrue(source("devicesync/LibrarySyncAndroid.kt").contains("RemovedOnDevices.of(LibraryLedgerStore(ledgerFile(context, group)).load())"))
+        assertTrue(source("devicesync/LibrarySyncAndroid.kt").contains("RemovedOnDevices.of(LibraryLedgerStore(ledgerFile(context, roomDir(group))).load())"))
         val songs = body("executeSyncPlaylist")
         assertTrue("never one that is here, nor one added again on YouTube", songs.contains("it.id !in lost && it.id !in localIds && (removed.member("))
         assertTrue(songs.indexOf("removed.member(browseId, it.id) || removed.member(playlistId, it.id)") in 0 until songs.indexOf("val remoteIds = songs.map { it.id }"))

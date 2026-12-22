@@ -306,7 +306,7 @@ class ListenTogetherClient(
      * Row 744: Aura's rooms answer the upgrade to a room that no longer exists with HTTP 404 (400 for a malformed code), before any
      * handshake, so the server's `no_such_room` never arrives. For a held token that is the final answer to the resume: retrying
      * would only repeat it for the whole room window, and the token would be replayed again on every app start.
-     * Row 2101: the same for a code typed by hand, which used to be retried five times (31 s) before a vague failure.
+     * Row 2111: the same for a code typed by hand, which used to be retried five times (31 s) before a vague failure.
      */
     private suspend fun endResumeIfRoomIsGone(error: Exception): Boolean {
         if (!auraRooms() || roomTarget !is RoomTarget.Join) return false
@@ -342,7 +342,7 @@ class ListenTogetherClient(
      */
     private fun closeCurrentSocket(job: Job?) {
         val old = session
-        // Row 2101: at once, or a message sent right after this would still go out on the room being left.
+        // Row 2111: at once, or a message sent right after this would still go out on the room being left.
         session = null
         job?.cancel()
         launch { runCatching { old?.close() } }

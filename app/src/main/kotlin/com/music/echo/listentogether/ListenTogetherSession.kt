@@ -190,7 +190,7 @@ class ListenTogetherSession(
         data class Join(val roomCode: String) : QueuedRoomAction
     }
 
-    /** Row 2101: who this host blocked, by name; their requests to join are turned down without asking. */
+    /** Row 2111: who this host blocked, by name; their requests to join are turned down without asking. */
     var isBlocked: (String) -> Boolean = { false }
 
     private val _approvedSuggestions = MutableSharedFlow<TrackInfo>(extraBufferCapacity = 16)
@@ -210,7 +210,7 @@ class ListenTogetherSession(
         if (pump == null) {
             pump = launch { client.events.collect(::onEvent) }
         }
-        // Row 2101: a live socket never says «connected» twice, so opening the app again in a live room stayed on «connecting».
+        // Row 2111: a live socket never says «connected» twice, so opening the app again in a live room stayed on «connecting».
         if (client.isConnected) return
         if (client.isAuraRooms && client.roomTarget == null) {
             // Aura's rooms have no lobby socket: a connection only exists once there is a room to create or
@@ -230,7 +230,7 @@ class ListenTogetherSession(
     }
 
     /**
-     * Row 2101: in Aura's rooms a socket belongs to one room. Once the way into it is over (request cancelled or refused, removed from
+     * Row 2111: in Aura's rooms a socket belongs to one room. Once the way into it is over (request cancelled or refused, removed from
      * the room), keeping it open sent the next create or join to THAT room, and let its host still pull this device in.
      */
     private fun endAuraSocket() {
@@ -267,7 +267,7 @@ class ListenTogetherSession(
             _state.update { it.copy(pendingJoinCode = null, error = RoomCodes.NOT_AURA_CODE_ERROR) }
             return@launch
         }
-        // Row 2101: an invite opened while in a room. The same room: nothing to do. Another one: leave this one first.
+        // Row 2111: an invite opened while in a room. The same room: nothing to do. Another one: leave this one first.
         val current = _state.value.roomCode
         if (current != null && current.equals(code, ignoreCase = true)) return@launch
         if (current != null) leaveRoom().join()
@@ -528,7 +528,7 @@ class ListenTogetherSession(
             is ListenTogetherEvent.ClockReady -> _clockReadyCount.update { it + 1 }
 
             is ListenTogetherEvent.Disconnected -> {
-                // Row 2101: the late word of a socket this device let go of ([endAuraSocket]): no one is reconnecting it.
+                // Row 2111: the late word of a socket this device let go of ([endAuraSocket]): no one is reconnecting it.
                 if (event.willRetry && client.isAuraRooms && client.roomTarget == null) return
                 // Row 744: a client that gave up holds no token any more; the persisted one goes too, or every app start replays it.
                 if (!event.willRetry) tokenStore?.clear()
@@ -676,7 +676,7 @@ class ListenTogetherSession(
                             members = s.members.map { it.copy(isHost = it.userId == p.newHostId) },
                         )
                     if (!s.isHost || next.isHost) return@update next
-                    // Row 2101: this device led until now, so the room is where IT put it; following the state from before it
+                    // Row 2111: this device led until now, so the room is where IT put it; following the state from before it
                     // hosted (or none) paused the music and loaded another song.
                     val anchor = sentAnchor.get()
                     next.copy(

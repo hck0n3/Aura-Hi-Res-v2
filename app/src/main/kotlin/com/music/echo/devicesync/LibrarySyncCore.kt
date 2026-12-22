@@ -189,7 +189,7 @@ object LibrarySyncCore {
     }
 
     /**
-     * Row 2103 — the listens the user deleted here ([removed], [RemovedPlays]) as «gone» registers. Only what the room knows as a
+     * Row 2113 — the listens the user deleted here ([removed], [RemovedPlays]) as «gone» registers. Only what the room knows as a
      * listen and is really not here any more: one that was heard twice in the same second, or that arrived after a «clear all», stays.
      */
     fun playRemovalOps(removed: List<String>, current: Map<String, String>, ledger: Map<String, Reg>, now: Long): List<Reg> {
@@ -224,7 +224,7 @@ object LibrarySyncCore {
         val albums: List<Pair<String, AlbumMeta>> = emptyList(),
         val albumSaves: List<Pair<String, Boolean>> = emptyList(),
         val plays: List<Pair<String, Long>> = emptyList(),
-        /** Row 2103: listens taken out of the History on another device. Not in [removalCount]: only an explicit deletion sends one. */
+        /** Row 2113: listens taken out of the History on another device. Not in [removalCount]: only an explicit deletion sends one. */
         val playRemovals: List<Pair<String, Long>> = emptyList(),
         val pinUpserts: List<Pair<PinRef, PinMeta>> = emptyList(),
         val pinRemovals: List<PinRef> = emptyList(),

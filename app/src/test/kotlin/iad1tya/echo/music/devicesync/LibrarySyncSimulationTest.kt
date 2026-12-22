@@ -154,7 +154,7 @@ class LibrarySyncSimulationTest {
         val members = LinkedHashSet<Pair<String, String>>()
         val albums = HashMap<String, LibrarySyncCore.AlbumMeta>()
         val savedAlbums = HashSet<String>()
-        /** Row 2103: the History (song id, second), and what the user took out of it, as `RemovedPlays` keeps it. */
+        /** Row 2113: the History (song id, second), and what the user took out of it, as `RemovedPlays` keeps it. */
         val plays = LinkedHashSet<Pair<String, Long>>()
         private var removedPlays = listOf<String>()
 
@@ -1703,7 +1703,7 @@ class LibrarySyncSimulationTest {
         assertTrue((0 until 3).all { room.value("lk:w$it") == "0" })
     }
 
-    // ── row 2103: what is deleted on one device is deleted for good ───────────────────────────────────────────────────────────────
+    // ── row 2113: what is deleted on one device is deleted for good ───────────────────────────────────────────────────────────────
 
     @Test
     fun `a listen taken out of the History leaves it on the other device and does not come back`() {

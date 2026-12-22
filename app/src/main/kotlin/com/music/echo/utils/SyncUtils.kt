@@ -390,11 +390,11 @@ class SyncUtils @Inject constructor(
         return true
     }
 
-    /** Row 2103: what the user removed on any paired device; no pull brings it back. */
+    /** Row 2113: what the user removed on any paired device; no pull brings it back. */
     private suspend fun removedOnDevices() = iad1tya.echo.music.devicesync.LibrarySyncAndroid.removedOnDevices(context)
 
     /**
-     * Row 2103: the songs a WHOLE read of the account's list [browseId] did not have ([had] here, or lost in an earlier read), so one of
+     * Row 2113: the songs a WHOLE read of the account's list [browseId] did not have ([had] here, or lost in an earlier read), so one of
      * them that is there again was added again on YouTube. Returns the ones known before this read ([has]).
      */
     private fun noteLostSongs(browseId: String, had: Collection<String>, has: Collection<String>): Set<String> {
@@ -801,7 +801,7 @@ class SyncUtils @Inject constructor(
             try {
                 // Row 2091: deleted or un-saved in Aura moments ago; the account's list has not caught up yet.
                 if (AccountPush.suppressesRemotePlaylistSave(playlist.id)) continue
-                // Row 2103: deleted on another device; this account was never told (row 835).
+                // Row 2113: deleted on another device; this account was never told (row 835).
                 if (removed.list(playlist.id)) continue
                 if (suppressedIds.contains(playlist.id)) {
                     Timber.d("syncSavedPlaylists: skipping ${playlist.title} (${playlist.id}) — suppressed by user")
@@ -1236,7 +1236,7 @@ class SyncUtils @Inject constructor(
         // the same differential + batched-transaction logic as the old end-of-fetch pass; the
         // reconcile below needs the FULL remote list, so it still runs once after the last page.
         val now = LocalDateTime.now()
-        // Row 2103: unliked on another device, which does not touch THIS account (row 835): a like the account already had is that old
+        // Row 2113: unliked on another device, which does not touch THIS account (row 835): a like the account already had is that old
         // one and stays out; one that was not there at the last read is a new like made on YouTube.
         val removed = removedOnDevices()
         val hadBefore = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getStringSet(LIKED_CONFIRMED_KEY, null)
@@ -1652,7 +1652,7 @@ class SyncUtils @Inject constructor(
                             // An un-save that has not landed on the account yet must not be re-saved from its
                             // stale list (AccountPush).
                             if (AccountPush.suppressesRemotePlaylistSave(album.playlistId) || AccountPush.suppressesRemotePlaylistSave(album.id)) return@forEach
-                            // Row 2103: un-saved on another device; this account was never told (row 835).
+                            // Row 2113: un-saved on another device; this account was never told (row 835).
                             if (removed.album(album.id)) return@forEach
                             val dbAlbum = database.album(album.id).firstOrNull()
                             if (dbAlbum == null) {
@@ -2482,7 +2482,7 @@ class SyncUtils @Inject constructor(
                         localRows.map { it.song.id to it.map.setVideoId },
                         fetched.map { it.id to it.setVideoId },
                     )
-                    // Row 2103: and the songs another device took out of the list, which this account was never told about (row 835).
+                    // Row 2113: and the songs another device took out of the list, which this account was never told about (row 835).
                     // Never one the list has here, nor one the account had lost and has again: that one was added again on YouTube.
                     val removed = removedOnDevices()
                     val lost = noteLostSongs(browseId, had = localIds + removed.membersOf(browseId) + removed.membersOf(playlistId), has = fetched.map { it.id })

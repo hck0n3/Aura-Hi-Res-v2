@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Row 2102: the controls of the other device do not jump back, and its queue is seen, handed over and told as it will sound. */
+/** Row 2112: the controls of the other device do not jump back, and its queue is seen, handed over and told as it will sound. */
 class RemoteFollowTest {
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")

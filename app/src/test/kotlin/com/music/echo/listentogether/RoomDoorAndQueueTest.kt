@@ -13,7 +13,7 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
-/** Row 2101: getting into and out of a room, what the host approves, and a queue change that must not cut a guest's music. */
+/** Row 2111: getting into and out of a room, what the host approves, and a queue change that must not cut a guest's music. */
 class RoomDoorAndQueueTest {
     private val client =
         ListenTogetherClient(

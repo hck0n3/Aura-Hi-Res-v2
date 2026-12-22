@@ -24,7 +24,7 @@ class LibrarySyncAdapter(
     private val dislikes: DislikeStore,
     /** Row 584: the two places things are pinned (Biblioteca ▸ Fijados, «Fijadas en inicio»); null = pins are not synced (tests). */
     private val pins: PinsBackend? = null,
-    /** Row 2103: the listens deleted here, waiting to be told; null = none (tests). */
+    /** Row 2113: the listens deleted here, waiting to be told; null = none (tests). */
     private val removedPlays: RemovedPlays? = null,
 ): LibraryBackend {
     override fun removedPlays(): List<String> = removedPlays?.load().orEmpty()
@@ -279,7 +279,7 @@ class LibrarySyncAdapter(
             applied++
         }
 
-        // 6a. Row 2103: listens taken out of the History on another device.
+        // 6a. Row 2113: listens taken out of the History on another device.
         for ((songId, second) in plan.playRemovals) {
             val at = LocalDateTime.ofEpochSecond(second, 0, ZoneOffset.UTC)
             applied += database.syncDeletePlay(songId, at, at.plusSeconds(1))

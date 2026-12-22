@@ -73,7 +73,7 @@ class DeviceSyncClient(private val scope: CoroutineScope) {
                             messages.tryEmit(obj)
                         }
 
-                        // Row 2102: OkHttp calls onClosed only once BOTH sides have closed. Without this answer, a link the room closed
+                        // Row 2112: OkHttp calls onClosed only once BOTH sides have closed. Without this answer, a link the room closed
                         // still read «connected» until a ping failed (up to 50 s), and every order in between was lost.
                         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                             webSocket.close(1000, null)

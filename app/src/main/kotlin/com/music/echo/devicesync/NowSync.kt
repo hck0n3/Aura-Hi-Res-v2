@@ -24,7 +24,7 @@ object NowSync {
     fun durationLearned(lastPublishedDurationMs: Long, durationMs: Long): Boolean = lastPublishedDurationMs <= 0L && durationMs > 0L
 
     /**
-     * Row 2102: the indices of the queue in the order they will SOUND, up to [behind] before [cursor] and [ahead] after it, and where the
+     * Row 2112: the indices of the queue in the order they will SOUND, up to [behind] before [cursor] and [ahead] after it, and where the
      * cursor is among them. [next]/[previous] walk the timeline (-1 at its ends) and follow the shuffle: in the list's own order, the
      * device that took a shuffled queue over went on with other songs.
      */
@@ -39,7 +39,7 @@ object NowSync {
     data class MirrorEdit(val keep: Int, val remove: Int, val add: Int)
 
     /**
-     * Row 2102: the songs after the current one HERE ([local]) against what the other device says will sound ([report], a window: its queue
+     * Row 2112: the songs after the current one HERE ([local]) against what the other device says will sound ([report], a window: its queue
      * may go on). Null when they already agree. What follows the window's last song here is kept, unless the report is [complete]:
      * then the queue really ends there (songs were taken out of it).
      */

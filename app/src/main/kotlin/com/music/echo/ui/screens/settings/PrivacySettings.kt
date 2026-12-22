@@ -95,7 +95,7 @@ fun PrivacySettings(
                         showClearListenHistoryDialog = false
                         database.query {
                             clearListenHistory()
-                            // Row 2103: the other devices empty their History too.
+                            // Row 2113: the other devices empty their History too.
                             iad1tya.echo.music.devicesync.RemovedPlays.of(context.filesDir).all(java.time.LocalDateTime.now())
                             iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("history")
                             clearPlayOutcomes()

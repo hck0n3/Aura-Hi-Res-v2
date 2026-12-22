@@ -418,7 +418,7 @@ test("the wire layer maps the app's spelling both ways", async () => {
   assert.equal(toWire({ t: "host_changed", hostId: "H", username: "N" }).payload.newHostName, "N");
 });
 
-// ── row 2100: what a drop, a new host or a second join used to break ─────────────────────────────────────────────────────────
+// ── row 2110: what a drop, a new host or a second join used to break ─────────────────────────────────────────────────────────
 
 test("whoever is already inside cannot become a request at the door of their own room", async () => {
   const { h, created } = await host();
