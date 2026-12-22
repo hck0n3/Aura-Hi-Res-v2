@@ -52,6 +52,7 @@ class CloudLibraryIndexTest {
         assertEquals("the title track", "Innuendo" to "Queen", named("Queen/Innuendo/Queen - Innuendo.mp3"))
         assertEquals("Thriller - 01 - Beat It" to "Michael Jackson", named("Michael Jackson/Thriller/Thriller - 01 - Beat It.mp3", known = listOf("Michael Jackson")))
         assertEquals("nobody known yet: not the album's name", "Thriller - Live" to null, named("Michael Jackson/Thriller/Thriller - Live.mp3"))
+        assertEquals("a band named with a common word", "Uno" to "Roxy Music", named("Mi música/Roxy Music/Uno - Roxy Music.mp3"))
         assertEquals("under the general music folder it is the artist", "Uno" to "Ana", named("MUSICA/Ana/Ana - Uno.mp3"))
         assertEquals("the title is tagged, the artist only in the name", "Free" to "Chino monte", named("MUSICA/CHINO MONTE/FEELING FREE - Chino monte.mp3", CloudTags(title = "Free")))
         // The owner's own folder (2026-12-22).

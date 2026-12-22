@@ -334,14 +334,17 @@ object CloudTagFallback {
         return Named(title, artistFolder?.let(known::get))
     }
 
-    /** Folders that hold music of anybody: they are no artist, and a folder inside them is not an album of theirs. */
-    private val GENERIC_FOLDER = Regex(
-        "(?:^| )(?:musicas?|music|musik|musique|canciones|songs?|audios?|mp3|flac|descargas|downloads?|artistas?|artists?|albums?|albumes|discos|discografias?|varios|various)(?: |$)",
-    )
+    /**
+     * Folders that hold music of anybody (every word of the name says so: «Mi música», not «Roxy Music»): they are no artist, and a
+     * folder inside them is not an album of theirs.
+     */
+    private const val GENERIC_WORD =
+        "(?:musicas?|music|musik|musique|canciones|songs?|audios?|mp3|flac|descargas|downloads?|artistas?|artists?|albums?|albumes|discos|discografias?|varios|various|mis?|my|de|y|and)"
+    private val GENERIC_FOLDER = Regex("$GENERIC_WORD(?: $GENERIC_WORD)*")
 
     /** The folder above and the file's own, folded, without the generic ones. */
     private fun foldersOf(record: CloudFileRecord): List<String> =
-        record.folder.split('/').takeLast(2).map(CloudWebLookup::fold).filter { it.isNotEmpty() && !GENERIC_FOLDER.containsMatchIn(it) }
+        record.folder.split('/').takeLast(2).map(CloudWebLookup::fold).filter { it.isNotEmpty() && !GENERIC_FOLDER.matches(it) }
 
     /**
      * Whether [artist] is one [named] may have given this file when less of the cloud was known (its folder or an end of its name):

@@ -144,7 +144,7 @@ class CloudWebInfoAndShareTest {
         // No network or Deezer down: a few lookups with no answer end the pass; mobile data meanwhile too.
         assertTrue(indexer.contains("if (failedInARow >= MAX_FAILED_IN_A_ROW) break"))
         assertTrue(indexer.contains("if (done % CHECK_NETWORK_EVERY == 0 && done > 0 && !stillUnmetered()) break"))
-        assertTrue("carried from run to run", indexer.contains("previous?.web, previous?.webFor,"))
+        assertTrue("carried from run to run", indexer.contains("(previous ?: moved[id])?.web, (previous ?: moved[id])?.webFor,"))
     }
 
     @Test
