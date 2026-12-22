@@ -809,13 +809,15 @@ internal fun AuraCollectionHeader(
         // Row 1030: BitChord's release header for a list that lives on this device — its pair Play · Aleatorio; Search and
         // ⋯ are in the top bar's pill.
         val playedForStart = rememberPlayedShuffleSet(contextId)
+        val startShuffle: (Boolean) -> Unit = { resetMemory ->
+            auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)
+        }
         val onShuffleClick = rememberShuffleMemoryPrompt(
             contextId = contextId,
             playedCount = songs.count { it.id in playedForStart },
             totalCount = songs.size,
-        ) { resetMemory ->
-            auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)
-        }
+            onShuffle = startShuffle,
+        )
         val meta = listOfNotNull(
             pluralStringResource(countPlural, songs.size, songs.size),
             likeLength.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) },
@@ -844,13 +846,24 @@ internal fun AuraCollectionHeader(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    AuraReleasePill(
-                        icon = AuraIcons.Shuffle,
-                        label = stringResource(R.string.shuffle),
-                        filled = false,
-                        onClick = onShuffleClick,
+                    AuraCollectionShuffleChoice(
+                        contextId = contextId,
+                        queueTitle = queueTitle,
+                        songs = songs,
+                        played = playedForStart,
+                        onShuffleClick = onShuffleClick,
+                        startShuffle = startShuffle,
                         modifier = Modifier.weight(1f),
-                    )
+                    ) { onClick, busy, buttonModifier ->
+                        AuraReleasePill(
+                            icon = AuraIcons.Shuffle,
+                            label = stringResource(R.string.shuffle),
+                            filled = false,
+                            onClick = onClick,
+                            busy = busy,
+                            modifier = buttonModifier,
+                        )
+                    }
                 },
                 below = if (contextId != null) {
                     {
@@ -931,21 +944,34 @@ internal fun AuraCollectionHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val playedForStart = rememberPlayedShuffleSet(contextId)
+            val startShuffle: (Boolean) -> Unit = { resetMemory ->
+                auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)
+            }
             val onShuffleClick = rememberShuffleMemoryPrompt(
                 contextId = contextId,
                 playedCount = songs.count { it.id in playedForStart },
                 totalCount = songs.size,
-            ) { resetMemory ->
-                auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)
-            }
-
-            AuraHeaderButton(
-                icon = AuraIcons.Shuffle,
-                label = stringResource(R.string.shuffle),
-                onClick = onShuffleClick,
-                accent = false,
-                modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
+                onShuffle = startShuffle,
             )
+
+            AuraCollectionShuffleChoice(
+                contextId = contextId,
+                queueTitle = queueTitle,
+                songs = songs,
+                played = playedForStart,
+                onShuffleClick = onShuffleClick,
+                startShuffle = startShuffle,
+                modifier = Modifier.weight(1f),
+            ) { onClick, busy, buttonModifier ->
+                AuraHeaderButton(
+                    icon = AuraIcons.Shuffle,
+                    label = stringResource(R.string.shuffle),
+                    onClick = onClick,
+                    accent = false,
+                    busy = busy,
+                    modifier = buttonModifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+                )
+            }
             AuraHeaderButton(
                 icon = AuraIcons.Play,
                 label = stringResource(R.string.play),

@@ -1196,6 +1196,9 @@
     <string name="shuffle_plain_desc">Tu lista en orden aleatorio: suena cada canción una vez antes de repetir</string>
     <string name="smart_mix">Mezcla inteligente</string>
     <string name="smart_mix_desc">Aleatorio con canciones nuevas que encajan con esta lista</string>
+    <string name="suggestion_reason">Parecida a «%1$s»</string>
+    <string name="suggestion_hidden">Ya no se sugerirá para esta lista</string>
+    <string name="suggestion_preview">Escuchar sin tocar la cola</string>
     <string name="smart_mix_suggestion">Sugerencia</string>
     <string name="smart_mix_add">Añadir a %1$s</string>
     <string name="smart_mix_added">Añadida a %1$s</string>
@@ -1206,6 +1209,8 @@
     <string name="smart_mix_started">Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.</string>
     <string name="smart_mix_all_heard">Mezcla inteligente: ya escuchaste toda la lista, así que suenan canciones nuevas que encajan con ella. Van marcadas en la cola.</string>
     <!-- Dueño 2026-12-16, diseño B: el primer toque en «Aleatorio» compara los dos modos una vez (registro 1391). -->
+    <string name="smart_mix_started_short">Mezcla inteligente: las canciones nuevas van marcadas en la cola.</string>
+    <string name="smart_mix_all_heard_short">Ya escuchaste todas: suenan canciones nuevas que encajan.</string>
     <string name="smart_mix_intro_title">¿Qué cambia frente al aleatorio?</string>
     <plurals name="smart_mix_intro_shuffle">
         <item quantity="one">Solo tu %d canción, en orden al azar.</item>

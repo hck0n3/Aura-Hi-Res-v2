@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
@@ -313,6 +314,9 @@ fun AuraLocalPlaylistScreen(
     ) { mutableStateListOf<String>() }
     val enhancedNow = enhanced && editable && !isSearching && !inSelectMode
     val enhanceSuggestions = if (enhancedNow) viewModel.sheetSuggestedSongs.collectAsState().value else emptyList()
+    // Row 2080: the previewed row goes away with the view (or the footer); its preview must not go on with nothing to stop it.
+    LaunchedEffect(enhancedNow) { previewController.stop() }
+    val suggestionReasons by viewModel.suggestionReasons.collectAsState()
     val smartMixBuilding by viewModel.smartMixBuilding.collectAsState()
 
     // Row 427: a playlist the user follows gets YouTube's related shelf as its footer (an owned one gets suggested songs).
@@ -895,6 +899,20 @@ fun AuraLocalPlaylistScreen(
                             onSortTypeChange = onSortTypeChange,
                             onSortDescendingChange = onSortDescendingChange,
                             trailing = {
+                                // Row 2080: «Mejorar» hides the footer, and with it its refresh button.
+                                if (enhancedNow) {
+                                    AuraDrawableIconButton(
+                                        painterId = R.drawable.refresh,
+                                        contentDescription = stringResource(R.string.refresh),
+                                        onClick = {
+                                            ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH)
+                                            previewController.stop()
+                                            viewModel.refreshSuggestions()
+                                        },
+                                        size = 18.dp,
+                                        tint = AuraPalette.Teal,
+                                    )
+                                }
                                 if (editable) {
                                     AuraDrawableIconButton(
                                         painterId = if (locked) R.drawable.lock else R.drawable.lock_open,
@@ -1213,12 +1231,17 @@ fun AuraLocalPlaylistScreen(
             }
             segment.suggestion?.let { enhanceVisible.getOrNull(it) }?.let { suggestion ->
                 item(key = "aura_lp_enhance_${suggestion.id}", contentType = "aura_lp_enhance") {
+                    LaunchedEffect(suggestion.id) { viewModel.onSuggestionsSeen(listOf(suggestion.id)) }
                     AuraEnhanceSuggestionRow(
                         song = suggestion,
                         showDivider = segment.end < rows.size,
                         isActive = suggestion.id == mediaMetadata?.id,
                         isPlaying = isPlaying,
                         isTvOrCar = isTvOrCar,
+                        reasonTitle = suggestionReasons[suggestion.id],
+                        previewing = previewController.currentPreviewId == suggestion.id,
+                        previewLoading = previewController.isLoading,
+                        onPreview = { previewController.toggle(suggestion.id) },
                         onPlay = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_PLAY)
                             previewController.stop()
@@ -1231,6 +1254,7 @@ fun AuraLocalPlaylistScreen(
                         },
                         onAdd = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_ADD)
+                            if (previewController.currentPreviewId == suggestion.id) previewController.stop()
                             enhanceGone += suggestion.id
                             // The row leaves and the song lands at the end of the list, off screen: say it was added.
                             viewModel.addLocalSongs(listOf(suggestion.id)) { added ->
@@ -1244,6 +1268,20 @@ fun AuraLocalPlaylistScreen(
                             enhanceGone += suggestion.id
                             // Left out for the session and its place refilled from the same pool (no refresh needed).
                             viewModel.dismissSuggestion(suggestion.id)
+                            if (previewController.currentPreviewId == suggestion.id) previewController.stop()
+                            // Row 2080: it is remembered for this list, so a slip of the finger can be taken back.
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.suggestion_hidden),
+                                    actionLabel = context.getString(R.string.undo),
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    enhanceGone -= suggestion.id
+                                    viewModel.undoDismissSuggestion(suggestion.id)
+                                }
+                            }
                         },
                         modifier = Modifier.animateItem(),
                     )
@@ -2053,6 +2091,12 @@ private fun AuraEnhanceSuggestionRow(
     onPlay: () -> Unit,
     onAdd: () -> Unit,
     onHide: () -> Unit,
+    /** Row 2080: the list's song this one is related to; null = not known, and nothing is said. */
+    reasonTitle: String?,
+    previewing: Boolean,
+    previewLoading: Boolean,
+    /** Row 2080: the artwork plays a preview without touching the queue, as in «Canciones sugeridas». */
+    onPreview: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AuraAppleListRowFrame(
@@ -2061,13 +2105,15 @@ private fun AuraEnhanceSuggestionRow(
         modifier = modifier.background(AuraPalette.Teal.copy(alpha = 0.08f)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+            Box {
             AuraSongRow(
                 title = song.song.title,
                 subtitle = song.artists.joinToString { it.name },
                 thumbnailUrl = song.song.thumbnailUrl,
                 seed = song.id,
-                isActive = isActive,
-                isPlaying = isPlaying,
+                isActive = isActive || previewing,
+                isPlaying = if (previewing) !previewLoading else isPlaying,
                 explicit = song.song.explicit,
                 artworkSize = auraAppleArtworkWidth(song.song.isVideo),
                 artworkRatio = auraAppleArtworkRatio(song.song.isVideo),
@@ -2076,8 +2122,30 @@ private fun AuraEnhanceSuggestionRow(
                 showQualityBadge = false,
                 appleLayout = true,
                 onClick = onPlay,
-                modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
+                modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
             )
+            // Not on TV: an extra stop for the remote on every row.
+            if (!isTvOrCar) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .size(width = auraAppleArtworkWidth(song.song.isVideo), height = 50.dp)
+                        .clip(AuraShapes.Artwork)
+                        .clickable(onClickLabel = stringResource(R.string.suggestion_preview), onClick = onPreview),
+                )
+            }
+            }
+            if (reasonTitle != null) {
+                Text(
+                    text = stringResource(R.string.suggestion_reason, reasonTitle),
+                    style = AuraType.QualityBadge,
+                    color = AuraPalette.Teal,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.padding(start = auraAppleDividerInset(song.song.isVideo, null), bottom = 6.dp),
+                )
+            }
+            }
             AuraIconButton(
                 icon = AuraIcons.Plus,
                 contentDescription = stringResource(R.string.add_to_playlist),
