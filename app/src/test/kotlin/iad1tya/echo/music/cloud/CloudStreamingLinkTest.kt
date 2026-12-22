@@ -73,6 +73,8 @@ class CloudStreamingLinkTest {
         val liked = song("aaaaaaaaaa1", "Grave Robber")
         val same = song(cloudA, "Grave Robber", 201)
         assertEquals(listOf("aaaaaaaaaa1"), CloudArtistLibrary.merge(listOf(liked), listOf(same), { it.id == "aaaaaaaaaa1" }) { it }.map { it.id })
+        val twice = listOf(same, song(cloudB, "Grave Robber", 201))
+        assertEquals(listOf("aaaaaaaaaa1"), CloudArtistLibrary.merge(listOf(liked), twice, { it.id == "aaaaaaaaaa1" }) { it }.map { it.id })
     }
 
     @Test

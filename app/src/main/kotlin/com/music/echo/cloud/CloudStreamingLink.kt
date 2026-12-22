@@ -115,13 +115,14 @@ internal object CloudArtistLibrary {
         // A copy downloaded to the phone plays without network: it stays, and its twin of the cloud goes.
         val worse = BestSourcePolicy.bestTwins(candidates).entries
             .mapTo(HashSet()) { (id, best) -> if (downloaded(all.getValue(id)) && !downloaded(all.getValue(best))) best else id }
-        // The same file in two folders of the cloud.
+        val offline = candidates.filter { it.id !in worse && it.source != BestSourcePolicy.Source.CLOUD && downloaded(all.getValue(it.id)) }
+        // The same file in two folders of the cloud (or beside its downloaded copy).
         val twice = candidates.filter { it.source == BestSourcePolicy.Source.CLOUD && it.id !in worse }
             .groupBy { NoRepeatKey.normalizeTitle(it.title) }.values
             .flatMapTo(HashSet()) { group ->
                 val kept = ArrayList<BestSourcePolicy.Candidate>()
                 group.sortedBy(BestSourcePolicy::rank).mapNotNull { c ->
-                    if (kept.any { BestSourcePolicy.sameSong(it, c) }) c.id else null.also { kept += c }
+                    if ((offline + kept).any { BestSourcePolicy.sameSong(it, c) }) c.id else null.also { kept += c }
                 }
             }
         return all.filterKeys { it !in worse && it !in twice }.values.toList()
