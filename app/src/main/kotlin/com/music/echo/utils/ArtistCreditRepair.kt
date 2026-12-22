@@ -61,7 +61,8 @@ object ArtistCreditRepair {
     /**
      * Asks about [ids], [BATCH] at a time. One song YouTube does not know makes it refuse the whole list (404, checked 2026-12-22):
      * then each half is asked apart, down to that song. A refusal is only believed once YouTube has answered something in this run
-     * (else [CONTROL_ID] is asked first): when it refuses everything, no song is blamed. Any other failure (no network, a busy
+     * (else [CONTROL_ID] is asked first), and a song is only given up when YouTube answers something after refusing it (else
+     * [CONTROL_ID] is asked at the end): when it refuses everything, no song is blamed. Any other failure (no network, a busy
      * server) ends the run, and so do [MAX_REQUESTS] requests: the next start goes on.
      */
     suspend fun ask(
@@ -71,9 +72,13 @@ object ArtistCreditRepair {
     ): Answer {
         val songs = ArrayList<SongItem>()
         val answered = HashSet<String>()
+        val refused = HashSet<String>()
         val pending = ArrayDeque(ids.chunked(BATCH))
         var requests = 0
         var answers = false
+        suspend fun controlAnswers(): Boolean = request(listOf(CONTROL_ID)).isSuccess.also {
+            if (!it) Timber.tag("ArtistCreditRepair").w("ARTIST_CREDIT_REPAIR control refused after %d requests", requests)
+        }
         while (pending.isNotEmpty() && requests < MAX_REQUESTS) {
             val asked = pending.removeFirst()
             val result = request(asked)
@@ -83,16 +88,19 @@ object ArtistCreditRepair {
                 answers = true
                 songs += result.getOrThrow()
                 answered += asked
+                answered += refused
+                refused.clear()
                 continue
             }
             if (!isRefusal(error)) break
             if (!answers) {
-                if (request(listOf(CONTROL_ID)).isFailure) break
+                if (!controlAnswers()) break
                 requests++
                 answers = true
             }
-            if (asked.size == 1) answered += asked else pending.addAll(0, asked.chunked((asked.size + 1) / 2))
+            if (asked.size == 1) refused += asked else pending.addAll(0, asked.chunked((asked.size + 1) / 2))
         }
+        if (refused.isNotEmpty() && controlAnswers()) answered += refused
         return Answer(songs, answered)
     }
 
