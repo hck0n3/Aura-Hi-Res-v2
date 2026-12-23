@@ -196,15 +196,30 @@ def release_years(node):
     return years
 
 
+def browsed(**body):
+    """None when YouTube does not answer: that says nothing about the artist."""
+    for _ in range(3):
+        answer = json.loads(music("browse", **body))
+        if answer:
+            return answer
+    return None
+
+
 def sang_before_ai(artist):
-    """Its page shows only the newest releases: the older ones are behind the «More» of each shelf."""
-    answer = json.loads(music("browse", browseId=artist))
+    """Its page shows only the newest releases: the older ones are behind the «More» of each shelf. True too when they cannot be read:
+    nobody is called AI without looking."""
+    answer = browsed(browseId=artist)
+    if answer is None:
+        return True
     years = release_years(answer)
     for shelf in rows(answer, "musicCarouselShelfRenderer"):
         for button in rows(shelf.get("header", {}), "buttonRenderer"):
             more = button.get("navigationEndpoint", {}).get("browseEndpoint", {})
             if more.get("browseId", "").startswith("MPAD"):
-                years += release_years(json.loads(music("browse", browseId=more["browseId"], params=more.get("params", ""))))
+                older = browsed(browseId=more["browseId"], params=more.get("params", ""))
+                if older is None:
+                    return True
+                years += release_years(older)
     return min(years, default=FIRST_AI_YEAR) < FIRST_AI_YEAR
 
 

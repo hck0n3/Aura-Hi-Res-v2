@@ -150,7 +150,7 @@ object AiPlaylistGenerator {
      */
     internal const val GATE_WAIT_MS = 2_500L
 
-    /** Row 2210: the most the steps of one search wait for the AI notes, all together; always inside [SEARCH_STEPS_BUDGET_MS]. */
+    /** Row 2215: the most the steps of one search wait for the AI notes, all together; always inside [SEARCH_STEPS_BUDGET_MS]. */
     private const val AI_NOTES_STEPS_WAIT_MS = 3_000L
 
     /** Row 2140: with the artists already known, the most the search waits for the AI notes; always inside [GATE_WAIT_MS]. */
@@ -1192,7 +1192,7 @@ object AiPlaylistGenerator {
         // por título normalizado + artista principal hace que dos subidas de la misma canción cuenten
         // como una sola candidata, dejando sitio real para el resto de la cola.
         val seenTitles = HashSet<String>()
-        // Row 2210 (owner 2026-12-23: «que meta lo mínimo posible» of AI music): YouTube is asked about each song as it is found, and
+        // Row 2215 (owner 2026-12-23: «que meta lo mínimo posible» of AI music): YouTube is asked about each song as it is found, and
         // [dropAi] takes the marked ones out between the steps, so the next sources fill their place with songs made by people. An
         // artist he named is never judged, nor a request that asks for AI music.
         val aiWanted = context == null || iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)
@@ -1531,7 +1531,7 @@ object AiPlaylistGenerator {
             val placeWords = qualifiers.filter { MusicRequestRegion.isRegionWord(it) }
             val subWords = qualifiers.filterNot { MusicRequestRegion.isRegionWord(it) }
             if (subWords.isNotEmpty() && placeWords.isNotEmpty()) {
-                // Row 2210: only those still here; the AI ones that left prove nothing.
+                // Row 2215: only those still here; the AI ones that left prove nothing.
                 fun verified(): Int = pool.count { it.id in styleVerified }
                 dropAiBetweenSteps()
                 if (verified() < target) styleLists(subWords)
@@ -1827,7 +1827,7 @@ object AiPlaylistGenerator {
             }
         }
         checkEachSong(GATE_WAIT_MS)
-        // Row 2210: the few songs made by people were not what he asked for: the AI ones go through the same checks.
+        // Row 2215: the few songs made by people were not what he asked for: the AI ones go through the same checks.
         if (pool.isEmpty() && aiLeftOut.isNotEmpty()) {
             onlyAiWasFound()
             // With years asked, their check needs the time that is left of [MUSIC_REQUEST_SEARCH_BUDGET_MS].
@@ -1861,7 +1861,7 @@ object AiPlaylistGenerator {
             pool.clear()
             pool.addAll(byYear)
         }
-        // Row 2210: a song YouTube said nothing about yet goes after those it answered for (where the years do not set the order).
+        // Row 2215: a song YouTube said nothing about yet goes after those it answered for (where the years do not set the order).
         if (!aiWanted && effectiveSolo == null && !newestFirst && eraRange == null) {
             val known = iad1tya.echo.music.reco.AiMusic.current()
             pool.sortBy { if (known.isAnswered(iad1tya.echo.music.reco.AiMusic.track(it))) 0 else 1 }
