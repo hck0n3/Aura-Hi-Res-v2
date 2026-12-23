@@ -73,7 +73,7 @@ class AuraNewDesignTidalGeometryTest {
     fun `row 2090 - no hole anywhere in the player pane of a foldable or a tablet, in any posture`() {
         // The owner's Fold open and upright, tablets on their side and upright, a small tablet, a desktop window.
         for ((w, h) in listOf(832 to 750, 750 to 832, 1280 to 800, 800 to 1280, 1480 to 924, 924 to 1480, 600 to 960, 1920 to 1080)) {
-            val width = auraWidePlayerPaneWidth(w.dp, h.dp, 52.dp)
+            val width = auraWidePlayerPaneWidth(w.dp, h.dp, 52.dp, 114.dp)
             for (video in listOf(false, true)) {
                 val l = pane(width, h.dp, video = video)
                 val what = "$w x $h video=$video: $l"
@@ -94,6 +94,10 @@ class AuraNewDesignTidalGeometryTest {
         near(86f, lyrics.slotTop)
         near(0f, lyrics.spareHeight)
         near(1191f, lyrics.end())
+        // The last song with no lyrics card: nothing to show there, so the blocks share the room and nothing is left blank under them.
+        val last = auraPanePlayerLayout(300.dp, 743.dp, 86.dp, 20.dp, 64.dp, 99.dp, 15.dp, lyricsOpen = false, canFillSpare = false)
+        assertEquals(0.dp, last.spareHeight)
+        assertTrue("$last", last.coverToTitle <= 28.dp)
         // Dragged wide on a short window: the cover gives way, the buttons stay above the docked row.
         val short = pane(620.dp, 700.dp)
         near(611f, short.end())

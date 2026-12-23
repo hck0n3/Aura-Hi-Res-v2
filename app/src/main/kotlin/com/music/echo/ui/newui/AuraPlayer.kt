@@ -467,9 +467,11 @@ private fun AuraPlayerShape(
     }
     val shufflePlayedIds = rememberPlayedShuffleSet(shuffleContextId)
     val smartMixSource = rememberSmartMixSource(queueWindowsForShuffle)
-    val playingWindowIndex by playerConnection.currentWindowIndex.collectAsState()
-    // Row 2090: whether the split pane has a next song to show under its controls.
-    val paneHasNext = playingWindowIndex in 0 until queueWindowsForShuffle.lastIndex
+    // Row 2090: whether the split pane has a next song to show under its controls. Derived: a track change alone recomposes nothing.
+    val playingWindowIndex = playerConnection.currentWindowIndex.collectAsState()
+    val paneHasNext by remember(queueWindowsForShuffle) {
+        derivedStateOf { playingWindowIndex.value in 0 until queueWindowsForShuffle.lastIndex }
+    }
     val onShuffleWithMemory = rememberShuffleMemoryPrompt(
         contextId = shuffleContextId,
         playedCount = shuffleQueueIds.count { it in shufflePlayedIds },
@@ -4260,10 +4262,10 @@ private fun AuraPlayerShape(
                                 coverRoom = TIDAL_COVER_SHADOW_ROOM,
                                 transportHeight = transportHeight,
                                 // Row 1998: with the chips row under the artist (AuraChip: 26 dp around its line).
-                                titleRowHeight = maxOf(TIDAL_TITLE_ROW_HEIGHT, titleRowHeight) +
-                                    maxOf(AuraSpacing.MinTouchTarget, with(tidalDensity) { AuraType.Chip.lineHeight.toDp() } + 26.dp),
+                                titleRowHeight = auraPaneTitleRowHeight(tidalDensity),
                                 timesLineHeight = timesLineHeight,
                                 lyricsOpen = showInlineLyrics,
+                                canFillSpare = paneHasNext || lyricsUnderCover && !showVideoSurface,
                                 video = showVideoSurface,
                             )
                         } else {
@@ -4286,7 +4288,7 @@ private fun AuraPlayerShape(
                     if (tidalLayout != null) {
                         // Row 2090: a tall split pane's rest holds the next songs; after the last one the lyrics card rises into it (on
                         // screen from the start, so its lyrics are live without a scroll).
-                        val lyricsCardRaised = if (lyricsCardShown && !paneHasNext) tidalLayout.spareHeight else 0.dp
+                        val lyricsCardRaised = if (inSplitPane && lyricsCardShown && !paneHasNext) tidalLayout.spareHeight else 0.dp
                         val lyricsCardPageHeight = maxHeight - lyricsCardRaised
                         val lyricsCardRevealPx = if (lyricsCardRaised > 0.dp) 0 else with(LocalDensity.current) { AURA_LYRICS_CARD_REVEAL.roundToPx() }
                         // The card's lyrics (and their clock) only once a good part of the card is on screen, the player is fully
@@ -4336,7 +4338,7 @@ private fun AuraPlayerShape(
                                 // Never scrolled by itself: every drag stays the page's, the queue's and the sheet's (rows 390, 1196).
                                 if (tidalLayout.spareHeight > lyricsCardRaised) {
                                     AuraWideQueuePane(
-                                        upNextOnly = paneHasNext,
+                                        upNextOnly = true,
                                         scrollable = false,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -5776,6 +5778,8 @@ internal fun auraPanePlayerLayout(
     titleRowHeight: Dp,
     timesLineHeight: Dp,
     lyricsOpen: Boolean,
+    /** Whether there is a next song, or a lyrics card, for the room left; without either the blocks share it. */
+    canFillSpare: Boolean = true,
     /** A 16:9 card holds the cover's place: only its own height is taken. */
     video: Boolean = false,
 ): AuraTidalPlayerLayout {
@@ -5785,7 +5789,7 @@ internal fun auraPanePlayerLayout(
     val artHeight = if (video) paneWidth * NEW_DESIGN_VIDEO_WIDTH * 9f / 16f else paneWidth - TidalPlayerMetrics.SideMargin * 2
     val coverSize = minOf(artHeight, bodyHeight - coverTop - coverRoom - controls).coerceAtLeast(0.dp)
     val rest = (bodyHeight - coverTop - coverSize - coverRoom - controls).coerceAtLeast(0.dp)
-    val spare = if (!lyricsOpen && rest >= AURA_PANE_SPARE_MIN) rest else 0.dp
+    val spare = if (!lyricsOpen && canFillSpare && rest >= AURA_PANE_SPARE_MIN) rest else 0.dp
     // Over the cover, under it, over the timeline, over the transport and under it.
     val share = if (lyricsOpen || spare > 0.dp) 0.dp else rest / 5
     val slotTop = (if (lyricsOpen) headerBottom else coverTop + share - coverRoom).coerceAtLeast(0.dp)
@@ -5801,6 +5805,20 @@ internal fun auraPanePlayerLayout(
         spareHeight = spare,
     )
 }
+
+/** The split pane's title, artist and chips rows (AuraChip: 26 dp around its line) at the user's font scale. */
+@Composable
+private fun auraPaneTitleRowHeight(density: androidx.compose.ui.unit.Density): Dp = with(density) {
+    maxOf(
+        TIDAL_TITLE_ROW_HEIGHT,
+        AuraType.NewDesignPlayerTitle.lineHeight.toDp() + TIDAL_TITLE_TO_ARTIST + AuraType.NewDesignPlayerArtist.lineHeight.toDp(),
+    ) + maxOf(AuraSpacing.MinTouchTarget, AuraType.Chip.lineHeight.toDp() + 26.dp)
+}
+
+/** Everything written under the split pane's cover, for the pane's width ([auraWidePlayerPaneWidth]): 114 dp at font scale 1.0. */
+@Composable
+internal fun auraPaneTextHeight(density: androidx.compose.ui.unit.Density): Dp =
+    auraPaneTitleRowHeight(density) + maxOf(TIDAL_TIMES_HEIGHT, with(density) { AuraType.NewDesignTimecode.lineHeight.toDp() })
 
 /** The least room worth filling under the split pane's controls: a heading and most of two songs. */
 internal val AURA_PANE_SPARE_MIN = 120.dp

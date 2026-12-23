@@ -492,11 +492,13 @@ class AuraNewDesignPlayerGuardTest {
         val player = main("ui/newui/AuraPlayer.kt")
         val branch = player.substringAfter("val tidalLayout = if (newDesignPlayer) {")
         assertTrue(branch.contains("if (inSplitPane) {\n                            auraPanePlayerLayout("))
-        // After the last song the lyrics card rises into that room, or the queue shows where it ends: never a hole.
-        assertTrue(branch.contains("val lyricsCardRaised = if (lyricsCardShown && !paneHasNext) tidalLayout.spareHeight else 0.dp"))
+        // After the last song the lyrics card rises into that room; without a card the blocks share it.
+        assertTrue(branch.contains("canFillSpare = paneHasNext || lyricsUnderCover && !showVideoSurface,"))
+        assertTrue("a track change alone recomposes nothing", player.contains("derivedStateOf { playingWindowIndex.value in 0 until queueWindowsForShuffle.lastIndex }"))
+        assertTrue(branch.contains("val lyricsCardRaised = if (inSplitPane && lyricsCardShown && !paneHasNext) tidalLayout.spareHeight else 0.dp"))
         assertTrue(branch.contains("video = showVideoSurface,"))
         val upNext = branch.substringAfter("if (tidalLayout.spareHeight > lyricsCardRaised) {").substringBefore("if (lyricsCardShown) {")
-        assertTrue(upNext.contains("AuraWideQueuePane(\n                                        upNextOnly = paneHasNext,\n                                        scrollable = false,"))
+        assertTrue(upNext.contains("AuraWideQueuePane(\n                                        upNextOnly = true,\n                                        scrollable = false,"))
         val queue = main("ui/newui/AuraQueue.kt").substringAfter("internal fun AuraWideQueuePane(")
         assertTrue(queue.contains("is AuraQueueEntry.Song -> entry.queueIndex > currentWindowIndex"))
         assertTrue("the wide player's column keeps the whole queue", queue.contains("!upNextOnly || when (entry) {"))
