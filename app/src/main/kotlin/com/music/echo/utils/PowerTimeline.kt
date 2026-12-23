@@ -110,7 +110,7 @@ object PowerTimeline {
             val stat = runCatching { java.io.File(task, "stat").readText() }.getOrNull() ?: return@forEach
             val open = stat.indexOf('(')
             val close = stat.lastIndexOf(')')
-            if (open < 0 || close <= open) return@forEach
+            if (open < 0 || close <= open || close + 2 > stat.length) return@forEach
             val fields = stat.substring(close + 2).split(' ')
             // After «pid (comm) »: state is field 3, utime 14 and stime 15 (1-based) → indexes 11 and 12 here.
             val used = (fields.getOrNull(11)?.toLongOrNull() ?: 0L) + (fields.getOrNull(12)?.toLongOrNull() ?: 0L)
@@ -128,9 +128,19 @@ object PowerTimeline {
      */
     internal fun threadGroup(name: String): String {
         val n = name.trim()
-        if ('/' in n || '.' in n || n.startsWith("OkHttp http")) return "network call"
+        if (n.startsWith("WM.task")) return "WorkManager"
+        if ('/' in n || '.' in n) return "network call"
+        // A cut HTTP/2 task name keeps only the host's tail: «lehost1234 ping», «com[5] onStream».
+        if (n.endsWith(" ping") || "onStream" in n || n.endsWith("Settings")) return "network call"
+        // OkHttp renames a call's thread after its host («OkHttp nas ping»): only its own pools keep their name.
+        if (n.startsWith("OkHttp ")) {
+            val rest = n.removePrefix("OkHttp ").trim()
+            if (!rest.all { it.isDigit() } && OKHTTP_POOLS.none { rest.startsWith(it) }) return "network call"
+        }
         return n.trimEnd { it.isDigit() || it == '-' || it == '#' || it == ' ' || it == ':' }.ifEmpty { "?" }
     }
+
+    private val OKHTTP_POOLS = listOf("Dispatch", "TaskRunner", "ConnectionPool")
 
     /** The busiest thread groups between two snapshots (thread id → group, ticks): «RenderThread=4.1s,DefaultDispatch=2.0s». Pure. */
     internal fun topThreads(now: Map<String, Pair<String, Long>>, before: Map<String, Pair<String, Long>>, tickMs: Double, n: Int = 5): String =

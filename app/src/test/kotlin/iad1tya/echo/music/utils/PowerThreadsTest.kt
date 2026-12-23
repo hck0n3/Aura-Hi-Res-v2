@@ -23,6 +23,12 @@ class PowerThreadsTest {
         assertEquals("network call", PowerTimeline.threadGroup("68.1.20:8096/..."))
         assertEquals("network call", PowerTimeline.threadGroup("glevideo.com/..."))
         assertEquals("network call", PowerTimeline.threadGroup("OkHttp https://"))
+        assertEquals("network call", PowerTimeline.threadGroup("OkHttp nas ping"))
+        assertEquals("network call", PowerTimeline.threadGroup("lehost1234 ping"))
+        assertEquals("network call", PowerTimeline.threadGroup("com[5] onStream"))
+        assertEquals("OkHttp Dispatch", PowerTimeline.threadGroup("OkHttp Dispatch"))
+        assertEquals("OkHttp TaskRunner", PowerTimeline.threadGroup("OkHttp TaskRunner"))
+        assertEquals("WorkManager", PowerTimeline.threadGroup("WM.task-3"))
     }
 
     @Test
