@@ -466,7 +466,14 @@ class MainActivity : ComponentActivity() {
         accountRefreshJob = lifecycleScope.launch {
             while (true) {
                 syncUtils.refreshAccountState()
-                kotlinx.coroutines.delay(iad1tya.echo.music.utils.AccountLiveSync.EVERY_MS)
+                val network = getSystemService(android.net.ConnectivityManager::class.java)
+                val next = iad1tya.echo.music.utils.AccountLiveSync.nextLookMs(
+                    metered = runCatching { network.isActiveNetworkMetered }.getOrDefault(true),
+                    dataSaver = runCatching {
+                        network.restrictBackgroundStatus == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+                    }.getOrDefault(false),
+                ) ?: break
+                kotlinx.coroutines.delay(next)
             }
         }
         lifecycleScope.launch(Dispatchers.IO) {
