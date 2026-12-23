@@ -322,14 +322,14 @@ object StyleContinuity {
         if (styles.isEmpty() || textStyle != null || learnedStyle != null || genre.style != null || genre.family != null) return false
         if (MusicStyle.stylesIn(text).any { it in styles }) return false
         val asked = styles.sumOf { said[it]?.size ?: 0 }
-        val others = said.filterKeys { it !in styles && it !in MusicStyle.YIELDING && !isParentOf(it, styles) }
+        val others = said.filterKeys { it !in styles && it !in MusicStyle.YIELDING && MusicStyle.familyOf(it) != MusicStyle.FAMILY_WORSHIP && !isParentOf(it, styles) }
         val families = styles.mapNotNull { MusicStyle.familyOf(it) }
         val apart = others.filterKeys { MusicStyle.familyOf(it) !in families }.values.sumOf { it.size }
         if (asked == 0) return apart >= DENIED_TITLES || others.values.any { it.size >= DENIED_TITLES }
         return apart > 0 && apart >= (asked + apart) * DENIED_SHARE
     }
 
-    private const val DENIED_SHARE = 0.25
+    private const val DENIED_SHARE = 0.1
     private const val DENIED_TITLES = 2
 
     /**

@@ -1372,17 +1372,7 @@ internal suspend fun MusicService.exactStyleFilter(
         if (mi.trackText().artists.any { it.trim().lowercase() in ownArtists }) return false
         return eraYearOf(mi)?.let { it !in era } == true
     }
-    // Row 2194: what the continuation's deeper search took from the lists of the style asked counts as listed, like this gate's own fill.
-    val deeperQuery = st.continuationFill.playlistQuery.orEmpty()
-    val deeperListed = MusicStyle.stylesIn(deeperQuery).let { asks ->
-        if (requested == null || asks.isEmpty() || !gateTarget.styles.orEmpty().containsAll(asks)) emptySet<String>() else st.continuationFill.listed
-    }
-    val deeperFaith = gateTarget.christian && iad1tya.echo.music.playlistimport.MusicRequestIntent.namesFaith(deeperQuery)
-    val judged = ArrayList(items.map { mi ->
-        val listed = mi.mediaId in deeperListed
-        val faith = listed && deeperFaith && mi.trackText().let { t -> !GenreLane.namesCristiano(t.text + ", " + t.artists.joinToString(", ")) }
-        judge(mi, listed, faithSource = faith)
-    })
+    val judged = ArrayList(items.map { judge(it, listed = false) })
     var fetched = 0
     // Step 0 = the style (or family) AND the language proven. A candidate whose language is merely unproven (step 1)
     // is eligible but does not stop the lane fill: it is what an English song with a bare title looks like too.
@@ -1447,6 +1437,26 @@ internal suspend fun MusicService.exactStyleFilter(
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE %s: found singers' faith asked=%d inTime=%b left=%d", site, names.size, inTime, left.size)
     }
+    // Row 2194: a list full of other styles vouches for none of its songs.
+    fun mixedList(songs: List<MediaItem>): Boolean = requested != null && !gateTarget.styles.isNullOrEmpty() &&
+        StyleContinuity.listIsMixed(songs.map { it.trackText() }.map { styleOf(it) ?: MusicStyle.fromArtistName(it.primary) }, gateTarget.styles)
+    // Row 2194: what the continuation's deeper search took from the lists of the style asked counts as listed, like this gate's own fill.
+    val deeperQuery = st.continuationFill.playlistQuery.orEmpty()
+    val deeperAsks = MusicStyle.stylesIn(deeperQuery)
+    if (requested != null && deeperAsks.isNotEmpty() && gateTarget.styles.orEmpty().containsAll(deeperAsks)) {
+        val deeper = items.filter { it.mediaId in st.continuationFill.listed }
+        if (deeper.isNotEmpty() && !mixedList(deeper)) {
+            val faith = gateTarget.christian && iad1tya.echo.music.playlistimport.MusicRequestIntent.namesFaith(deeperQuery)
+            if (faith) askFoundFaith(deeper)
+            val ids = deeper.mapTo(HashSet()) { it.mediaId }
+            items.forEachIndexed { i, mi ->
+                if (mi.mediaId in ids) {
+                    val t = mi.trackText()
+                    judged[i] = judge(mi, listed = true, faithSource = faith && !GenreLane.namesCristiano(t.text + ", " + t.artists.joinToString(", ")))
+                }
+            }
+        }
+    }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
     if (allowSearch && (!styleFree || lane.christian) && (!languageOnly || lane.christian) && exactCount() < minMatches) {
@@ -1482,8 +1492,7 @@ internal suspend fun MusicService.exactStyleFilter(
             }
             // Row 592: the style a search ASKED for is only taught to the artists when the user's own request asked it.
             // Row 2194: and only by a list that names it and is not full of other styles.
-            val vouched = proven && (requested == null || gateTarget.styles.isNullOrEmpty() ||
-                !StyleContinuity.listIsMixed(playable.map { it.trackText() }.map { styleOf(it) ?: MusicStyle.fromArtistName(it.primary) }, gateTarget.styles))
+            val vouched = proven && !mixedList(playable)
             if (!vouched) playable.mapTo(unvouched) { it.mediaId }
             // A Christian singer's genre says no style, so nothing would ever correct one taught only by a list.
             learnFrom(playable.map { it.trackText() }, impliedStyle = impliedStyle.takeIf { requested != null && vouched && !gateTarget.christian })

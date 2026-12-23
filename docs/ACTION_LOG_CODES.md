@@ -1831,6 +1831,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.LOGS.BACK` | Atrás (Registros) |
 | `UI.LOGS.COPY` | «Copiar» el registro |
 | `UI.LOGS.SHARE` | «Compartir» los registros |
+| `UI.LOGS.SAVE` | «Guardar en el teléfono» los registros (archivo .txt en Descargas) |
 | `UI.LOGS.TAB_APP` | Pestaña «Registro de la app» |
 | `UI.LOGS.TAB_CRASH` | Pestaña «Último fallo» |
 | `UI.LOGS.TAB_EXITS` | Pestaña «Cierres del sistema» |

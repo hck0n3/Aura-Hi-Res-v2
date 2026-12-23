@@ -2,4 +2,8 @@
 <resources>
     <string name="logs_delete_all">Borrar todos los registros</string>
     <string name="logs_delete_confirm">Esto borra los registros guardados en este dispositivo. Compártelos antes si todavía los necesitas.</string>
+    <string name="logs_save_phone">Guardar en el teléfono</string>
+    <string name="logs_saved_to">Guardado en Descargas: %1$s</string>
+    <string name="logs_save_failed">No se pudo guardar el registro</string>
+    <string name="logs_saved">Registro guardado</string>
 </resources>
