@@ -227,6 +227,11 @@ class CloudLibraryIndexer @Inject constructor(
         var outcome = Outcome(removed = 0, kept = 0, moved = 0)
         var metered = true
         var toReadCount = 0
+        // Internet lookups this run may still make (step 2's batches, then step 2b).
+        var webBudget = CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START || resuming)
+        val webRules = splitRules()
+        // Deezer refused for now, or did not answer: no more lookups this run (the next one asks again).
+        var webStopped = false
         RcloneDaemon.use(context) { client ->
             underUse = true
             daemonOfRun = RcloneDaemon.generation
@@ -372,6 +377,28 @@ class CloudLibraryIndexer @Inject constructor(
                     for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
                     updated.forEach { unwritten[it.id] = it }
                 }
+                // Owner 2026-12-23 («lo de mi nube sale sin portada»): a song with no cover in the cloud asks the internet
+                // as the import goes, this batch's songs first, then those read in earlier runs — not only once all
+                // 8000 are read (an import cut before that never got there). Wi-Fi only; Deezer, not the cloud.
+                if (!metered && !webStopped && webBudget > 0 && !isMetered()) {
+                    val known = CloudTagFallback.knownArtists(records) { splitArtistNames(it, webRules) }
+                    val fresh = updated.mapTo(HashSet(), CloudFileRecord::id)
+                    // An album folder with files still to read waits for them: its lookup is made once, with all of them.
+                    val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).mapTo(HashSet()) { it.remote to it.folder }
+                    val wanting = seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }
+                        .sortedBy { if (it.id in fresh) 0 else 1 }
+                    val asked = lookOnline(wanting, known, minOf(webBudget, CloudIndexPolicy.TAG_BATCH), stillUnmetered = { !isMetered() }) { done, total ->
+                        _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
+                    }
+                    webBudget -= asked.asked
+                    webStopped = asked.stopped
+                    if (asked.updated.isNotEmpty()) {
+                        val byId = asked.updated.associateBy(CloudFileRecord::id)
+                        records = records.map { byId[it.id] ?: it }
+                        for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
+                        asked.updated.forEach { unwritten[it.id] = it }
+                    }
+                }
                 val now = System.currentTimeMillis()
                 val last = (batchIndex + 1) * CloudIndexPolicy.TAG_BATCH >= toRead.size
                 if (unwritten.isNotEmpty() && (last || now - lastWriteAt >= STORE_EVERY_MS)) {
@@ -398,11 +425,11 @@ class CloudLibraryIndexer @Inject constructor(
         // with the rclone daemon already let go (it is not needed for this nor for step 3).
         val rules = splitRules()
         val knownArtists = CloudTagFallback.knownArtists(records) { splitArtistNames(it, rules) }
-        if (!metered && !isMetered()) {
+        if (!metered && !webStopped && !isMetered()) {
             val asked = lookOnline(
                 seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) },
                 knownArtists,
-                CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START || resuming),
+                webBudget,
                 stillUnmetered = { !isMetered() },
             ) { done, total ->
                 _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
@@ -502,7 +529,8 @@ class CloudLibraryIndexer @Inject constructor(
     private fun isMetered(): Boolean =
         runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
 
-    private class Asked(val updated: List<CloudFileRecord>, val pending: Int)
+    /** [asked]: the lookups made (against the run's budget). */
+    private class Asked(val updated: List<CloudFileRecord>, val pending: Int, val asked: Int = 0, val stopped: Boolean = false)
 
     /**
      * Owner 2026-12-21 (cover and missing details from the internet, only for the songs the cloud has none for): one lookup per
@@ -529,12 +557,16 @@ class CloudLibraryIndexer @Inject constructor(
         var done = 0
         var unanswered = 0
         var failedInARow = 0
+        var stopped = false
         onProgress(0, asking.size)
         for (group in asking) {
             currentCoroutineContext().ensureActive()
             // The phone moved to mobile data, or the internet / Deezer is down: the rest waits for the next run.
             if (done % CHECK_NETWORK_EVERY == 0 && done > 0 && !stillUnmetered()) break
-            if (failedInARow >= MAX_FAILED_IN_A_ROW) break
+            if (failedInARow >= MAX_FAILED_IN_A_ROW) {
+                stopped = true
+                break
+            }
             val first = group.first()
             val tags = first.tags!!
             val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
@@ -547,6 +579,7 @@ class CloudLibraryIndexer @Inject constructor(
                     CloudWebLookup.forSong(fetch, artist, CloudTagFallback.named(first, knownArtists).title, needYear)
                 }
             } catch (e: CloudWebLookup.Limited) {
+                stopped = true
                 break
             }
             done++
@@ -559,7 +592,7 @@ class CloudLibraryIndexer @Inject constructor(
             failedInARow = 0
             group.forEach { r -> updated += r.copy(web = info, webFor = CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)) }
         }
-        return Asked(updated, unanswered + groups.drop(done).sumOf { it.size })
+        return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done, stopped = stopped)
     }
 
     /** The one place the index builds a serve URL (a file, or a folder's cover image). In memory only, never logged. */

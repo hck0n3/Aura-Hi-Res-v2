@@ -134,15 +134,15 @@ class CloudWebInfoAndShareTest {
     }
 
     @Test
-    fun `the index asks the internet last, on Wi-Fi, and a song keeps it`() {
+    fun `the index asks the internet after reading the tags, on Wi-Fi, and a song keeps it`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        val online = indexer.indexOf("if (!metered && !isMetered()) {\n            val asked = lookOnline(")
+        val online = indexer.indexOf("if (!metered && !webStopped && !isMetered()) {\n            val asked = lookOnline(")
         assertTrue("after the tags are read", online > indexer.indexOf("readOne(record, serves.getValue(record.remote)"))
         assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
         assertTrue(indexer.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) }"))
-        assertTrue(indexer.contains("} catch (e: CloudWebLookup.Limited) {\n                break\n            }"))
+        assertTrue(indexer.contains("} catch (e: CloudWebLookup.Limited) {\n                stopped = true\n                break\n            }"))
         // No network or Deezer down: a few lookups with no answer end the pass; mobile data meanwhile too.
-        assertTrue(indexer.contains("if (failedInARow >= MAX_FAILED_IN_A_ROW) break"))
+        assertTrue(indexer.contains("if (failedInARow >= MAX_FAILED_IN_A_ROW) {\n                stopped = true\n                break"))
         assertTrue(indexer.contains("if (done % CHECK_NETWORK_EVERY == 0 && done > 0 && !stillUnmetered()) break"))
         assertTrue("carried from run to run", indexer.contains("(previous ?: moved[id])?.web, (previous ?: moved[id])?.webFor,"))
     }
@@ -161,5 +161,26 @@ class CloudWebInfoAndShareTest {
         assertTrue(share.contains("putExtra(Intent.EXTRA_STREAM, uri)"))
         val paths = File(root, "app/src/main/res/xml/provider_paths.xml").readText()
         assertTrue(paths.contains("name=\"shared_audio\"\n        path=\"shared_audio/\""))
+    }
+
+    @Test
+    fun `a song with no cover asks the internet as the import goes, not only once every file is read`() {
+        // Owner 2026-12-23: «lo que está en la biblioteca de mi nube sale sin portada».
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        val reads = indexer.substringAfter("readOne(record, serves.getValue(record.remote)").substringBefore("// Step 2b")
+        assertTrue("each batch, on Wi-Fi, within the run's budget", reads.contains("if (!metered && !webStopped && webBudget > 0 && !isMetered()) {"))
+        assertTrue("this batch first, then earlier runs' songs",
+            reads.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }\n                        .sortedBy { if (it.id in fresh) 0 else 1 }"))
+        assertTrue("one batch's worth at a time", reads.contains("minOf(webBudget, CloudIndexPolicy.TAG_BATCH)"))
+        assertTrue("counted against the budget", reads.contains("webBudget -= asked.asked"))
+        assertTrue("a refusal or no answer stops it for the run", reads.contains("webStopped = asked.stopped"))
+        assertTrue("an album with files still to read waits for them", reads.contains("val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH)"))
+        assertTrue("its progress is shown", reads.contains("_progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)"))
+        val lookup = main("cloud/CloudWebLookup.kt")
+        assertTrue("«X Feat Y» is looked up again under X", lookup.contains("if (pickAlbum(found, artist, album) == null && main != artist) found = search("))
+        assertTrue(lookup.contains("if (matchingTracks(found, artist, title).isEmpty() && main != artist) found = search("))
+        assertTrue("written with the batch (library rows too)", reads.contains("asked.updated.forEach { unwritten[it.id] = it }"))
+        assertTrue("step 2b spends what is left", indexer.substringAfter("// Step 2b").contains("                webBudget,\n                stillUnmetered"))
+        assertTrue(indexer.contains("return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done, stopped = stopped)"))
     }
 }

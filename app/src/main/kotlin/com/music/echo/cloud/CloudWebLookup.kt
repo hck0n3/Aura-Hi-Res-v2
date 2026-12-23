@@ -115,7 +115,10 @@ internal object CloudWebLookup {
 
     /** A song with an album tag: its album's cover (and year when [needYear]), else its artist's picture. Null = not answered. */
     suspend fun forAlbum(fetch: CloudWebFetch, artist: String, album: String, needYear: Boolean): CloudWebInfo? {
-        val found = search(fetch, "album", "artist:\"$artist\" album:\"$album\"") ?: return null
+        var found = search(fetch, "album", "artist:\"$artist\" album:\"$album\"") ?: return null
+        // «Baby Nory Feat Ale…»: Deezer files the album under the main artist only.
+        val main = primaryArtist(artist)
+        if (pickAlbum(found, artist, album) == null && main != artist) found = search(fetch, "album", "artist:\"$main\" album:\"$album\"") ?: found
         val hit = pickAlbum(found, artist, album)
         if (hit != null) {
             val year = if (needYear) year(fetch, hit.optString("id")) else null
@@ -129,7 +132,9 @@ internal object CloudWebLookup {
      * [needYear]); on several, the artist's picture only (which album is meant is unknown). Null = not answered.
      */
     suspend fun forSong(fetch: CloudWebFetch, artist: String, title: String, needYear: Boolean): CloudWebInfo? {
-        val found = search(fetch, "track", "artist:\"$artist\" track:\"$title\"") ?: return null
+        var found = search(fetch, "track", "artist:\"$artist\" track:\"$title\"") ?: return null
+        val main = primaryArtist(artist)
+        if (matchingTracks(found, artist, title).isEmpty() && main != artist) found = search(fetch, "track", "artist:\"$main\" track:\"$title\"") ?: found
         val matches = matchingTracks(found, artist, title)
         val albums = matches.mapNotNull { it.optJSONObject("album") }.filter { image(it.optString("cover_xl")) != null }
             .distinctBy { it.optString("id") }
