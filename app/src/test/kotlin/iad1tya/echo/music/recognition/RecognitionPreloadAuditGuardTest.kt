@@ -2,6 +2,7 @@ package iad1tya.echo.music.recognition
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,11 +35,12 @@ class RecognitionPreloadAuditGuardTest {
     }
 
     @Test
-    fun `new songs get their lyrics after the heads, only when shown, and a miss is not stored`() {
+    fun `new songs get their lyrics after the heads, and a miss is not stored`() {
         val s = read("app/src/main/kotlin/com/music/echo/playback/MusicService.kt")
         assertTrue(s.contains("prefetchUpcomingHeads(planned.map { it.mediaId }, preloadLimit, urlOnlyPreload)\n            preloadNewSongLyrics(planned)"))
         val lyrics = s.substringAfter("private suspend fun preloadNewSongLyrics(").substringBefore("\n    }\n")
-        assertTrue(lyrics.contains("!dataStore.get(ShowLyricsKey, false)"))
+        assertFalse("nothing writes that key: the preload would never run", lyrics.contains("ShowLyricsKey"))
+        assertTrue("a miss is not asked again on every queue change", lyrics.contains("mediaId in lyricsPreloadMisses") && lyrics.contains("lyricsPreloadMisses += mediaId"))
         assertTrue(lyrics.contains("!plan.preloadLyrics ||"))
         assertTrue(lyrics.contains("takeIf { it.duration > 0 }"))
         assertTrue(lyrics.contains("if (found.lyrics != LyricsEntity.LYRICS_NOT_FOUND) {"))
