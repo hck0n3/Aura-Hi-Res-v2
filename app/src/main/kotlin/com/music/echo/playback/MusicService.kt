@@ -16940,6 +16940,30 @@ class MusicService :
             // 980: with the URLs in place, the first seconds of the next songs go to disk (inside preloadJob, so a
             // new track or queue change cancels it like the rest of this pass).
             prefetchUpcomingHeads(planned.map { it.mediaId }, preloadLimit, urlOnlyPreload)
+            preloadNewSongLyrics(planned)
+        }
+    }
+
+    private val lyricsPreloadMisses: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * Row 2172: the lyrics of the next songs the library does not know yet (a song is stored when it first plays, so the loop above
+     * skips almost every song of the infinite queue). After the heads, which matter more. Nothing found is not stored, so the song
+     * asks again when it plays; the preload itself asks once per session ([lyricsPreloadMisses]).
+     */
+    private suspend fun preloadNewSongLyrics(planned: List<PreloadPlanning.ItemPlan>) {
+        for (plan in planned) {
+            val mediaId = plan.mediaId
+            if (!plan.preloadLyrics || mediaId in lyricsPreloadMisses || database.lyrics(mediaId).firstOrNull() != null || database.song(mediaId).firstOrNull() != null) continue
+            val metadata = withContext(Dispatchers.Main) { player.findNextMediaItemById(mediaId)?.metadata }?.takeIf { it.duration > 0 } ?: continue
+            kotlin.runCatching {
+                val found = lyricsHelper.getLyrics(metadata)
+                if (found.lyrics != LyricsEntity.LYRICS_NOT_FOUND) {
+                    database.query { upsert(LyricsEntity(id = mediaId, lyrics = found.lyrics, provider = found.provider)) }
+                } else if (iad1tya.echo.music.utils.NetworkState.online.value) {
+                    lyricsPreloadMisses += mediaId
+                }
+            }.onFailure { if (it is CancellationException) throw it }
         }
     }
 
