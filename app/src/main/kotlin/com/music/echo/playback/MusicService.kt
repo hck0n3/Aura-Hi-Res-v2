@@ -8952,8 +8952,8 @@ class MusicService :
         val known = iad1tya.echo.music.reco.AiMusic.learn(this, asked, waitMs)
         val playsAi = chosen.any { known.isAi(iad1tya.echo.music.reco.AiMusic.track(it)) }
         val chosenArtists = if (playsAi) chosen.flatMap { it.artists }.mapNotNullTo(HashSet()) { it.id } else emptySet<String>()
-        return iad1tya.echo.music.reco.AiMusic.without(
-            this, items, site, waitMs = 0L,
+        return iad1tya.echo.music.reco.AiMusic.leaveOut(
+            known, items, site,
             keepIfNothingLeft = playsAi,
             spare = { mi -> mi.metadata?.artists?.any { it.id != null && it.id in chosenArtists } == true },
         ) { mi -> mi.metadata?.let { iad1tya.echo.music.reco.AiMusic.track(it) } }

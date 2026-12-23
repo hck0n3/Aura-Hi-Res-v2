@@ -277,18 +277,29 @@ object AiMusic {
     ): List<T> {
         if (items.isEmpty()) return items
         return try {
-            val known = learn(context, items.filterNot(spare).mapNotNull(trackOf), waitMs)
-            val kept = items.filter { spare(it) || trackOf(it)?.let(known::isAi) != true }
-            if (kept.size == items.size) return items
-            val back = kept.isEmpty() && keepIfNothingLeft
-            // Counts only (AGENTS.md rule 4).
-            Timber.tag(TAG).i("AI_MUSIC %s dropped=%d of %d kept_all=%b", site, items.size - kept.size, items.size, back)
-            if (back) items else kept
+            leaveOut(learn(context, items.filterNot(spare).mapNotNull(trackOf), waitMs), items, site, keepIfNothingLeft, spare, trackOf)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             items
         }
+    }
+
+    /** [without] with what is already [known]: asks nothing. */
+    fun <T> leaveOut(
+        known: Knowledge,
+        items: List<T>,
+        site: String,
+        keepIfNothingLeft: Boolean,
+        spare: (T) -> Boolean,
+        trackOf: (T) -> Track?,
+    ): List<T> {
+        val kept = items.filter { item -> spare(item) || trackOf(item)?.let { known.isAi(it) } != true }
+        if (kept.size == items.size) return items
+        val back = kept.isEmpty() && keepIfNothingLeft
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("AI_MUSIC %s dropped=%d of %d kept_all=%b", site, items.size - kept.size, items.size, back)
+        return if (back) items else kept
     }
 
     private const val AI_WORDS = """(ia|ai|suno|udio|inteligencia artificial|artificial intelligence)(?![\p{L}\p{N}])"""
