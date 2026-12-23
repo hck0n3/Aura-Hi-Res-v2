@@ -127,13 +127,20 @@ class RequestedStyleOnlyTest {
         assertTrue("other musics too", ask("salsa cristiana", listOf(says, mixed) + alone).keptIds.all { it.startsWith("alone") })
 
         fun denied(style: String, vararg said: Pair<String, Int>) = StyleContinuity.listDenied(
-            setOf(style), "Salmo 23", null, null, MusicStyle.GenreInfo(null, null), said.associate { (s, n) -> s to (1..n).map { "$s $it" }.toSet() },
+            setOf(style), "Nadie", "Salmo 23", null, null, MusicStyle.GenreInfo(null, null), said.associate { (s, n) -> s to (1..n).map { "$s $it" }.toSet() },
         )
         assertTrue(denied("merengue", "bachata" to 2))
         assertFalse("one odd title is no evidence («Métele Dembow» of a reggaeton singer)", denied("reggaeton", "dembow" to 1, "rap" to 1))
         assertFalse("the same singer has both, and the list says which", denied("merengue", "merengue" to 1, "bachata" to 3))
         assertTrue(denied("country", "country" to 3, "corridos" to 1))
         assertTrue("his singer, with every list read", denied("country", "country" to 10, "corridos" to 1, "sierreno" to 1))
+        assertFalse(
+            "a group named after the music asked",
+            StyleContinuity.listDenied(
+                setOf("rap"), "Apóstoles del Rap", "Salmo 23", null, null, MusicStyle.GenreInfo(null, null),
+                mapOf("rap" to setOf("a", "b"), "corridos" to setOf("c")),
+            ),
+        )
         assertFalse("gospel is the faith, not another music", denied("country", "country" to 48, "gospel" to 6))
         assertFalse("a norteño group with one bolero", denied("norteno", "norteno" to 20, "bolero" to 1))
         assertFalse("worship is no other music", denied("salsa", "salsa" to 1, "worship" to 9))

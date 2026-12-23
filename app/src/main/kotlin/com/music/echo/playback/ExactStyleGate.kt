@@ -1254,7 +1254,7 @@ internal suspend fun MusicService.exactStyleFilter(
         val learned = named ?: if (requested != null && genre.style == null && genre.family == null) MusicStyle.fromArtistName(t.primary) else null
         val known = textStyle ?: learned ?: genre.style
         val denied = requested != null &&
-            StyleContinuity.listDenied(gateTarget.styles.orEmpty(), t.text, textStyle, learned, genre, saidBy(t.primary))
+            StyleContinuity.listDenied(gateTarget.styles.orEmpty(), t.primary, t.text, textStyle, learned, genre, saidBy(t.primary))
         if (denied) deniedIds.add(mi.mediaId)
         val fromSearch = vouchedList && !denied
         val rejected = (!contextKids && MusicStyle.isKidsContent(t.text) && "infantil" !in target.styles.orEmpty() &&

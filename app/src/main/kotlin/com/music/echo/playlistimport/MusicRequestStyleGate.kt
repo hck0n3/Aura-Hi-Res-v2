@@ -200,7 +200,7 @@ internal object MusicRequestStyleGate {
                 continue
             }
             val denied = c.id in verified && StyleContinuity.listDenied(
-                intent.styles, text, textStyle, learned, genre, ArtistStyleMemory.key(primary)?.let { said[it] }.orEmpty(),
+                intent.styles, primary, text, textStyle, learned, genre, ArtistStyleMemory.key(primary)?.let { said[it] }.orEmpty(),
             )
             kept += c
             verdicts += StyleContinuity.verdict(

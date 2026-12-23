@@ -317,10 +317,12 @@ object StyleContinuity {
      * [DENIED_TITLES] titles (one odd title is no evidence). A singer nobody knows keeps the list's word.
      */
     fun listDenied(
-        styles: Set<String>, text: String, textStyle: String?, learnedStyle: String?, genre: MusicStyle.GenreInfo, said: Map<String, Set<String>>,
+        styles: Set<String>, singer: String?, text: String, textStyle: String?, learnedStyle: String?, genre: MusicStyle.GenreInfo,
+        said: Map<String, Set<String>>,
     ): Boolean {
         if (styles.isEmpty() || textStyle != null || learnedStyle != null || genre.style != null || genre.family != null) return false
-        if (MusicStyle.stylesIn(text).any { it in styles }) return false
+        // «Apóstoles del Rap» with one corrido is still of rap.
+        if (listOf(text, singer).any { words -> MusicStyle.stylesIn(words).any { it in styles } }) return false
         val asked = styles.sumOf { said[it]?.size ?: 0 }
         val others = said.filterKeys { it !in styles && it !in MusicStyle.YIELDING && MusicStyle.familyOf(it) != MusicStyle.FAMILY_WORSHIP && !isParentOf(it, styles) }
         val families = styles.mapNotNull { MusicStyle.familyOf(it) }
