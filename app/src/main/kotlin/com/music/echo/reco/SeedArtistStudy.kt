@@ -53,7 +53,7 @@ object SeedArtistStudy {
 
     /** Whether [browseId]'s page was read less than [TTL_MS] ago. Off the main thread. */
     fun isFresh(context: Context, browseId: String, now: Long = System.currentTimeMillis()): Boolean =
-        fresh(healed(context).getLong(READ_AT + browseId, -1L).takeIf { it >= 0 }, now)
+        fresh(healed(context).getLong(READ_AT + browseId, -1L).takeIf { it >= 0 && it >= ArtistStyleMemory.relearnSince(context) }, now)
 
     /** artist key → true for the seed artists whose page said, less than [CHRISTIAN_TTL_MS] ago, that they are Christian. */
     fun christianSnapshot(context: Context, now: Long = System.currentTimeMillis()): Map<String, Boolean> =

@@ -21,6 +21,28 @@ object ArtistStyleMemory {
     const val MIN_SHARE = 0.7
     const val MAX_ARTISTS = 4000
 
+    /**
+     * Row 2134 (owner 2026-12-23, «Marcos Witt y la cola va a cambiar a Pepe Aguilar… en cuántos géneros»): the name under which one
+     * song or album testifies for its artist, so the same title (heard again another day, in another edition, or the ten songs of one
+     * themed album) is ONE piece of evidence. Null when the style is only in a version tag («(Versión Mariachi)», «[Salsa Remix]»):
+     * that says how this take differs from what the artist plays. Pure.
+     */
+    fun evidenceOf(title: String?, album: String?, style: String): String? {
+        val plainTitle = title?.replace(VERSION_TAG, " ")
+        val plainAlbum = album?.replace(VERSION_TAG, " ")
+        val source = when (style) {
+            MusicStyle.fromText(plainTitle) -> plainTitle
+            MusicStyle.fromText(plainAlbum) -> plainAlbum
+            MusicStyle.fromText(listOfNotNull(plainTitle, plainAlbum).joinToString(" ")) -> plainTitle
+            else -> null
+        } ?: return null
+        val base = MusicStyle.fold(source.replace(BRACKETS, " ")).trim()
+        return base.ifEmpty { MusicStyle.fold(source).trim() }.takeIf { it.isNotEmpty() }
+    }
+
+    private val VERSION_TAG = Regex("[(\\[][^)\\]]*\\b(?:version|versión|remix|mix)\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE)
+    private val BRACKETS = Regex("[(\\[][^)\\]]*[)\\]]")
+
     /** artist key (lowercased, trimmed) → style id → count. */
     typealias Memory = Map<String, Map<String, Int>>
 
@@ -58,6 +80,47 @@ object ArtistStyleMemory {
         part.substring(0, i) to n
     }.toMap()
 
+    // The titles already counted for an artist, kept as short hashes in the artist's own value («salsa:2,#1f3a.9b20»): a part with no
+    // count, which [decode] skips, so an older backup and this one read each other.
+    internal fun seenOf(value: String?): List<String> =
+        value?.split(',')?.firstOrNull { it.startsWith("#") }?.drop(1)?.split('.')?.filter { it.isNotEmpty() }.orEmpty()
+
+    internal fun encodeSeen(counts: Map<String, Int>, seen: List<String>): String =
+        encode(counts) + if (seen.isEmpty()) "" else ",#" + seen.takeLast(MAX_SEEN).joinToString(".")
+
+    internal fun hashOf(evidence: String): String = Integer.toHexString(evidence.hashCode())
+
+    private const val MAX_SEEN = 40
+
+    /**
+     * Pure — [observations] whose evidence ([evidenceOf]; a null one always counts: the user's own correction) was not counted for that
+     * artist before, nor earlier in the same list, with the hashes each artist ends up with.
+     */
+    internal fun unseen(
+        observations: List<Pair<String, String>>,
+        evidence: List<String?>,
+        seenBefore: (String) -> List<String>,
+    ): Pair<List<Pair<String, String>>, Map<String, List<String>>> {
+        val seen = HashMap<String, MutableList<String>>()
+        val fresh = observations.filterIndexed { i, (artist, _) ->
+            val k = key(artist) ?: return@filterIndexed false
+            val known = seen.getOrPut(k) { seenBefore(k).toMutableList() }
+            val hash = evidence.getOrNull(i)?.let(::hashOf) ?: return@filterIndexed true
+            if (hash in known) false else known.add(hash)
+        }
+        return fresh to seen
+    }
+
+    /**
+     * Row 2134, once — what was learned before counted the same title again every day, so nothing tells a real style from one odd title.
+     * An artist iTunes files only as Christian (a label that says no style, so nothing ever contradicted the mistake) learns again;
+     * any other keeps its decided style, at the least evidence that decides, so a different title can now correct it. Pure.
+     */
+    internal fun migrated(memory: Memory, christianOnly: (String) -> Boolean): Memory =
+        memory.filterKeys { !christianOnly(it) }.mapValues { (k, counts) ->
+            styleOf(memory, k)?.let { mapOf(it to MIN_EVIDENCE) } ?: counts.mapValues { (_, n) -> n.coerceAtMost(MIN_EVIDENCE) }
+        }
+
     private fun prefs(context: Context) = context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE)
 
     private const val SCHEMA_KEY = "__schema"
@@ -72,10 +135,26 @@ object ArtistStyleMemory {
     @Synchronized
     private fun ensureCurrent(context: Context) {
         val p = prefs(context)
+        if (p.getInt(SCHEMA_KEY, 0) == 2) {
+            val old = p.all.mapNotNull { (k, v) -> (v as? String)?.let { k to decode(it) } }.toMap()
+            val genres = runCatching { GenreCache.snapshot(context) }.getOrDefault(emptyMap())
+            val edit = p.edit().clear().putInt(SCHEMA_KEY, SCHEMA_VERSION).putLong(RELEARN_KEY, System.currentTimeMillis())
+            migrated(old) { GenreLane.lookupGenre(genres, it)?.let(GenreLane::isChristianGenre) == true }
+                .forEach { (k, counts) -> edit.putString(k, encode(counts)) }
+            edit.apply()
+        }
         if (p.getInt(SCHEMA_KEY, 0) < SCHEMA_VERSION) p.edit().clear().putInt(SCHEMA_KEY, SCHEMA_VERSION).apply()
     }
 
-    const val SCHEMA_VERSION = 2
+    const val SCHEMA_VERSION = 3
+
+    private const val RELEARN_KEY = "__relearn_since"
+
+    /** Row 2134: artist pages studied before this moment ([SeedArtistStudy]) are read again, so what they teach is not missed for a week. */
+    fun relearnSince(context: Context): Long {
+        ensureCurrent(context)
+        return prefs(context).getLong(RELEARN_KEY, 0L)
+    }
 
     /** One disk read; call off the main thread, once per batch. */
     fun snapshot(context: Context): Memory {
@@ -83,19 +162,25 @@ object ArtistStyleMemory {
         return prefs(context).all.mapNotNull { (k, v) -> (v as? String)?.let { k to decode(it) } }.toMap()
     }
 
-    /** Adds [observations] (artist → style) and persists only the artists that changed. Off the main thread. */
+    /**
+     * Adds [observations] (artist → style) and persists only the artists that changed. Off the main thread. [evidence] names, one by one,
+     * the title each observation comes from ([evidenceOf]): a title already counted for its artist adds nothing (row 2134).
+     */
     @Synchronized
-    fun learn(context: Context, observations: List<Pair<String, String>>) {
+    fun learn(context: Context, observations: List<Pair<String, String>>, evidence: List<String?> = emptyList()) {
         if (observations.isEmpty()) return
         val before = snapshot(context) // also runs the one-time purge (ensureCurrent)
-        val after = merged(before, observations)
-        val changed = observations.mapNotNull { key(it.first) }.toSet()
-        val edit = prefs(context).edit()
+        val p = prefs(context)
+        val (fresh, seen) = unseen(observations, evidence) { k -> seenOf(p.getString(k, null)) }
+        if (fresh.isEmpty()) return
+        val after = merged(before, fresh)
+        val changed = fresh.mapNotNull { key(it.first) }.toSet()
+        val edit = p.edit()
         var writes = 0
         for (k in changed) {
             val counts = after[k] ?: continue
             if (counts != before[k]) {
-                edit.putString(k, encode(counts))
+                edit.putString(k, encodeSeen(counts, seen[k].orEmpty()))
                 writes++
             }
         }

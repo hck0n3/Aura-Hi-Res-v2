@@ -269,6 +269,7 @@ fun MusicService.startRadioSeamlessly(
     // radio / related / YouTube next — that is network by definition. Rows 705/717: the queue goes on with more offline songs.
     if (dataStore.get(OfflineModeKey, false) || PlaybackOfflineSession.isActive || offlineQueueParkedNow()) {
         extendOfflineQueue(resume = resumeAfterSeed || advanceIntoRadioRequested)
+        if (resumeAfterSeed) noteQueueEndedEmpty() // Row 2136: with no offline song either, the connection's return goes on
         resumeAfterSeed = false
         advanceIntoRadioRequested = false
         return
@@ -747,16 +748,23 @@ fun MusicService.startRadioSeamlessly(
                         .getOrDefault(emptyMap())
                 }
                 val pool = radioSeedPool
-                val allowedStyles = iad1tya.echo.music.reco.CollectionContinuation.allowedStyles(
+                val listTitleStyle = radioSeedStyleTitle()?.let {
+                    iad1tya.echo.music.reco.GenreLane.styleOfTrack(emptyMap(), null, it)
+                }
+                val labelStyles = iad1tya.echo.music.reco.CollectionContinuation.allowedStyles(
                     trackStyles = pool.map { mm ->
                         iad1tya.echo.music.reco.GenreLane.styleOfTrack(
                             styleGenres, mm.artists.firstOrNull()?.name, mm.title, mm.album?.title,
                         )
                     },
-                    titleStyle = radioSeedStyleTitle()?.let {
-                        iad1tya.echo.music.reco.GenreLane.styleOfTrack(emptyMap(), null, it)
-                    },
+                    titleStyle = listTitleStyle,
                 )
+                // Row 2134: an artists' label that says only the faith never overrules the style their songs are known to have.
+                // Row 2135: nor the style he corrected by hand in «Siguiendo»; the gate below judges by that one.
+                val allowedStyles = labelStyles.takeUnless {
+                    exactStyle.override != null || it == setOf(iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP) &&
+                        iad1tya.echo.music.reco.CollectionContinuation.labelHidesStyle(it, listTitleStyle, exactStylesOf(pool))
+                }
                 val collectionArtists = pool
                     .flatMap { mm -> mm.artists.map { it.name.trim().lowercase() } }
                     .toHashSet()
@@ -1618,6 +1626,8 @@ fun MusicService.startRadioSeamlessly(
             }
             resumeAfterSeed = false
             advanceIntoRadioRequested = false
+            // Row 2136: never stopped for good. A one-artist request ends when that artist has nothing unheard left (row 656).
+            if (!artistLockExhausted && queueGeneration == seedGeneration) retryEndedQueue()
         }
     }
     // Release the claim from a completion handler rather than a `finally`. invokeOnCompletion fires even

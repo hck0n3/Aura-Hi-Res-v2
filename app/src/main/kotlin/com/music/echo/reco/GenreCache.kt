@@ -45,6 +45,10 @@ object GenreCache {
      */
     private val itunesBudget = RequestBudget(limit = MAX_BATCH, windowMs = 60_000L)
 
+    /** Row 2134: the few more iTunes takes a minute, on top of [itunesBudget] (19 in all, under iTunes' ~20), kept
+     * for the unknown singers a Christian search brings (see [enrich]'s `reserved`). */
+    private val reservedBudget = RequestBudget(limit = 4, windowMs = 60_000L)
+
     /**
      * Artists whose genre fetch FAILED this process (exception / non-2xx / garbage body). Deliberately
      * in-memory only: a transient failure must NEVER be persisted (that permanently poisoned the cache
@@ -145,6 +149,10 @@ object GenreCache {
             if (g.isNullOrBlank()) null else k to g
         }.toMap()
 
+    /** Row 2134: which of [names] [enrich] would still ask about: no answer stored (a blank one is an answer) and not failed lately. */
+    fun unanswered(context: Context, names: List<String>): List<String> =
+        names.filter { n -> n.trim().lowercase().let { it.isNotEmpty() && !has(context, it) && it !in failedThisSession } }
+
     private fun has(context: Context, key: String) = prefs(context).contains(key)
 
     private fun put(context: Context, key: String, genre: String) {
@@ -193,6 +201,8 @@ object GenreCache {
         onlyWifi: Boolean,
         // Row 1663: filled with the artists whose album search the budget did not let go out (see [retryFailed]).
         overBudget: MutableSet<String>? = null,
+        // Row 2134: these use [reservedBudget] first, then the usual budget.
+        reserved: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         // withContext(IO) is a self-defence, not a formality: this is reachable from MusicService's scope, which
         // is Main (the player's looper). The WiFi check is a binder IPC and `has()` can force a synchronous XML
@@ -231,7 +241,7 @@ object GenreCache {
                         // With 4-way concurrency "consecutive" is approximate — good enough for a
                         // throttle tell. Skipped artists are NOT marked failed: they were never tried.
                         if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
-                        if (!itunesBudget.tryTake()) {
+                        if (!(reserved && reservedBudget.tryTake())) if (!itunesBudget.tryTake()) {
                             overBudget?.let { synchronized(it) { it.add(name.lowercase()) } }
                             return@withPermit null
                         }
