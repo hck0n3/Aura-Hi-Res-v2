@@ -123,11 +123,12 @@ internal object DjMixPlanning {
     }
 
     /**
-     * Row 2101 (owner 2026-12-22): a song's tempo for the echo and the pair fit — the reading of the side that meets the mix
+     * Row 2101 (owner 2026-12-22): a song's tempo for the echo and its flavour — the reading of the side that meets the mix
      * ([near]: the outgoing song's end, the incoming one's start), else the song's other reading ([far]), else 0. His beta12 log:
      * at the transition the outgoing song's end was never measured yet (it is measured as it plays out) and the incoming one's
      * start only on a later play, so 59 of 60 mixes had no tempo, though most outgoing songs had their start measured. Only
-     * where the beat grid is not needed: the grid of one end does not place the other end's beats.
+     * where the beat grid is not needed: the grid of one end does not place the other end's beats. Not for [DjPairFit]: a
+     * fallback there turned almost every unknown pair into a clash and narrowed the styles (review).
      */
     fun steadyTempo(near: Double?, far: Double?): Double = when {
         (near ?: -1.0) > 0.0 -> near!!

@@ -177,6 +177,14 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         return pick
     }
 
+    /**
+     * Row 2100 review: the tape stop as it is really heard ([ms], fitted to the fade that plays), from the fade loop; the next one
+     * is told apart from this, not from the estimate [flavorFor] made.
+     */
+    fun heardBrake(ms: Int) {
+        if (ms > 0) lastSoundMs[DjOutStyle.TAPE_STOP] = ms
+    }
+
     fun next(
         eligible: Set<DjOutStyle>,
         hardEnding: Boolean,

@@ -489,8 +489,8 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
             plan.outId == outId && plan.inId == inId &&
                 (plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)
         } == true && djMix.swapVia == "preloaded",
-        bpmOut = outBpm.toDouble(), // row 2101
-        bpmIn = inId?.let { djMix.facts[it] }?.let { DjMixPlanning.steadyTempo(it.bpmA, it.bpmZ) },
+        bpmOut = outFacts?.bpmZ, // row 2101 review: the near readings only (a fallback reading made almost every pair a clash)
+        bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
         eligible = DjGenreTable.eligible(outCls, inCls),
@@ -551,8 +551,8 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     // Owner 2026-12-21: a manual change is never beat-matched; two steady tempos then clash.
     val outBpm = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA).toFloat() // row 2101
     val pair = DjPairFit.of(beatMatched = false,
-        bpmOut = outBpm.toDouble(), // row 2101
-        bpmIn = inId?.let { djMix.facts[it] }?.let { DjMixPlanning.steadyTempo(it.bpmA, it.bpmZ) },
+        bpmOut = outFacts?.bpmZ, // row 2101 review: the near readings only (a fallback reading made almost every pair a clash)
+        bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
         eligible = DjGenreTable.eligible(outCls, inCls),

@@ -130,6 +130,19 @@ class DjFlavorTest {
     }
 
     @Test
+    fun `the brake heard in the fade is the one the next is told apart from`() {
+        for (seed in 0 until 20) {
+            val p = DjStylePicker(Random(seed))
+            p.flavorFor(DjOutStyle.TAPE_STOP, fadeOutMs = 10_000L)
+            p.heardBrake(900) // the fade that played was short: the short brake was heard
+            val next = DjFlavor.tapeStopMs(DjFlavor.fit(p.flavorFor(DjOutStyle.TAPE_STOP, fadeOutMs = 10_000L), 10_000L))
+            assertNotEquals("seed $seed", 900, next)
+        }
+        val engine = main("playback/CrossfadeEngine.kt")
+        assertTrue(engine.contains("djMix.styles.heardBrake(DjFlavor.tapeStopMs(DjFlavor.fit(djFade.flavor, durOut))) // row 2100 review: the brake as heard"))
+    }
+
+    @Test
     fun `the last flavour of each style survives a restart`() {
         val before = DjStylePicker(Random(5))
         before.next(setOf(DjOutStyle.ECHO), hardEnding = false, manual = false, nowMs = 0L, loopRollPossible = false)

@@ -113,6 +113,15 @@ class DjTempoDetectionTest {
     }
 
     @Test
+    fun `a fast steady kick reads on its beat or at half of it, as before row 2101`() {
+        // Review: the bar-aware pick must not move a fast tempo. Measured before and after row 2101: the same readings.
+        val kick = listOf(0.0, 1.0, 2.0, 3.0).map { Triple(it, 0.3, Hit.KICK) }
+        for ((bpm, expected) in listOf(140.0 to 140.0, 150.0 to 75.0, 155.0 to 155.0, 170.0 to 170.0, 174.0 to 87.0)) {
+            assertEquals("$bpm", expected, tempo(track({ bpm }, kick)) ?: 0.0, expected * 0.002)
+        }
+    }
+
+    @Test
     fun `a no-tempo reading of the older analysis is measured again, a tempo is kept`() {
         val old = "a\tdur=1\tbpmA=0.0000\tbpmZ=0.0000\nb\tdur=1\tbpmA=96.0000\tbpmZ=0.0000\nc\tdur=1\tbpmA=-1\tbpmZ=120.5000"
         val read = DjTrackFactsStore.decode(old)
@@ -134,7 +143,7 @@ class DjTempoDetectionTest {
     }
 
     @Test
-    fun `the echo and the pair use the song's other reading when the near one is unknown`() {
+    fun `the echo uses the song's other reading when the near one is unknown, the pair does not`() {
         assertEquals(128.0, DjMixPlanning.steadyTempo(128.0, 90.0), 0.0)
         assertEquals(90.0, DjMixPlanning.steadyTempo(-1.0, 90.0), 0.0)
         assertEquals(90.0, DjMixPlanning.steadyTempo(0.0, 90.0), 0.0)
@@ -143,12 +152,13 @@ class DjTempoDetectionTest {
 
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val dj = File(root, "app/src/main/kotlin/com/music/echo/playback/DjMixEngine.kt").readText()
-        assertEquals(2, Regex("""bpmOut = outBpm\.toDouble\(\), // row 2101""").findAll(dj).count())
-        assertEquals(2, Regex("""bpmIn = inId\?\.let \{ djMix\.facts\[it] }\?\.let \{ DjMixPlanning\.steadyTempo\(it\.bpmA, it\.bpmZ\) },""").findAll(dj).count())
+        // Review: the pair keeps the near readings, so an unknown pair stays unknown (the styles keep their spread).
+        assertEquals(2, Regex("""bpmOut = outFacts\?\.bpmZ, // row 2101 review""").findAll(dj).count())
+        assertEquals(2, Regex("""bpmIn = inId\?\.let \{ djMix\.facts\[it] }\?\.bpmA,""").findAll(dj).count())
         assertEquals(2, Regex("""val outBpm = DjMixPlanning\.steadyTempo\(outFacts\?\.bpmZ, outFacts\?\.bpmA\)\.toFloat\(\) // row 2101""").findAll(dj).count())
         for (start in listOf("internal fun MusicService.djMixOnFadeStart(", "internal fun MusicService.djMixManualFadePlan(")) {
             val body = dj.substringAfter(start).substringBefore("\n}\n")
-            assertTrue(start, body.indexOf("val outBpm = ") in 0 until body.indexOf("val pair = DjPairFit.of("))
+            assertTrue(start, body.indexOf("val outBpm = ") in 0 until body.indexOf("val flavor = djMix.styles.flavorFor("))
         }
         // The beat grid still needs the reading of the end it places (row 1474).
         assertTrue(dj.contains("if (out.bpmZ <= 0.0 || out.beatZ < 0L || inc.bpmA <= 0.0 || inc.beatA < 0L) return delayMs"))
