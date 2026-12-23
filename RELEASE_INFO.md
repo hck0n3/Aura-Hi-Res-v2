@@ -29,6 +29,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 23. **Controlar otro dispositivo:** la barra, la pausa y el aleatorio ya no saltan atrás, y ves su cola al día.
 - 24. **Pasar la música a otro dispositivo:** se lleva la cola en el orden en que iba a sonar, y si el otro no puede recibirla sigue sonando aquí.
 - 25. **Borrados en todos tus dispositivos:** también el historial, y tu cuenta de YouTube en otro dispositivo ya no lo devuelve.
+- 26. **De dónde suena la canción:** el reproductor a pantalla completa dice si es de tu móvil, de tu nube o de Aura, y si está descargada.
 
 ## Beta 12
 
