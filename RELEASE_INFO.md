@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.79-beta14 — Una cola que no se desvía y menos música hecha con IA
+# Aura Hi-Res v2.0.79-beta15 — Una cola más exacta y un Inicio más variado
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 14 — lo nuevo
+## Beta 15 — lo nuevo
+
+- 1. **Inicio más variado:** tu artista más escuchado ya no tapa a los demás.
+- 2. **«Similares a…»:** parte de tus favoritos y va cambiando.
+- 3. **Estaciones por estado de ánimo:** suenan según tu gusto, con algo por descubrir.
+
+## Beta 14
 
 - 1. **La cola no cambia de estilo:** en una cola cristiana ya no se cuelan cantantes seculares, ni conocidos ni desconocidos, y ningún artista toma un estilo que no es el suyo.
 - 2. **«Siguiendo» siempre a la vista:** desde que empieza un álbum o una lista, la cola muestra qué estilo sigue y puedes corregirlo.
