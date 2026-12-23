@@ -115,10 +115,16 @@ object LibrarySyncAndroid {
                 val group = SyncCode.normalize(prefs[DeviceSyncCodeKey].orEmpty())?.let(SyncCode::groupId)
                     ?: SyncCode.autoGroupId(identity?.first, identity?.second)?.takeIf { it.isNotEmpty() && prefs[DeviceSyncAutoKey] != false }
                     ?: return@runCatching RemovedOnDevices.NONE
-                RemovedOnDevices.of(LibraryLedgerStore(ledgerFile(context, roomDir(group))).load())
+                val file = ledgerFile(context, roomDir(group))
+                val stamp = Triple(file.path, file.lastModified(), file.length())
+                // A scheduled sync asks once per list: the ledger is read again only when it changed.
+                removedOnDisk?.takeIf { it.first == stamp }?.second
+                    ?: RemovedOnDevices.of(LibraryLedgerStore(file).load()).also { removedOnDisk = stamp to it }
             }.getOrDefault(RemovedOnDevices.NONE)
         }
     }
+
+    @Volatile private var removedOnDisk: Pair<Triple<String, Long, Long>, RemovedOnDevices>? = null
 
     private fun roomDir(groupId: String) =
         MessageDigest.getInstance("SHA-256").digest(groupId.toByteArray()).take(8).joinToString("") { "%02x".format(it) }

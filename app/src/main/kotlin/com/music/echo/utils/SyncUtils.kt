@@ -261,6 +261,7 @@ class SyncUtils @Inject constructor(
         private const val LIVE_LIKES_MISSING = "likes_missing"
         private const val LIVE_LIKES_DOUBT = "likes_doubt"
         const val LIVE_ALBUMS = "albums"
+        private const val LOST_SONGS = "songs:"
         private const val LIVE_PLAYLISTS = "playlists"
         private const val LIVE_LIBRARY = "library"
         private const val LIVE_ARTISTS_MISSING = "artists_missing"
@@ -393,16 +394,35 @@ class SyncUtils @Inject constructor(
     /** Row 2113: what the user removed on any paired device; no pull brings it back. */
     private suspend fun removedOnDevices() = iad1tya.echo.music.devicesync.LibrarySyncAndroid.removedOnDevices(context)
 
-    /**
-     * Row 2113: the songs a WHOLE read of the account's list [browseId] did not have ([had] here, or lost in an earlier read), so one of
-     * them that is there again was added again on YouTube. Returns the ones known before this read ([has]).
-     */
-    private fun noteLostSongs(browseId: String, had: Collection<String>, has: Collection<String>): Set<String> {
-        val prefs = context.getSharedPreferences("account_lost_songs", Context.MODE_PRIVATE)
-        val before = prefs.getStringSet(browseId, null).orEmpty()
-        val now = (before + had) - has.toSet()
-        if (now != before) prefs.edit().apply { if (now.isEmpty()) remove(browseId) else putStringSet(browseId, HashSet(now)) }.apply()
+    /** Row 2113: per account list, what the account had lost ([RemovedOnDevices.lost]); of one account and of this profile only. */
+    private fun lostPrefs(): android.content.SharedPreferences {
+        val prefs = context.getSharedPreferences(GuestProfile.prefsName("account_lost"), Context.MODE_PRIVATE)
+        val account = AccountPush.accountTag()
+        if (prefs.getString("account", null) != account) prefs.edit().clear().putString("account", account).apply()
+        return prefs
+    }
+
+    private fun lostOnAccount(list: String): Set<String> = lostPrefs().getStringSet(list, null).orEmpty()
+
+    /** Notes a WHOLE read of the account's [list] and returns what was lost before it: of that, what [has] brings was saved again. */
+    private fun noteLost(list: String, here: Collection<String>, removed: Set<String>, has: Set<String>, sure: Boolean = false): Set<String> {
+        val prefs = lostPrefs()
+        val before = prefs.getStringSet(list, null).orEmpty()
+        val now = iad1tya.echo.music.devicesync.RemovedOnDevices.lost(before, here, removed, has, sure)
+        if (now != before) prefs.edit().apply { if (now.isEmpty()) remove(list) else putStringSet(list, HashSet(now)) }.apply()
         return before
+    }
+
+    private suspend fun noteLostAlbums(has: Set<String>) =
+        noteLost(LIVE_ALBUMS, database.syncSavedAlbumRows().map { it.id }, removedOnDevices().albums, has)
+
+    private suspend fun noteLostPlaylists(has: Set<String>): Set<String> {
+        val here = database.syncPlaylistRows().mapNotNull { it.browseId }
+        // The songs of a list that is neither here nor there are of no use any more.
+        val prefs = lostPrefs()
+        val stale = prefs.all.keys.filter { it.startsWith(LOST_SONGS) && it.removePrefix(LOST_SONGS).let { id -> id !in has && id !in here } }
+        if (has.isNotEmpty() && stale.isNotEmpty()) prefs.edit().apply { stale.forEach(::remove) }.apply()
+        return noteLost(LIVE_PLAYLISTS, here, removedOnDevices().lists, has)
     }
 
     /**
@@ -797,12 +817,13 @@ class SyncUtils @Inject constructor(
         if (pagePlaylists.isEmpty()) return
 
         val removed = removedOnDevices()
+        val lost = lostOnAccount(LIVE_PLAYLISTS)
         for (playlist in pagePlaylists) {
             try {
                 // Row 2103: deleted or un-saved in Aura moments ago; the account's list has not caught up yet.
                 if (AccountPush.suppressesRemotePlaylistSave(playlist.id)) continue
-                // Row 2113: deleted on another device; this account was never told (row 835).
-                if (removed.list(playlist.id)) continue
+                // Row 2113: deleted on another device; this account was never told (row 835). Saved again on YouTube: it comes back.
+                if (removed.list(playlist.id) && playlist.id !in lost) continue
                 if (suppressedIds.contains(playlist.id)) {
                     Timber.d("syncSavedPlaylists: skipping ${playlist.title} (${playlist.id}) — suppressed by user")
                     continue
@@ -1647,13 +1668,14 @@ class SyncUtils @Inject constructor(
                     // user's favorite albums "disappear" on their own a few minutes after adding them.
 
                     val removed = removedOnDevices()
+                    val lost = if (page.continuation == null) noteLostAlbums(remoteIds) else lostOnAccount(LIVE_ALBUMS)
                     remoteAlbums.forEach { album ->
                         try {
                             // An un-save that has not landed on the account yet must not be re-saved from its
                             // stale list (AccountPush).
                             if (AccountPush.suppressesRemotePlaylistSave(album.playlistId) || AccountPush.suppressesRemotePlaylistSave(album.id)) return@forEach
-                            // Row 2113: un-saved on another device; this account was never told (row 835).
-                            if (removed.album(album.id)) return@forEach
+                            // Row 2113: un-saved on another device; this account was never told (row 835). Saved again on YouTube: it comes back.
+                            if (removed.album(album.id) && album.id !in lost) return@forEach
                             val dbAlbum = database.album(album.id).firstOrNull()
                             if (dbAlbum == null) {
                                 // NEW album only: fetch the full page + insert. The old code called
@@ -2214,7 +2236,9 @@ class SyncUtils @Inject constructor(
             prefs.edit().putLong(name + "_at", System.currentTimeMillis()).apply()
             return null
         }
-        return page.items.map { it.id }.toSet()
+        val ids = page.items.map { it.id }.toSet()
+        if (name == LIVE_ALBUMS) noteLostAlbums(ids) else if (name == LIVE_PLAYLISTS) noteLostPlaylists(ids)
+        return ids
     }
 
     /** Saved in Aura too recently for the account's list to be believed about it. */
@@ -2261,9 +2285,9 @@ class SyncUtils @Inject constructor(
         if (page.songsContinuation != null) return@withContext
         val remote = page.songs.groupBy { it.id }
         val rows = database.playlistSongs(playlistId).first().map { it.map }
-        noteLostSongs(browseId, had = rows.map { it.songId } + removedOnDevices().run { membersOf(browseId) + membersOf(playlistId) }, has = remote.keys)
         val gone = rows.filter { it.setVideoId != null && it.songId !in remote }
         val countAgrees = AccountLiveSync.countOf(page.playlist.songCountText) == page.songs.size
+        noteLost(LOST_SONGS + browseId, rows.map { it.songId }, removedOnDevices().run { membersOf(browseId) + membersOf(playlistId) }, remote.keys, sure = countAgrees)
         if (gone.isNotEmpty() && (countAgrees || (page.songs.isNotEmpty() && page.songs.size * 2 >= rows.size)) &&
             !PlaylistSyncGuard.standDown(
                 localEmpty = rows.isEmpty(),
@@ -2366,6 +2390,7 @@ class SyncUtils @Inject constructor(
                     val remotePlaylists = page.items.filterIsInstance<PlaylistItem>()
                         .filterNot { it.id == "LM" || it.id == "SE" }
                     libraryUploadSync.noteAccountRead(AccountReadLists.PLAYLISTS, page.continuation == null)
+                    if (page.continuation == null) noteLostPlaylists(remotePlaylists.map { it.id }.toSet())
 
                     updateState { copy(playlists = SyncStatus.Completed) }
                     Timber.d("Synced ${remotePlaylists.size} saved playlists")
@@ -2485,7 +2510,7 @@ class SyncUtils @Inject constructor(
                     // Row 2113: and the songs another device took out of the list, which this account was never told about (row 835).
                     // Never one the list has here, nor one the account had lost and has again: that one was added again on YouTube.
                     val removed = removedOnDevices()
-                    val lost = noteLostSongs(browseId, had = localIds + removed.membersOf(browseId) + removed.membersOf(playlistId), has = fetched.map { it.id })
+                    val lost = noteLost(LOST_SONGS + browseId, localIds, removed.membersOf(browseId) + removed.membersOf(playlistId), fetched.map { it.id }.toSet(), sure = countAgrees)
                     val songs = fetched.filterNot {
                         PlaylistLocalRemovals.isHidden(hiddenLocally, it.id, it.setVideoId) ||
                             (it.id !in lost && it.id !in localIds && (removed.member(browseId, it.id) || removed.member(playlistId, it.id)))
