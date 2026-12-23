@@ -483,6 +483,8 @@ fun MusicService.startRadioSeamlessly(
             inheritedLanes: Map<String, String> = emptyMap(),
             // Owner 2026-12-20 («Aura propone la mitad»): a batch of YouTube's radio gets Aura's own songs woven in.
             mixOwn: Boolean = weaveOwn,
+            // Row 2193: false = a small batch lands as it is, the gate looks for nobody else to complete it.
+            fill: Boolean = true,
         ): Boolean {
             // Owner 2026-12-20 review: a batch judged before «Cambiar la cola a …» is never appended after it.
             val faithRebuilds = exactStyle.faithRebuilds
@@ -834,7 +836,8 @@ fun MusicService.startRadioSeamlessly(
                     ),
                     site = "appendSeed",
                     minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
-                    allowSearch = true,
+                    allowSearch = fill,
+                    excludeHeard = true,
                     languageOnly = relaxLevel >= 2,
                     moodChosen = !contextSteerActive,
                     generation = seedGeneration,
@@ -1103,34 +1106,39 @@ fun MusicService.startRadioSeamlessly(
 
         // Row 2193 — a queue of the user's own files (cloud or phone) by one singer goes on with that singer: their other files, then their
         // songs on YouTube Music, whether or not the song itself was found there. [any]: nothing else was found, whoever sings the last one.
-        var ownSinger: String? = null
-        var ownSingerSongs: Pair<List<MediaItem>, List<MediaItem>?>? = null
         suspend fun tryOwnFileSinger(any: Boolean = false): Boolean = runCatching {
             weaveOwn = false
-            if (activeMoodParams != null || exactStyle.chipSteered ||
+            // A radio of a YouTube song (no pool, an anchor) that a file queued by hand happens to end stays that song's.
+            if (activeMoodParams != null || exactStyle.chipSteered || (radioSeedPool.isEmpty() && radioAnchorId != null) ||
                 iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null
             ) return@runCatching false
             val singer = OwnFileSeeds.singer(
                 currentMediaMetadata, radioSeedPool, { it.isLocalMediaId() }, getString(R.string.unknown_artist), any,
             ) ?: return@runCatching false
             contextSteerActive = true
-            // Asked for once per batch; again only when YouTube did not answer.
-            val found = ownSingerSongs?.takeIf { ownSinger == singer && it.second != null } ?: ownFileSingerSongs(singer, currentMediaMetadata)
-            ownSinger = singer
-            ownSingerSongs = found
-            stopIfStale()
-            if (found.second == null) sourceFailed = true
             val queued = liveQueueSnapshot(afterCurrent = false)
             suspend fun land(songs: List<MediaItem>): Boolean {
                 val unheard = songs.filter { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
-                return unheard.chunked(ARTIST_CATALOGUE_BATCH).take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it) }
+                return unheard.chunked(ARTIST_CATALOGUE_BATCH).take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it, fill = false) }
             }
-            val online = found.second.orEmpty()
-                .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
-                .filterNonMusicForAutoQueue()
-            val landed = land(found.first) || land(online)
+            // The files are at hand: YouTube is asked only when none of them is left to play.
+            val own = ownFilesOf(singer, radioSeedPool + currentMediaMetadata)
+            var online: List<MediaItem>? = null
+            var landed = land(own)
+            if (!landed) {
+                online = ownFileSingerSongs(singer, currentMediaMetadata)
+                stopIfStale()
+                if (online == null) sourceFailed = true
+                online?.let { spellSingerAs(it, singer) }
+                landed = land(
+                    online.orEmpty()
+                        .filterExplicit(dataStore.get(HideExplicitKey, false))
+                        .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
+                        .filterNonMusicForAutoQueue(),
+                )
+            }
             // Counts only (AGENTS.md rule 4).
-            Timber.tag(TAG).i("OWN_FILE_SINGER own=%d online=%d last=%b landed=%b", found.first.size, online.size, any, landed)
+            Timber.tag(TAG).i("OWN_FILE_SINGER own=%d online=%d last=%b landed=%b", own.size, online?.size ?: -1, any, landed)
             if (landed) currentQueue = EmptyQueue
             landed
         }.getOrElse { radioSourceFailed("own file singer", it) }

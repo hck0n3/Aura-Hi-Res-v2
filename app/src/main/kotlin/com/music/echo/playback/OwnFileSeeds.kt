@@ -4,12 +4,16 @@ import androidx.media3.common.MediaItem
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.R
+import iad1tya.echo.music.cloud.CloudLibraryStore
 import iad1tya.echo.music.cloud.CloudStreamingLink
+import iad1tya.echo.music.cloud.isCloudSongId
+import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.localmedia.localArtistId
 import iad1tya.echo.music.lyrics.LyricsQuery
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playlistimport.RequestArtistTargets
+import iad1tya.echo.music.utils.ArtistPhotoByName
 import iad1tya.echo.music.utils.RelatedRelevance
 import iad1tya.echo.music.utils.isLocalMediaId
 import java.util.concurrent.ConcurrentHashMap
@@ -44,11 +48,18 @@ internal object OwnFileSeeds {
      * it, so its style, language and faith are judged by the real artist. Anything else comes back as it is.
      */
     fun named(song: MediaMetadata, unknownArtist: String): MediaMetadata {
-        if (artistOf(song, unknownArtist) != null) return song
+        if (artistOf(song, unknownArtist) != null) {
+            val artists = song.artists.map { it.copy(name = lead(it.name)) }
+            return if (artists == song.artists) song else song.copy(artists = artists)
+        }
         val parts = spaced(song.title).replace(trackNumber, "").split(dash, limit = 2).map { it.trim() }
         if (parts.size < 2 || parts.any { it.isEmpty() } || parts[0].all { it.isDigit() }) return song
-        return song.copy(title = parts[1], artists = listOf(MediaMetadata.Artist(localArtistId(parts[0]), parts[0])))
+        val artist = lead(parts[0])
+        return song.copy(title = parts[1], artists = listOf(MediaMetadata.Artist(localArtistId(artist), artist)))
     }
+
+    /** «Baby_Nory» and «Baby Nory Feat Ale» are Baby Nory. */
+    private fun lead(name: String): String = spaced(name).replace(featured, "").ifEmpty { name }
 
     private fun artistOf(song: MediaMetadata, unknownArtist: String): String? =
         song.artists.firstOrNull()?.name?.trim()?.takeIf { it.isNotEmpty() && !it.equals(unknownArtist, ignoreCase = true) }
@@ -97,8 +108,7 @@ internal object OwnFileSeeds {
         val songs = pool.ifEmpty { listOf(playing) }.map { if (isOwnFile(it.id)) named(it, unknownArtist) else it }
         val own = songs.filter { isOwnFile(it.id) }
         if (own.isEmpty()) return null
-        fun names(song: MediaMetadata) = song.artists.map { it.name.replace(featured, "").trim() }
-            .filter { it.isNotEmpty() && !it.equals(unknownArtist, ignoreCase = true) }
+        fun names(song: MediaMetadata) = song.artists.map { it.name.trim() }.filter { it.isNotEmpty() && !ArtistPhotoByName.isPlaceholderName(it, unknownArtist) }
         val last = songs.lastOrNull { it.id == playing.id } ?: own.last()
         if (any) return names(last).firstOrNull() ?: own.asReversed().firstNotNullOfOrNull { names(it).firstOrNull() }
         val credited = songs.map { song -> names(song).mapTo(HashSet()) { RelatedRelevance.fold(it) } }
@@ -164,6 +174,9 @@ internal class OwnFileSeedState {
     /** Files YouTube answered about, found or not: never asked again. A search that failed is not here. */
     val answered: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** The last singer asked for by [ownFileSingerSongs] (folded) and their songs. */
+    @Volatile var catalogue: Pair<String, List<MediaItem>>? = null
+
     /** Lead artist (lower case) -> YouTube channel, which the files' tags lack: the artist's page says its style and its faith. */
     val channels = ConcurrentHashMap<String, String>()
 
@@ -186,21 +199,6 @@ internal fun MusicService.ownFilesNamed(songs: List<MediaMetadata>): List<MediaM
     val unknown = getString(R.string.unknown_artist)
     return songs.map { if (it.id.isLocalMediaId()) OwnFileSeeds.named(it, unknown) else it }
 }
-
-/**
- * Row 2193: what the queue of [name]'s own files goes on with: first the user's other files of that singer, then the singer's songs on
- * YouTube Music, whose page is the one with exactly that name. Null when YouTube did not answer. Only candidates: every one goes through
- * the gate and the no-repeat memory.
- */
-internal suspend fun MusicService.ownFileSingerSongs(name: String, playing: MediaMetadata): Pair<List<MediaItem>, List<MediaItem>?> =
-    withContext(Dispatchers.IO) {
-        val own = runCatching { database.artistLibraryOrLikedSongs("", name).first() }.getOrDefault(emptyList())
-            .filter { it.song.isLocal && it.id != playing.id }.map { it.toMediaItem() }
-        val online = requestArtistCatalogue(RequestArtistTargets.Lock(name, CloudStreamingLink.artistId(name)))
-        // Once that singer has nothing unheard left, the very last source grows from one of their songs.
-        online?.firstOrNull()?.let { if (playing.id.isLocalMediaId()) ownFileSeeds.guesses.putIfAbsent(playing.id, it.mediaId) }
-        own to online
-    }
 
 /** Looks [song], one of the user's own files, up once. False when the search failed (a later batch asks again). */
 private suspend fun MusicService.lookUpOwnFileSeed(song: MediaMetadata): Boolean {
@@ -268,4 +266,48 @@ internal suspend fun MusicService.prepareOwnFileSeeds(playing: MediaMetadata, ge
         radioAnchorMetadata = only
     }
     return ok
+}
+
+/**
+ * Row 2193: the user's other files of [name], for a queue of theirs to go on with. A cloud's songs only when that cloud gave a song of
+ * [pool] and its list still has the file: those of a disconnected cloud stay in the library, and would fail one after another.
+ */
+internal suspend fun MusicService.ownFilesOf(name: String, pool: List<MediaMetadata>): List<MediaItem> = withContext(Dispatchers.IO) {
+    val songs = runCatching { database.artistLibraryOrLikedSongs("", name).first() }.getOrDefault(emptyList()).filter { it.song.isLocal }
+    val remotes = if (songs.none { it.id.isCloudSongId() }) emptyMap() else {
+        runCatching { CloudLibraryStore.read(this@ownFilesOf).files.associate { it.id to it.remote } }.getOrDefault(emptyMap())
+    }
+    val live = pool.mapNotNullTo(HashSet()) { remotes[it.id] }
+    songs.filter { !it.id.isCloudSongId() || remotes[it.id]?.let { r -> r in live } == true }.map { it.toMediaItem() }
+}
+
+/**
+ * Row 2193: [name]'s songs on YouTube Music: by the channel the user's own songs proved, else the page with exactly that name, else only
+ * songs credited to exactly that name. Null when YouTube did not answer; an answer is kept while the same singer goes on. Only
+ * candidates: every one goes through the gate and the no-repeat memory.
+ */
+internal suspend fun MusicService.ownFileSingerSongs(name: String, playing: MediaMetadata): List<MediaItem>? {
+    val state = ownFileSeeds
+    val key = RelatedRelevance.fold(name)
+    val songs = state.catalogue?.takeIf { it.first == key }?.second ?: withContext(Dispatchers.IO) {
+        val channel = state.channels[name.trim().lowercase()] ?: CloudStreamingLink.artistId(name)
+        requestArtistCatalogue(RequestArtistTargets.Lock(name, channel))
+            ?.filter { mi -> channel != null || mi.metadata?.artists?.firstOrNull()?.name?.let { RelatedRelevance.fold(it) } == key }
+    }?.also { state.catalogue = key to it } ?: return null
+    // Once that singer has nothing unheard left, the very last source grows from one of their songs.
+    songs.firstOrNull()?.let { if (playing.id.isLocalMediaId()) state.guesses.putIfAbsent(playing.id, it.mediaId) }
+    return songs
+}
+
+/** Row 2193: the user's files may spell the singer otherwise («Hector Lavoe»): the queue knows them by YouTube's name too, or it caps them. */
+internal fun MusicService.spellSingerAs(online: List<MediaItem>, singer: String) {
+    val key = RelatedRelevance.fold(singer)
+    val spelled = online.firstNotNullOfOrNull { mi -> mi.metadata?.artists?.firstOrNull()?.name?.takeIf { RelatedRelevance.fold(it) == key } }
+    if (spelled == null || spelled.equals(singer, ignoreCase = true)) return
+    fun MediaMetadata.spelled() = if (!id.isLocalMediaId()) this else {
+        copy(artists = artists.map { if (RelatedRelevance.fold(it.name) == key) it.copy(name = spelled) else it })
+    }
+    radioSeedPool = radioSeedPool.map { it.spelled() }
+    radioAnchorMetadata = radioAnchorMetadata?.spelled()
+    contextProfile = contextProfile?.let { it.copy(artistSet = it.artistSet + spelled.trim().lowercase()) }
 }

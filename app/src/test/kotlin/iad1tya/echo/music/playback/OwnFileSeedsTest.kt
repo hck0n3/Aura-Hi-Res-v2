@@ -80,6 +80,17 @@ class OwnFileSeedsTest {
     }
 
     @Test
+    fun `the file and its streaming copy are one song for the no-repeat memory`() {
+        val song = NoRepeatKey.queueOf("Al Corazón", "Baby Nory")
+        listOf(
+            "Baby_Nory_-_Al_Corazon", "01 - Al Corazon", "01. Al Corazon", "Al Corazon - Baby Nory", "Baby Nory Feat Ale - Al Corazon",
+            "Baby Nory Al Corazon", "Baby Nory - Al Corazon", "Al_Corazon",
+        ).forEach { assertEquals(it, song, NoRepeatKey.queueOf(it, "Baby Nory")) }
+        assertEquals("a song named after its singer keeps its name", "barak|barak", NoRepeatKey.queueOf("Barak", "Barak"))
+        assertTrue(NoRepeatKey.queueOf("24/7", "Baby Nory") != NoRepeatKey.queueOf("7", "Baby Nory"))
+    }
+
+    @Test
     fun `own files of one singer go on with that singer, found on YouTube or not`() {
         fun singer(playing: MediaMetadata, pool: List<MediaMetadata>, any: Boolean = false) =
             OwnFileSeeds.singer(playing, pool, { it.startsWith("own:") }, unknown, any)
@@ -91,7 +102,8 @@ class OwnFileSeedsTest {
         assertEquals("the singer every song shares", "Baby Nory", singer(nory, listOf(nory, dile)))
         assertEquals("BABY NORY", singer(dile, listOf(nory, dile)))
         assertEquals("a song the queue added changes nothing", "Baby Nory", singer(file("yt", "x", "Otro"), listOf(nory)))
-        assertEquals("Baby Nory", singer(nory.copy(artists = listOf(MediaMetadata.Artist("LA", "Baby Nory Feat. Alex Zurdo"))), emptyList()))
+        assertEquals("Baby Nory", singer(nory.copy(artists = listOf(MediaMetadata.Artist("LA", "Baby_Nory Feat. Alex Zurdo"))), emptyList()))
+        assertNull("a compilation's label is nobody", singer(nory.copy(artists = listOf(MediaMetadata.Artist("LA", "Various Artists"))), emptyList(), any = true))
         assertNull("a mixed folder keeps its mix", singer(other, listOf(nory, dile, other)))
         assertEquals("until nothing else is found", "Marcos Witt", singer(other, listOf(nory, dile, other), any = true))
         assertNull(singer(file("yt", "x", "Otro"), emptyList()))
@@ -104,8 +116,11 @@ class OwnFileSeedsTest {
         val context = engine.substringAfter("suspend fun tryContextRadio()").substringBefore("}.getOrElse")
         assertTrue("one song too", context.indexOf("if (tryOwnFileSinger()) return") in 0 until context.indexOf("if (radioSeedPool.size <= 1)"))
         val source = engine.substringAfter("suspend fun tryOwnFileSinger(").substringBefore("}.getOrElse")
-        assertTrue("his own files first", source.contains("land(found.first) || land(online)"))
-        assertTrue("through the gate, never straight to the player", source.contains(".any { appendSeed(it) }"))
+        assertTrue("his own files first", source.indexOf("var landed = land(own)") in 0 until source.indexOf("ownFileSingerSongs("))
+        assertTrue("through the gate, never straight to the player", source.contains(".any { appendSeed(it, fill = false) }"))
+        assertTrue("a radio keeps its song", source.contains("(radioSeedPool.isEmpty() && radioAnchorId != null)"))
+        val files = main("OwnFileSeeds.kt").substringAfter("suspend fun MusicService.ownFilesOf(").substringBefore("\n}\n")
+        assertTrue("no song of a disconnected cloud", files.contains("!it.id.isCloudSongId() || remotes[it.id]?.let { r -> r in live } == true"))
         assertTrue(engine.indexOf("tryOwnFileSinger(any = true)") in 0 until engine.indexOf("R.string.smart_queue_no_new_songs"))
     }
 
