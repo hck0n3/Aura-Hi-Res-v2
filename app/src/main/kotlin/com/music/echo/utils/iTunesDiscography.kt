@@ -190,6 +190,7 @@ object iTunesDiscography {
                         artistName = resultArtist,
                         collectionId = o["collectionId"]?.jsonPrimitive?.contentOrNull,
                         artwork = o["artworkUrl100"]?.jsonPrimitive?.contentOrNull,
+                        primaryGenre = o["primaryGenreName"]?.jsonPrimitive?.contentOrNull,
                     )
                 }
             val own = hits.filter { creditedTo(it.artistName.orEmpty(), artistName) }

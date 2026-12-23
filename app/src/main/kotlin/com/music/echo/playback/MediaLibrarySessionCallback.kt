@@ -705,6 +705,7 @@ constructor(
             // EMPTY — a list that never played would own the live context. Now only a successful, non-empty
             // resolution adopts, and it carries a LANDING SIGNATURE (count + first id) so onTimelineChanged
             // can tell THIS queue's arrival apart from any other timeline change in the arm window.
+            var followsSong = false
             val resolved = when (path.firstOrNull()) {
                 MusicService.SONG -> {
                     val songId = path.getOrNull(1) ?: return@future defaultResult
@@ -810,7 +811,7 @@ constructor(
                     }
                 }
 
-                MusicService.SEARCH -> {
+                MusicService.SEARCH -> run {
                     val songId = path.lastOrNull() ?: return@future defaultResult
                     val searchQuery = firstMediaId.orEmpty()
                         .removePrefix("${MusicService.SEARCH}/")
@@ -901,6 +902,19 @@ constructor(
 
                     val targetIndex = searchResults.indexOfFirst { it.id == songId }
 
+                    // Row 2192: a song tapped, or one (or a singer) named by voice, starts the queue of that singer, as on the phone.
+                    val start = targetIndex.takeIf { it >= 0 } ?: iad1tya.echo.music.reco.SpokenSong.indexOf(
+                        searchQuery, searchResults, { it.song.title }, { song -> song.artists.map { it.name } },
+                    )
+                    if (start != null && !searchResults[start].song.isLocal) {
+                        followsSong = true
+                        return@run MediaItemsWithStartPosition(
+                            iad1tya.echo.music.reco.SpokenSong.queueFrom(start, searchResults) { song -> song.artists.map { it.name } }.map { it.toMediaItem() },
+                            0,
+                            C.TIME_UNSET,
+                        )
+                    }
+
                     MediaItemsWithStartPosition(
                         searchResults.map { it.toMediaItem() },
                         if (targetIndex >= 0) targetIndex else 0,
@@ -936,6 +950,7 @@ constructor(
                     items = resolved.mediaItems,
                     startIndex = resolved.startIndex,
                     queuedKeys = queuedKeys,
+                    followsSong = followsSong,
                 )
             }
             // Review P2: the grant given when the selection arrived (onControllerSelectedItem) can expire while a slow branch

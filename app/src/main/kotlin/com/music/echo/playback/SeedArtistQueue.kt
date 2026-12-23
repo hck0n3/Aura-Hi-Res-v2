@@ -10,10 +10,13 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.filterVideoSongs
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.reco.ArtistFaith
 import iad1tya.echo.music.reco.LiveVersion
 import iad1tya.echo.music.reco.MusicStyle
 import iad1tya.echo.music.reco.SeedArtistFirst
 import iad1tya.echo.music.reco.SeedArtistStudy
+import iad1tya.echo.music.reco.SeedSongFaith
 import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
@@ -22,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** The list of a singer's songs holds a hundred; the next pages are asked for only while fewer than [ENOUGH] are new for him. */
@@ -30,6 +34,8 @@ private const val ENOUGH = 40
 
 /** How long the songs wait for a crossfade that already holds a copy of the queue (as the reserve batch does). */
 private const val FADE_WAIT_MS = 10 * 60_000L
+
+private const val STUDY_WAIT_MS = 10_000L
 
 /** Whether [artist] is the one the queue was started from (one tapped song), so skipping one of their songs only asks for another. */
 internal fun MusicService.isSeedArtist(artist: MediaMetadata.Artist?): Boolean {
@@ -44,12 +50,19 @@ internal fun MusicService.isSeedArtist(artist: MediaMetadata.Artist?): Boolean {
  * out. At most the singer's page and their song list are asked for, once per queue (three pages for a singer he has heard a lot);
  * nothing with Data Saver on, offline or with «keep the style» off. Main thread, after the queue landed. Logs counts only.
  */
-internal suspend fun MusicService.landSeedArtistSongs(anchor: MediaMetadata, generation: Int) {
-    val browseId = anchor.artists.firstOrNull()?.id?.takeIf { it.startsWith("UC") } ?: return
+internal suspend fun MusicService.landSeedArtistSongs(chosen: MediaMetadata, generation: Int) {
     fun stillHere() = queueGeneration == generation && !exactStyle.chipSteered && activeMoodParams == null
     if (!stillHere()) return
+    val anchor = withContext(Dispatchers.IO) { withSingerChannel(chosen) }
+    val browseId = anchor.artists.firstOrNull()?.id?.takeIf { it.startsWith("UC") } ?: return
+    if (!stillHere()) return
+    if (anchor !== chosen && radioAnchorId == chosen.id) radioAnchorMetadata = anchor
+    // The study says the singer's faith and leaves their page read; nothing audible waits here.
+    startSeedArtistStudy(anchor, emptyList(), collection = false, generation = generation)
+    withTimeoutOrNull(STUDY_WAIT_MS) { exactStyle.seedStudy?.join() }
     val songs = withContext(Dispatchers.IO) { seedArtistSongs(browseId, generation) }
     if (songs.isEmpty() || !stillHere()) return
+    val faith = withContext(Dispatchers.IO) { seedFaithRule(anchor, songs) }
     val hideVideos = withContext(Dispatchers.IO) { dataStore.get(HideVideoSongsKey, false) }
     val disliked = runCatching { withContext(Dispatchers.IO) { dislikeStore.snapshot() } }
         .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
@@ -66,7 +79,6 @@ internal suspend fun MusicService.landSeedArtistSongs(anchor: MediaMetadata, gen
     val seedLive = LiveVersion.isLive(anchor.title, anchor.album?.title)
     val seedBacking = SeedArtistFirst.isBackingTrack(anchor.title, anchor.album?.title)
     val era = exactStyle.lockedEra
-    val secular = exactStyle.seedFaith == false
     val queued = liveQueueSnapshot(afterCurrent = false)
     val ids = HashSet<String>()
     val keys = HashSet<String>()
@@ -86,8 +98,7 @@ internal suspend fun MusicService.landSeedArtistSongs(anchor: MediaMetadata, gen
             val m = mi.metadata
             m == null || UnavailableSongs.isUnavailable(mi.mediaId) || mi.isHeardForSmartQueue(queued) ||
                 disliked.songDisliked(mi.mediaId, m.title, m.artists.firstOrNull()?.name) ||
-                // A secular queue stays so with a singer who also recorded Christian music.
-                (secular && SeedArtistStudy.ownWordsChristian(listOfNotNull(m.title, m.album?.title).joinToString(" "))) ||
+                !faith(m) || // Row 2192
                 (!seedBacking && SeedArtistFirst.isBackingTrack(m.title, m.album?.title))
         },
     ).filter { mi -> ids.add(mi.mediaId) && mi.noRepeatLookupKey().let { it == null || keys.add(it) } }
@@ -122,6 +133,44 @@ internal fun MusicService.withSeedArtistFirst(order: IntArray, mediaIds: List<St
     return HandQueue.pinAfterCurrent(order, hand + order.filter { i -> mediaIds.getOrNull(i)?.let { it in singer && it !in shufflePlayedIds } == true })
 }
 
+/** [chosen] with its singer's channel id, asked for by the song's id when its row came without it (a saved song, a voice request). IO. */
+private suspend fun MusicService.withSingerChannel(chosen: MediaMetadata): MediaMetadata {
+    if (chosen.artists.firstOrNull()?.id?.startsWith("UC") == true) return chosen
+    if (!isNetworkConnected.value || PlaybackOfflineSession.isActive || dataStore.get(DataSaverEnabledKey, false)) return chosen
+    val full = YouTube.queue(listOf(chosen.id)).getOrNull()?.firstOrNull()?.toMediaMetadata()
+    return anchorWithArtistIds(iad1tya.echo.music.utils.ArtistCreditRepair.credited(chosen, full), full)
+}
+
+/**
+ * Row 2192 — which songs of the singer keep this queue's faith ([SeedSongFaith]): the user's correction decides it, else what the queue
+ * already knows, else the song he chose and its singer. iTunes is asked for the singer's albums at most once, never for a singer who is
+ * Christian without a secular past. IO.
+ */
+private suspend fun MusicService.seedFaithRule(anchor: MediaMetadata, songs: List<SongItem>): (MediaMetadata) -> Boolean {
+    val service = this
+    val singer = anchor.artists.firstOrNull() ?: return { true }
+    val genres = runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val tags = runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+    val sources = ArtistFaith.stored(service, genres)
+    val voted = ArtistFaith.of(sources, tags, singer.name)
+    val ownWords = SeedArtistStudy.ownWordsChristian(listOfNotNull(anchor.title, anchor.album?.title).joinToString(" "))
+    val queueChristian = exactStyle.faithOverride ?: if (ownWords) true else exactStyle.seedFaith ?: voted
+    if (queueChristian == null) return { true }
+    val secularPast = SeedSongFaith.secularPast(exactStyle.seedArtistPage?.takeIf { it.first == singer.id }?.second?.description)
+    val albums = if ((voted == true && queueChristian && !secularPast) || !queueExternalSourcesHint) {
+        emptyList()
+    } else {
+        iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMetaOrNull(singer.name).orEmpty().map { it.title to it.primaryGenre }
+    }
+    val rule = SeedSongFaith(queueChristian, voted == true, secularPast, albums)
+    // A guest's faith counts only when proven: an ordinary iTunes genre is a hint (row 1720).
+    val guests = songs.flatMap { it.artists }.map { it.name }.distinct().associateWith { name ->
+        val evidence = ArtistFaith.evidence(sources, tags, name)
+        ArtistFaith.vote(evidence).takeIf { it == true || !ArtistFaith.onlyHints(evidence) }
+    }
+    return { m -> rule.fits(m.title, m.album?.title, m.artists.filter { it.id != singer.id && it.name != singer.name }.map { guests[it.name] }) }
+}
+
 /** The singer's own songs, most played first; empty when nothing may be asked or YouTube did not answer. IO. */
 private suspend fun MusicService.seedArtistSongs(browseId: String, generation: Int): List<SongItem> {
     if (!isNetworkConnected.value || PlaybackOfflineSession.isActive || dataStore.get(DataSaverEnabledKey, false)) return emptyList()
@@ -129,6 +178,7 @@ private suspend fun MusicService.seedArtistSongs(browseId: String, generation: I
         val page = exactStyle.seedArtistPage?.takeIf { it.first == browseId }?.second
             ?: iad1tya.echo.music.utils.ArtistPageCache.load(this, browseId)
             ?: YouTube.artist(browseId).getOrThrow()
+        if (queueGeneration == generation) exactStyle.seedArtistPage = browseId to page
         val shelf = page.sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is SongItem } && s.items.any { it is SongItem && !it.isVideoSong } } ?: return emptyList()
         fun own(items: List<Any>) = items.filterIsInstance<SongItem>().filter { song -> !song.unavailable && song.artists.any { it.id == browseId } }
         val songs = LinkedHashMap<String, SongItem>()

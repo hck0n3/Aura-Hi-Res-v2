@@ -10326,6 +10326,9 @@ class MusicService :
     /** When [pendingExternalShuffle] was armed, so a request that never lands cannot fire much later. */
     @Volatile private var pendingExternalShuffleAt = 0L
 
+    /** Row 2192: the external queue being adopted follows the song it starts on, not its whole list. */
+    private var externalFollowsSong = false
+
     /** Landing signature of the external queue being adopted — see [adoptExternalQueue]. */
     @Volatile private var externalExpectedCount = 0
     @Volatile private var externalExpectedFirstId: String? = null
@@ -10405,6 +10408,8 @@ class MusicService :
         items: List<MediaItem> = emptyList(),
         startIndex: Int = 0,
         queuedKeys: List<String>? = null,
+        /** Row 2192: the list was started from one song of a search (tapped, or named by voice): the queue follows that song's singer. */
+        followsSong: Boolean = false,
     ) {
         // 🔴 REPORTE DEL DUEÑO (2026-09-17, Android Auto): *"me meto a un playlist o álbum y empiezo a
         // reproducir, y de la nada después de la canción que selecciono me pone otra cosa […] si el
@@ -10472,6 +10477,7 @@ class MusicService :
         // queue vs an 80-song playlist measured earlier) the list could never finish, so the handoff to the
         // infinite radio never fired and the queue just re-shuffled what was already heard.
         // Zero = unknown until the items land; onTimelineChanged fills it in.
+        externalFollowsSong = followsSong
         contextCoverageId = contextId
         smartMixCoverageJob?.cancel()
         contextCoverageSize = 0
@@ -10549,6 +10555,19 @@ class MusicService :
                     rememberQueuedItems((0 until player.mediaItemCount).mapNotNull { i -> runCatching { player.getMediaItemAt(i) }.getOrNull() })
                 }
                 radioSeedTitle = null
+                // Row 2192: as a tapped song's queue in the app: anchored on that song, its singer's songs first. Posted: the player is
+                // still telling its listeners about this change.
+                if (externalFollowsSong) {
+                    externalFollowsSong = false
+                    val song = player.currentMediaItem?.metadata?.takeIf { !it.id.isLocalMediaId() }
+                    if (song != null) {
+                        radioSeedPool = emptyList()
+                        radioAnchorId = song.id
+                        radioAnchorMetadata = song
+                        val generation = queueGeneration
+                        if (keepGenreLaneHint) scope.launch(SilentHandler) { landSeedArtistSongs(song, generation) }
+                    }
+                }
                 // A plain tap (no shuffle action) with shuffle mode REMEMBERED ON: media3 never fires
                 // onShuffleModeEnabledChanged (the value did not change), so without this the session ran
                 // with the PREVIOUS queue's played set — ids overlapping across queues could read the car

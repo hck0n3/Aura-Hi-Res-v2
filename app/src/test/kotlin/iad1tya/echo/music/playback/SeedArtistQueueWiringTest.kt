@@ -53,8 +53,28 @@ class SeedArtistQueueWiringTest {
         assertTrue("never what he does not like", land.contains("disliked.songDisliked(") && land.contains("in disliked.artists"))
         assertFalse("no cap on the singer he chose", land.contains("capPerArtist") || land.contains(".take("))
         assertTrue("a batch still being looked for goes behind them", land.contains("lateFillGeneration = generation"))
-        assertTrue("a secular queue takes no Christian song of theirs", land.contains("secular && SeedArtistStudy.ownWordsChristian("))
+        assertTrue("only the songs of the queue's own faith", land.contains("!faith(m) ||"))
         assertTrue("their order is kept", land.contains("rememberSmartTail(landed, keepOrder = true)"))
+    }
+
+    @Test
+    fun `the car's voice and its search start the singer's queue too`() {
+        val callback = source("MediaLibrarySessionCallback.kt")
+        val search = callback.substringAfter("MusicService.SEARCH -> run {").substringBefore("else -> defaultResult")
+        assertTrue(search.contains("SpokenSong.indexOf(") && search.contains("SpokenSong.queueFrom(start, searchResults)") && search.contains("followsSong = true"))
+        assertTrue(callback.contains("followsSong = followsSong,"))
+        val landed = service.substringAfter("override fun onTimelineChanged(").substringBefore("if (pendingExternalShuffle) {")
+        val follow = landed.substringAfter("if (externalFollowsSong) {")
+        assertTrue(landed.indexOf("if (externalFollowsSong) {") > landed.indexOf("runCatching { player.getMediaItemAt(0).mediaId }.getOrNull() == externalExpectedFirstId"))
+        assertTrue(follow.contains("radioAnchorId = song.id") && follow.contains("landSeedArtistSongs(song, generation)"))
+        assertTrue("another list from the car does not follow a song", service.contains("externalFollowsSong = followsSong"))
+    }
+
+    @Test
+    fun `the queue's faith is known before the singer's songs are chosen`() {
+        assertTrue(land.indexOf("exactStyle.seedStudy?.join()") in 0 until land.indexOf("seedFaithRule("))
+        val rule = body(source("SeedArtistQueue.kt"), "private suspend fun MusicService.seedFaithRule(")
+        assertTrue("the user decides first", rule.contains("exactStyle.faithOverride ?: if (ownWords) true else exactStyle.seedFaith ?: voted"))
     }
 
     @Test
