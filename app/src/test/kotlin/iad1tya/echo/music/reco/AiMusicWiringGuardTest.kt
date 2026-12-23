@@ -1,5 +1,6 @@
 package iad1tya.echo.music.reco
 
+import iad1tya.echo.music.playlistimport.AiPlaylistGenerator
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,19 +64,21 @@ class AiMusicWiringGuardTest {
         val absorb = search.substringAfter("fun absorb(items: List<SongItem>) {").substringBefore("suspend fun dropAi(")
         assertTrue(absorb.contains("AiMusic.prefetch(context, pool.drop(before)"))
         // before each source that only runs while there is room
-        assertEquals(5, Regex("(?<!fun )dropAiBetweenSteps\\(\\)").findAll(search).count())
+        assertEquals(7, Regex("(?<!fun )dropAiBetweenSteps\\(\\)").findAll(search).count())
         assertTrue(search.contains("if (pool.size >= POOL_TARGET) dropAiBetweenSteps()"))
         assertTrue("never past the steps' own deadline", search.contains("minOf(aiWaitLeft, searchDeadline - from).coerceAtLeast(0L)"))
         val last = search.indexOf("dropAi((GATE_WAIT_MS")
         assertTrue(last in 0 until search.indexOf("MusicRequestStyleGate.judgeWithFallback("))
         assertTrue("AI only when nothing else was found, and once", search.contains("if (pool.isNotEmpty() || pinned != null) return\n            pool.addAll(aiLeftOut)\n            aiLeftOut.clear()"))
-        val rescue = search.indexOf("if (context != null && pool.isEmpty() && pinned == null && aiLeftOut.isNotEmpty()) {")
+        val rescue = search.indexOf("if (pool.isEmpty() && aiLeftOut.isNotEmpty()) {\n            onlyAiWasFound()")
         assertTrue("after the faith check, before the years", rescue in search.indexOf("MUSIC_REQUEST faith pending=") until search.indexOf("MusicRequestEra.select("))
-        assertTrue(search.contains("aiLeftOut.filter { it.id !in faithPending || it.id in listFaith }"))
+        assertTrue("the same checks as every song", search.indexOf("checkEachSong(if (eraRange == null) GATE_WAIT_MS else 0L)") > rescue)
+        assertTrue("and in time for the years", AiPlaylistGenerator.SEARCH_STEPS_BUDGET_MS + 2 * AiPlaylistGenerator.GATE_WAIT_MS < AiPlaylistGenerator.MUSIC_REQUEST_SEARCH_BUDGET_MS)
+        assertEquals(2, Regex("dropAiBetweenSteps\\(\\)\n +if \\(verified\\(\\) < target\\)").findAll(search).count())
         assertTrue("a list of AI songs is not enough", search.contains("fun verified(): Int = pool.count { it.id in styleVerified }"))
-        // once before the checks, which an empty pool skips, and once after the last answers
+        // once before the checks, which an empty pool skips, once after the last answers, and once when the checks left nothing
         val refills = Regex("(?<!fun )onlyAiWasFound\\(\\)").findAll(search).map { it.range.first }.toList()
-        assertEquals(2, refills.size)
+        assertEquals(3, refills.size)
         assertTrue(refills[0] < search.indexOf("if (context != null && pool.isNotEmpty()) {"))
         assertTrue(refills[1] in last until search.indexOf("MusicRequestStyleGate.judgeWithFallback("))
         assertTrue("the years keep their order", search.contains("effectiveSolo == null && !newestFirst && eraRange == null) {"))
@@ -132,6 +135,7 @@ class AiMusicWiringGuardTest {
         )
         assertEquals(emptyList<String>(), withAiClips.filter { it in ids })
         assertFalse("Lumipa Mc: AI clips over his own songs, since 2020", "UCdeJDSaEOLiTwvk2YG3kpVA" in ids)
+        assertFalse("Antonio Neal: marked songs now, but releases since 1999", "UCRssLTlVgdCte5XyT2FkivQ" in ids)
         // registro37: the artist of most of «country cristiano en español», whose songs carry no note (15 of its 19 videos do, and YouTube shows it among AI artists)
         assertTrue("UCyxSBq4dOhqhZs-N5DDkfcQ" in ids)
         // and the known AI acts are there

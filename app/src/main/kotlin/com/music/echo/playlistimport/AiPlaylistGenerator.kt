@@ -1518,7 +1518,9 @@ object AiPlaylistGenerator {
             if (subWords.isNotEmpty() && placeWords.isNotEmpty()) {
                 // Row 2210: only those still here; the AI ones that left prove nothing.
                 fun verified(): Int = pool.count { it.id in styleVerified }
+                dropAiBetweenSteps()
                 if (verified() < target) styleLists(subWords)
+                dropAiBetweenSteps()
                 if (verified() < target) styleLists(placeWords)
             }
         }
@@ -1725,98 +1727,93 @@ object AiPlaylistGenerator {
         onlyAiWasFound()
         // Row 1000: the ids kept only as filler (style or faith not confirmed); they go after the confirmed ones.
         val unconfirmed = HashSet<String>()
-        // Fila 361 — LA COMPROBACIÓN POR CANCIÓN ([MusicRequestStyleGate]): estilo, idioma, exclusiones y artista
-        // real. Lo que él nombró (la canción fijada, el artista confirmado) nunca se juzga.
-        if (context != null && pool.isNotEmpty()) {
-            val protectedIds = buildSet {
-                specificMatchId?.let { add(it) }
-                if (artistLocked || soloArtist != null) pool.forEach { add(it.id) }
+        suspend fun checkEachSong(waitMs: Long) {
+            // Fila 361 — LA COMPROBACIÓN POR CANCIÓN ([MusicRequestStyleGate]): estilo, idioma, exclusiones y artista
+            // real. Lo que él nombró (la canción fijada, el artista confirmado) nunca se juzga.
+            if (context != null && pool.isNotEmpty()) {
+                val protectedIds = buildSet {
+                    specificMatchId?.let { add(it) }
+                    if (artistLocked || soloArtist != null) pool.forEach { add(it.id) }
+                }
+                val knowledge = MusicRequestStyleGate.learn(
+                    context,
+                    // Fila 365: the artists whose faith is still unknown are looked up first (iTunes genre lookups are batched).
+                    // Row 1000: ...the songs that play first before all others (MusicRequestRanking.lookupOrder).
+                    MusicRequestRanking.lookupOrder(pool, pending = { it.id in faithPending }).mapNotNull { it.artists.firstOrNull()?.name },
+                    if (intent.checkable) waitMs else waitMs / 2,
+                )
+                dropAi((GATE_WAIT_MS - (System.nanoTime() - gateAt) / 1_000_000L).coerceIn(0L, AI_NOTES_WAIT_MS))
+                onlyAiWasFound()
+                val outcome = MusicRequestStyleGate.judgeWithFallback(
+                    intent,
+                    pool.map { item ->
+                        MusicRequestStyleGate.Cand(item.id, item.title, item.album?.name, item.artists.map { it.name })
+                    },
+                    styleVerified,
+                    protectedIds,
+                    knowledge,
+                    target = target,
+                )
+                MusicRequestStyleGate.log("search", intent, outcome)
+                val keep = outcome.keptIds.toHashSet()
+                pool.retainAll { it.id in keep }
+                // Row 1000 (owner 2026-12-06: «me puso dembow, pero la que seguía era de otro género»): the confirmed songs first, the
+                // unconfirmed filler after them — it used to keep its shuffled place among them.
+                unconfirmed += pool.filter { it.id !in outcome.confirmedIds }.map { it.id }
+                val confirmedFirst = pool.sortedBy { if (it.id in unconfirmed) 1 else 0 }
+                pool.clear()
+                pool.addAll(confirmedFirst)
             }
-            val knowledge = MusicRequestStyleGate.learn(
-                context,
-                // Fila 365: the artists whose faith is still unknown are looked up first (iTunes genre lookups are batched).
-                // Row 1000: ...the songs that play first before all others (MusicRequestRanking.lookupOrder).
-                MusicRequestRanking.lookupOrder(pool, pending = { it.id in faithPending }).mapNotNull { it.artists.firstOrNull()?.name },
-                if (intent.checkable) GATE_WAIT_MS else GATE_WAIT_MS / 2,
-            )
-            dropAi((GATE_WAIT_MS - (System.nanoTime() - gateAt) / 1_000_000L).coerceIn(0L, AI_NOTES_WAIT_MS))
+            // Fila 365: the songs whose artist was unknown when found stay only if that artist proved Christian now.
+            if (faithPending.isNotEmpty()) {
+                val genresNow = context?.let { runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(it) }.getOrNull() }
+                    .orEmpty()
+                val tagsNow = context?.let { runCatching { iad1tya.echo.music.reco.ArtistTagStyles.snapshot(it) }.getOrNull() }
+                    .orEmpty()
+                val flagsNow = context
+                    ?.let { runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(it) }.getOrNull() }
+                    .orEmpty()
+                val waiting = pool.count { it.id in faithPending }
+                val unproven = pool.filter { item ->
+                    item.id in faithPending && item.id != specificMatchId &&
+                        item.artists.none { christianArtist(it.name, genresNow, tagsNow, flagsNow) }
+                }
+                // Fila 493: when almost nothing is CONFIRMED Christian, the songs of a list whose title said so stay (a small
+                // Christian artist Last.fm does not know) rather than leaving the request empty.
+                // Row 1000: ...unless what is known of the song's own artist (its iTunes genre) says it is not Christian; and they only fill.
+                // Owner 2026-12-23 («boleros cristianos… solo me salga ese género»): with a style asked too, a short list of proven
+                // Christian songs is better than filling it; the list's songs only come in when none is proven.
+                val mercyBelow = if (intent.styles.isNotEmpty()) 1 else MusicRequestStyleGate.MIN_RESULT
+                val mercy = if (pool.size - unproven.size < mercyBelow) {
+                    unproven.filter { item ->
+                        item.id in listFaith && item.artists.none { a ->
+                            iad1tya.echo.music.reco.GenreLane.lookupGenre(genresNow, a.name)?.let { g ->
+                                // «Praise & Worship», «CCM», «Inspirational» are Christian too (review D4).
+                                !iad1tya.echo.music.reco.GenreLane.isChristianGenre(g) &&
+                                    iad1tya.echo.music.reco.GenreLane.styleFamily(g) != iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP
+                            } == true
+                        }
+                    }.map { it.id }.toSet()
+                } else {
+                    emptySet()
+                }
+                unconfirmed += mercy
+                val unprovenIds = unproven.map { it.id }.toSet() - mercy
+                pool.removeAll { it.id in unprovenIds }
+                // Counts only (AGENTS.md rule 4).
+                timber.log.Timber.i(
+                    "MUSIC_REQUEST faith pending=%d confirmed=%d",
+                    waiting,
+                    pool.count { it.id in faithPending },
+                )
+            }
+        }
+        checkEachSong(GATE_WAIT_MS)
+        // Row 2210: the few songs made by people were not what he asked for: the AI ones go through the same checks.
+        if (pool.isEmpty() && aiLeftOut.isNotEmpty()) {
             onlyAiWasFound()
-            val outcome = MusicRequestStyleGate.judgeWithFallback(
-                intent,
-                pool.map { item ->
-                    MusicRequestStyleGate.Cand(item.id, item.title, item.album?.name, item.artists.map { it.name })
-                },
-                styleVerified,
-                protectedIds,
-                knowledge,
-                target = target,
-            )
-            MusicRequestStyleGate.log("search", intent, outcome)
-            val keep = outcome.keptIds.toHashSet()
-            pool.retainAll { it.id in keep }
-            // Row 1000 (owner 2026-12-06: «me puso dembow, pero la que seguía era de otro género»): the confirmed songs first, the
-            // unconfirmed filler after them — it used to keep its shuffled place among them.
-            unconfirmed += pool.filter { it.id !in outcome.confirmedIds }.map { it.id }
-            val confirmedFirst = pool.sortedBy { if (it.id in unconfirmed) 1 else 0 }
-            pool.clear()
-            pool.addAll(confirmedFirst)
-        }
-        // Fila 365: the songs whose artist was unknown when found stay only if that artist proved Christian now.
-        if (faithPending.isNotEmpty()) {
-            val genresNow = context?.let { runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(it) }.getOrNull() }
-                .orEmpty()
-            val tagsNow = context?.let { runCatching { iad1tya.echo.music.reco.ArtistTagStyles.snapshot(it) }.getOrNull() }
-                .orEmpty()
-            val flagsNow = context
-                ?.let { runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(it) }.getOrNull() }
-                .orEmpty()
-            val waiting = pool.count { it.id in faithPending }
-            val unproven = pool.filter { item ->
-                item.id in faithPending && item.id != specificMatchId &&
-                    item.artists.none { christianArtist(it.name, genresNow, tagsNow, flagsNow) }
-            }
-            // Fila 493: when almost nothing is CONFIRMED Christian, the songs of a list whose title said so stay (a small
-            // Christian artist Last.fm does not know) rather than leaving the request empty.
-            // Row 1000: ...unless what is known of the song's own artist (its iTunes genre) says it is not Christian; and they only fill.
-            // Owner 2026-12-23 («boleros cristianos… solo me salga ese género»): with a style asked too, a short list of proven
-            // Christian songs is better than filling it; the list's songs only come in when none is proven.
-            val mercyBelow = if (intent.styles.isNotEmpty()) 1 else MusicRequestStyleGate.MIN_RESULT
-            val mercy = if (pool.size - unproven.size < mercyBelow) {
-                unproven.filter { item ->
-                    item.id in listFaith && item.artists.none { a ->
-                        iad1tya.echo.music.reco.GenreLane.lookupGenre(genresNow, a.name)?.let { g ->
-                            // «Praise & Worship», «CCM», «Inspirational» are Christian too (review D4).
-                            !iad1tya.echo.music.reco.GenreLane.isChristianGenre(g) &&
-                                iad1tya.echo.music.reco.GenreLane.styleFamily(g) != iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP
-                        } == true
-                    }
-                }.map { it.id }.toSet()
-            } else {
-                emptySet()
-            }
-            unconfirmed += mercy
-            val unprovenIds = unproven.map { it.id }.toSet() - mercy
-            pool.removeAll { it.id in unprovenIds }
-            // Counts only (AGENTS.md rule 4).
-            timber.log.Timber.i(
-                "MUSIC_REQUEST faith pending=%d confirmed=%d",
-                waiting,
-                pool.count { it.id in faithPending },
-            )
-        }
-        // Row 2210: the few songs made by people were not what he asked for. The AI ones that ARE (their style, language, faith) answer it.
-        if (context != null && pool.isEmpty() && pinned == null && aiLeftOut.isNotEmpty()) {
-            val fitting = aiLeftOut.filter { it.id !in faithPending || it.id in listFaith }
-            val outcome = MusicRequestStyleGate.judgeWithFallback(
-                intent,
-                fitting.map { item -> MusicRequestStyleGate.Cand(item.id, item.title, item.album?.name, item.artists.map { it.name }) },
-                styleVerified,
-                emptySet(),
-                MusicRequestStyleGate.learn(context, fitting.mapNotNull { it.artists.firstOrNull()?.name }, 0L),
-                target = target,
-            )
-            val keep = outcome.keptIds.toHashSet()
-            pool.addAll(fitting.filter { it.id in keep })
+            // With years asked, their check needs the time that is left of [MUSIC_REQUEST_SEARCH_BUDGET_MS].
+            checkEachSong(if (eraRange == null) GATE_WAIT_MS else 0L)
         }
         // Fila 435 — LA COMPROBACIÓN POR AÑO. Una canción de año seguro FUERA del rango pedido no suena nunca; las de año
         // desconocido solo rellenan cuando las seguras son pocas, y van detrás (ver [MusicRequestEra.select]).

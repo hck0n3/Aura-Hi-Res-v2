@@ -187,10 +187,31 @@ def asked(query):
     return found
 
 
+def release_years(node):
+    years = []
+    for card in rows(node, "musicTwoRowItemRenderer"):
+        if card.get("navigationEndpoint", {}).get("browseEndpoint", {}).get("browseId", "").startswith("MPRE"):
+            subtitle = "".join(r.get("text", "") for r in card.get("subtitle", {}).get("runs", []))
+            years += [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", subtitle)]
+    return years
+
+
+def sang_before_ai(artist):
+    """Its page shows only the newest releases: the older ones are behind the «More» of each shelf."""
+    answer = json.loads(music("browse", browseId=artist))
+    years = release_years(answer)
+    for shelf in rows(answer, "musicCarouselShelfRenderer"):
+        for button in rows(shelf.get("header", {}), "buttonRenderer"):
+            more = button.get("navigationEndpoint", {}).get("browseEndpoint", {})
+            if more.get("browseId", "").startswith("MPAD"):
+                years += release_years(json.loads(music("browse", browseId=more["browseId"], params=more.get("params", ""))))
+    return min(years, default=FIRST_AI_YEAR) < FIRST_AI_YEAR
+
+
 def page(artist):
     """The songs and the videos of an artist's own page, the artists YouTube shows beside it, and the years of its releases."""
     answer = music("browse", browseId=artist)
-    videos, similar, years = [], [], []
+    videos, similar = [], []
     for card in rows(json.loads(answer), "musicTwoRowItemRenderer"):
         target = card.get("navigationEndpoint", {})
         browse = target.get("browseEndpoint", {}).get("browseId", "")
@@ -198,11 +219,8 @@ def page(artist):
             videos.append(target["watchEndpoint"]["videoId"])
         elif CHANNEL.fullmatch(browse):
             similar.append(browse)
-        elif browse.startswith("MPRE"):
-            subtitle = "".join(r.get("text", "") for r in card.get("subtitle", {}).get("runs", []))
-            years += [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", subtitle)]
     # A guest singer's page opens with songs of someone else.
-    return [v for v, main_artist in songs(answer) if main_artist == artist], videos, similar, years
+    return [v for v, main_artist in songs(answer) if main_artist == artist], videos, similar, release_years(json.loads(answer))
 
 
 def sings_ai(song_notes, years):
@@ -273,6 +291,8 @@ def main():
     measured = set(MEASURED.read_text(encoding="utf-8").split()) if MEASURED.exists() else set()
     if "--measure" in sys.argv:
         measured |= measure(frozenset(ids))
+        with ThreadPoolExecutor(30) as pool:
+            measured = {a for a, early in zip(measured, pool.map(sang_before_ai, measured)) if not early}
         MEASURED.write_text("\n".join(sorted(measured)) + "\n", encoding="utf-8")
     ids |= measured
     ids = sorted(ids)
