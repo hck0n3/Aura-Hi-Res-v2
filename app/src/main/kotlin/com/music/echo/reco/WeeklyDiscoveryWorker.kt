@@ -53,6 +53,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
@@ -140,7 +141,17 @@ class WeeklyDiscoveryWorker(
         val last7Days = mostPlayedSince(now.minusDays(7))
         val last30Days = mostPlayedSince(now.minusDays(30))
         val allTime = mostPlayedSince(null)
-        val seeds = RecoTasteSeeds.select(last2Days, last7Days, last30Days, allTime, liked) { it.id }
+        // Row 2160: a song marked «Menos de esto», or of an artist forgotten in «Mi gusto», does not lead the week.
+        val marks = TasteInputs.marks(context, database, disliked)
+        fun teaching(songs: List<iad1tya.echo.music.db.entities.Song>, from: LocalDateTime?) =
+            songs.filter { TasteInputs.mayTeach(it, from?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L, disliked, marks.edits) }
+        val seeds = RecoTasteSeeds.select(
+            teaching(last2Days, now.minusDays(2)),
+            teaching(last7Days, now.minusDays(7)),
+            teaching(last30Days, now.minusDays(30)),
+            teaching(allTime, null),
+            liked.filter { teaching(listOf(it), it.song.likedDate).isNotEmpty() },
+        ) { it.id }
         if (seeds.isEmpty()) return // Nothing to learn from yet: no network.
 
         // 2. What the user already knows — read ONCE per run: the whole history by id and by song identity, liked, library and
@@ -162,10 +173,16 @@ class WeeklyDiscoveryWorker(
                 librarySongs = runCatching { database.librarySongsForTaste(AffinityEngine.MAX_LIBRARY).first() }.getOrDefault(emptyList()),
                 followedArtists = runCatching { database.artistsBookmarkedByCreateDateAsc().first().map { it.artist } }
                     .getOrDefault(emptyList()),
+                quickSkips = marks.quickSkips,
+                dislikedSongs = marks.dislikedSongs,
+                softLikes = marks.softLikes,
+                tasteEdits = marks.edits,
             )
         }.getOrNull()
+        // A forgotten artist is no longer in the profile, but is not a discovery either.
+        val forgotten = marks.edits.forgotten.mapNotNullTo(HashSet()) { ArtistTasteEdits.nameKey(it.name) }
         val isKnownArtist: (String) -> Boolean = { name ->
-            taste != null && MusicRequestFocusFilter.artistVariants(name).any { taste.hasHeardArtist(it) }
+            MusicRequestFocusFilter.artistVariants(name).any { taste?.hasHeardArtist(it) == true || ArtistTasteEdits.nameKey(it) in forgotten }
         }
 
         // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»): what a seed

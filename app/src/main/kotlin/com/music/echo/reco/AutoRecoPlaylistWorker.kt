@@ -30,6 +30,7 @@ import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.NoRepeatKey
 import iad1tya.echo.music.playlistimport.AiPlaylistGenerator
 import iad1tya.echo.music.playlistimport.SongResolver
 import iad1tya.echo.music.utils.LibraryPin
@@ -42,6 +43,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
@@ -140,12 +142,16 @@ class AutoRecoPlaylistWorker(
         val last7Days = mostPlayedSince(nowLocal.minusDays(7))
         val last30Days = mostPlayedSince(nowLocal.minusDays(30))
         val allTime = mostPlayedSince(null)
+        // Row 2160: a song marked «Menos de esto», or of an artist forgotten in «Mi gusto», does not lead the list.
+        val edits = ArtistTasteEdits.read(context)
+        fun teaching(songs: List<iad1tya.echo.music.db.entities.Song>, from: LocalDateTime?) =
+            songs.filter { TasteInputs.mayTeach(it, from?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L, disliked, edits) }
         val seeds = RecoTasteSeeds.select(
-            last2Days = last2Days,
-            last7Days = last7Days,
-            last30Days = last30Days,
-            allTime = allTime,
-            liked = liked,
+            last2Days = teaching(last2Days, nowLocal.minusDays(2)),
+            last7Days = teaching(last7Days, nowLocal.minusDays(7)),
+            last30Days = teaching(last30Days, nowLocal.minusDays(30)),
+            allTime = teaching(allTime, null),
+            liked = liked.filter { teaching(listOf(it), it.song.likedDate).isNotEmpty() },
             idOf = { it.id },
         )
         val tasteSongs = seeds.map { it.item }
@@ -163,6 +169,15 @@ class AutoRecoPlaylistWorker(
         // «Descubrimiento semanal» already offers its songs this week: the daily list does not repeat them.
         val weeklyIds = runCatching { database.playlistSongs(WeeklyDiscoveryWorker.PLAYLIST_ID).first().map { it.song.id } }.getOrDefault(emptyList())
         val excludeIds = knownIds + previousIds + weeklyIds
+        // Row 2161: a song heard, liked or saved before is not «new», under any of its ids (as the weekly discovery).
+        fun keyOf(meta: MediaMetadata) = NoRepeatKey.of(meta.title, meta.artists.firstOrNull()?.name)
+        val heardIds = runCatching { database.recentPlayedSongIds(Int.MAX_VALUE) }.getOrDefault(emptyList()).toHashSet()
+        heardIds += runCatching { database.weeklyKnownSongIds() }.getOrDefault(emptyList())
+        val heardKeys = runCatching {
+            database.recentPlayedTitleArtists(Int.MAX_VALUE).mapTo(HashSet()) { NoRepeatKey.of(it.title, it.artist) }
+        }.getOrDefault(HashSet())
+        previousSongs.mapTo(heardKeys) { NoRepeatKey.of(it.song.song.title, it.song.artists.firstOrNull()?.name) }
+        fun isHeard(meta: MediaMetadata) = meta.id in heardIds || keyOf(meta) in heardKeys
 
         val promptSeeds = RecoTasteSeeds.forPrompt(seeds)
         fun linesOf(vararg tiers: RecoTasteSeeds.Tier) = promptSeeds
@@ -279,38 +294,42 @@ class AutoRecoPlaylistWorker(
                 else -> 0
             }
         }
+        fun isSoft(meta: MediaMetadata) =
+            SoftDislikeRank.matches(disliked, meta.id, meta.artists.map { it.id }, meta.artists.map { it.name })
+        fun fill(chosen: List<MediaMetadata>, from: List<MediaMetadata>, limit: Int, maxPerArtist: Int = Int.MAX_VALUE) =
+            DailyListPlan.fill(
+                chosen, from.sortedBy { isSoft(it) }, limit, ::keyOf,
+                artistOf = { NoRepeatKey.normalizeArtist(it.artists.firstOrNull()?.name).ifEmpty { "#" + it.id } }, maxPerArtist = maxPerArtist,
+            )
+        val (heard, fresh) = candidates.partition(::isHeard).let { (h, f) -> ArrayList(h) to ArrayList(f) }
         val resolved = ArrayList<MediaMetadata>(TARGET_SONGS)
-        for (metadata in candidates) {
-            if (resolved.size >= TARGET_SONGS) break
-            resolved += metadata
-        }
 
         // 4. NON-AI FALLBACK — AI timeout / empty resolve used to `return` and leave the SAME playlist
         //    for days. Fill from YouTube related/radio of the most recent taste seeds, shuffled (still
         //    assertive to the user's circle; no genre-drift placebo).
-        if (resolved.size < TARGET_SONGS) {
+        if (fill(emptyList(), fresh, TARGET_SONGS, maxPerArtist = DailyListPlan.PER_ARTIST).size < TARGET_SONGS) {
             val fallback = buildTasteFallback(
                 RecoTasteSeeds.fallbackSeeds(seeds),
-                excludeIds + resolved.map { it.id }.toSet(),
-                TARGET_SONGS - resolved.size,
+                excludeIds + candidates.map { it.id }.toSet(),
                 disliked,
                 fitDropped,
             ) { seed -> SuggestionFit.seedOrTaste(SuggestionFit.seedProfile(songEntry(seed), genreSnap, fitKnowledge), tasteFit) }
             for (meta in fallback) {
-                if (resolved.any { it.id == meta.id }) continue
-                resolved += meta
-                if (resolved.size >= TARGET_SONGS) break
+                if (isHeard(meta)) heard += meta else fresh += meta
             }
         }
+        resolved += fill(emptyList(), fresh, TARGET_SONGS)
         // Row 1437 (owner 2026-12-16: nothing comes out thin because of the filter): below MIN_SONGS, the songs held back only by
         // their LANGUAGE come back (never a known other style or faith), as in the weekly list (row 1430).
         if (resolved.size < MIN_SONGS) {
             for ((meta, fit) in fitDropped.values) {
                 if (resolved.size >= TARGET_SONGS) break
-                if (resolved.any { it.id == meta.id }) continue
+                if (resolved.any { it.id == meta.id } || isHeard(meta)) continue
                 if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) resolved += meta
             }
         }
+        // Row 2161: only a list still below MIN_SONGS takes back songs he already knows.
+        if (resolved.size < MIN_SONGS) resolved += fill(resolved, heard, MIN_SONGS).drop(resolved.size)
         if (resolved.isEmpty()) return // Total failure — keep the last good playlist.
 
         // 5. PERSIST — one transaction: upsert the fixed-id playlist entity (ALWAYS bumping
@@ -361,21 +380,22 @@ class AutoRecoPlaylistWorker(
     private suspend fun buildTasteFallback(
         tasteSongs: List<iad1tya.echo.music.db.entities.Song>,
         excludeIds: Set<String>,
-        target: Int,
         disliked: DislikeStore.Disliked,
         /** Row 1437: what the fit held back here, with the profile that held it. */
         fitDropped: MutableMap<String, Pair<MediaMetadata, SuggestionFit.Profile>>,
         /** Row 1412: the profile the songs a seed brings must fit (its own, else the user's recent listening). */
         fitOf: (iad1tya.echo.music.db.entities.Song) -> SuggestionFit.Profile,
     ): List<MediaMetadata> {
-        if (target <= 0) return emptyList()
         val out = LinkedHashMap<String, MediaMetadata>()
-        for (seed in tasteSongs) {
-            val fit = fitOf(seed)
-            val related = runCatching {
+        // Row 2161: one song of each seed in turn, so no single seed fills the list.
+        val perSeed = tasteSongs.map { seed ->
+            fitOf(seed) to runCatching {
                 YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.items
             }.getOrNull().orEmpty()
-            for (item in related) {
+        }
+        for (j in 0 until (perSeed.maxOfOrNull { it.second.size } ?: 0)) {
+            for ((fit, items) in perSeed) {
+                val item = items.getOrNull(j) ?: continue
                 if (item.id in excludeIds) continue
                 if (disliked.songDisliked(item.id, item.title, item.artists.firstOrNull()?.name) || item.artists.any { it.id != null && it.id in disliked.artists }) continue
                 if (!SuggestionFit.fits(fit, SuggestionFit.Entry(item.title, item.artists.map { it.name }, item.album?.name))) {
@@ -383,7 +403,6 @@ class AutoRecoPlaylistWorker(
                     continue
                 }
                 out.putIfAbsent(item.id, item.toMediaMetadata())
-                if (out.size >= target) return out.values.toList()
             }
         }
         return out.values.toList()

@@ -248,6 +248,12 @@ class HomeViewModel @Inject constructor(
     private fun routeTerm(artistName: String?, title: String?, album: String?): Double =
         routeBias?.let { it.lean(artistName, title, album) * iad1tya.echo.music.reco.RouteTaste.HOME_WEIGHT } ?: 0.0
 
+    // Row 2162: what he is listening to now, in the map of his own sessions; read with the taste.
+    @Volatile
+    private var sequenceHere: iad1tya.echo.music.reco.SongMap.Here? = null
+
+    private fun sequenceTerm(songId: String?, artistName: String?): Double = sequenceHere?.homeLift(songId, artistName) ?: 0.0
+
     // Owner 2026-12-02: the mixes and «Descubre» never offer what was played in the last 48 h.
     @Volatile
     private var played48hIds: Set<String> = emptySet()
@@ -316,6 +322,12 @@ class HomeViewModel @Inject constructor(
             }
             routeBias = runCatching { iad1tya.echo.music.reco.RouteTaste.biasNow(context, genres) }.getOrNull()
         }
+        sequenceHere = runCatching {
+            iad1tya.echo.music.reco.SongMap.here(
+                iad1tya.echo.music.reco.SongMap.current(context),
+                events.asSequence().map { it.song.id to it.song.artists.firstOrNull()?.name }.take(50).toList(),
+            )
+        }.getOrNull()
         // Learn the real genres of your FOLLOWED artists too (not just played ones), so a followed artist's
         // genre affinity works even before you play them — WiFi only, same as the events enrichment below.
         if (followed.isNotEmpty()) {
@@ -370,7 +382,8 @@ class HomeViewModel @Inject constructor(
         // comparisons and crash TimSort ("Comparison method violates its general contract").
         val scored = map {
             it to (p.score(it) - p.softPenalty(it.id, it.artists.map { a -> a.id }, it.artists.map { a -> a.name }) +
-                routeTerm(it.artists.firstOrNull()?.name, it.title, it.song.albumName) + rnd.nextDouble() * 0.08)
+                routeTerm(it.artists.firstOrNull()?.name, it.title, it.song.albumName) +
+                sequenceTerm(it.id, it.artists.firstOrNull()?.name) + rnd.nextDouble() * 0.08)
         }.sortedByDescending { it.second }
         // Diversity re-rank (MMR-lite): keep taste order but greedily spread artists so a shelf doesn't tunnel
         // into a single artist/genre (filter-bubble). Each already-placed artist adds a penalty to its next
@@ -403,10 +416,12 @@ class HomeViewModel @Inject constructor(
         return when (item) {
             is com.music.innertube.models.SongItem -> p.scoreNames(item.artists.map { it.name }, item.title) -
                 p.softPenalty(item.id, item.artists.map { it.id }, item.artists.map { it.name }) +
-                routeTerm(item.artists.firstOrNull()?.name, item.title, item.album?.name)
+                routeTerm(item.artists.firstOrNull()?.name, item.title, item.album?.name) +
+                sequenceTerm(item.id, item.artists.firstOrNull()?.name)
             is com.music.innertube.models.AlbumItem -> p.scoreNames(item.artists?.map { it.name } ?: emptyList(), item.title) -
                 p.softPenalty(null, item.artists?.map { it.id } ?: emptyList(), item.artists?.map { it.name } ?: emptyList()) +
-                routeTerm(item.artists?.firstOrNull()?.name, null, item.title)
+                routeTerm(item.artists?.firstOrNull()?.name, null, item.title) +
+                sequenceTerm(null, item.artists?.firstOrNull()?.name)
             else -> 0.0
         }
     }

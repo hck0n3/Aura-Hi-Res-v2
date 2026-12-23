@@ -373,8 +373,13 @@ constructor(
                     // de esta misma función prometía "artista y género" pero solo llegaba el primero.
                     // GenreCache.snapshot es una lectura en memoria (SharedPreferences ya cacheadas),
                     // no red — gratis en este presupuesto reducido.
+                    // Row 2160: and what he corrected («Olvidar», «Fijar», «Menos de esto», quick skips, soft likes), as Inicio and the queue.
+                    val disliked = dislikeStore.snapshot()
+                    val marks = iad1tya.echo.music.reco.TasteInputs.marks(context, database, disliked)
                     AffinityEngine.buildProfile(
-                        events, dislikeStore.snapshot(), artistGenres = GenreCache.snapshot(context),
+                        events, disliked, artistGenres = GenreCache.snapshot(context),
+                        quickSkips = marks.quickSkips, dislikedSongs = marks.dislikedSongs, softLikes = marks.softLikes,
+                        tasteEdits = marks.edits,
                     )
                 }.getOrNull()
             }
@@ -408,7 +413,7 @@ constructor(
                 }
             }
             val familiarity: (MediaMetadata) -> Double = { m ->
-                taste?.scoreNames(m.artists.map { it.name }, m.title) ?: 0.0
+                taste?.let { it.scoreNames(m.artists.map { a -> a.name }, m.title) - it.softPenalty(m.id, m.artists.map { a -> a.id }, m.artists.map { a -> a.name }) } ?: 0.0
             }
             // Fila 361: "pon 50 canciones de salsa" — the count he asked for (5..100), else the usual 25.
             val intent = iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(prompt)
