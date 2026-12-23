@@ -4,10 +4,11 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Beta 17 — lo nuevo
 
-- 1. **Pedir música con transición DJ:** lo que suena sigue sonando mientras busca, y lo que pediste entra con la mezcla.
-- 2. **Pedir por voz con transición DJ:** lo que pides al Asistente o en el coche entra con la mezcla, sin cortar la canción.
-- 3. **Solo el género que pides:** si pides country cristiano ya no se cuela una ranchera de un cantante que hace las dos cosas, y la cola que sigue hace lo mismo.
-- 4. **Guarda tu registro en el teléfono:** en Ajustes ▸ Registros, «Guardar en el teléfono» lo deja como archivo de texto en Descargas.
+- 1. **Canciones que se saltaban:** si YouTube bloquea una canción, Aura pone otra versión antes de llegar a ella o la quita de la cola, y si falla por la conexión la vuelve a intentar.
+- 2. **Pedir música con transición DJ:** lo que suena sigue sonando mientras busca, y lo que pediste entra con la mezcla.
+- 3. **Pedir por voz con transición DJ:** lo que pides al Asistente o en el coche entra con la mezcla, sin cortar la canción.
+- 4. **Solo el género que pides:** si pides country cristiano ya no se cuela una ranchera de un cantante que hace las dos cosas, y la cola que sigue hace lo mismo.
+- 5. **Guarda tu registro en el teléfono:** en Ajustes ▸ Registros, «Guardar en el teléfono» lo deja como archivo de texto en Descargas.
 
 ## Beta 16
 
