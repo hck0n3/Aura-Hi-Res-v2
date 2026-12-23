@@ -19,6 +19,8 @@ object MusicRequestSpelling {
         "cancion", "canciones", "musica", "musicas", "artista", "artistas", "temas", "tema", "banda", "bandas",
         "cantante", "cantantes", "grupo", "grupos", "parecida", "parecidas", "parecido", "parecidos", "esta", "estas",
         "solo", "sola", "solos", "solas", "lenta", "lento", "bailando", "cantando", "llorando",
+        // A spelling artists name themselves with («Kumbia Kings», «Kumbia All Starz»).
+        "kumbia",
     )
 
     /** Request words the other readers know that are not styles nor moments: eras, hits, kinds of song. */

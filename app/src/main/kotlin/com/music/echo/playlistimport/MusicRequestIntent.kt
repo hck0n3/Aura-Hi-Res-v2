@@ -324,11 +324,17 @@ object MusicRequestIntent {
                 }
                 item += w
                 j++
-                // «salsa sin reggaetón, trap»: after a comma, another style is still in the list of what is not wanted, when a
-                // style was asked before it. Without one («para bailar sin reggaetón, salsa y merengue») it is what is asked.
+                // «salsa sin reggaetón, trap», «sin reggaetón, trap», «sin reggaetón, trap ni dembow»: after a comma, another style
+                // is still in the list of what is not wanted when a style was asked before it, or when only styles (and «ni») end
+                // the request. Otherwise («para bailar sin reggaetón, salsa y merengue», «sin reggaetón, cumbias viejitas») it is
+                // what is asked.
                 if (tokens[j - 1].endsWith(",") && MusicStyle.stylesIn(item.joinToString(" ")).isNotEmpty() &&
                     folded.getOrNull(j) !in REQUEST_VERBS && startsStyleAt(folded, j) &&
-                    MusicStyle.stylesIn(folded.subList(0, start).joinToString(" ")).isNotEmpty()
+                    (
+                        MusicStyle.stylesIn(folded.subList(0, start).joinToString(" ")).isNotEmpty() ||
+                            MusicStyle.withoutStyles(folded.subList(j, folded.size).joinToString(" "))
+                                .split(' ').all { it.isEmpty() || it == "ni" || it == "nor" }
+                        )
                 ) {
                     flush()
                     continue

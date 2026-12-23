@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playlistimport
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -44,7 +45,7 @@ class MusicRequestSpellingTest {
             "bachata rosa", "ojala que llueva cafe", "besame mucho", "la llorona", "cielito lindo", "reggaeton", "rock en español",
             // Review 2026-12-23: words one letter from the vocabulary are words of their own.
             "cambia a salsa", "salsa en concierto", "lo que esta sonando", "canciones de cristina", "temas cortos de rock",
-            "pon el niño del tambor", "pon sirena", "cumbia rebajada", "pon mis descargas", "Kumbia Kings", "tristeza", "PROHIBIDO",
+            "pon el niño del tambor", "pon sirena", "cumbia rebajada", "pon mis descargas", "Kumbia Kings", "kumbia kings", "tristeza", "PROHIBIDO",
         )) {
             assertEquals(text, fix(text))
         }
@@ -66,6 +67,11 @@ class MusicRequestSpellingTest {
         assertEquals(setOf("reggaeton", "trap"), one.excludedStyles)
         assertEquals(setOf("salsa"), one.styles)
         assertEquals(setOf("reggaeton", "trap", "dembow"), MusicRequestIntent.parse("bachata sin reggaeton, trap ni dembow").excludedStyles)
+        // The owner's own words, without a style before: only styles end the request, so they are excluded too.
+        for (text in listOf("sin reggaetón, trap", "música urbana sin reggaetón, trap", "música tranquila sin reggaetón, trap")) {
+            assertEquals(text, setOf("reggaeton", "trap"), MusicRequestIntent.parse(text).excludedStyles)
+            assertFalse(text, "trap" in MusicRequestIntent.parse(text).styles)
+        }
         // What is not a style still ends it (row 2056's «…, sin Juan Luis Guerra, nuevas»), and so does a request verb.
         assertEquals(MusicRequestIntent.Era.NEW, MusicRequestIntent.parse("salsa, sin reggaeton, nuevas").era)
         assertEquals(setOf("merengue", "salsa"), MusicRequestIntent.parse("merengue, sin Juan Luis Guerra, salsa").styles)
@@ -73,7 +79,7 @@ class MusicRequestSpellingTest {
         // Without a style asked before it, what follows the comma is what is asked.
         assertEquals(setOf("salsa", "merengue"), MusicRequestIntent.parse("para bailar sin reggaeton, salsa y merengue").styles)
         assertEquals(setOf("reggaeton"), MusicRequestIntent.parse("sin reggaeton, cumbias viejitas").excludedStyles)
-        assertEquals(setOf("bachata"), MusicRequestIntent.parse("musica de fiesta sin reggaeton, bachata").styles)
+        assertEquals(setOf("bachata", "merengue"), MusicRequestIntent.parse("musica de fiesta sin reggaeton, bachata y merengue").styles)
     }
 
     private fun cand(id: String, title: String, artist: String) = MusicRequestStyleGate.Cand(id, title, null, listOf(artist))
