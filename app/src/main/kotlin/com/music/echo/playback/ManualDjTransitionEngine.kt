@@ -235,6 +235,24 @@ internal fun MusicService.playQueueManually(queue: Queue, playWhenReady: Boolean
     }
 }
 
+/**
+ * Row 2200 (owner 2026-12-23: «cuando esté la transición DJ nada la tiene que pausar hasta que haga la transición de lo que
+ * viene, incluso en pedir música»): true when a new list started now would come in with the DJ transition ([playQueueManually]
+ * mixes it over the song that sounds). A screen that waits for its list (Pedir música while it searches) then leaves the song
+ * playing instead of pausing it. A running blend does not count against it (row 1593 ends it before the change).
+ */
+internal fun MusicService.newListMixesIn(): Boolean = ManualDjTransition.shouldTransition(
+    changesSong = player.mediaItemCount > 0,
+    djOn = crossfadeDjHint,
+    fidelity = fidelityModeHint,
+    video = _videoMode.value,
+    casting = castConnectionHandler?.isCasting?.value == true,
+    listenTogether = inListenRoom,
+    remote = iad1tya.echo.music.devicesync.RemotePlayback.active,
+    crossfading = false,
+    worthFading = playerVolumeInitialized && ManualFadeIn.worthFading(isMuted.value, playerVolume.value),
+)
+
 /** Next song (`player.seekToNext()`), with the DJ transition when there is a next song. */
 internal fun MusicService.seekToNextSongManually() =
     manualSongChange({ player.hasNextMediaItem() }) { player.seekToNext() }
