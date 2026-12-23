@@ -285,6 +285,75 @@ object MusicStyle {
         Style("doowop", FAMILY_RNB, listOf("doo wop", "doowop"), "doo wop"),
         Style("lounge", FAMILY_CHILL, listOf("easy listening", "musica lounge", "musica de ascensor"), "lounge music",
             requestWords = listOf("lounge")),
+        // ── Row 2180 (owner 2026-12-23: «tiene que detectar todos los géneros») ──────────────────────
+        Style("turca", FAMILY_WORLD, listOf("musica turca", "turkish pop", "turkish music", "arabesk", "anatolian rock", "pop turco"),
+            "turkish pop", feminine = true),
+        Style("griega", FAMILY_WORLD, listOf("musica griega", "greek music", "greek pop", "rebetiko", "rembetiko"),
+            "greek music", feminine = true),
+        Style("persa", FAMILY_WORLD, listOf("musica persa", "persian music", "persian pop", "musica irani"), "persian music", feminine = true),
+        Style("balcanica", FAMILY_WORLD, listOf("musica balcanica", "balkan music", "balkan brass", "balkan beats", "turbo folk", "turbofolk",
+            "manele", "chalga", "sevdalinka"), "balkan music", feminine = true),
+        Style("thai", FAMILY_WORLD, listOf("thai pop", "t pop", "luk thung", "mor lam", "musica tailandesa"), "thai pop"),
+        Style("vpop", FAMILY_POP, listOf("v pop", "vpop", "vietnamese pop", "musica vietnamita"), "vpop"),
+        Style("opm", FAMILY_POP, listOf("pinoy pop", "p pop", "kundiman", "original pilipino music", "musica filipina"), "opm",
+            requestWords = listOf("opm")),
+        Style("dangdut", FAMILY_WORLD, listOf("dangdut", "koplo", "indo pop", "keroncong", "gamelan"), "dangdut"),
+        Style("chanson", FAMILY_POP, listOf("chanson francaise", "variete francaise", "french chanson"), "chanson française",
+            requestWords = listOf("chanson")),
+        Style("napolitana", FAMILY_IBERIAN, listOf("canzone napoletana", "cancion napolitana", "musica napolitana", "neomelodici"),
+            "canzone napoletana", feminine = true, requestWords = listOf("tarantella")),
+        Style("hawaiana", FAMILY_WORLD, listOf("musica hawaiana", "hawaiian music", "slack key guitar"), "hawaiian music", feminine = true),
+        Style("experimental", FAMILY_ELECTRONIC, listOf("musica experimental", "experimental music", "noise music", "harsh noise", "japanoise",
+            "musique concrete"), "experimental music", requestWords = listOf("experimental", "avant garde", "avantgarde")),
+        Style("chiptune", FAMILY_ELECTRONIC, listOf("chiptune", "chiptunes", "chip music", "8 bit music", "musica 8 bits"), "chiptune",
+            requestWords = listOf("8 bit", "8 bits")),
+        Style("medieval", FAMILY_CLASSICAL, listOf("musica medieval", "medieval music", "musica renacentista", "renaissance music"),
+            "medieval music", related = listOf("classical")),
+    )
+
+    /**
+     * Row 2180 (owner 2026-12-23: «tiene que detectar todos los géneros»): sub-genres a request may name that were still taken for a song
+     * or an artist. Like [Style.variants]: only a request reads them, and the list that answers has to name them.
+     */
+    private val MORE_VARIANTS: Map<String, List<String>> = mapOf(
+        "corridos" to listOf("narcocorrido", "narcocorridos"),
+        "tumbados" to listOf("electro corridos", "electrocorridos", "corridos electronicos"),
+        "reggaeton" to listOf("cubaton", "reparto cubano", "turreo", "malianteo"),
+        "rap" to listOf("crunk", "horrorcore", "hyphy", "nerdcore", "turntablism"),
+        "merengue" to listOf("merenhouse", "merenrap", "pambiche"),
+        "folklore" to listOf("nueva cancion", "musica criolla", "musica jibara", "guarania", "malambo", "carnavalito", "yaravi", "vals"),
+        "trova" to listOf("cancion de autor", "cancion protesta", "musica protesta"),
+        "flamenco" to listOf("sevillana", "fandangos", "buleria", "rumbas flamencas", "siguiriyas"),
+        "punta" to listOf("musica punta", "punta hondurena", "punta rock"),
+        "blues" to listOf("boogie woogie"),
+        "rock" to listOf("surf music", "skiffle", "merseybeat", "british invasion"),
+        "indie" to listOf("slowcore", "sadcore"),
+        "metal" to listOf("goregrind", "deathgrind"),
+        "punk" to listOf("riot grrrl", "skacore", "powerviolence", "protopunk", "queercore"),
+        "postpunk" to listOf("neue deutsche welle", "deathrock", "ethereal wave", "synthpunk", "no wave"),
+        "pop" to listOf("schlager", "volksmusik"),
+        "techno" to listOf("schranz", "ghettotech"),
+        "house" to listOf("microhouse"),
+        "trance" to listOf("goa trance", "psybient"),
+        "edm" to listOf("rave", "electroclash", "electropunk", "nightcore", "tribal guarachero", "guarachero", "footwork", "miami bass"),
+        "dnb" to listOf("neurofunk", "breakcore", "liquid funk"),
+        "hardstyle" to listOf("jumpstyle", "speedcore", "makina"),
+        "ambient" to listOf("balearic", "chillstep", "drone music", "space music"),
+        "disco" to listOf("hi nrg"),
+        "classical" to listOf("oratorio", "minimalismo", "neoclasica", "neoclassical", "musica de ballet", "valses", "vals vienes",
+            "cuarteto de cuerdas", "string quartet"),
+        "opera" to listOf("opereta", "operetta"),
+        "country" to listOf("zydeco", "cajun"),
+        "calypso" to listOf("chutney", "bouyon", "junkanoo", "rapso"),
+        "kompa" to listOf("zouklove", "biguine", "kadans", "gwo ka"),
+        "afrobeats" to listOf("bongo flava", "hiplife", "azonto", "taarab"),
+        "soukous" to listOf("zouglou", "bikutsi", "kwassa kwassa", "benga"),
+        "gqom" to listOf("maskandi", "mbaqanga", "mbube", "isicathamiya", "marrabenta"),
+        "kizomba" to listOf("morna", "coladeira", "funana", "batuque"),
+        "arabe" to listOf("nasheed", "nasheeds", "anasheed", "shaabi", "mahraganat"),
+        "india" to listOf("bhajan", "bhajans", "kirtan", "carnatic", "hindustani", "tollywood", "kollywood", "ragas"),
+        "samba" to listOf("maracatu", "lundu", "partido alto"),
+        "forro" to listOf("tecnobrega", "carimbo", "lambada"),
     )
 
     private val REQUEST_EXTRAS: Map<String, Pair<List<String>, List<String>>> = mapOf(
@@ -350,9 +419,11 @@ object MusicStyle {
         "afrobeats" to (listOf("afro", "naija", "musica africana", "african music", "musica de africa") to emptyList()),
     )
 
-    val ALL: List<Style> = BASE.map { s ->
-        REQUEST_EXTRAS[s.id]?.let { (req, vars) -> s.copy(requestWords = s.requestWords + req, variants = s.variants + vars) } ?: s
-    } + NEW_STYLES
+    val ALL: List<Style> = (
+        BASE.map { s ->
+            REQUEST_EXTRAS[s.id]?.let { (req, vars) -> s.copy(requestWords = s.requestWords + req, variants = s.variants + vars) } ?: s
+        } + NEW_STYLES
+        ).map { s -> MORE_VARIANTS[s.id]?.let { s.copy(variants = s.variants + it) } ?: s }
 
 
     private val byId: Map<String, Style> = ALL.associateBy { it.id }
@@ -389,6 +460,9 @@ object MusicStyle {
         "carranga" to "Carranga", "tropipop" to "Tropipop", "marimba" to "Marimba", "pasodoble" to "Pasodoble",
         "musical" to "Musicales", "porro" to "Porro", "jota" to "Jota", "frevo" to "Frevo", "trot" to "Trot",
         "jerseyclub" to "Jersey club",
+        "turca" to "Turca", "griega" to "Griega", "persa" to "Persa", "balcanica" to "Balcánica", "thai" to "Tailandesa", "vpop" to "V-pop",
+        "opm" to "Filipina / OPM", "dangdut" to "Dangdut", "chanson" to "Chanson francesa", "napolitana" to "Napolitana",
+        "hawaiana" to "Hawaiana", "experimental" to "Experimental", "chiptune" to "Chiptune / 8 bits", "medieval" to "Medieval",
     )
 
     /** Row 434: the sub-styles [id] contains ("corridos" → "tumbados"). Empty for a style that has none. */
@@ -637,6 +711,12 @@ object MusicStyle {
 
     private val NOTHING = GenreInfo(null, null)
 
+    /** Row 2180: names a store also files by moment or mood, not by style. */
+    private val GENRE_NAMES_TOO_BROAD = setOf("pop", "balada", "soundtrack", "musical", WORSHIP)
+
+    /** Row 2180: names whose artists the wider style's queue plays too (new wave in a rock queue): only their family is said. */
+    private val GENRE_NAMES_FAMILY_ONLY = setOf("emo", "postpunk", "shoegaze", "psych", "prog", "indie", "edm", "motown", "swing")
+
     fun fromGenre(genre: String?): GenreInfo {
         if (genre.isNullOrBlank()) return NOTHING
         val g = " ${fold(genre)} "
@@ -653,6 +733,8 @@ object MusicStyle {
             has("salsa") -> style("salsa")
             has("tropical") -> GenreInfo(null, FAMILY_TROPICAL)
             has("reggaeton", "regueton") -> style("reggaeton")
+            // Row 2180: before «funk», which is another music.
+            has("baile funk", "funk carioca", "funk brasileiro") -> style("funkbr")
             has("trap") -> style("trap")
             has("dembow") -> style("dembow")
             has("hip hop", "rap") -> style("rap")
@@ -705,8 +787,14 @@ object MusicStyle {
             has("mpb") -> GenreInfo(null, FAMILY_BRAZIL)
             has("afrobeats", "afrobeat", "afropop", "afro pop", "amapiano") -> style("afrobeats")
             has("lofi", "lo fi") -> style("lofi")
+            // Row 2180 (owner 2026-12-23: «tiene que detectar todos los géneros»): a genre whose name is a style's own word («Tejano»,
+            // «Phonk», «Soca», «Kizomba») said nothing, and being known it could not be learned either ([learnedFromGenre]).
             // "Pop", "Pop Latino", "Latin", "World", "Singer/Songwriter", "Soundtrack"…: too broad to judge.
-            else -> NOTHING
+            else -> when (val named = fromText(genre)) {
+                null, in GENRE_NAMES_TOO_BROAD -> NOTHING
+                in GENRE_NAMES_FAMILY_ONLY -> GenreInfo(null, familyOf(named))
+                else -> style(named)
+            }
         }
     }
 
