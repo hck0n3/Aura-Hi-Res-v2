@@ -119,6 +119,12 @@ internal object TidalPlayerMetrics {
     val BottomTextSize = 12.sp
     val BottomLineHeight = 20.sp
 
+    /** The same lines while the song's source is a third one under them (row 2120): 48 of the [BottomTextRoom]. */
+    val BottomTightLineHeight = 16.sp
+
+    /** What the docked strip (64 dp) leaves over [BottomLift] for the bottom row's text. */
+    val BottomTextRoom = 58.dp
+
     /** The bottom row's centre sits 35 dp over the navigation inset; the docked strip is 64 dp. */
     val BottomLift = 6.dp
 
