@@ -73,6 +73,7 @@ class ArtistViewModel @Inject constructor(
     private val database: MusicDatabase,
     savedStateHandle: SavedStateHandle,
     dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
+    private val syncUtils: iad1tya.echo.music.utils.SyncUtils,
 ) : ViewModel() {
     val artistId = savedStateHandle.get<String>("artistId")!!
 
@@ -2353,6 +2354,11 @@ class ArtistViewModel @Inject constructor(
                     noteLibraryArtistName(filteredPage.artist.title)
                     pageCache[artistId] = filteredPage
                     loaded = true
+                    launch(Dispatchers.IO) {
+                        // Row 2102: which channel this page's button subscribes, and whether the account agrees with what is shown.
+                        iad1tya.echo.music.utils.ArtistChannels.learn(database, artistId, page.artist.title, page.artist.channelId)
+                        syncUtils.checkArtistOnAccount(artistId)
+                    }
                     loadFallbackBio(filteredPage)
                     loadSpotify(filteredPage)
                     if (kept == null) launch { ArtistPageCache.save(context, artistId, page) }

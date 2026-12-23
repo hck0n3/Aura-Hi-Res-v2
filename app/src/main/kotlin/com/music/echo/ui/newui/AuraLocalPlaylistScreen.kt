@@ -522,23 +522,16 @@ fun AuraLocalPlaylistScreen(
                         onClick = {
                             ActionLog.tap(ActionId.LPL_DELETE_ALSO_YOUTUBE)
                             val ownList = playlist?.playlist?.isEditable != false
+                            val accountDelete = if (ownList) {
+                                iad1tya.echo.music.utils.AccountPush.queueInOrder(listOf(iad1tya.echo.music.utils.AccountPushPolicy.Op.PLAYLIST_DELETE to ytBrowseId))
+                            } else emptyList()
                             deletePlaylistLocally(true)
                             // Owner 2026-12-12: «le doy que sí y no lo elimina». popBackStack below clears this screen's view
                             // model, cancelling the request; the next sync then brought the list back.
                             // Row 1440: only the owner's own list can be deleted on the account; a saved one was un-saved above.
                             if (ownList) context.applicationScope.launch(Dispatchers.IO) {
-                                // Surface a remote failure: fire-and-forget made a YouTube rejection
-                                // look like success (the playlist vanished locally either way).
-                                YouTube.deletePlaylist(ytBrowseId).onFailure { e ->
-                                    reportException(e)
-                                    withContext(Dispatchers.Main) {
-                                        Toast.makeText(
-                                            context.applicationContext,
-                                            context.getString(R.string.delete_playlist_youtube_failed),
-                                            Toast.LENGTH_LONG,
-                                        ).show()
-                                    }
-                                }
+                                // Row 2103: recorded above, so a failure is said (toast) and retried, and no sync brings the list back meanwhile.
+                                iad1tya.echo.music.utils.AccountPush.sendQueued(accountDelete)
                             }
                             navController.popBackStack()
                         },
@@ -970,7 +963,7 @@ fun AuraLocalPlaylistScreen(
                                     database.query {
                                         insert(restored)
                                     }
-                                    iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored)
+                                    iad1tya.echo.music.utils.RemotePlaylistEdits.restoreInBackground(database, restored, context)
                                 } else {
                                     // Row 1440: «Solo de Aura» left the account entry in place, so the row comes back with
                                     // its entry id and the account is not touched.

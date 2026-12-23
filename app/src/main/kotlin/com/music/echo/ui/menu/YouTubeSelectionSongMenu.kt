@@ -272,12 +272,8 @@ fun YouTubeSelectionSongMenu(
                                         inLibrary(song.id, null)
                                     }
                                 }
-                                coroutineScope.launch {
-                                    
-                                    songSelection.forEach { song ->
-                                        YouTube.toggleSongLibrary(song.id, false)
-                                    }
-                                }
+                                // Row 2103: from the durable outbox; the menu's own scope ends as it closes and cut the calls.
+                                iad1tya.echo.music.utils.AccountPush.submitAll(iad1tya.echo.music.utils.AccountPushPolicy.Op.LIBRARY_REMOVE, songSelection.map { it.id })
                             } else {
                                 database.transaction {
                                     songSelection.forEach { song ->
@@ -285,14 +281,10 @@ fun YouTubeSelectionSongMenu(
                                         inLibrary(song.id, LocalDateTime.now())
                                     }
                                 }
-                                coroutineScope.launch {
-                                    
-                                    songSelection.filter { song ->
-                                        song.toMediaMetadata().inLibrary == null
-                                    }.forEach { song ->
-                                        YouTube.toggleSongLibrary(song.id, true)
-                                    }
-                                }
+                                iad1tya.echo.music.utils.AccountPush.submitAll(
+                                    iad1tya.echo.music.utils.AccountPushPolicy.Op.LIBRARY_ADD,
+                                    songSelection.filter { song -> song.toMediaMetadata().inLibrary == null }.map { it.id },
+                                )
                             }
                             clearAction()
                             onDismiss()

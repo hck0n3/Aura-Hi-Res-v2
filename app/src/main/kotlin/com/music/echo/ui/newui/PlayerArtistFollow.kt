@@ -150,10 +150,12 @@ class PlayerFollowDoor(
 
 /** Live follow state of [channelId] under every spelling of it, read off `followedByUserAt` only (row 154). */
 @Composable
-internal fun rememberPlayerArtistFollowed(database: MusicDatabase, channelId: String?): State<Boolean> =
-    remember(channelId) {
+internal fun rememberPlayerArtistFollowed(database: MusicDatabase, channelId: String?): State<Boolean> {
+    iad1tya.echo.music.utils.LearnArtistChannel(database, channelId)
+    return remember(channelId) {
         if (channelId == null) flowOf(false) else database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(channelId))
     }.collectAsState(initial = false)
+}
 
 /** [PlayerArtistFollow.resolveLocally], else an artist search matched by exact name. */
 internal suspend fun resolvePlayerArtistChannel(

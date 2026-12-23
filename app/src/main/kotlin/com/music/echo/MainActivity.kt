@@ -445,6 +445,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var accountRefreshJob: kotlinx.coroutines.Job? = null
+
     override fun onStart() {
         super.onStart()
         // #27: app coming to the foreground is genuine engagement → drop the cold-restore PLAY veto so all
@@ -459,6 +461,14 @@ class MainActivity : ComponentActivity() {
         // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.
         iad1tya.echo.music.utils.NetworkState.checkInternet()
         iad1tya.echo.music.utils.TemporaryNotices.clearOnOpen(this)
+        // Row 2102: the account's likes and subscriptions, on every return and while the app stays on screen (stopped in onStop).
+        accountRefreshJob?.cancel()
+        accountRefreshJob = lifecycleScope.launch {
+            while (true) {
+                syncUtils.refreshAccountState()
+                kotlinx.coroutines.delay(iad1tya.echo.music.utils.AccountLiveSync.EVERY_MS)
+            }
+        }
         lifecycleScope.launch(Dispatchers.IO) {
             iad1tya.echo.music.utils.NotificationTapIntents.warmUp(applicationContext)
             iad1tya.echo.music.utils.AuraNotices.refresh(applicationContext)
@@ -488,6 +498,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        accountRefreshJob?.cancel()
         iad1tya.echo.music.ui.newui.AuraVisualizerHub.setAppVisible(false)
         iad1tya.echo.music.utils.AppForeground.set(false)
         iad1tya.echo.music.utils.AppLogger.flush()

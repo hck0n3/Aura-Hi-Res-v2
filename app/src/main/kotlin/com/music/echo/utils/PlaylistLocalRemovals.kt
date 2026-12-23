@@ -34,6 +34,9 @@ object PlaylistLocalRemovals {
 
     private fun setVideoIdOf(entry: String) = entry.substringAfter(SEP, "").ifEmpty { null }
 
+    /** Pure: [entry] back to its song and entry id. */
+    fun split(entry: String): Pair<String, String?> = songIdOf(entry) to setVideoIdOf(entry)
+
     @Synchronized
     fun add(context: Context, playlistId: String, entries: Collection<String>) {
         if (entries.isEmpty()) return
@@ -48,6 +51,14 @@ object PlaylistLocalRemovals {
         val old = stored.filter { it !in addedSet }
         val room = (max - addedSet.size).coerceAtLeast(0)
         return addedSet + old.takeLast(room)
+    }
+
+    /** «Deshacer»: the song is in the list again. */
+    @Synchronized
+    fun forgetSong(context: Context, playlistId: String, songId: String) {
+        val p = prefs(context)
+        val stored = p.getStringSet(playlistId, null) ?: return
+        p.edit().putStringSet(playlistId, stored.filterNotTo(HashSet()) { songIdOf(it) == songId }).apply()
     }
 
     /** The list is deleted from Aura: nothing of it needs remembering. */

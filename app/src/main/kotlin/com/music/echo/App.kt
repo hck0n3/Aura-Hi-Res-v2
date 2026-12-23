@@ -2948,6 +2948,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             iad1tya.echo.music.db.entities.ArtistEntity.dropPendingAccountCalls()
             // Row 835: the same for the like / library / save mailbox and its retry.
             iad1tya.echo.music.utils.AccountPush.forgetAccount()
+            // Row 2102: and what its lists held.
+            iad1tya.echo.music.utils.SyncUtils.forgetAccountLists(context)
 
             // Cut every artist row loose from the account BEFORE the credentials go, so a process death
             // mid-logout can never leave account-scoped markers next to a signed-out (or, worse, a
@@ -3032,6 +3034,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             YouTube.cookie = null
             YouTube.visitorData = null
             YouTube.dataSyncId = null
+            // Row 2102: again now that nothing reads as this account, for a refresh that finished while it was closing.
+            iad1tya.echo.music.utils.SyncUtils.forgetAccountLists(context)
             Timber.d("forgetAccount: After - auth cleared")
 
             

@@ -65,6 +65,7 @@ fun YouTubeArtistMenu(
     // Same definition as the artist page (ArtistViewModel.isSubscribed): any spelling of the channel id counts.
     val isSubscribed by database.isAnyArtistFollowed(iad1tya.echo.music.utils.ArtistSyncPolicy.aliasIds(artist.id))
         .collectAsState(initial = false)
+    iad1tya.echo.music.utils.LearnArtistChannel(database, artist.id, artist.title, artist.channelId)
     val followInFlight = remember(artist.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost

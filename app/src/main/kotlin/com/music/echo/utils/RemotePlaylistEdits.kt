@@ -128,6 +128,7 @@ object RemotePlaylistEdits {
         val appContext = context?.applicationContext
         scope.launch {
             var accountAsked = false
+            var accountList: String? = null
             try {
                 val playlist = database.playlist(localPlaylistId).first()?.playlist ?: return@launch
                 // Stamp FIRST, before any network: a sync whose fetch is already in flight sees the edit and
@@ -141,10 +142,16 @@ object RemotePlaylistEdits {
                     return@launch
                 }
                 accountAsked = true
+                accountList = browseId
+                // Row 2103: written down before the first request, so an app closed halfway neither forgets the rest nor brings it back.
+                val asked = maps.map { m -> PlaylistLocalRemovals.entry(m.songId, m.setVideoId) }
+                appContext?.let { PlaylistLocalRemovals.add(it, localPlaylistId, asked) }
+                AccountPush.queueInOrder(asked.distinct().map { AccountPushPolicy.Op.PLAYLIST_SONG_REMOVE to pushId(browseId, it) })
                 val notRemoved = order.withLock { remove(browseId, maps) }
                 if (notRemoved.isNotEmpty() && appContext != null) {
                     // Row 1441: the song left Aura but not the account; without this the next sync put it back.
                     PlaylistLocalRemovals.add(appContext, localPlaylistId, notRemoved)
+                    retryLater(browseId, notRemoved)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(appContext, appContext.getString(R.string.remove_from_account_failed), Toast.LENGTH_LONG).show()
                     }
@@ -156,6 +163,7 @@ object RemotePlaylistEdits {
                 if (accountAsked && appContext != null) {
                     // Row 1441: none of them is known to have left the account; keep them all out of the next sync.
                     PlaylistLocalRemovals.add(appContext, localPlaylistId, maps.map { m -> PlaylistLocalRemovals.entry(m.songId, m.setVideoId) })
+                    accountList?.let { retryLater(it, maps.map { m -> PlaylistLocalRemovals.entry(m.songId, m.setVideoId) }) }
                     withContext(Dispatchers.Main) {
                         Toast.makeText(appContext, appContext.getString(R.string.remove_from_account_failed), Toast.LENGTH_LONG).show()
                     }
@@ -164,18 +172,32 @@ object RemotePlaylistEdits {
         }
     }
 
+    /** Row 2103: what the account did not remove is asked again until it does ([AccountPush]), not only hidden here. */
+    private fun retryLater(browseId: String, entries: List<String>) = AccountPush.submitAll(
+        AccountPushPolicy.Op.PLAYLIST_SONG_REMOVE,
+        entries.map { pushId(browseId, it) },
+    )
+
+    private fun pushId(browseId: String, entry: String): String =
+        PlaylistLocalRemovals.split(entry).let { (songId, setVideoId) -> AccountPush.playlistSongId(browseId, songId, setVideoId) }
+
     /**
      * "Deshacer" of a removal (row 345): the local row is restored by the caller; this puts the song back in
      * the YouTube copy too, so the next sync does not take it out again. YouTube appends it at the end; the
      * new entry's setVideoId is filled by the next sync ([PlaylistSyncGuard.setVideoIdBackfill]).
      */
-    fun restoreInBackground(database: MusicDatabase, map: PlaylistSongMap) {
+    fun restoreInBackground(database: MusicDatabase, map: PlaylistSongMap, context: Context? = null) {
+        val appContext = context?.applicationContext
         scope.launch {
             try {
                 val playlist = database.playlist(map.playlistId).first()?.playlist ?: return@launch
                 database.update(playlist.copy(lastUpdateTime = LocalDateTime.now()))
                 val browseId = playlist.browseId ?: return@launch
                 order.withLock {
+                    val stillThere = AccountPush.dropPlaylistSongRemoval(browseId, map.songId)
+                    // Row 2103: back in the list, so its account entry is no longer one to leave out of the sync.
+                    appContext?.let { PlaylistLocalRemovals.forgetSong(it, map.playlistId, map.songId) }
+                    if (stillThere) return@withLock
                     YouTube.addToPlaylist(browseId, map.songId).onFailure { e ->
                         if (e is CancellationException) throw e
                         Timber.w("PLAYLIST_REMOTE_restore failed: %s", privacySafeSummary(e))
@@ -251,6 +273,7 @@ object RemotePlaylistEdits {
                 notRemoved += PlaylistLocalRemovals.entry(map.songId, setVideoId)
                 Timber.w("PLAYLIST_REMOTE_remove failed: %s", privacySafeSummary(e))
             }.onSuccess {
+                AccountPush.landed(AccountPushPolicy.Op.PLAYLIST_SONG_REMOVE, AccountPush.playlistSongId(browseId, map.songId, map.setVideoId))
                 // Row 529: the user's other devices pull this list at once.
                 iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("playlists")
             }

@@ -255,6 +255,21 @@ fun YtmSyncScreen(
                 )
             }
 
+            // Row 2102: apart from the cadence below, which is the whole library's.
+            val (liveSync, setLiveSync) = rememberPreference(iad1tya.echo.music.constants.AccountLiveSyncKey, true)
+            Material3SettingsGroup(
+                items = listOf(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.favorite),
+                        title = { Text(stringResource(R.string.account_live_sync_title)) },
+                        description = { Text(stringResource(R.string.account_live_sync_desc)) },
+                        trailingContent = { Switch(checked = liveSync, onCheckedChange = { setLiveSync(it) }) },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_LIVE); setLiveSync(!liveSync) },
+                    ),
+                ),
+            )
+            Spacer(Modifier.height(12.dp))
+
             Material3SettingsGroup(
                 items = listOf(
                     Material3SettingsItem(

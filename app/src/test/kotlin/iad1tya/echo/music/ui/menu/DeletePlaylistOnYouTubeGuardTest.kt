@@ -23,6 +23,10 @@ class DeletePlaylistOnYouTubeGuardTest {
         for (path in listOf("ui/menu/PlaylistMenu.kt", "ui/newui/AuraLocalPlaylistScreen.kt")) {
             val launch = main(path).substringBefore("YouTube.deletePlaylist(ytBrowseId)").substringAfterLast("deletePlaylistLocally(true)")
             assertTrue(path, launch.contains("context.applicationScope.launch(Dispatchers.IO) {"))
+            // Row 2103: recorded before the row leaves Aura, so it is retried until the account does it.
+            val before = main(path).substringBefore("deletePlaylistLocally(true)\n")
+            assertTrue(path, before.contains("Op.PLAYLIST_DELETE to ytBrowseId"))
+            assertTrue(path, launch.contains("AccountPush.sendQueued(accountDelete)"))
         }
     }
 }
