@@ -2093,7 +2093,7 @@ internal fun MusicService.startSeedArtistStudy(
                     studySeedArtist(seed.name, seedId, generation)
                     styleLookup?.join()
                     if (studiedAnchor != null) lockAnchorStyleAndDrop(generation, studiedAnchor)
-                    if (studiedAnchor != null) startFaithFromSeed(generation, studiedAnchor)
+                    if (studiedAnchor != null) scope.launch(Dispatchers.IO + SilentHandler) { startFaithFromSeed(generation, studiedAnchor) }
                 }
             }
         }
@@ -2126,7 +2126,13 @@ private suspend fun MusicService.startFaithFromSeed(generation: Int, anchor: Tra
         st.followPreview.value = st.followPreview.value?.copy(christian = true)
         true
     } == true
-    if (decided) dropQueuedProvenSecular(generation)
+    if (!decided) return
+    // The queue's own list, or a batch judged before this was known, may still be on its way.
+    var waited = 0
+    while (initialLoadPendingGeneration == generation && waited++ < BATCH_LANDS_CHECKS) kotlinx.coroutines.delay(BATCH_LANDS_MS)
+    dropQueuedProvenSecular(generation)
+    kotlinx.coroutines.delay(BATCH_LANDS_MS * BATCH_LANDS_CHECKS)
+    dropQueuedProvenSecular(generation)
 }
 
 /**
@@ -2192,7 +2198,7 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
         iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(titles) ||
         iad1tya.echo.music.reco.SeedArtistStudy.christianBio(summary) ||
         iad1tya.echo.music.reco.SeedArtistStudy.christianLyrics(lyrics) ||
-        iad1tya.echo.music.reco.SeedArtistStudy.christianLabels(titles)
+        iad1tya.echo.music.reco.SeedArtistStudy.christianLabels(seedCatalogue(page, browseId, name))
     // Review 2026-12-16 (rows 999/554): secular only when the page SAYS so, never because nothing Christian was read.
     val faith = when {
         christian -> true

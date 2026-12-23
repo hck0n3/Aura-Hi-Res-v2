@@ -13,7 +13,7 @@ class SeedArtistFirstTest {
         SeedArtistFirst.pick(
             songs = songs,
             seedStyles = styles,
-            styleOf = { MusicStyle.fromText(listOfNotNull(it.title, it.album).joinToString(" ")) },
+            styleOf = { SeedArtistFirst.styleNamed(it.title, it.album, styles) },
             sameKind = { LiveVersion.isLive(it.title, it.album) == live },
             leaveOut = { it.title in heard || SeedArtistFirst.isBackingTrack(it.title, it.album) },
         ).map { it.title }
@@ -43,6 +43,14 @@ class SeedArtistFirstTest {
         assertEquals(listOf("El Culto Está Bueno", "Mix De Merengue"), pick(songs, styles = setOf("merengue")))
         assertEquals(listOf("Machácalo", "El Culto Está Bueno"), pick(songs, styles = setOf("bachata")))
         assertEquals("with the style unknown nothing is judged", 3, pick(songs).size)
+    }
+
+    @Test
+    fun `a word of another family in a title or album is not another genre`() {
+        val queen = listOf(S("Bohemian Rhapsody", "A Night at the Opera"), S("Bicycle Race", "Jazz"), S("We Will Rock You", "News of the World"))
+        assertEquals(queen.map { it.title }, pick(queen, styles = setOf("rock")))
+        assertEquals(listOf("Rock with You"), pick(listOf(S("Rock with You", "Off the Wall")), styles = setOf("pop")))
+        assertEquals("a Latin style named is one", listOf("Ojalá"), pick(listOf(S("Ojalá"), S("Cumbia del Sol")), styles = setOf("pop")))
     }
 
     @Test

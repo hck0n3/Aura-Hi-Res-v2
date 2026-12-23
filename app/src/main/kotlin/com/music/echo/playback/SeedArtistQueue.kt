@@ -8,10 +8,12 @@ import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.ShufflePlaylistFirstKey
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.playback.queues.filterVideoSongs
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.reco.LiveVersion
 import iad1tya.echo.music.reco.MusicStyle
 import iad1tya.echo.music.reco.SeedArtistFirst
+import iad1tya.echo.music.reco.SeedArtistStudy
 import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
@@ -64,13 +66,14 @@ internal suspend fun MusicService.landSeedArtistSongs(anchor: MediaMetadata, gen
     val seedLive = LiveVersion.isLive(anchor.title, anchor.album?.title)
     val seedBacking = SeedArtistFirst.isBackingTrack(anchor.title, anchor.album?.title)
     val era = exactStyle.lockedEra
+    val secular = exactStyle.seedFaith == false
     val queued = liveQueueSnapshot(afterCurrent = false)
     val ids = HashSet<String>()
     val keys = HashSet<String>()
     val landed = SeedArtistFirst.pick(
         songs = songs.map { it.toMediaItem() }.filterVideoSongs(hideVideos),
         seedStyles = seedStyles,
-        styleOf = { mi -> MusicStyle.fromText(listOfNotNull(mi.metadata?.title, mi.metadata?.album?.title).joinToString(" ")) },
+        styleOf = { mi -> SeedArtistFirst.styleNamed(mi.metadata?.title, mi.metadata?.album?.title, seedStyles) },
         sameKind = { mi ->
             val m = mi.metadata
             val year = songEraYear(
@@ -83,6 +86,8 @@ internal suspend fun MusicService.landSeedArtistSongs(anchor: MediaMetadata, gen
             val m = mi.metadata
             m == null || UnavailableSongs.isUnavailable(mi.mediaId) || mi.isHeardForSmartQueue(queued) ||
                 disliked.songDisliked(mi.mediaId, m.title, m.artists.firstOrNull()?.name) ||
+                // A secular queue stays so with a singer who also recorded Christian music.
+                (secular && SeedArtistStudy.ownWordsChristian(listOfNotNull(m.title, m.album?.title).joinToString(" "))) ||
                 (!seedBacking && SeedArtistFirst.isBackingTrack(m.title, m.album?.title))
         },
     ).filter { mi -> ids.add(mi.mediaId) && mi.noRepeatLookupKey().let { it == null || keys.add(it) } }
@@ -96,6 +101,7 @@ internal suspend fun MusicService.landSeedArtistSongs(anchor: MediaMetadata, gen
     queueAddedIds.addAll(landed.map { it.mediaId })
     sessionPlayedDedupKeys.addAll(landed.mapNotNull { it.dedupKeyOrNull() })
     sessionPlayedDedupKeys.addAll(landed.mapNotNull { it.versionKeyOrNull() })
+    lateFillGeneration = generation // Row 2050: a smart batch still being looked for goes behind them, never in their place.
     exactStyle.seedArtistSongIds.addAll(landed.map { it.mediaId })
     rememberSmartTail(landed, keepOrder = true)
     _mixActive.value = true
@@ -107,12 +113,12 @@ internal suspend fun MusicService.landSeedArtistSongs(anchor: MediaMetadata, gen
 
 /**
  * Under shuffle too: in [order] (timeline indices, the playing song first) the singer's songs not heard yet go before everything but
- * the songs he placed by hand, which already open it.
+ * the songs with a place given by hand (row 2070), which already open it.
  */
 internal fun MusicService.withSeedArtistFirst(order: IntArray, mediaIds: List<String?>): IntArray {
     val singer = exactStyle.seedArtistSongIds
-    if (singer.isEmpty() || exactStyle.chipSteered) return order
-    val hand = order.drop(1).takeWhile { i -> mediaIds.getOrNull(i)?.let { isQueuedByHand(it) } == true }
+    if (singer.isEmpty() || exactStyle.chipSteered || order.isEmpty()) return order
+    val hand = handQueuePinnedIndices(order[0], mediaIds)
     return HandQueue.pinAfterCurrent(order, hand + order.filter { i -> mediaIds.getOrNull(i)?.let { it in singer && it !in shufflePlayedIds } == true })
 }
 
@@ -123,8 +129,8 @@ private suspend fun MusicService.seedArtistSongs(browseId: String, generation: I
         val page = exactStyle.seedArtistPage?.takeIf { it.first == browseId }?.second
             ?: iad1tya.echo.music.utils.ArtistPageCache.load(this, browseId)
             ?: YouTube.artist(browseId).getOrThrow()
-        val shelf = page.sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is SongItem && !it.isVideoSong } } ?: return emptyList()
-        fun own(items: List<Any>) = items.filterIsInstance<SongItem>().filter { song -> song.artists.any { it.id == browseId } }
+        val shelf = page.sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is SongItem } && s.items.any { it is SongItem && !it.isVideoSong } } ?: return emptyList()
+        fun own(items: List<Any>) = items.filterIsInstance<SongItem>().filter { song -> !song.unavailable && song.artists.any { it.id == browseId } }
         val songs = LinkedHashMap<String, SongItem>()
         own(shelf.items).forEach { songs[it.id] = it }
         val endpoint = shelf.moreEndpoint ?: return songs.values.toList()

@@ -14,6 +14,16 @@ object SeedArtistFirst {
         VersionNoise.isDerivative(title, album) || TRACK_ONLY.containsMatchIn(MusicStyle.fold(listOfNotNull(title, album).joinToString(" ")))
 
     /**
+     * The style a song of the singer names in its own words, when it says something next to [seedStyles]: a Latin style («Bachata en…») or
+     * one of the same family. A word of another family is only a title («A Night at the Opera» in a rock queue, «Rock with You» in a pop one).
+     */
+    fun styleNamed(title: String?, album: String?, seedStyles: Set<String>): String? {
+        val named = MusicStyle.fromText(listOfNotNull(title, album).joinToString(" ")) ?: return null
+        val counts = MusicStyle.style(named)?.latinNative == true || seedStyles.any { MusicStyle.familyOf(it) == MusicStyle.familyOf(named) }
+        return named.takeIf { counts }
+    }
+
+    /**
      * [songs] (the singer's list, most played first) that the queue plays: never one whose own words name another style than
      * [seedStyles] (empty = the queue's style is unknown, nothing is judged) nor one [leaveOut] turns away; first those recorded like the
      * song he chose ([sameKind]: studio or live, and its years when both are known), then the rest, each group in the given order.

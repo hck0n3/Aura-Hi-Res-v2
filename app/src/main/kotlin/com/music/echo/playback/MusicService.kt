@@ -1911,7 +1911,7 @@ class MusicService :
     internal fun handQueueSongStarted() = handQueue.started(player.currentMediaItem?.mediaId)
 
     /** Row 2070: the upcoming songs with a place given by hand, as timeline indices in their order. */
-    private fun handQueuePinnedIndices(currentIndex: Int, mediaIds: List<String?>): List<Int> {
+    internal fun handQueuePinnedIndices(currentIndex: Int, mediaIds: List<String?>): List<Int> {
         val ahead = handQueue.ahead(queueGeneration)
         if (ahead.isEmpty()) return emptyList()
         val wanted = ahead.toHashSet()
@@ -7544,11 +7544,10 @@ class MusicService :
             preloadUpcomingItems()
 
             // Row 2191 (owner 2026-12-23): one tapped song = more of that singer first, then what is closest to them.
-            if (keepGenreLaneHint && !isRestore && queue is YouTubeQueue && queue.isSongRadio && !queue.isShaped && !queue.automaticRadio &&
-                tappedAnchor != null && queue.contextId == null
+            if (keepGenreLaneHint && !isRestore && queue is YouTubeQueue && queue.isSongRadio && !queue.isShaped && !queue.similarRadio &&
+                radioAnchorId != null && queue.contextId == null
             ) {
-                val seed = radioAnchorMetadata ?: tappedAnchor
-                scope.launch(SilentHandler) { landSeedArtistSongs(seed, myGeneration) }
+                radioAnchorMetadata?.let { seed -> scope.launch(SilentHandler) { landSeedArtistSongs(seed, myGeneration) } }
             }
         }
         // Fila #311 — release the claim however the load ends (items landed, empty, threw, or a newer
@@ -11331,7 +11330,7 @@ class MusicService :
                             .let { known -> iad1tya.echo.music.reco.ArtistFaith.stored(this@MusicService, known).let { faith ->
                                 // Row 2191: a singer known to be Christian is so here too, whatever ordinary genre iTunes gives.
                                 val tags = runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(this@MusicService) }.getOrDefault(emptyMap())
-                                iad1tya.echo.music.reco.ArtistFaith.laneGenres(known, faith, tags, next.map { it.mediaMetadata.artist?.toString().orEmpty() }, curArtist)
+                                iad1tya.echo.music.reco.ArtistFaith.laneGenres(known, faith, tags, next.mapNotNull { it.metadata?.artists?.firstOrNull()?.name }, curArtists.firstOrNull())
                             } }
                     } else {
                         emptyMap()

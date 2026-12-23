@@ -28,8 +28,18 @@ class SeedArtistQueueWiringTest {
         val call = load.indexOf("landSeedArtistSongs(seed, myGeneration)")
         assertTrue(call > load.indexOf("radioAnchorMetadata = if (radioAnchorId != null)"))
         val gateText = load.substring(load.lastIndexOf("if (", call), call)
-        listOf("keepGenreLaneHint", "!isRestore", "queue.isSongRadio", "!queue.isShaped", "!queue.automaticRadio", "tappedAnchor != null").forEach {
+        listOf("keepGenreLaneHint", "!isRestore", "queue.isSongRadio", "!queue.isShaped", "!queue.similarRadio", "radioAnchorId != null").forEach {
             assertTrue(it, gateText.contains(it))
+        }
+    }
+
+    @Test
+    fun `a song tapped at home counts, only «start radio» asks for similar music`() {
+        val home = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraHomeScreen.kt").readText()
+        assertTrue(home.contains("playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))"))
+        listOf("SongMenu.kt", "YouTubeSongMenu.kt", "QueueMenu.kt").forEach {
+            val menu = File(root, "app/src/main/kotlin/com/music/echo/ui/menu/$it").readText()
+            assertTrue(it, menu.contains("similar = true)") && !Regex("YouTubeQueue\\.radio\\([^,]*\\)\\s*\\)").containsMatchIn(menu))
         }
     }
 
@@ -42,6 +52,8 @@ class SeedArtistQueueWiringTest {
         assertTrue("no repeats", land.contains("mi.isHeardForSmartQueue(queued)") && land.contains("sessionPlayedIds.addAll("))
         assertTrue("never what he does not like", land.contains("disliked.songDisliked(") && land.contains("in disliked.artists"))
         assertFalse("no cap on the singer he chose", land.contains("capPerArtist") || land.contains(".take("))
+        assertTrue("a batch still being looked for goes behind them", land.contains("lateFillGeneration = generation"))
+        assertTrue("a secular queue takes no Christian song of theirs", land.contains("secular && SeedArtistStudy.ownWordsChristian("))
         assertTrue("their order is kept", land.contains("rememberSmartTail(landed, keepOrder = true)"))
     }
 
@@ -49,6 +61,8 @@ class SeedArtistQueueWiringTest {
     fun `shuffle keeps the singer first too`() {
         val apply = service.substringAfter("internal fun applyShuffleOrder(").substringBefore("override fun onPlaybackParametersChanged(")
         assertEquals("both branches", 2, apply.split("withSeedArtistFirst(it,").size - 1)
+        val order = body(source("SeedArtistQueue.kt"), "internal fun MusicService.withSeedArtistFirst(")
+        assertTrue("row 2070: what he dragged keeps its place", order.contains("hand = handQueuePinnedIndices(order[0], mediaIds)"))
     }
 
     @Test
@@ -74,7 +88,7 @@ class SeedArtistQueueWiringTest {
     fun `every lane filter reads the faith of all the sources, not iTunes alone`() {
         assertTrue(service.contains("anchorLanePartition(tail, tappedAnchor, laneGenresOf(genres, tail, tappedAnchor), \"playQueue\")"))
         assertTrue(source("RadioContinuationEngine.kt").contains("laneGenresOf(genres, items, radioAnchorMetadata), \"appendSeed\")"))
-        assertTrue(service.contains("ArtistFaith.laneGenres(known, faith, tags,"))
+        assertTrue(service.contains("ArtistFaith.laneGenres(known, faith, tags, next.mapNotNull { it.metadata?.artists?.firstOrNull()?.name }, curArtists.firstOrNull())"))
     }
 
     @Test

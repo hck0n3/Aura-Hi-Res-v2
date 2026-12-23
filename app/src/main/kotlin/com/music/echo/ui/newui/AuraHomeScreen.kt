@@ -607,7 +607,7 @@ fun AuraHomeScreen(
             }
         },
         openPlaylist = { playlist -> auraOpenSpotifyList(navController, playlist) },
-        playSimilar = { pick -> playerConnection.playQueue(YouTubeQueue.radio(pick.song.toMediaMetadata())) },
+        playSimilar = { pick -> playerConnection.playQueue(YouTubeQueue.radio(pick.song.toMediaMetadata(), similar = true)) },
         similarMenu = { pick ->
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             menuState.show {

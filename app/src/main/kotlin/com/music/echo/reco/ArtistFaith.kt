@@ -99,7 +99,8 @@ object ArtistFaith {
     /**
      * Row 2191 — what the artists YouTube lists next to a singer say of the singer's own faith. Christian: at least [CIRCLE_MIN] proven
      * Christian, a third of the list, and three for each one a strong source calls secular (iTunes' ordinary genre is only a hint: it
-     * files Christian rap and salsa like any other). Secular (false): at least [CIRCLE_MIN] known and not one Christian. Else null. Pure.
+     * files Christian rap and salsa like any other). Secular (false): at least [CIRCLE_MIN] known, one of them by a strong
+     * source, and not one Christian. Else null. Pure.
      */
     fun ofCircle(circle: List<FaithEvidence>): Boolean? {
         val christian = circle.count { vote(it) == true }
@@ -107,7 +108,7 @@ object ArtistFaith {
         val provenSecular = circle.count { vote(it) == false && !onlyHints(it) }
         return when {
             christian >= CIRCLE_MIN && christian * 3 >= circle.size && provenSecular * 3 <= christian -> true
-            christian == 0 && secular >= CIRCLE_MIN -> false
+            christian == 0 && secular >= CIRCLE_MIN && provenSecular > 0 -> false
             else -> null
         }
     }

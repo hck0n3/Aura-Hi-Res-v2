@@ -115,9 +115,11 @@ object SeedArtistStudy {
     // («christian hip hop artist», «gospel singers») — so «the singer Christian …» or «el cantante Cristian …» (names) never match.
     private val CHRISTIAN_BIO = Regex("\\b${MUSIC_WORDS}s?\\s+(cristian[oa]s?|gospel)\\b|\\b(christian|gospel)\\s+${MUSIC_WORDS}s?\\b")
 
+    private val OTHER_THAN_GOSPEL = Regex("(?<!\\p{L})(soul|blues|r&b|jazz|country|rock|pop|funk|disco)(?!\\p{L})")
+
     // Folded phrases that name Christian music by themselves.
     private val CHRISTIAN_PHRASES = listOf(
-        "musica de adoracion", "alabanza y adoracion", "salmista", "de corte cristiano", "contemporary christian",
+        "musica de adoracion", "alabanza y adoracion", "tematica cristiana", "salmista", "de corte cristiano", "contemporary christian",
     )
 
     // «es un rapero…», «es uno de los…», «is an American singer…», «is one of the…»: the sentence that says what the artist IS.
@@ -151,12 +153,19 @@ object SeedArtistStudy {
      */
     fun christianBio(description: String?): Boolean {
         if (description.isNullOrBlank()) return false
-        // Row 2191 (José «Papo» Rivera: «…y glorifica a Jesucristo»): what the music is made for, wherever the page says it.
-        if (DEVOTION.containsMatchIn(MusicStyle.fold(description))) return true
-        val defining = sentences(description).take(3).map { MusicStyle.fold(it) }
-            .firstOrNull { DEFINING.containsMatchIn(it) } ?: return false
+        val defining = sentences(description).take(3).map { MusicStyle.fold(it) }.firstOrNull { DEFINING.containsMatchIn(it) }
+        // Row 2191 (José «Papo» Rivera: «…y glorifica a Jesucristo»): what the music is made for. When the page defines a secular act, only
+        // in that sentence: a singer who turned to God later sang the rest of the songs before.
+        val secularAct = defining != null && SECULAR_MUSIC.containsMatchIn(defining)
+        if (DEVOTION.containsMatchIn(if (secularAct) defining.orEmpty() else MusicStyle.fold(description))) return true
+        // Marcos Witt's page never says «es un…»: «se forjó como músico cristiano… impulsó la música cristiana». One mention is not enough.
+        if (defining == null) {
+            return CHRISTIAN_BIO.findAll(MusicStyle.fold(sentences(description).take(3).joinToString(" "))).count() >= 2
+        }
         val padded = " $defining "
-        return CHRISTIAN_BIO.containsMatchIn(defining) || CHRISTIAN_PHRASES.any { padded.contains(" $it ") }
+        // Sam Cooke: «cantante de música góspel, rhythm and blues, soul y pop»: gospel among other music is not a Christian act.
+        val said = CHRISTIAN_BIO.findAll(defining).any { "gospel" !in it.value || !OTHER_THAN_GOSPEL.containsMatchIn(defining) }
+        return said || CHRISTIAN_PHRASES.any { padded.contains(" $it ") }
     }
 
     // «glorifica a Jesucristo», «exaltan a Dios», «glorifying God»: a deed done to God, never «gracias a Dios» nor «adora a su madre».
@@ -171,9 +180,15 @@ object SeedArtistStudy {
             "dembow|urbano|rock|pop|adoracion|alabanza)s?\\s?cristian[oa]s?(?!\\p{L})|(?<!\\p{L})christian\\s?(music|rap|hip\\s?hop|rock|pop|worship)(?!\\p{L})",
     )
 
-    /** Pure (row 2191): [MIN_LABELS] different titles of the artist's own call their music Christian. One title proves nothing (row 1615). */
-    fun christianLabels(titles: List<String>): Boolean =
-        titles.map { MusicStyle.fold(it) }.distinct().count { CHRISTIAN_LABEL.containsMatchIn(it) } >= MIN_LABELS
+    /**
+     * Pure (row 2191): [MIN_LABELS] different titles or albums of the artist's own ([catalogue]: title to album) call their music Christian.
+     * One title proves nothing (row 1615), nor do the songs of one album or the versions of one title.
+     */
+    fun christianLabels(catalogue: List<Pair<String, String?>>): Boolean = catalogue.mapNotNull { (title, album) ->
+        listOfNotNull(album, title).map { MusicStyle.fold(it.replace(VERSION_NOTE, " ")).trim() }.firstOrNull { CHRISTIAN_LABEL.containsMatchIn(it) }
+    }.distinct().size >= MIN_LABELS
+
+    private val VERSION_NOTE = Regex("[(\\[][^)\\]]*[)\\]]")
 
     const val MIN_LABELS = 2
 

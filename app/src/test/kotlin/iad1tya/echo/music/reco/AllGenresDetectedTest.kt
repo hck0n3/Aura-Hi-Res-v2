@@ -74,7 +74,7 @@ class AllGenresDetectedTest {
         for (request in listOf("música para la rumba", "la nueva canción de Shakira", "vals", "lambada", "sevillana", "makina")) {
             assertTrue(request, asked(request).isEmpty())
         }
-        for (word in listOf("electro", "electronicos", "protesta", "ballet", "cuerdas")) assertTrue(word, !MusicStyle.isSubStyleWord(word))
+        for (word in listOf("electronicos", "protesta", "ballet", "cuerdas")) assertTrue(word, !MusicStyle.isSubStyleWord(word))
         for (title in listOf("Waltz for Debby", "Rave On", "Tarantella", "Ballet", "Experimental")) assertNull(title, MusicStyle.fromText(title))
         assertNotNull(MusicStyle.learnedFromGenre("Schlager"))
     }

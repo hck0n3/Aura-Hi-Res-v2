@@ -299,7 +299,7 @@ fun QueueMenu(
                             ActionLog.tap(ActionId.QMENU_START_RADIO)
                             onDismiss()
                             playerConnection.playQueue(
-                                YouTubeQueue.radio(mediaMetadata)
+                                YouTubeQueue.radio(mediaMetadata, similar = true)
                             )
                         }
                     ) else null,

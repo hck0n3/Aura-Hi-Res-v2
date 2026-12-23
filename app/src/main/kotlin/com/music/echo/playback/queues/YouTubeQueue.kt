@@ -27,6 +27,8 @@ class YouTubeQueue(
      * exactly as before (pagination, filters, metrics, continuation).
      */
     private val shaper: PageShaper? = null,
+    /** «Iniciar radio» or «Suena parecido»: he asked for similar music, so the singer's own songs do not go first (row 2191). */
+    val similarRadio: Boolean = false,
 ) : Queue {
     /** Rebuilds the pages of a [YouTubeQueue]; a failure or a too short first page keeps YouTube's page as it came. */
     interface PageShaper {
@@ -169,11 +171,12 @@ class YouTubeQueue(
         /** A shaped first page shorter than this gives way to YouTube's page. */
         internal const val MIN_SHAPED_FIRST_PAGE = 5
 
-        fun radio(song: MediaMetadata): YouTubeQueue {
+        fun radio(song: MediaMetadata, similar: Boolean = false): YouTubeQueue {
             return YouTubeQueue(
                 WatchEndpoint(videoId = song.id),
                 song,
                 automaticRadio = true,
+                similarRadio = similar,
             )
         }
     }

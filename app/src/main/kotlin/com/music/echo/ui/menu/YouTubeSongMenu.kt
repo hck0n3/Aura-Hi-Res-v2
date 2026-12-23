@@ -309,7 +309,7 @@ fun YouTubeSongMenu(
                             text = stringResource(R.string.start_radio),
                             onClick = {
                                 ActionLog.tap(ActionId.YTSONGMENU_START_RADIO)
-                                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata(), similar = true))
                                 onDismiss()
                             }
                         )

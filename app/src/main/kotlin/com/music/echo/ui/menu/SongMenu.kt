@@ -571,7 +571,7 @@ fun SongMenu(
                             onClick = {
                                 ActionLog.tap(ActionId.SONGMENU_START_RADIO)
                                 onDismiss()
-                                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata(), similar = true))
                             }
                         )
                     } else null,

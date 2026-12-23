@@ -31,16 +31,36 @@ class SeedArtistFaithTest {
             "Es un cantante de salsa. Gracias a Dios llegó el éxito.",
             "Es un cantante que adora a su madre y a Jesusa.",
             "Es un compositor alabado al señor presidente por su obra.",
+            "Es un cantante de reguetón. Desde 2022 dedica su música a glorificar a Dios.",
             "Christian Nodal es un cantante mexicano de música regional.",
+        ).forEach { assertFalse(it, SeedArtistStudy.christianBio(it)) }
+    }
+
+    // The first lines of 87 artists' pages of every genre were read on 2026-12-23; these are the ones a rule got wrong or nearly.
+    @Test
+    fun `real pages of many genres are read right`() {
+        listOf(
+            "Nacido en Texas y criado en México, Marcos Witt se forjó como músico cristiano desde su juventud. Dedicado a liderar adoración, Witt " +
+                "impulsó la música cristiana contemporánea desde 1986.",
+            "Stryper es una banda estadounidense de glam y heavy metal basado en una temática cristiana.",
+            "Manny Montes es un cantante puertorriqueño de reguetón y rap cristiano.",
+        ).forEach { assertTrue(it, SeedArtistStudy.christianBio(it)) }
+        listOf(
+            "Sam Cooke, fue un cantante estadounidense de música góspel, rhythm and blues, soul y pop.",
+            "El reverendo Al Green, es un cantante y compositor. Sus interpretaciones pertenecen a los géneros góspel y soul.",
+            "Nacida en Lima, empezó como cantante cristiana y triunfó con la cumbia.",
+            "Daddy Yankee, es un cantante de reguetón. En 2023 anunció su retiro para predicar y exaltar a Cristo.",
         ).forEach { assertFalse(it, SeedArtistStudy.christianBio(it)) }
     }
 
     @Test
     fun `two own titles that name Christian music prove it, one does not`() {
-        assertTrue(SeedArtistStudy.christianLabels(listOf("Vacío, vacío", "Salsa cristiana", "Clamo A Ti (Lyric Video) #SalsaCristiana", "Loco #Salsa")))
-        assertFalse("the same title twice is one", SeedArtistStudy.christianLabels(listOf("Salsa cristiana", "Salsa Cristiana")))
-        assertFalse(SeedArtistStudy.christianLabels(listOf("Suavemente", "Pintame", "Tu Sonrisa")))
-        assertFalse(SeedArtistStudy.christianLabels(listOf("Christian Nodal: Botella", "Cristiano Ronaldo Rap", "Pop Christian")))
+        fun labels(vararg titles: String) = SeedArtistStudy.christianLabels(titles.map { it to null })
+        assertTrue(labels("Vacío, vacío", "Salsa cristiana", "Clamo A Ti (Lyric Video) #SalsaCristiana", "Loco #Salsa"))
+        assertFalse("the same title twice is one", labels("Salsa cristiana", "Salsa Cristiana (En Vivo)"))
+        assertFalse("one album is one", SeedArtistStudy.christianLabels(listOf("A" to "Salsa Cristiana", "B" to "Salsa Cristiana")))
+        assertFalse(labels("Suavemente", "Pintame", "Tu Sonrisa"))
+        assertFalse(labels("Christian Nodal: Botella", "Cristiano Ronaldo Rap", "Pop Christian"))
     }
 
     private fun known(faith: Boolean?) = ArtistFaith.FaithEvidence(musicBrainz = faith)
@@ -53,7 +73,8 @@ class SeedArtistFaithTest {
         assertNull("two are not enough", ArtistFaith.ofCircle(List(2) { known(true) } + List(3) { unknown }))
         assertNull("a mixed circle", ArtistFaith.ofCircle(List(3) { known(true) } + List(3) { known(false) }))
         assertNull("too few of a long list", ArtistFaith.ofCircle(List(3) { known(true) } + List(7) { unknown }))
-        assertEquals(false, ArtistFaith.ofCircle(List(3) { hint } + unknown))
+        assertEquals(false, ArtistFaith.ofCircle(List(2) { hint } + known(false) + unknown))
+        assertNull("ordinary iTunes genres alone are only hints", ArtistFaith.ofCircle(List(5) { hint }))
         assertNull(ArtistFaith.ofCircle(emptyList()))
     }
 

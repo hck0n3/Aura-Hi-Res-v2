@@ -803,7 +803,7 @@ private fun PaneYtSong(env: PaneEnv, pick: AuraSearchPick, item: SongItem, listS
             env.player.playQueue(YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
         })
         if (!env.isGuest) {
-            add(radioTile { env.player.playQueue(YouTubeQueue.radio(item.toMediaMetadata())) })
+            add(radioTile { env.player.playQueue(YouTubeQueue.radio(item.toMediaMetadata(), similar = true)) })
             add(nextTile(true) {
                 env.player.playNext(item.copy(thumbnail = item.thumbnail.resize(1200, 1200)).toMediaItem())
                 env.toast(R.string.aura_pane_added_next)
