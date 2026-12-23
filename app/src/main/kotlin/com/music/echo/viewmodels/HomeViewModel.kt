@@ -1683,7 +1683,8 @@ class HomeViewModel @Inject constructor(
                 artistPool.filter { it.id in pinned } +
                     iad1tya.echo.music.reco.RecoTasteSeeds.similarSeeds(
                         artistPool.filter { it.id !in pinned }.bestFitFirst { p, a ->
-                            p.learnedArtistWeight(a.id, a.artist.name) - p.softPenalty(null, listOf(a.id), listOf(a.artist.name))
+                            iad1tya.echo.music.reco.TasteProfile.artistShare(p.learnedArtistWeight(a.id, a.artist.name)) -
+                                p.softPenalty(null, listOf(a.id), listOf(a.artist.name))
                         },
                         count = 6, idOf = { it.id }, artistOf = { it.id },
                     )
