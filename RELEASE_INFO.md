@@ -4,9 +4,10 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Beta 16 — lo nuevo
 
-- 1. **Pedir por voz en el carro:** si pides un cantante o una canción, la cola sigue primero con ese cantante.
-- 2. **Fe canción por canción:** en una cola cristiana ya no entran las canciones seculares conocidas de un cantante cristiano, ni al revés.
-- 3. **Portadas en tu nube:** las canciones sin portada la reciben de internet mientras se importa tu biblioteca, no solo al terminar.
+- 2. **Pedir por voz en el carro:** si pides un cantante o una canción, la cola sigue primero con ese cantante.
+- 3. **Fe canción por canción:** en una cola cristiana ya no entran las canciones seculares conocidas de un cantante cristiano, ni al revés.
+- 1. **Tu nube ya no detiene la cola:** al terminar una canción tuya, sigue con el mismo cantante, primero con tus archivos y luego en streaming.
+- 4. **Portadas en tu nube:** las canciones sin portada la reciben de internet mientras se importa tu biblioteca, no solo al terminar.
 
 ## Beta 15
 
