@@ -805,7 +805,7 @@ class SyncUtils @Inject constructor(
         if (pagePlaylists.isEmpty()) return
 
         val removed = removedOnDevices()
-        val again = accountLost()?.savedAgain(LIVE_PLAYLISTS).orEmpty()
+        val again = accountLost()?.savedAgain(LIVE_PLAYLISTS, removed.lists).orEmpty()
         for (playlist in pagePlaylists) {
             try {
                 // Row 2103: deleted or un-saved in Aura moments ago; the account's list has not caught up yet.
@@ -1657,7 +1657,7 @@ class SyncUtils @Inject constructor(
                     // user's favorite albums "disappear" on their own a few minutes after adding them.
 
                     val removed = removedOnDevices()
-                    val again = if (page.continuation == null) noteLostAlbums(remoteIds) else accountLost()?.savedAgain(LIVE_ALBUMS).orEmpty()
+                    val again = if (page.continuation == null) noteLostAlbums(remoteIds) else emptySet()
                     remoteAlbums.forEach { album ->
                         try {
                             // An un-save that has not landed on the account yet must not be re-saved from its

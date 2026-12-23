@@ -50,75 +50,84 @@ class RemovedForGoodGuardTest {
     }
 
     private val none = emptySet<String>()
+    private val kept = emptyMap<String, Long>()
+    private val x1 = mapOf("x" to 1L)
+    private val x2 = mapOf("x" to 2L)
+    private var clock = 0L
+
+    /** A whole read of the list, each one well after the one before. */
+    private fun AccountLost.read(here: List<String>, removed: Map<String, Long>, vararg has: String, after: Long = 3_600_000L, sure: Boolean = false): Set<String> {
+        clock += after
+        return note("songs:PL1", here, removed, has.toSet(), sure, clock)
+    }
+
+    /** What would come back however often the pull runs. */
+    private fun AccountLost.reads(here: List<String>, removed: Map<String, Long>, vararg has: String): Set<String> =
+        (1..3).flatMapTo(HashSet()) { read(here, removed, *has) }
 
     @Test
     fun `what the account had, lost and has again was saved again on YouTube, and comes back once`() {
         val store = AccountLost(folder.root, "me")
-        fun read(vararg has: String, removed: Set<String> = setOf("x")) = store.note("albums", listOf("a", "b"), removed, has.toSet())
-        read("a", "b", "x")
-        assertEquals("an account nobody told: it stays out", none, read("a", "b", "x"))
-        read("a", "b")
-        assertEquals("one read may be an old copy", none, read("a", "b", "x"))
-        read("a", "b")
-        assertEquals(none, read("a", "b", "x"))
-        assertEquals("two in a row: saved again", setOf("x"), read("a", "b", "x"))
-        assertEquals("until it is really here", setOf("x"), store.savedAgain("albums"))
-        store.back("albums", listOf("x"))
-        read("a", "b", "x")
-        assertEquals("a second removal is held back like the first", none, read("a", "b", "x"))
-        assertEquals("another account", none, AccountLost(folder.root, "other").savedAgain("albums"))
+        val a = listOf("a")
+        assertEquals("an account nobody told: it stays out", none, store.reads(a, x1, "a", "x"))
+        store.read(a, x1, "a")
+        assertEquals("one read may be an old copy", none, store.read(a, x1, "a", "x"))
+        assertEquals("and so may two seconds apart", none, store.read(a, x1, "a", "x", after = 5_000))
+        store.read(a, x1, "a")
+        assertEquals("it was an old copy", none, store.read(a, x1, "a", "x"))
+        assertEquals("a later read agrees: saved again", setOf("x"), store.read(a, x1, "a", "x"))
+        assertEquals("until it is really here", setOf("x"), store.savedAgain("songs:PL1", x1, clock))
+        assertEquals("not for another removal", none, store.savedAgain("songs:PL1", x2, clock))
+        store.back("songs:PL1", listOf("x"))
+        assertEquals("once", none, store.reads(a, x1, "a", "x"))
+        assertEquals("another account", none, AccountLost(folder.root, "other").savedAgain("songs:PL1", x1, clock))
     }
-
-    /** Reads [has] three times: what would come back, however often the pull runs. */
-    private fun AccountLost.reads(here: List<String>, removed: Set<String>, vararg has: String): Set<String> =
-        (1..3).flatMapTo(HashSet()) { note("songs:PL1", here, removed, has.toSet()) }
 
     @Test
     fun `a save still on its way to the account is not a loss, so its removal does not come back`() {
         val store = AccountLost(folder.root, "me")
-        val x = setOf("x")
-        store.reads(listOf("a", "x"), none, "a") // A saved x and it is here, not on the account yet.
-        assertEquals("landed, removed on A, the removal not landed", none, store.reads(listOf("a"), x, "a", "x"))
-        store.reads(listOf("a"), x, "a")
-        assertEquals("gone from there; saved again there", x, store.reads(listOf("a"), x, "a", "x"))
+        store.reads(listOf("a", "x"), kept, "a") // A saved x and it is here, not on the account yet.
+        assertEquals("landed, removed on A, the removal not landed", none, store.reads(listOf("a"), x1, "a", "x"))
+        store.reads(listOf("a"), x1, "a")
+        assertEquals("gone from there; saved again there", setOf("x"), store.reads(listOf("a"), x1, "a", "x"))
     }
 
     @Test
-    fun `something lost, added again in Aura and removed again does not come back`() {
-        val store = AccountLost(folder.root, "me")
-        val x = setOf("x")
-        store.reads(listOf("a", "x"), none, "a", "x")
-        store.reads(listOf("a"), x, "a") // removed, and the account knows: lost
-        store.reads(listOf("a", "x"), none, "a") // he adds it again in Aura; the save has not landed
-        assertEquals("landed, removed again, the removal not landed", none, store.reads(listOf("a"), x, "a", "x"))
+    fun `something lost, added again in Aura and removed again does not come back, read in between or not`() {
+        for (readWhileBack in listOf(true, false)) {
+            val store = AccountLost(folder.newFolder(), "me")
+            store.reads(listOf("a", "x"), kept, "a", "x")
+            store.reads(listOf("a"), x1, "a") // removed, and the account knows: lost
+            if (readWhileBack) store.reads(listOf("a", "x"), kept, "a") // added again in Aura; the save has not landed
+            assertEquals("landed, removed again, the removal not landed ($readWhileBack)", none, store.reads(listOf("a"), x2, "a", "x"))
+            store.reads(listOf("a"), x2, "a")
+            assertEquals("landed; saved again there ($readWhileBack)", setOf("x"), store.reads(listOf("a"), x2, "a", "x"))
+        }
     }
 
     @Test
     fun `something deleted on YouTube first and saved there again comes back`() {
         val store = AccountLost(folder.root, "me")
-        val x = setOf("x")
-        store.reads(listOf("a", "x"), none, "a", "x")
-        store.reads(listOf("a", "x"), none, "a") // gone there, still here
-        store.reads(listOf("a"), x, "a") // and then here
-        assertEquals(x, store.reads(listOf("a"), x, "a", "x"))
+        store.reads(listOf("a", "x"), kept, "a", "x")
+        store.reads(listOf("a", "x"), kept, "a") // gone there, still here
+        store.reads(listOf("a"), x1, "a") // and then here
+        assertEquals(setOf("x"), store.reads(listOf("a"), x1, "a", "x"))
     }
 
     @Test
     fun `an empty or halved read proves nothing, and the songs of a deleted list are forgotten`() {
         val store = AccountLost(folder.root, "me")
-        val here = listOf("a", "b", "c"); val x = setOf("x")
-        fun again(): Set<String> {
-            store.note("songs:PL1", here, x, here.toSet() + x)
-            return store.note("songs:PL1", here, x, here.toSet() + x)
-        }
-        store.note("songs:PL1", here, x, here.toSet() + x)
-        store.note("songs:PL1", here, x, none)
-        store.note("songs:PL1", here, x, setOf("a"))
-        assertEquals(none, again())
-        store.note("songs:PL1", here, x, none, sure = true)
-        assertEquals("unless YouTube's own count agrees", x, again())
+        val here = listOf("a", "b", "c")
+        store.read(here, x1, "a", "b", "c", "x")
+        store.read(here, x1)
+        store.read(here, x1, "a")
+        assertEquals("nothing was lost", none, store.reads(here, x1, "a", "b", "c", "x"))
+        store.read(here, x1, sure = true)
+        store.read(here, x1, "a", "b", "c", "x")
+        assertEquals("a cut read brings nothing back", none, store.read(here, x1, "x"))
+        assertEquals("YouTube's own count agreed that it was empty", setOf("x"), store.read(here, x1, "a", "b", "c", "x"))
         store.prune(setOf("albums"))
-        assertEquals(none, store.savedAgain("songs:PL1"))
+        assertEquals(none, store.savedAgain("songs:PL1", x1, clock))
     }
 
     @Test
