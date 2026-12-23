@@ -8,7 +8,8 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 2. **Pedir música con transición DJ:** lo que suena sigue sonando mientras busca, y lo que pediste entra con la mezcla.
 - 3. **Pedir por voz con transición DJ:** lo que pides al Asistente o en el coche entra con la mezcla, sin cortar la canción.
 - 4. **Solo el género que pides:** si pides country cristiano ya no se cuela una ranchera de un cantante que hace las dos cosas, y la cola que sigue hace lo mismo.
-- 5. **Guarda tu registro en el teléfono:** en Ajustes ▸ Registros, «Guardar en el teléfono» lo deja como archivo de texto en Descargas.
+- 5. **«Pedir música» con mucha menos IA:** revisa las canciones antes de elegirlas, pone en su lugar canciones de personas y reconoce 2.825 artistas de IA más.
+- 6. **Guarda tu registro en el teléfono:** en Ajustes ▸ Registros, «Guardar en el teléfono» lo deja como archivo de texto en Descargas.
 
 ## Beta 16
 
