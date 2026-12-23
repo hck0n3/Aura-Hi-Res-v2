@@ -68,8 +68,71 @@ object PowerTimeline {
             previous = sample
             previousEvent = event
             Timber.tag(TAG).i("%s", line)
+            // Owner 2026-12-22 (fluidity before the stable): which of the app's threads spent the CPU of a busy interval.
+            val busy = last != null && sample.elapsedMs > last.elapsedMs &&
+                (sample.cpuMs - last.cpuMs) * 100 >= BUSY_PERCENT * (sample.elapsedMs - last.elapsedMs)
+            threadSnapshot(event, busy)
         }
     }
+
+    /** An interval at or above this share of one core gets a `POWER_THREADS` line. */
+    private const val BUSY_PERCENT = 40L
+
+    private val threadReader by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "PowerThreads").apply { isDaemon = true } }
+    }
+    @Volatile private var previousThreads: Map<String, Long>? = null
+
+    /**
+     * Off the calling thread (it can be the main one): every thread's CPU ticks from /proc/self/task, grouped by name. Only at the
+     * events above (no loop, rule 7). Thread names are the app's and its libraries', never what plays (rule 4).
+     */
+    private fun threadSnapshot(event: String, busy: Boolean) {
+        runCatching {
+            threadReader.execute {
+                runCatching {
+                    val now = threadTicks()
+                    val before = previousThreads
+                    previousThreads = now
+                    if (busy && before != null) {
+                        val tickMs = 1000.0 / android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK).coerceAtLeast(1L)
+                        Timber.tag(TAG).i("POWER_THREADS event=%s top=%s", event, topThreads(now, before, tickMs))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun threadTicks(): Map<String, Long> {
+        val ticks = HashMap<String, Long>()
+        java.io.File("/proc/self/task").listFiles()?.forEach { task ->
+            val stat = runCatching { java.io.File(task, "stat").readText() }.getOrNull() ?: return@forEach
+            val open = stat.indexOf('(')
+            val close = stat.lastIndexOf(')')
+            if (open < 0 || close <= open) return@forEach
+            val fields = stat.substring(close + 2).split(' ')
+            // After «pid (comm) »: state is field 3, utime 14 and stime 15 (1-based) → indexes 11 and 12 here.
+            val used = (fields.getOrNull(11)?.toLongOrNull() ?: 0L) + (fields.getOrNull(12)?.toLongOrNull() ?: 0L)
+            val name = threadGroup(stat.substring(open + 1, close))
+            // Keyed by thread id too, so a thread that ended between two snapshots is not subtracted from a live one.
+            ticks["$name#${task.name}"] = used
+        }
+        return ticks
+    }
+
+    /** A pool's threads under one name: «DefaultDispatch», «OkHttp Dispatch», «hwuiTask1» → «hwuiTask». Pure. */
+    internal fun threadGroup(name: String): String = name.trim().trimEnd { it.isDigit() || it == '-' || it == '#' || it == ' ' }.ifEmpty { "?" }
+
+    /** The busiest thread groups between two snapshots (keys «group#tid»): «RenderThread=4.1s,DefaultDispatch=2.0s». Pure. */
+    internal fun topThreads(now: Map<String, Long>, before: Map<String, Long>, tickMs: Double, n: Int = 5): String =
+        now.entries
+            .groupBy({ it.key.substringBeforeLast('#') }) { (it.value - (before[it.key] ?: 0L)).coerceAtLeast(0L) }
+            .mapValues { it.value.sum() }
+            .filterValues { it > 0L }
+            .entries.sortedByDescending { it.value }
+            .take(n)
+            .joinToString(",") { "${it.key}=${seconds((it.value * tickMs).toLong())}s" }
+            .ifEmpty { "-" }
 
     /** The fields for the shared-log header (absolute, no deltas, nothing about playback). Never throws. */
     fun headerLine(context: Context): String = runCatching {
