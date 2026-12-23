@@ -114,10 +114,16 @@ internal object DjMixPlanning {
      * Row 1473 (punto 5): the echo-out delay — three quarters of a beat for a confident tempo [bpm] (a dotted eighth,
      * the classic DJ echo, so the repeats fall on the groove), else [ECHO_FIXED_MS]. Always within the echo's delay line.
      */
-    fun echoDelayMs(bpm: Float): Int {
-        if (bpm < 60f || bpm > 200f) return ECHO_FIXED_MS
-        return (45_000f / bpm).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
+    fun echoDelayMs(bpm: Float): Int = echoDelayMs(bpm, STANDARD_ECHO_BEATS)
+
+    /** Row 2100: the echo-out delay at [beats] of the beat ([DjFlavor.echoBeats]); without a tempo, the same share of [ECHO_FIXED_MS]. */
+    fun echoDelayMs(bpm: Float, beats: Float): Int {
+        if (bpm < 60f || bpm > 200f) return (ECHO_FIXED_MS * beats / STANDARD_ECHO_BEATS).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
+        return (60_000f * beats / bpm).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
     }
+
+    /** Row 1473: three quarters of a beat, the dotted eighth. */
+    const val STANDARD_ECHO_BEATS = 0.75f
 
     /** Row 1588: a loop roll only on a grid measured this close to the song's end (a tempo drifts over minutes). */
     const val ROLL_GRID_REACH_MS = 30_000.0
@@ -150,6 +156,8 @@ internal class DjFadePlan(
     /** Row 1588: a loop roll's beat (media ms of the outgoing song, -1 = none) and the beat's length. */
     val rollStartMs: Double = -1.0,
     val rollBeatMs: Double = 0.0,
+    /** Row 2100: how this transition plays its effect. */
+    val flavor: iad1tya.echo.music.playback.audio.DjFlavor = iad1tya.echo.music.playback.audio.DjFlavor.STANDARD,
 ) {
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
 }

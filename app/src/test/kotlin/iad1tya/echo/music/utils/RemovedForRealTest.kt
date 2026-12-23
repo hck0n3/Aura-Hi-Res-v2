@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Row 2101, owner 2026-12-22: «verifica que todo lo que yo elimine de Aura y de YouTube o de mi cuenta sí se elimine de verdad». */
+/** Row 2103, owner 2026-12-22: «verifica que todo lo que yo elimine de Aura y de YouTube o de mi cuenta sí se elimine de verdad». */
 class RemovedForRealTest {
     private fun src(path: String): String {
         val roots = listOf("src/main/kotlin/com/music/echo", "app/src/main/kotlin/com/music/echo")

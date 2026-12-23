@@ -242,9 +242,9 @@ data class ArtistEntity(
          */
         private suspend fun sendToAccount(call: AccountCall, stillCurrent: () -> Boolean): Boolean {
             val subscribing = call.subscribing
-            // Row 2100: an older follow of this artist still waiting for its retry must not land after this unfollow.
+            // Row 2102: an older follow of this artist still waiting for its retry must not land after this unfollow.
             if (!subscribing) iad1tya.echo.music.utils.AccountPush.dropArtistSubscribe(call.artist.id)
-            // Row 2100: the stored channel is often the page's own id (rows created from a song); the button's real channel is asked.
+            // Row 2102: the stored channel is often the page's own id (rows created from a song); the button's real channel is asked.
             val targetChannelId = iad1tya.echo.music.utils.ArtistSyncPolicy.knownChannel(call.artist.id, call.artist.channelId)
                 ?: YouTube.getChannelId(call.artist.id).ifEmpty { call.artist.channelId.orEmpty() }
             if (!stillCurrent()) return false

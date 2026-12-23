@@ -3899,7 +3899,7 @@ Se llega desde Ajustes > Cuentas (fila YouTube), Ajustes > Copias de seguridad >
 | Playlists guardadas (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:174 | acción primaria | rara | siempre |
 | Biblioteca (canciones) (hardcoded) — desc. «Incluye tus me gusta (favoritos)» (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:179 | acción primaria | rara | siempre |
 | Subidas (canciones y álbumes) (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:192 | acción primaria | rara | siempre |
-| **Suscripciones y me gusta al momento** *(NUEVO 2026-12-22, fila 2100)* — desc. «Lo que cambies en tu cuenta de Google, o en otro dispositivo, aparece aquí al abrir la app…» | Sincronizar desde tu cuenta de Google > «Sincronización automática» | YtmSyncScreen.kt | conmutador (activado por defecto) | rara | siempre |
+| **Suscripciones y me gusta al momento** *(NUEVO 2026-12-22, fila 2102)* — desc. «Lo que cambies en tu cuenta de Google, o en otro dispositivo, aparece aquí al abrir la app…» | Sincronizar desde tu cuenta de Google > «Sincronización automática» | YtmSyncScreen.kt | conmutador (activado por defecto) | rara | siempre |
 | Desactivada (frecuencia de auto-sincronización) (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
 | Cada 3 días (hardcoded, recomendada; default si la clave no existe) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
 | Cada día (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |

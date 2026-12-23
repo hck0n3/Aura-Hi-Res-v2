@@ -20,6 +20,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 14. **Mejorar lista:** recuerda las sugerencias que quitas, con «Deshacer», y cada día trae otras.
 - 15. **Mejorar lista:** botón para actualizar, te dice a qué canción tuya se parece cada una, y al tocar la portada la escuchas sin tocar tu cola.
 - 16. **Reproductor sin huecos en tableta y plegable:** la portada llena el panel, los controles van seguidos y, si sobra sitio, ves las siguientes canciones y puedes tocarlas.
+- 17. **Transición DJ más variada:** cada efecto suena distinto cada vez (el eco, la sala y la frenada cambian), para que no se sienta repetitivo.
 
 ## Beta 12
 
