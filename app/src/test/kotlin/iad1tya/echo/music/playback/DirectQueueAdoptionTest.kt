@@ -58,6 +58,9 @@ class DirectQueueAdoptionTest {
      *  · `playQueue` es el camino normal y asigna `currentQueue` él mismo (por eso existe todo lo demás);
      *  · el reproductor SECUNDARIO del crossfade (`sec`) no es la línea de tiempo en vivo — es una copia
      *    que se prepara aparte y se intercambia; no tiene cola propia que adoptar.
+     *  · `mixExternalQueueIn` (fila 2201) recibe la adopción como `adopt` (es `adoptExternalQueue`, que llama a
+     *    adoptDirectQueue) y la ejecuta justo antes de poner los items: se exige `adopt()` en su lugar, y el test
+     *    de abajo exige que quien la llama le pase `service.adoptExternalQueue`.
      */
     @Test
     fun `todo sitio que reemplaza la cola la adopta`() {
@@ -83,7 +86,9 @@ class DirectQueueAdoptionTest {
 
                     checked++
                     val window = lines.subList(maxOf(0, i - 12), i).joinToString("\n")
-                    if (!window.contains("adoptDirectQueue(")) {
+                    val inMix = (i downTo 0).firstOrNull { lines[it].contains("fun ") }?.let { lines[it].contains("fun MusicService.mixExternalQueueIn(") } == true
+                    val adoption = if (inMix) "adopt()" else "adoptDirectQueue("
+                    if (!window.contains(adoption)) {
                         offenders += "${file.name}:${i + 1}  (dentro de $enclosing)"
                     }
                 }
@@ -131,5 +136,10 @@ class DirectQueueAdoptionTest {
                 "lista VACÍA, que no pagina pero tampoco es la cola que suena",
             callback.readText().contains("items = resolved.mediaItems"),
         )
+        // Fila 2201: la cola que entra con la mezcla DJ se adopta dentro del cambio, con la misma llamada.
+        val set = callback.readText().substringAfter("override fun onSetMediaItems(").substringBefore("private fun drawableUri(")
+        assertTrue(set.contains("val adopt = { service.adoptExternalQueue("))
+        assertTrue(set.contains("mixedIn = service.mixExternalQueueIn(resolved.mediaItems, resolved.startIndex, resolved.startPositionMs, adopt)"))
+        assertTrue(set.contains("if (!mixedIn) adopt()"))
     }
 }
