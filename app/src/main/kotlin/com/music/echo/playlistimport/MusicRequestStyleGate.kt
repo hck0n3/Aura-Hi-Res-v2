@@ -95,14 +95,28 @@ internal object MusicRequestStyleGate {
             Popularity.KNOWN_LOW_ONLY to Int.MAX_VALUE,
             Popularity.OFF to Int.MAX_VALUE,
         )
+        val outcomes = ArrayList<Outcome>()
         var last: Outcome? = null
         for ((i, step) in steps.withIndex()) {
             val o = judge(intent, cands, verified, protectedIds, k, step.second, step.first).copy(relaxed = i)
-            if (o.keptIds.size >= enough) return o
+            outcomes += o
+            // Owner 2026-12-23 («cuando pido un género… solo me salga ese género»): with a style asked, only songs confirmed in it.
+            if (intent.styles.isNotEmpty() && o.confirmedIds.size >= enough) return o.onlyConfirmed()
+            if (intent.styles.isEmpty() && o.keptIds.size >= enough) return o
             last = o
+        }
+        if (intent.styles.isNotEmpty()) {
+            // A short exact list rather than one filled with songs of unknown style; the step that confirms the most, the
+            // strictest on a tie. Only when NOTHING is confirmed does row 364's relaxation keep the request from ending empty.
+            outcomes.filter { it.confirmedIds.isNotEmpty() }.maxByOrNull { it.confirmedIds.size }?.let { best ->
+                return outcomes.first { it.confirmedIds.size == best.confirmedIds.size }.onlyConfirmed()
+            }
         }
         return last ?: Outcome(emptyList(), 0, 0, 0, 0, 0)
     }
+
+    /** Only the songs [Outcome.confirmedIds] holds, in their order. */
+    private fun Outcome.onlyConfirmed(): Outcome = copy(keptIds = keptIds.filter { it in confirmedIds })
 
     /** A request result this small counts as "found": below it the check relaxes (see [judgeWithFallback]). */
     const val MIN_RESULT = 5

@@ -142,6 +142,11 @@ object MusicRequestMoods {
             .distinct()
     }
 
+    /** Las palabras sueltas de los momentos y los géneros (normalizadas): lo que [MusicRequestSpelling] puede corregir. */
+    internal val vocabularyWords: Set<String> by lazy {
+        (FAMILIES + GENRE_FAMILIES).flatMap { it.first }.filter { !it.contains(' ') }.map { fold(it) }.toSet()
+    }
+
     /** true cuando la palabra suelta [word] (ya normalizada) es parte del vocabulario de momentos. */
     fun isMomentWord(word: String): Boolean =
         FAMILIES.any { (triggers, _) -> triggers.any { !it.contains(' ') && stemMatches(word, it) } }

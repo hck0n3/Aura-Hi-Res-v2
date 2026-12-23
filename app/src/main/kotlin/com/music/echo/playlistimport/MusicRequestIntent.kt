@@ -324,6 +324,13 @@ object MusicRequestIntent {
                 }
                 item += w
                 j++
+                // «sin reggaetón, trap»: after a comma, another style is still in the list of what is not wanted.
+                if (tokens[j - 1].endsWith(",") && MusicStyle.stylesIn(item.joinToString(" ")).isNotEmpty() &&
+                    folded.getOrNull(j) !in REQUEST_VERBS && startsStyleAt(folded, j)
+                ) {
+                    flush()
+                    continue
+                }
                 if (tokens[j - 1].endsWith(",") || tokens[j - 1].endsWith(".")) break
             }
             flush()

@@ -49,11 +49,13 @@ object MusicRequestRefine {
     private val YEARS = Regex("^(?:solo )?(?:de los|de la decada de|del|de los anos|anos) \\d")
 
     /**
-     * [previous] the request on screen (as it was sent), [typed] the follow-up, [playingArtist] the artist of the song playing (for
-     * «más de este artista»). Null: [typed] is not a follow-up, or it needs what is not known (no artist playing).
+     * [previous] the request on screen (as it was sent), [said] the follow-up, [playingArtist] the artist of the song playing (for
+     * «más de este artista»). Null: [said] is not a follow-up, or it needs what is not known (no artist playing).
      */
-    fun combine(previous: String?, typed: String, playingArtist: String?, oneArtist: Boolean = false): Refined? {
+    fun combine(previous: String?, said: String, playingArtist: String?, oneArtist: Boolean = false): Refined? {
         val base = previous?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        // «sin regeton», «más voleros»: read as the words they are meant to be (row 2141).
+        val typed = MusicRequestSpelling.correct(said)
         val words = MusicRequestIntent.fold(typed).split(' ').filter { it.isNotEmpty() }.toMutableList()
         var led = false
         while (words.size > 1 && words.first() in LEADS) { words.removeAt(0); led = true }
