@@ -393,9 +393,14 @@ class TasteProfile internal constructor(
      * Row 2180: the same taste as Inicio ranks with it, where the most-heard artist no longer hides the others. The queue, «Pedir
      * música» and «Mi gusto» keep the plain one.
      */
-    fun forHome(): TasteProfile = TasteProfile(
+    fun forHome(): TasteProfile = withTopArtistEased(true)
+
+    /** Row 2180: [forHome] undone, for a sum over many songs, where the eased weights would let a big import win by bulk. */
+    fun plain(): TasteProfile = withTopArtistEased(false)
+
+    private fun withTopArtistEased(eased: Boolean): TasteProfile = TasteProfile(
         artistWeightById, artistWeightByName, laneWeight, genreWeight, artistGenres, disliked, maxArtistWeight, maxGenreWeight,
-        dislikedArtistNames, easeTopArtist = true,
+        dislikedArtistNames, easeTopArtist = eased,
     )
 
     /** Score a locally-known song (best signal: we have its real artist ids). */
@@ -476,9 +481,16 @@ class TasteProfile internal constructor(
         return norm(raw)
     }
 
-    /** Row 721 — what «Menos de esto» takes from a Home candidate ([SoftDislikeRank]); 0 when nothing of it was marked. */
+    /**
+     * Row 721 — what «Menos de esto» takes from a Home candidate ([SoftDislikeRank]); 0 when nothing of it was marked. Row 2180: on
+     * the scale of [forHome] too, so the same artists fall below an unknown one.
+     */
     fun softPenalty(songId: String?, artistIds: List<String?>, artistNames: List<String>): Double =
-        if (SoftDislikeRank.matches(disliked, songId, artistIds, artistNames)) SoftDislikeRank.HOME_PENALTY else 0.0
+        if (SoftDislikeRank.matches(disliked, songId, artistIds, artistNames)) {
+            if (easeTopArtist) artistShare(SoftDislikeRank.HOME_PENALTY) else SoftDislikeRank.HOME_PENALTY
+        } else {
+            0.0
+        }
 
     /** Affinity for the artist's real genre (Latin, Rock, Hip-Hop...), when known via GenreCache. */
     private fun genreScore(artistNames: List<String>): Double {

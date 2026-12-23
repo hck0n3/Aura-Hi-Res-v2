@@ -114,10 +114,13 @@ object RecoTasteSeeds {
 
     /**
      * Row 2181: the seeds of Inicio's «Similares a…» rows: [count] of the first 3 × [count] artists of the taste order [ranked] (the
-     * proportion of «Mix diario»), other ones on every load so the rows still change. Pure.
+     * proportion of «Mix diario»), other ones on every load so the rows still change. With fewer artists than
+     * rows, their next songs complete them. Pure.
      */
-    fun <T> similarSeeds(ranked: List<T>, count: Int, idOf: (T) -> String, artistOf: (T) -> String?, random: Random = Random): List<T> =
-        dailyMixSeeds(ranked, random.nextLong(), count = count, pool = count * 3, idOf = idOf, artistOf = artistOf)
+    fun <T> similarSeeds(ranked: List<T>, count: Int, idOf: (T) -> String, artistOf: (T) -> String?, random: Random = Random): List<T> {
+        val seeds = dailyMixSeeds(ranked, random.nextLong(), count = count, pool = count * 3, idOf = idOf, artistOf = artistOf)
+        return (seeds + ranked).distinctBy(idOf).take(count)
+    }
 
     /** Seeds for the YouTube related/radio fallback: the most recent ones, in a new order every run. */
     fun <T> fallbackSeeds(seeds: List<Seed<T>>, random: Random = Random): List<T> =

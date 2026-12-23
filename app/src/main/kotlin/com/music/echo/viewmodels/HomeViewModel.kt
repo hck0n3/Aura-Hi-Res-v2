@@ -1601,7 +1601,7 @@ class HomeViewModel @Inject constructor(
         // scores at 0 so disliked/neutral songs never pull a genre negative. Keep the >= 4 cluster gate so the mix
         // is substantial. Fall back to count if the taste model isn't built yet. Never null out an existing mix on
         // a transient empty read — only overwrite with a good one.
-        val p = tasteProfile
+        val p = tasteProfile?.plain()
         val top = byGenre.entries
             .filter { it.value.size >= 4 }
             .maxByOrNull { e ->
@@ -1675,7 +1675,7 @@ class HomeViewModel @Inject constructor(
             // never reach here (load() cold-home gate) — onboarding-only artists must not fill Home.
             val playedArtists = database.mostPlayedArtists(fromTimeStamp, limit = 15).first()
             val bookmarkedArtists = database.artistsBookmarkedByCreateDateAsc().first()
-            val artistPool = (playedArtists + bookmarkedArtists)
+            val artistPool = (playedArtists + bookmarkedArtists.shuffled())
                 .filter { it.artist.isYouTubeArtist }
                 .distinctBy { it.id }
             val pinned = pinnedBookmarkArtistIds

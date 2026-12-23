@@ -66,6 +66,21 @@ class HomeFavouritesTest {
             assertTrue(seeds.all { it.first in favourites })
         }
         assertTrue(draws.toSet().size > 1)
+        // Fewer artists than rows: the next songs of the same ones complete them, as before.
+        val few = listOf("a1" to "A", "a2" to "A", "b1" to "B", "a3" to "A")
+        val completed = RecoTasteSeeds.similarSeeds(few, count = 3, idOf = { it.first }, artistOf = { it.second }, random = Random(1))
+        assertEquals(listOf("a1", "b1", "a2"), completed.map { it.first })
+    }
+
+    @Test
+    fun `«Menos de esto» weighs on Inicio what it weighed, and a sum over songs reads the plain taste`() {
+        val weights = mapOf("top" to 100.0, "liked" to 60.0, "ordinary" to 40.0)
+        val home = taste(weights, softArtists = weights.keys).forHome()
+        fun net(name: String) = home.scoreNames(listOf(name), null) - home.softPenalty(null, listOf(name), listOf(name))
+        assertTrue("a favourite marked once stays over an unknown artist", net("top") > 0 && net("liked") > 0)
+        assertTrue("an ordinary one falls below it", net("ordinary") < 0)
+        assertEquals(0.4, home.plain().scoreNames(listOf("ordinary"), null), 1e-9)
+        assertEquals(SoftDislikeRank.HOME_PENALTY, home.plain().softPenalty(null, listOf("top"), listOf("top")), 0.0)
     }
 
     private fun song(n: Int, artist: String) =
@@ -78,12 +93,14 @@ class HomeFavouritesTest {
         fun share(p: TasteProfile?) = (0 until 40).map { seed ->
             auraMoodStation(songs, p, 60, Random(seed)).count { it.artists.first().name.startsWith("fav") }
         }.average()
-        assertTrue("20 of 200 are his: with taste most of them play", share(profile) > share(null) * 1.7)
+        assertTrue("20 of 200 are his: with taste about twice as many play", share(profile) > share(null) * 1.7)
+        // A mood full of his artists (100 of 200, 25 artists): one song in five is still any of the mood.
+        val many = (0 until 200).map { song(it, if (it % 2 == 0) "fav${it % 50}" else "x$it") }
+        val all = taste((0 until 25).associate { "fav${it * 2}" to 10.0 }).forHome()
         repeat(20) { seed ->
-            val station = auraMoodStation(songs, profile, 60, Random(seed))
-            assertEquals(60, station.size)
+            val station = auraMoodStation(many, all, 60, Random(seed))
             assertEquals(60, station.distinctBy { it.id }.size)
-            assertTrue("the rest of the mood keeps its place", station.count { !it.artists.first().name.startsWith("fav") } >= 40)
+            assertTrue("the rest of the mood keeps its place", station.count { !it.artists.first().name.startsWith("fav") } >= 5)
         }
         assertFalse(auraMoodStation(songs, profile, 60, Random(1)) == auraMoodStation(songs, profile, 60, Random(2)))
     }
@@ -103,6 +120,8 @@ class HomeFavouritesTest {
         val similar = home.substringAfter("private suspend fun loadSimilarRecommendations()").substringBefore(".awaitAll()")
         assertEquals(3, Regex("\\.similarSeeds\\(").findAll(similar).count())
         assertEquals("«Menos de esto» is taken off the three kinds of seed", 3, Regex("p\\.softPenalty\\(").findAll(similar).count())
+        assertTrue("followed artists take turns", similar.contains("bookmarkedArtists.shuffled()"))
+        assertTrue("a big import never wins the genre by bulk", home.contains("val p = tasteProfile?.plain()\n        val top = byGenre"))
         assertFalse("no seed is drawn at random from everything", similar.contains(".shuffled().take(5)") || similar.contains(".shuffled().take(3)\n                .map { album"))
         assertFalse("the queue keeps the plain taste", main("playback/MusicService.kt").contains(".forHome()"))
         assertTrue(main("ui/newui/AuraTopPicksSource.kt").substringAfter("private suspend fun moodQueue(").contains("TasteProfile.home, MOOD_QUEUE)"))
