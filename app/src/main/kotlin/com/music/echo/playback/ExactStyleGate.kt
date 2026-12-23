@@ -204,6 +204,12 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
     @Volatile var override: StyleContinuity.Override? = null
     val follow = MutableStateFlow<StyleContinuity.Follow?>(null)
 
+    /**
+     * Row 2135 — what is recognised of the music playing while [follow] is still null: a list or album is only judged when its end is
+     * near, and until then the queue showed nothing to see or correct. For the queue screen alone; no batch reads it.
+     */
+    val followPreview = MutableStateFlow<StyleContinuity.Follow?>(null)
+
     /** Owner 2026-12-17 («No es cristiana» / «Es cristiana»): the user's correction of this queue's faith; null = as detected. */
     @Volatile var faithOverride: Boolean? = null
 
@@ -214,6 +220,7 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         override = null
         faithOverride = null
         follow.value = null
+        followPreview.value = null
         gatedIds.clear()
         admissions.clear()
         lastTarget = ""
@@ -259,6 +266,10 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
 private const val LEARNED_IDS_CAP = 20_000
 private const val GATED_IDS_CAP = 5_000
 private const val FILL_PAGES_PER_CALL = 2
+
+/** Row 2135 — how many songs of the queue say what is playing, and how many unknown artists the queue screen asks about at most. */
+private const val PREVIEW_SONGS = 60
+private const val PREVIEW_LOOKUPS = 3
 
 /** Row 2134 — the singers of a Christian search's page looked up before it is judged (one [GenreCache.enrich] call holds as many). */
 private const val FOUND_FAITH_LOOKUPS = 15
@@ -2457,6 +2468,60 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
 }
 
 /**
+ * Row 2135 (owner 2026-12-23: «antes… también me salía lo que había reconocido en tiempo real y para corregir la cola manual») — fills
+ * [ExactStyleState.followPreview] from what is stored about the songs playing, with the user's corrections on it, and asks once about
+ * the artists nothing is known of (at most [PREVIEW_LOOKUPS], never with Data Saver on). Called while the queue screen shows its
+ * footer, never on its own. Main thread.
+ */
+internal fun MusicService.refreshStylePreview() {
+    val st = exactStyle
+    if (!keepGenreLaneHint || st.follow.value != null) return
+    val generation = queueGeneration
+    val songs = radioAnchorMetadata?.let { listOf(it) } ?: radioSeedPool.ifEmpty {
+        (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }.filter { it.mediaId !in queueAddedIds }
+            .take(PREVIEW_SONGS).mapNotNull { it.metadata }
+    }
+    if (songs.isEmpty()) return
+    val titleChristian = radioSeedTitleIsChristian()
+    val service = this
+    scope.launch(Dispatchers.IO + SilentHandler) {
+        suspend fun publish() {
+            val styles = exactStylesOf(songs).orEmpty()
+            val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+            val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+            val sources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+            val christianSongs = songs.map { it.trackText() }.count { t ->
+                iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(t.text) ||
+                    iad1tya.echo.music.reco.ArtistFaith.of(sources, christianTags, t.primary) == true
+            }
+            val language = ContextLane.contextLanguage(
+                songs.map { ContextLane.candidateLanguage(ContextLane.languageOfText(it.title), null, spanishHint = false) },
+                if (songs.size > 1) ContextLane.MIN_DECIDED_COLLECTION else 1,
+            ).code
+            st.writeFor(generation) {
+                val override = st.override
+                val christian = st.faithOverride ?: (titleChristian || christianSongs * 2 >= songs.size)
+                st.followPreview.value = StyleContinuity.Follow(
+                    detected = styles.sorted(),
+                    applied = StyleContinuity.applyOverride(StyleContinuity.Target(styles.ifEmpty { null }, language, christian), override)
+                        .styles.orEmpty().sorted(),
+                    christian = christian,
+                    language = language,
+                    override = override,
+                )
+            }
+        }
+        publish()
+        if (dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) return@launch
+        val unknown = GenreCache.unanswered(service, songs.mapNotNull { it.artists.firstOrNull()?.name }.distinctBy { it.trim().lowercase() })
+            .take(PREVIEW_LOOKUPS)
+        if (unknown.isEmpty()) return@launch
+        runCatching { GenreCache.enrich(service, unknown, onlyWifi = true) }
+        publish()
+    }
+}
+
+/**
  * Fila 356, punto 4 — the user's choice in the queue ("Siguiendo: …"). An exact style also TEACHES: the song
  * the continuation comes from counts as that style for its artist, so the correction outlives this queue.
  * The songs the gate already queued after the current one are judged again at once and those that no longer
@@ -2469,6 +2534,7 @@ internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Overri
         val detected = StyleContinuity.Target(f.detected.toSet().ifEmpty { null }, f.language, f.christian)
         f.copy(applied = StyleContinuity.applyOverride(detected, override).styles.orEmpty().sorted(), override = override)
     }
+    refreshStylePreview()
     val anchor = radioAnchorMetadata ?: player.currentMetadata
     val exact = override as? StyleContinuity.Override.Exact
     val artist = anchor?.artists?.firstOrNull()?.name
@@ -2551,6 +2617,7 @@ internal fun MusicService.rebuildQueueForFaith(christian: Boolean) {
         // The kept songs seed later batches (row 1410); those of the faith left behind must not.
         st.keptSeeds = emptyList()
     }
+    refreshStylePreview()
     val drop = indicesInPlayOrder(forward = true).orEmpty().map { player.getMediaItemAt(it).mediaId }
         .filter { it in queueAddedIds || it in st.gatedIds }.toHashSet()
     val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)

@@ -417,6 +417,7 @@ fun AuraQueue(
         val automix by playerConnection.service.automixItems.collectAsState()
         val autoplayChips by playerConnection.autoplayChips.collectAsState()
         val styleFollow by playerConnection.styleFollow.collectAsState()
+        val styleFollowPreview by playerConnection.styleFollowPreview.collectAsState()
         val sessionMoment by playerConnection.sessionMoment.collectAsState() // Row 1690
         val autoplaySelectedChip by playerConnection.autoplaySelectedChip.collectAsState()
         val listQueueSize by playerConnection.listQueueSize.collectAsState()
@@ -1148,6 +1149,10 @@ fun AuraQueue(
                                 // siempre activo (MusicService.autoLoadMoreHint, fijo en true).
                                 if (!isListenTogetherGuest || automix.isNotEmpty()) {
                                     item(key = "aura_autoplay_header", contentType = "aura_autoplay_header") {
+                                        // Row 2135: a list is only judged near its end; until then this shows what is recognised of it.
+                                        LaunchedEffect(styleFollow == null, mediaMetadata?.id, isListenTogetherGuest) {
+                                            if (styleFollow == null && !isListenTogetherGuest) playerConnection.refreshStylePreview()
+                                        }
                                         Column {
                                             Spacer(Modifier.height(AuraSpacing.SectionTop))
                                             AuraDivider()
@@ -1164,7 +1169,7 @@ fun AuraQueue(
                                             // Fila 356, punto 4 — "Siguiendo: Cumbia · cristiana", correctable.
                                             if (!isListenTogetherGuest) {
                                                 AuraStyleFollowRow(
-                                                    follow = styleFollow,
+                                                    follow = styleFollow ?: styleFollowPreview,
                                                     onOverride = { playerConnection.setStyleOverride(it) },
                                                     onFaith = { playerConnection.setFaithOverride(it) },
                                                     onRebuildFaith = { playerConnection.rebuildQueueForFaith(it) },

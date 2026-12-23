@@ -182,6 +182,18 @@ class PlayerConnection(
     val styleFollow: kotlinx.coroutines.flow.StateFlow<iad1tya.echo.music.reco.StyleContinuity.Follow?> =
         service.exactStyle.follow
 
+    /** Row 2135 — what is recognised of the music playing, shown (and correctable) while [styleFollow] is still null. */
+    val styleFollowPreview: kotlinx.coroutines.flow.StateFlow<iad1tya.echo.music.reco.StyleContinuity.Follow?> =
+        service.exactStyle.followPreview
+
+    fun refreshStylePreview() {
+        try {
+            service.refreshStylePreview()
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in refreshStylePreview")
+        }
+    }
+
     /** Fila 356 — the user's correction of [styleFollow]; null goes back to what the app detected. */
     fun setStyleOverride(override: iad1tya.echo.music.reco.StyleContinuity.Override?) {
         if (shouldBlockPlaybackChanges?.invoke() == true) return
