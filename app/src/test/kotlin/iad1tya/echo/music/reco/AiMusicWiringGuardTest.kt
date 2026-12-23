@@ -64,7 +64,7 @@ class AiMusicWiringGuardTest {
         val absorb = search.substringAfter("fun absorb(items: List<SongItem>) {").substringBefore("suspend fun dropAi(")
         assertTrue(absorb.contains("AiMusic.prefetch(context, pool.drop(before)"))
         // before each source that only runs while there is room
-        assertEquals(7, Regex("(?<!fun )dropAiBetweenSteps\\(\\)").findAll(search).count())
+        assertEquals(8, Regex("(?<!fun )dropAiBetweenSteps\\(\\)").findAll(search).count())
         assertTrue(search.contains("if (pool.size >= POOL_TARGET) dropAiBetweenSteps()"))
         assertTrue("never past the steps' own deadline", search.contains("minOf(aiWaitLeft, searchDeadline - from).coerceAtLeast(0L)"))
         val last = search.indexOf("dropAi((GATE_WAIT_MS")

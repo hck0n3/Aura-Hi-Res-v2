@@ -1462,6 +1462,8 @@ object AiPlaylistGenerator {
         // Fila 493: ids that came from a list whose TITLE proved the faith. Each song is checked too ([christianOnly]), but a
         // small Christian artist Last.fm never catalogued must not empty the result (the same relaxation as fila 364).
         val listFaith = HashSet<String>()
+        // Row 2194: every song of the style lists used, to tell a singer of several musics from one of the style asked.
+        val listSongs = ArrayList<SongItem>()
         fun absorbListSongs(songs: List<SongItem>) {
             val before = pool.size
             absorb(christianOnly(songs))
@@ -1488,20 +1490,33 @@ object AiPlaylistGenerator {
                 YouTube.search(q, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
                     ?.items?.filterIsInstance<PlaylistItem>()?.take(PLAYLIST_CANDIDATES)?.let { found += it }
                 val year = intent.year?.toString()
+                val leftovers = ArrayList<SongItem>()
+                fun absorbVerified(songs: List<SongItem>) {
+                    val before = pool.size
+                    absorbListSongs(songs)
+                    for (idx in before until pool.size) styleVerified.add(pool[idx].id)
+                }
                 found
                     .filter { MusicRequestIntent.playlistMatches(it.title, style, intent.christian, groups) && !namesExcluded(it.title) }
+                    // Row 2194: a list that also names another music («Corridos con banda») only when there is none of the style alone.
+                    .let { lists -> lists.filter { iad1tya.echo.music.reco.MusicStyle.namesOnly(it.title, intent.styles) }.ifEmpty { lists } }
                     .distinctBy { it.id }
                     .sortedByDescending { year != null && it.title.contains(year) }
                     .take(PLAYLISTS_USED + 1)
                     .forEach { pl ->
-                        if (pool.size >= POOL_TARGET) return@forEach
+                        if (pool.size >= POOL_TARGET || (!nothingFound() && !inBudget())) return@forEach
                         YouTube.playlist(pl.id).getOrNull()?.songs?.let { songs ->
-                            val before = pool.size
-                            absorbListSongs(songs.shuffled())
-                            for (idx in before until pool.size) styleVerified.add(pool[idx].id)
+                            listSongs += songs
+                            val order = songs.shuffled()
+                            // Row 2194: a hundred songs of one Christian singer (no genre of theirs says a style) do not fill the request alone.
+                            val share = if (requireChristian) POOL_TARGET / (PLAYLISTS_USED + 1) else order.size
+                            absorbVerified(order.take(share))
+                            leftovers += order.drop(share)
                             if (pool.size >= POOL_TARGET) dropAiBetweenSteps()
                         }
                     }
+                if (leftovers.isNotEmpty()) dropAiBetweenSteps()
+                absorbVerified(leftovers)
             }
         }
         val styleListsAllowed = intent.styles.isNotEmpty() && effectiveSolo == null && pinned == null
@@ -1753,6 +1768,9 @@ object AiPlaylistGenerator {
                     protectedIds,
                     knowledge,
                     target = target,
+                    said = iad1tya.echo.music.reco.StyleContinuity.saidStyles(
+                        listSongs.map { it.artists.firstOrNull()?.name to listOf(it.title, it.album?.name) }, intent.styles,
+                    ),
                 )
                 MusicRequestStyleGate.log("search", intent, outcome)
                 val keep = outcome.keptIds.toHashSet()
