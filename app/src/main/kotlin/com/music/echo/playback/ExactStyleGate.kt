@@ -260,6 +260,12 @@ private const val LEARNED_IDS_CAP = 20_000
 private const val GATED_IDS_CAP = 5_000
 private const val FILL_PAGES_PER_CALL = 2
 
+/** Row 2134 — the singers of a Christian search's page looked up before it is judged (one [GenreCache.enrich] call holds as many). */
+private const val FOUND_FAITH_LOOKUPS = 15
+
+/** Row 2134 — how long a batch has to land in the queue before the late answers about its singers are read. */
+private const val BATCH_LANDS_MS = 3_000L
+
 // Row 1410: the sub-genre lookups of a queue's candidates (MusicBrainz, one request per second, cached per artist).
 private const val STYLE_LOOKUPS_PER_QUEUE = iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_QUEUE
 
@@ -362,7 +368,9 @@ private const val CONSENSUS_WINDOW = 15
 private const val CONSENSUS_MIN_KNOWN = 4
 private const val CONSENSUS_SHARE = 0.6
 
-private class TrackText(val id: String?, val primary: String?, val artists: List<String>, val text: String)
+private class TrackText(
+    val id: String?, val primary: String?, val artists: List<String>, val text: String, val title: String? = null, val album: String? = null,
+)
 
 private val ARTIST_SPLIT = Regex(",|;| & | feat\\.? | ft\\.? | x | con | y ", RegexOption.IGNORE_CASE)
 
@@ -376,11 +384,31 @@ private fun MediaItem.trackText(): TrackText {
     val artists = m?.artists?.map { it.name }?.filter { it.isNotBlank() }
         ?: listOfNotNull(mediaMetadata.artist?.toString()?.takeIf { it.isNotBlank() })
     val primary = m?.artists?.firstOrNull()?.name ?: primaryOf(mediaMetadata.artist?.toString())
-    return TrackText(mediaId, primary, artists, listOfNotNull(title, album).joinToString(" "))
+    return TrackText(mediaId, primary, artists, listOfNotNull(title, album).joinToString(" "), title, album)
 }
 
 private fun iad1tya.echo.music.models.MediaMetadata.trackText(): TrackText =
-    TrackText(id, artists.firstOrNull()?.name, artists.map { it.name }, listOfNotNull(title, album?.title).joinToString(" "))
+    TrackText(id, artists.firstOrNull()?.name, artists.map { it.name }, listOfNotNull(title, album?.title).joinToString(" "), title, album?.title)
+
+/**
+ * Row 2134 — the exact styles a finished list is followed by, as the gate reads them (the ones this queue is already held to, else its
+ * songs' own), for the coarse family filter that runs before it. Stored data only.
+ */
+internal suspend fun MusicService.exactStylesOf(pool: List<iad1tya.echo.music.models.MediaMetadata>): Set<String>? = withContext(Dispatchers.IO) {
+    exactStyle.lockedStyles?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
+    val service = this@exactStylesOf
+    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
+    val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
+    val tagStyles = runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.styleSnapshot(service) }.getOrDefault(emptyMap())
+    val styles = pool.map { m ->
+        val t = m.trackText()
+        val key = ArtistStyleMemory.key(t.primary)
+        val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, t.primary) ?: key?.let { tagStyles[it] }
+        StyleContinuity.trackStyle(t.text, learned, GenreLane.lookupGenre(genres, t.primary))
+    }
+    StyleContinuity.collectionStyles(styles, MusicStyle.fromText(radioSeedStyleTitle())) ?: ContextLane.fewKnownStyles(styles)
+}
 
 /**
  * Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): the ids of [items] whose faith is PROVEN opposite to this queue's seed
@@ -516,7 +544,8 @@ internal suspend fun MusicService.exactStyleFilter(
     val styleFree = st.chipSteered || moodChosen
     val pool = if (collection) radioSeedPool else emptyList()
     if (!collection && anchor == null) return@withContext null
-    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    // Row 2134: read again when a Christian search's unknown singers are looked up (see askFoundFaith).
+    var genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
     // Row 525: artists the user skipped quickly in the songs a smart queue added, in earlier queues too (30 days).
     val persistedRejected = runCatching { iad1tya.echo.music.reco.ContinuationSkipMemory.rejectedArtists(service) }.getOrDefault(emptySet())
     if (persistedRejected.isNotEmpty()) Timber.tag(TAG).i("STYLE_GATE remembered skips apply: artists=%d", persistedRejected.size)
@@ -529,17 +558,21 @@ internal suspend fun MusicService.exactStyleFilter(
         // context — the suspect is a style learned from the question rather than from the answer, then used as evidence).
         var fromOwnWords = 0
         var fromImplied = 0
+        // Row 2134: the title each one comes from, so one song or album counts once per artist, whatever the day or the queue.
+        val evidence = ArrayList<String?>()
         val observations = tracks.mapNotNull { t ->
             val id = t.id ?: return@mapNotNull null
             val artist = t.primary ?: return@mapNotNull null
             val own = MusicStyle.fromText(t.text)
             val style = own ?: impliedStyle ?: return@mapNotNull null
             if (!st.learnedIds.add(id)) return@mapNotNull null
+            val source = if (own != null) ArtistStyleMemory.evidenceOf(t.title, t.album, own) ?: return@mapNotNull null else id
+            evidence.add(source)
             if (own != null) fromOwnWords++ else fromImplied++
             artist to style
         }
         if (fromOwnWords + fromImplied > 0) Timber.tag(TAG).i("STYLE_GATE_LEARN own=%d implied=%d", fromOwnWords, fromImplied)
-        runCatching { ArtistStyleMemory.learn(service, observations) }
+        runCatching { ArtistStyleMemory.learn(service, observations, evidence) }
         // Row 459 — and the artist's LANGUAGE, from the track's own words (a title's language never changes, so
         // an undecided title is remembered as seen too and is not re-read on every batch).
         if (st.learnedLangIds.size > LEARNED_IDS_CAP) st.learnedLangIds.clear()
@@ -575,7 +608,7 @@ internal suspend fun MusicService.exactStyleFilter(
     val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
     // Owner 2026-12-17 («investigar de todas las fuentes posibles»): what every stored source says of each artist's faith (iTunes
     // albums and the artist's own record, the seed study, MusicBrainz; the Last.fm answers above), voted by [ArtistFaith.of].
-    val faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+    var faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
 
     fun artistStyle(artist: String?): String? =
         ArtistStyleMemory.key(artist)?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
@@ -583,6 +616,19 @@ internal suspend fun MusicService.exactStyleFilter(
 
     fun styleOf(t: TrackText): String? =
         StyleContinuity.trackStyle(t.text, artistStyle(t.primary), GenreLane.lookupGenre(genres, t.primary))
+
+    // Row 2134: which source names a track's style (a flag for the log, never a name): why a queue follows the style it follows.
+    fun styleSource(t: TrackText): String {
+        val key = ArtistStyleMemory.key(t.primary)
+        return when {
+            styleOf(t) == null -> "none"
+            MusicStyle.fromText(t.text) != null -> "words"
+            key != null && tags[key] != null -> "lastFm"
+            ArtistStyleMemory.styleOf(memory, t.primary) != null -> "titles"
+            key != null && tagStyles[key] != null -> "musicBrainz"
+            else -> "itunes"
+        }
+    }
 
     // Row 1670: [styleOf], else the style learned from its artist's iTunes genre when Aura does not know that genre
     // ([MusicStyle.learnedFromGenre]): what the queue follows and what the user's listening adds, never a lookup's reason to skip.
@@ -683,6 +729,11 @@ internal suspend fun MusicService.exactStyleFilter(
     } else {
         return@withContext null
     }
+    Timber.tag(TAG).i(
+        "STYLE_GATE style seed: %s",
+        (if (collection) poolTexts else listOfNotNull(anchor?.trackText())).groupingBy { styleSource(it) }.eachCount()
+            .entries.sortedBy { it.key }.joinToString(" ") { "${it.key}=${it.value}" }.ifEmpty { "nothing" },
+    )
     // Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): the seed artist's genre lookup that failed earlier in this session was
     // never asked again, so the queue's faith and family stayed unknown. A later batch of this queue (not the one that saw it fail) asks
     // ONCE more, in the background; the answer counts from the next batch. One request per queue (rule 7).
@@ -1291,6 +1342,35 @@ internal suspend fun MusicService.exactStyleFilter(
                     ?.let { a -> perArtist.merge(a, 1, Int::plus)!! <= ArtistSpacing.MAX_PER_ARTIST } ?: true)
         }
     }
+    // Row 2134 (owner 2026-12-23, Marcos Witt → Pepe Aguilar; the same day «salsa cristiana» brought Héctor Lavoe, whom nothing stored
+    // knew): the singers a Christian search brings that no source knows are looked up BEFORE they are judged — the ones in the queue's
+    // style first, within iTunes' usual budget and one bounded wait per batch (none when nothing is left to play). A late answer is
+    // read by [dropQueuedRevokedFaith]. An artist nobody knows stays, as row 503 says.
+    val faithLookups = ArrayList<kotlinx.coroutines.Job>()
+    var faithLate = false
+    var faithWaitLeft = if (resumeAfterSeed || advanceIntoRadioRequested) 0L else MusicService.ENRICH_BEFORE_SCORE_MS
+    suspend fun askFoundFaith(found: List<MediaItem>) {
+        if (dataSaver) return
+        val names = found.map { it.trackText() }.filter { t ->
+            !t.artists.any { it.trim().lowercase() in ownArtists } && !christianEvidence(t) &&
+                iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, t.primary) == iad1tya.echo.music.reco.ArtistFaith.FaithEvidence()
+        }.sortedBy { t -> if (styleOf(t)?.let { it in gateTarget.styles.orEmpty() } == true) 0 else 1 }
+            .mapNotNull { it.primary?.trim()?.takeIf { p -> p.isNotEmpty() } }.distinctBy { it.lowercase() }.take(FOUND_FAITH_LOOKUPS)
+        if (names.isEmpty()) return
+        val asking = scope.launch(Dispatchers.IO + SilentHandler) { runCatching { GenreCache.enrich(service, names, onlyWifi = true) } }
+        faithLookups.add(asking)
+        var inTime = false
+        if (faithWaitLeft > 0) {
+            val from = android.os.SystemClock.elapsedRealtime()
+            inTime = kotlinx.coroutines.withTimeoutOrNull(faithWaitLeft) { asking.join() } != null
+            faithWaitLeft -= android.os.SystemClock.elapsedRealtime() - from
+            genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(genres)
+            faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+        }
+        if (!inTime) faithLate = true
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("STYLE_GATE %s: found singers' faith asked=%d inTime=%b", site, names.size, inTime)
+    }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
     if (allowSearch && (!styleFree || lane.christian) && (!languageOnly || lane.christian) && exactCount() < minMatches) {
@@ -1331,6 +1411,7 @@ internal suspend fun MusicService.exactStyleFilter(
                     !mi.isHeardForSmartQueue(null) &&
                     !iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(mi.mediaId)
             }
+            if (faithSource && lane.christian) askFoundFaith(fresh)
             fresh.forEach { mi ->
                 all.add(mi)
                 // Row 1725 (owner 2026-12-20, «Cristiano espacio Ronaldo me lo toma como cristiano»): a Christian search also brings
@@ -1627,7 +1708,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // Owner 2026-12-17 («investigar de todas las fuentes posibles»): with the seed's faith known, the candidates whose artist's faith no
     // stored source knows are asked to MusicBrainz too — its tags carry the faith in the same artist search as the style — within the
     // same per-batch and per-queue budgets, gates and one-request-per-second turn as the style lookups above. Their answers judge the
-    // next batches; nothing queued is removed for its faith here.
+    // next batches, and (row 2134) take out the queued songs only a Christian search vouched for ([dropQueuedRevokedFaith]).
     val faithRoom = minOf(
         STYLE_LOOKUPS_PER_QUEUE - st.styleLookupsAsked.size,
         iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_BATCH - (st.styleLookupsAsked.size - lookupsBefore),
@@ -1649,8 +1730,13 @@ internal suspend fun MusicService.exactStyleFilter(
         if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
             scope.launch(Dispatchers.IO + SilentHandler) {
                 runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation } }
+                if (lane.christian) dropQueuedRevokedFaith(generation, ownArtists)
             }
         }
+    }
+    if (faithLate) scope.launch(Dispatchers.IO + SilentHandler) {
+        faithLookups.forEach { it.join() }
+        dropQueuedRevokedFaith(generation, ownArtists)
     }
     st.writeFor(generation) {
         if (st.gatedIds.size > GATED_IDS_CAP) st.gatedIds.clear()
@@ -2004,7 +2090,12 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
     // The lane fill of this same queue reuses it instead of asking again (review M6).
     if (queueGeneration == generation) exactStyle.seedArtistPage = browseId to page
     val titles = seedCatalogueTitles(page, browseId, name)
-    runCatching { ArtistStyleMemory.learn(this, titles.mapNotNull { t -> MusicStyle.fromText(t)?.let { name to it } }) }
+    // Row 2134: one title or album is one piece of evidence, also when the page is read again next week.
+    val said = seedCatalogue(page, browseId, name).mapNotNull { (title, album) ->
+        val style = MusicStyle.fromText(listOfNotNull(title, album).joinToString(" ")) ?: return@mapNotNull null
+        ArtistStyleMemory.evidenceOf(title, album, style)?.let { style to it }
+    }
+    runCatching { ArtistStyleMemory.learn(this, said.map { name to it.first }, said.map { it.second }) }
     runCatching { ArtistLanguageMemory.learn(this, titles.mapNotNull { t -> ContextLane.languageOfText(t)?.let { name to it } }) }
     // Owner 2026-12-17 («investigar de todas las fuentes posibles»): a page with no description of its own is read through the
     // artist's encyclopaedia summary — Wikipedia, chosen as «Acerca de» chooses it ([iad1tya.echo.music.utils.ArtistBioFallback.fetch]:
@@ -2058,7 +2149,11 @@ private val GUEST_SHELVES = listOf("Aparece en", "Appears on", "Featured on")
  * (credited to it, or listed with no artist, as its own shelves are), before the shelf of related artists; never playlists or
  * other artists' albums.
  */
-internal fun seedCatalogueTitles(page: com.music.innertube.pages.ArtistPage, browseId: String, name: String): List<String> {
+internal fun seedCatalogueTitles(page: com.music.innertube.pages.ArtistPage, browseId: String, name: String): List<String> =
+    seedCatalogue(page, browseId, name).map { (title, album) -> listOfNotNull(title, album).joinToString(" ") }
+
+/** [seedCatalogueTitles] with each song's album apart (row 2134). */
+private fun seedCatalogue(page: com.music.innertube.pages.ArtistPage, browseId: String, name: String): List<Pair<String, String?>> {
     val key = name.trim().lowercase()
     fun ours(artists: List<com.music.innertube.models.Artist>?): Boolean =
         artists.isNullOrEmpty() || artists.any { it.id == browseId || it.name.trim().lowercase() == key }
@@ -2069,8 +2164,8 @@ internal fun seedCatalogueTitles(page: com.music.innertube.pages.ArtistPage, bro
         .flatMap { it.items }.mapNotNull { item ->
         when (item) {
             is SongItem -> item.takeIf { it.artists.isNotEmpty() && ours(it.artists) }
-                ?.let { listOfNotNull(it.title, it.album?.name).joinToString(" ") }
-            is com.music.innertube.models.AlbumItem -> item.title.takeIf { ours(item.artists) }
+                ?.let { it.title to it.album?.name }
+            is com.music.innertube.models.AlbumItem -> (item.title to null as String?).takeIf { ours(item.artists) }
             else -> null
         }
     }.distinct()
@@ -2591,6 +2686,55 @@ private suspend fun MusicService.dropQueuedProvenSecular(generation: Int) {
         val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE Christian start: proven-secular queued songs left the queue: removed=%d of %d", removed, tail.size)
+        // As [dropQueuedOffStyle] (rows 1458/1468).
+        val emptied = removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
+        if (emptied && currentQueue.hasNextPage()) {
+            maybeLoadMoreQueuePages(isRepeatTransition = false)
+        } else if (emptied) {
+            startRadioSeamlessly()
+        } else if (removed > 0 && nextAfter != nextBefore) {
+            scheduleCrossfade()
+        }
+    }
+}
+
+/**
+ * Row 2134 (owner 2026-12-23) — the songs of a Christian queue that only a Christian search vouched for leave once a stored source says
+ * their singer is secular ([iad1tya.echo.music.reco.ArtistFaith.searchVouchRevoked]): the answer came after the batch was queued. Never
+ * the current song, the next one while it is preloaded or blending, the start's own artists, a song whose own words are Christian, or
+ * one the user queued by hand. Stored data only; counts only in the log.
+ */
+private suspend fun MusicService.dropQueuedRevokedFaith(generation: Int, ownArtists: Set<String>) {
+    kotlinx.coroutines.delay(BATCH_LANDS_MS)
+    val st = exactStyle
+    fun stillWanted() = queueGeneration == generation && st.faithOverride != false
+    val tail = withContext(Dispatchers.Main) {
+        if (!stillWanted()) return@withContext null
+        val spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null
+        indicesInPlayOrder(forward = true).orEmpty().drop(if (spareNext) 1 else 0).map { player.getMediaItemAt(it) }
+            .filter { (it.mediaId in queueAddedIds || it.mediaId in st.gatedIds) && !isQueuedByHand(it.mediaId) }
+    }
+    if (tail.isNullOrEmpty()) return
+    val service = this
+    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+    val sources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+    val drop = tail.filter { mi ->
+        val t = mi.trackText()
+        !t.artists.any { it.trim().lowercase() in ownArtists } && GenreLane.laneOf(t.text) != GenreLane.CHRISTIAN &&
+            iad1tya.echo.music.reco.ArtistFaith.searchVouchRevoked(
+                iad1tya.echo.music.reco.ArtistFaith.evidence(sources, christianTags, t.primary),
+                GenreLane.lookupGenre(genres, t.primary),
+            )
+    }.mapTo(HashSet()) { it.mediaId }
+    if (drop.isEmpty()) return
+    withContext(Dispatchers.Main) {
+        if (!stillWanted()) return@withContext
+        val nextBefore = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        val removed = removeQueuedAfterCurrent(drop, spareNext = isCrossfading || fadingPlayer != null || secondaryPlayer != null)
+        val nextAfter = indicesInPlayOrder(forward = true)?.firstOrNull()?.let { player.getMediaItemAt(it).mediaId }
+        // Counts only (AGENTS.md rule 4).
+        Timber.tag(TAG).i("STYLE_GATE Christian queue: songs of singers since known secular left it: removed=%d of %d", removed, tail.size)
         // As [dropQueuedOffStyle] (rows 1458/1468).
         val emptied = removed > 0 && !player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE
         if (emptied && currentQueue.hasNextPage()) {

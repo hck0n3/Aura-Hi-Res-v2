@@ -99,6 +99,14 @@ object CollectionContinuation {
             .takeIf { it.isNotEmpty() }
     }
 
+    /**
+     * Row 2134 (owner's log 2026-12-22: Christian salsa judged as «worship», so its salsa was thrown out and unrelated filler came in):
+     * «worship» read only from the artists' iTunes label («Christian & Gospel») is their faith, not a style. When the songs' own styles
+     * are known ([exactStyles]: salsa, rap, ranchera…), the exact gate that judges this batch next decides the style, not this family.
+     */
+    fun labelHidesStyle(allowed: Set<String>?, titleStyle: String?, exactStyles: Set<String>?): Boolean =
+        titleStyle == null && allowed == setOf(GenreLane.STYLE_WORSHIP) && exactStyles.orEmpty().any { it !in MusicStyle.YIELDING }
+
     /** True only when the candidate's style is KNOWN and is none of the collection's. Unknown never counts. */
     fun offStyle(allowed: Set<String>?, candidateStyle: String?): Boolean =
         allowed != null && candidateStyle != null && candidateStyle !in allowed

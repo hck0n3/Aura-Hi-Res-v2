@@ -112,7 +112,48 @@ object ListenBrainzSimilar {
 
     /** artist key → style id, from what is already stored. No network; off the main thread. */
     fun styleSnapshot(context: Context): Map<String, String> =
-        stylePrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+        run {
+            healWeakStylesOnce(context)
+            val stored = stylePrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+            val memory = if (stored.values.none { it.startsWith(WEAK) }) emptyMap()
+            else runCatching { ArtistStyleMemory.snapshot(context) }.getOrDefault(emptyMap())
+            trusted(stored, memory)
+        }
+
+    /**
+     * Row 2134 (owner 2026-12-23, Marcos Witt → rancheras): mark of a style too few listeners named next to what the artist mostly is
+     * ([isWeakStyle]); [UNCHECKED] marks one stored before that was looked at, which is asked again.
+     */
+    private const val WEAK = "?"
+    private const val UNCHECKED = "??"
+
+    /** Pure — the stored styles that count: a weak one only when a title of the artist's own says it too ([ArtistStyleMemory]). */
+    internal fun trusted(stored: Map<String, String>, memory: ArtistStyleMemory.Memory): Map<String, String> =
+        stored.mapNotNull { (k, v) ->
+            val style = v.trimStart('?')
+            if (!v.startsWith(WEAK) || memory[k]?.containsKey(style) == true) k to style else null
+        }.toMap()
+
+    private const val WEAK_HEALED = "#weak_styles_v1"
+
+    /** Once: the style of an artist whose tags say Christian was kept without its votes; it waits for a new answer. */
+    private fun healWeakStylesOnce(context: Context) {
+        val p = stylePrefs(context)
+        if (p.contains(WEAK_HEALED)) return
+        val faith = faithSnapshot(context)
+        val edit = p.edit().putBoolean(WEAK_HEALED, true)
+        p.all.forEach { (k, v) -> if (v is String && v.isNotBlank() && !v.startsWith(WEAK) && faith[k] == true) edit.putString(k, UNCHECKED + v) }
+        edit.apply()
+    }
+
+    private fun styleAnswered(styles: android.content.SharedPreferences, key: String): Boolean =
+        styles.contains(key) && runCatching { styles.getString(key, null) }.getOrNull()?.startsWith(UNCHECKED) != true
+
+    /** What is stored of an answer: its style, marked when it is weak; "" = none. */
+    internal fun styleToStore(body: String, artistName: String): String {
+        val style = parseStyle(body, artistName) ?: return ""
+        return if (isWeakStyle(body, artistName, style)) WEAK + style else style
+    }
 
     /** [relatedOf] in the order each answer was stored, the first artist's first; no artist twice. */
     fun relatedOrdered(context: Context, artistNames: Collection<String>): List<String> {
@@ -146,11 +187,12 @@ object ListenBrainzSimilar {
 
     /** Asks about the [artistNames] not stored yet. Safe to call often; honours the mobile-data switch. */
     suspend fun ensure(context: Context, artistNames: Collection<String>) = withContext(Dispatchers.IO) {
+        healWeakStylesOnce(context)
         val p = prefs(context)
         val styles = stylePrefs(context)
         val pending = artistNames.map { it.trim() }
             .filter {
-                it.isNotBlank() && (!p.contains(DeezerRelated.key(it)) || !styles.contains(DeezerRelated.key(it))) &&
+                it.isNotBlank() && (!p.contains(DeezerRelated.key(it)) || !styleAnswered(styles, DeezerRelated.key(it))) &&
                     DeezerRelated.key(it) !in failedThisSession
             }
             .distinctBy { DeezerRelated.key(it) }
@@ -160,7 +202,7 @@ object ListenBrainzSimilar {
         try {
             for (name in mine) {
                 val related = fetch(name) { body ->
-                    styles.edit().putString(DeezerRelated.key(name), parseStyle(body, name).orEmpty()).apply()
+                    styles.edit().putString(DeezerRelated.key(name), styleToStore(body, name)).apply()
                     storeFaith(context, name, body)
                 }
                 if (related == null) {
@@ -203,10 +245,10 @@ object ListenBrainzSimilar {
                     failedThisSession.add(DeezerRelated.key(name))
                     return@withContext learned
                 }
-                val style = parseStyle(body, name).orEmpty()
+                val style = styleToStore(body, name)
                 styles.edit().putString(DeezerRelated.key(name), style).apply()
                 storeFaith(context, name, body)
-                if (style.isNotEmpty()) learned++
+                if (style.isNotEmpty() && !style.startsWith(WEAK)) learned++
             }
         } finally {
             mine.forEach { inFlight.remove(DeezerRelated.key(it)) }
@@ -220,11 +262,12 @@ object ListenBrainzSimilar {
      * Owner 2026-12-17: an artist whose style was stored before the faith was read is asked once more, within the same budgets.
      */
     fun unansweredStyles(context: Context, artistNames: Collection<String>): List<String> {
+        healWeakStylesOnce(context)
         val styles = stylePrefs(context)
         val faith = faithPrefs(context)
         return artistNames.map { it.trim() }
             .filter {
-                it.isNotBlank() && (!styles.contains(DeezerRelated.key(it)) || !faith.contains(DeezerRelated.key(it))) &&
+                it.isNotBlank() && (!styleAnswered(styles, DeezerRelated.key(it)) || !faith.contains(DeezerRelated.key(it))) &&
                     DeezerRelated.key(it) !in failedThisSession
             }
             .distinctBy { DeezerRelated.key(it) }
@@ -306,6 +349,36 @@ object ListenBrainzSimilar {
         val best = concrete.maxOfOrNull { it.value } ?: return null
         return concrete.filterValues { it == best }.keys.singleOrNull()
     }
+
+    /**
+     * Row 2134 — whether [style] ([parseStyle]'s answer) is only a stray vote: a tag that says the faith or a generic style («pop») has at
+     * least [WEAK_RATIO] times its votes, or the artist's tags say Christian and a single vote names it. A tag that says both («christian
+     * rap») is no stray vote. Pure.
+     */
+    internal fun isWeakStyle(body: String, artistName: String, style: String): Boolean {
+        val artists = runCatching { json.parseToJsonElement(body).jsonObject["artists"]?.jsonArray }.getOrNull() ?: return false
+        val wanted = DeezerRelated.key(artistName)
+        val hit = artists.firstOrNull { h ->
+            runCatching { h.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.getOrNull()?.let(DeezerRelated::key) == wanted &&
+                runCatching { h.jsonObject["id"]?.jsonPrimitive?.contentOrNull }.getOrNull()?.isNotBlank() == true
+        } ?: return false
+        var votes = 0
+        var topOther = 0
+        for (tag in runCatching { hit.jsonObject["tags"]?.jsonArray }.getOrNull().orEmpty()) {
+            val o = runCatching { tag.jsonObject }.getOrNull() ?: continue
+            val count = o["count"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.takeIf { it > 0 } ?: continue
+            val name = o["name"]?.jsonPrimitive?.contentOrNull?.let { MusicStyle.fold(it).trim() } ?: continue
+            val named = MusicStyle.fromText(name)
+            when {
+                named == style && name in FAITH_TAGS -> return false
+                named == style -> votes += count
+                name in FAITH_TAGS || named in MusicStyle.YIELDING -> topOther = maxOf(topOther, count)
+            }
+        }
+        return topOther >= votes * WEAK_RATIO || (votes < 2 && parseFaith(body, artistName) == true)
+    }
+
+    private const val WEAK_RATIO = 3
 
     /**
      * Owner 2026-12-17: MusicBrainz tag names (folded: «praise & worship» is «praise worship») that name Christian music. Only whole

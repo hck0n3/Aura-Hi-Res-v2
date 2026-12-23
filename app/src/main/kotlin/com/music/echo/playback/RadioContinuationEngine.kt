@@ -747,16 +747,22 @@ fun MusicService.startRadioSeamlessly(
                         .getOrDefault(emptyMap())
                 }
                 val pool = radioSeedPool
-                val allowedStyles = iad1tya.echo.music.reco.CollectionContinuation.allowedStyles(
+                val listTitleStyle = radioSeedStyleTitle()?.let {
+                    iad1tya.echo.music.reco.GenreLane.styleOfTrack(emptyMap(), null, it)
+                }
+                val labelStyles = iad1tya.echo.music.reco.CollectionContinuation.allowedStyles(
                     trackStyles = pool.map { mm ->
                         iad1tya.echo.music.reco.GenreLane.styleOfTrack(
                             styleGenres, mm.artists.firstOrNull()?.name, mm.title, mm.album?.title,
                         )
                     },
-                    titleStyle = radioSeedStyleTitle()?.let {
-                        iad1tya.echo.music.reco.GenreLane.styleOfTrack(emptyMap(), null, it)
-                    },
+                    titleStyle = listTitleStyle,
                 )
+                // Row 2134: an artists' label that says only the faith never overrules the style their songs are known to have.
+                val allowedStyles = labelStyles.takeUnless {
+                    it == setOf(iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP) &&
+                        iad1tya.echo.music.reco.CollectionContinuation.labelHidesStyle(it, listTitleStyle, exactStylesOf(pool))
+                }
                 val collectionArtists = pool
                     .flatMap { mm -> mm.artists.map { it.name.trim().lowercase() } }
                     .toHashSet()
