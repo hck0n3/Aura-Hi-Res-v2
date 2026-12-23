@@ -470,12 +470,28 @@ internal class FillCursor {
     @Volatile var playlistIds: List<String> = emptyList()
     @Volatile var playlistCursor = 0
 
+    /** Row 2194: whether any list named the style of [playlistQuery]; then a loose song of the search proves nothing by itself. */
+    @Volatile var playlistsFound = false
+
+    /** Row 2194: the styles each singer of the lists read says in its own titles ([StyleContinuity.saidStyles]). */
+    @Volatile var said: Map<String, Map<String, Set<String>>> = emptyMap()
+
+    /** Row 2194: the songs of the lists read that no page has given yet; they come before the song search, which proves nothing. */
+    @Volatile var unread: List<List<SongItem>> = emptyList()
+
+    /** Row 2194: the ids of the songs given from a list that names [playlistQuery]. */
+    @Volatile var listed: Set<String> = emptySet()
+
     fun reset() {
         searchQuery = null
         searchContinuation = null
         playlistQuery = null
         playlistIds = emptyList()
         playlistCursor = 0
+        playlistsFound = false
+        said = emptyMap()
+        unread = emptyList()
+        listed = emptySet()
     }
 }
 
@@ -1212,15 +1228,35 @@ internal suspend fun MusicService.exactStyleFilter(
     // search result is judged by what is known of the song, like any other.
     fun trustSearch(fromSearch: Boolean): Boolean = fromSearch && requested != null
 
-    fun judge(mi: MediaItem, fromSearch: Boolean, faithSource: Boolean = false, genericSearch: Boolean = false): Judged {
+    // Row 2194: search results nothing says are of the style asked (a loose song search, a list full of other styles).
+    val unvouched = HashSet<String>()
+
+    // Row 2194: what the singers of this request's list and of the lists read for it say of themselves in their other titles.
+    val poolSaid: Map<String, Map<String, Set<String>>> = if (requested == null) emptyMap() else
+        StyleContinuity.saidStyles(poolTexts.map { it.primary to listOf(it.title, it.album) }, gateTarget.styles.orEmpty())
+    fun saidBy(artist: String?): Map<String, Set<String>> {
+        val key = ArtistStyleMemory.key(artist) ?: return emptyMap()
+        return StyleContinuity.saidTogether(listOf(poolSaid, st.styleFill.said, st.continuationFill.said).mapNotNull { it[key] })
+    }
+    // Songs of a singer of several musics that say nothing of their own: not the request's style, even by a singer of its list.
+    val deniedIds = HashSet<String>()
+
+    fun judge(mi: MediaItem, listed: Boolean, faithSource: Boolean = false, genericSearch: Boolean = false): Judged {
         val t = mi.trackText()
-        val textStyle = MusicStyle.fromText(t.text)
-        val learned = artistStyle(t.primary)
+        val vouchedList = trustSearch(listed) && mi.mediaId !in unvouched
+        val textStyle = MusicStyle.fromText(t.text).let { if (vouchedList) StyleContinuity.listedTextStyle(it, t.text, gateTarget.styles.orEmpty()) else it }
+        val named = artistStyle(t.primary)
         val genre = MusicStyle.fromGenre(GenreLane.lookupGenre(genres, t.primary)).let { g ->
             // Row 1670: nothing Aura knows in the genre → the style learned from it, if any.
             if (g.style == null && g.family == null) MusicStyle.GenreInfo(MusicStyle.learnedFromGenre(GenreLane.lookupGenre(genres, t.primary)), null) else g
         }
+        // Row 2194: an act nothing is known about may say it in its name («Corridos de Fe»).
+        val learned = named ?: if (requested != null && genre.style == null && genre.family == null) MusicStyle.fromArtistName(t.primary) else null
         val known = textStyle ?: learned ?: genre.style
+        val denied = requested != null &&
+            StyleContinuity.listDenied(gateTarget.styles.orEmpty(), t.primary, t.text, textStyle, learned, genre, saidBy(t.primary))
+        if (denied) deniedIds.add(mi.mediaId)
+        val fromSearch = vouchedList && !denied
         val rejected = (!contextKids && MusicStyle.isKidsContent(t.text) && "infantil" !in target.styles.orEmpty() &&
             !t.artists.any { it.trim().lowercase() in ownArtists }) ||
             ArtistStyleMemory.key(t.primary)?.let { it in st.skippedArtists } == true ||
@@ -1250,7 +1286,7 @@ internal suspend fun MusicService.exactStyleFilter(
                     genre = genre,
                     // Only STRONG evidence may call a candidate «another language»; a hint never does.
                     language = evidence.code.takeIf { evidence.strong },
-                    ownArtist = t.artists.any { it.trim().lowercase() in ownArtists },
+                    ownArtist = !denied && t.artists.any { it.trim().lowercase() in ownArtists },
                     fromSearch = trustSearch(fromSearch),
                     rejected = rejected,
                     year = if (gateTarget.era == null) null else iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(
@@ -1281,7 +1317,7 @@ internal suspend fun MusicService.exactStyleFilter(
                 learnedStyle = learned,
                 genre = genre,
                 language = null,
-                ownArtist = ownArtist,
+                ownArtist = ownArtist && !denied,
                 fromSearch = trustSearch(fromSearch),
                 rejected = rejected,
             ),
@@ -1327,7 +1363,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // Row 1723 review: songs the strict style keeps although their style is unproven — the start's own fill, and what a second
     // opinion (the AI's, or the local one's reasons) kept.
     val startFill = HashSet<String>()
-    fun ownSong(mi: MediaItem) = mi.trackText().artists.any { it.trim().lowercase() in ownArtists }
+    fun ownSong(mi: MediaItem) = mi.mediaId !in deniedIds && mi.trackText().artists.any { it.trim().lowercase() in ownArtists }
     // Second review: a neighbour counts as the start only when its known style is the start's («parecidos del MISMO estilo»).
     fun sameStyle(mi: MediaItem) = artistStyle(mi.trackText().primary)?.let { it in gateTarget.styles.orEmpty() } == true
     fun outsideEra(i: Int): Boolean {
@@ -1336,7 +1372,7 @@ internal suspend fun MusicService.exactStyleFilter(
         if (mi.trackText().artists.any { it.trim().lowercase() in ownArtists }) return false
         return eraYearOf(mi)?.let { it !in era } == true
     }
-    val judged = ArrayList(items.map { judge(it, fromSearch = false) })
+    val judged = ArrayList(items.map { judge(it, listed = false) })
     var fetched = 0
     // Step 0 = the style (or family) AND the language proven. A candidate whose language is merely unproven (step 1)
     // is eligible but does not stop the lane fill: it is what an English song with a bare title looks like too.
@@ -1401,6 +1437,26 @@ internal suspend fun MusicService.exactStyleFilter(
         // Counts only (AGENTS.md rule 4).
         Timber.tag(TAG).i("STYLE_GATE %s: found singers' faith asked=%d inTime=%b left=%d", site, names.size, inTime, left.size)
     }
+    // Row 2194: a list full of other styles vouches for none of its songs.
+    fun mixedList(songs: List<MediaItem>): Boolean = requested != null && !gateTarget.styles.isNullOrEmpty() &&
+        StyleContinuity.listIsMixed(songs.map { it.trackText() }.map { styleOf(it) ?: MusicStyle.fromArtistName(it.primary) }, gateTarget.styles)
+    // Row 2194: what the continuation's deeper search took from the lists of the style asked counts as listed, like this gate's own fill.
+    val deeperQuery = st.continuationFill.playlistQuery.orEmpty()
+    val deeperAsks = MusicStyle.stylesIn(deeperQuery)
+    if (requested != null && deeperAsks.isNotEmpty() && gateTarget.styles.orEmpty().containsAll(deeperAsks)) {
+        val deeper = items.filter { it.mediaId in st.continuationFill.listed }
+        if (deeper.isNotEmpty() && !mixedList(deeper)) {
+            val faith = gateTarget.christian && iad1tya.echo.music.playlistimport.MusicRequestIntent.namesFaith(deeperQuery)
+            if (faith) askFoundFaith(deeper)
+            val ids = deeper.mapTo(HashSet()) { it.mediaId }
+            items.forEachIndexed { i, mi ->
+                if (mi.mediaId in ids) {
+                    val t = mi.trackText()
+                    judged[i] = judge(mi, listed = true, faithSource = faith && !GenreLane.namesCristiano(t.text + ", " + t.artists.joinToString(", ")))
+                }
+            }
+        }
+    }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
     if (allowSearch && (!styleFree || lane.christian) && (!languageOnly || lane.christian) && exactCount() < minMatches) {
@@ -1422,6 +1478,8 @@ internal suspend fun MusicService.exactStyleFilter(
             impliedStyle: String?,
             faithSource: Boolean = fromSearch && gateTarget.christian,
             genericSearch: Boolean = false,
+            // Row 2194: false = nothing says these songs are of the style asked; each one has to say it itself.
+            proven: Boolean = true,
         ): Int {
             val playable = found
                 .filterExplicit(hideExplicit)
@@ -1433,7 +1491,11 @@ internal suspend fun MusicService.exactStyleFilter(
                 )
             }
             // Row 592: the style a search ASKED for is only taught to the artists when the user's own request asked it.
-            learnFrom(playable.map { it.trackText() }, impliedStyle = impliedStyle.takeIf { requested != null })
+            // Row 2194: and only by a list that names it and is not full of other styles.
+            val vouched = proven && !mixedList(playable)
+            if (!vouched) playable.mapTo(unvouched) { it.mediaId }
+            // A Christian singer's genre says no style, so nothing would ever correct one taught only by a list.
+            learnFrom(playable.map { it.trackText() }, impliedStyle = impliedStyle.takeIf { requested != null && vouched && !gateTarget.christian })
             val fresh = playable.filter { mi ->
                 seen.add(mi.mediaId) &&
                     mi.mediaId !in sessionPlayedIds && mi.noRepeatLookupKey() !in sessionPlayedDedupKeys &&
@@ -1479,9 +1541,10 @@ internal suspend fun MusicService.exactStyleFilter(
         if (query != null) {
             repeat(FILL_PAGES_PER_CALL) {
                 if (exactCount() >= minMatches) return@repeat
+                val page = styleFillPage(query)
                 fetched += admit(
-                    styleFillPage(query), fromSearch = true, impliedStyle = style, genericSearch = genericQuery,
-                    faithSource = gateTarget.christian && steer?.provesFaith != false,
+                    page.items, fromSearch = true, impliedStyle = style, genericSearch = genericQuery,
+                    faithSource = gateTarget.christian && steer?.provesFaith != false, proven = page.proven,
                 )
             }
         }
@@ -2287,23 +2350,40 @@ private fun seedCatalogue(page: com.music.innertube.pages.ArtistPage, browseId: 
 /**
  * Fila 356, punto 2 — more songs of the style: from the playlists PEOPLE made of it (featured + community,
  * shuffled, one playlist per page so the variety is real and nothing repeats), and only once those run out
- * from YouTube's song search for the same words.
+ * from YouTube's song search for the same words. Row 2194: only playlists whose title says that music ([StyleContinuity.listAnswers]).
  */
-private suspend fun MusicService.styleFillPage(query: String, st: FillCursor = exactStyle.styleFill): List<MediaItem> {
+private suspend fun MusicService.styleFillPage(query: String, st: FillCursor = exactStyle.styleFill): FillPage {
+    var asked = true
     if (st.playlistQuery != query) {
         st.playlistQuery = query
         st.playlistCursor = 0
+        st.unread = emptyList()
+        st.listed = emptySet()
         st.playlistIds = try {
-            val featured = YouTube.search(query, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()?.items.orEmpty()
-            val community = YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()?.items.orEmpty()
-            (featured.take(4) + community.take(6)).filterIsInstance<PlaylistItem>()
-                .map { it.id }.distinct().shuffled(randomSeedSource)
+            val featured = YouTube.search(query, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()?.items
+            val community = YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()?.items
+            asked = featured != null && community != null
+            val found = (featured.orEmpty() + community.orEmpty()).filterIsInstance<PlaylistItem>()
+            val lists = found.filter { StyleContinuity.listAnswers(it.title, query) }
+                .ifEmpty { found.filter { StyleContinuity.listAnswers(it.title, query, withOthers = true) } }
+            lists.map { it.id }.distinct().take(FILL_PLAYLISTS).shuffled(randomSeedSource)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Timber.tag(TAG).w("STYLE_GATE playlist search failed: %s", privacySafeSummary(e))
+            asked = false
             emptyList()
         }
+        st.playlistsFound = st.playlistIds.isNotEmpty()
+        // Row 2194: a search that failed does not say that nobody made a list; the next page asks again.
+        if (!asked && !st.playlistsFound) st.playlistQuery = null
+    }
+    fun listPage(songs: List<SongItem>): FillPage {
+        val run = StyleContinuity.contiguousRun(songs, StyleContinuity.FILL_RUN, randomSeedSource.nextInt())
+        val given = run.mapTo(HashSet()) { it.id }
+        songs.filter { it.id !in given }.takeIf { it.isNotEmpty() }?.let { st.unread = st.unread + listOf(it) }
+        st.listed = st.listed + given
+        return FillPage(run.map { it.toMediaItem() }, proven = true)
     }
     while (st.playlistCursor < st.playlistIds.size) {
         val id = st.playlistIds[st.playlistCursor++]
@@ -2316,12 +2396,27 @@ private suspend fun MusicService.styleFillPage(query: String, st: FillCursor = e
             emptyList()
         }
         if (songs.isNotEmpty()) {
-            return StyleContinuity.contiguousRun(songs, StyleContinuity.FILL_RUN, randomSeedSource.nextInt())
-                .map { it.toMediaItem() }
+            StyleContinuity.saidStyles(songs.map { it.artists.firstOrNull()?.name to listOf(it.title, it.album?.name) }, MusicStyle.stylesIn(query))
+                .let { read -> st.said = st.said + read.mapValues { (singer, styles) -> StyleContinuity.saidTogether(listOfNotNull(st.said[singer], styles)) } }
+            return listPage(songs)
         }
     }
-    return styleSearchPage(query, st)
+    // Row 2194: every list gave one run; what is left of them comes round again before the style is taken for exhausted.
+    st.unread.firstOrNull()?.let { songs ->
+        st.unread = st.unread.drop(1)
+        return listPage(songs)
+    }
+    // Row 2194: YouTube's first page of songs for «country cristiano» already holds Christian corridos. It proves the style only for a
+    // music nobody made a list of, and never past that first page.
+    val proven = asked && !st.playlistsFound && (st.searchQuery != query || st.searchContinuation == null)
+    return FillPage(styleSearchPage(query, st), proven)
 }
+
+/** A page of [styleFillPage]. [proven]: a list that names the style asked, or the closest there is to one, says what these songs are. */
+internal class FillPage(val items: List<MediaItem>, val proven: Boolean)
+
+/** The most playlists one query's fill goes through before the song search. */
+private const val FILL_PLAYLISTS = 10
 
 /**
  * Owner 2026-12-02 («la cola infinita no es infinita… tiene que continuar después de que no encuentre nada con el mismo género, año,
@@ -2442,7 +2537,7 @@ internal fun continuationEraWords(era: iad1tya.echo.music.playlistimport.MusicRe
 }
 
 /** The next page of songs for [continuationQuery]: the people-made playlists of it first, then the song search (see [styleFillPage]). */
-internal suspend fun MusicService.continuationSearchPage(query: String): List<MediaItem> = styleFillPage(query, exactStyle.continuationFill)
+internal suspend fun MusicService.continuationSearchPage(query: String): List<MediaItem> = styleFillPage(query, exactStyle.continuationFill).items
 
 /** One page of YouTube song results for [query], continuing the previous page of the same query. */
 private suspend fun MusicService.styleSearchPage(query: String, st: FillCursor): List<MediaItem> {

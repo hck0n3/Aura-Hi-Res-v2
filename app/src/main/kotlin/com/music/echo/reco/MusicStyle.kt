@@ -129,7 +129,7 @@ object MusicStyle {
             "banda sinaloense", latinNative = true, feminine = true),
         Style("norteno", FAMILY_REGIONAL, listOf("norteno", "nortena", "nortenos", "nortenas", "conjunto norteno", "redova"),
             "norteño", latinNative = true),
-        Style("ranchera", FAMILY_REGIONAL, listOf("ranchera", "rancheras", "ranchero", "mariachi", "mariachis"),
+        Style("ranchera", FAMILY_REGIONAL, listOf("ranchera", "rancheras", "ranchero", "rancheros", "mariachi", "mariachis"),
             "rancheras mariachi", latinNative = true, feminine = true),
         Style("sierreno", FAMILY_REGIONAL, listOf("sierreno", "sierrenos", "sierrena"), "sierreño", latinNative = true),
         Style("huapango", FAMILY_REGIONAL, listOf("huapango", "huapangos", "son jarocho", "son huasteco"), "huapango", latinNative = true),
@@ -185,7 +185,9 @@ object MusicStyle {
         Style("blues", FAMILY_JAZZ_BLUES, listOf("blues", "delta blues", "blues rock"), "blues"),
         Style("swing", FAMILY_JAZZ_BLUES, listOf("swing", "big band", "jazz swing", "dixieland"), "swing jazz"),
         Style("motown", FAMILY_RNB, listOf("motown", "northern soul", "soul clasico"), "motown soul"),
-        Style("country", FAMILY_COUNTRY, listOf("country music", "bluegrass", "country pop", "outlaw country"), "country music"),
+        Style("country", FAMILY_COUNTRY, listOf("country music", "bluegrass", "country pop", "outlaw country",
+            // Owner 2026-12-23 («pedí country cristiano y está sonando una ranchera»): how a Spanish title says it; «country» alone is also a place.
+            "musica country", "country cristiano", "country cristiana", "country en espanol", "cancion country", "canciones country"), "country music"),
         Style("reggae", FAMILY_REGGAE, listOf("reggae", "roots reggae", "reggae cristiano", "lovers rock"), "reggae"),
         Style("dancehall", FAMILY_REGGAE, listOf("dancehall"), "dancehall"),
         Style("ska", FAMILY_REGGAE, listOf("ska", "rocksteady"), "ska"),
@@ -583,6 +585,32 @@ object MusicStyle {
             found.size == 1 -> found.first()
             else -> null // "pop" + "worship": nothing concrete, two generic words
         }
+    }
+
+    /**
+     * Row 2194 (owner 2026-12-23: «pedí country cristiano y está sonando una ranchera cristiana… después de 3 rolas de country»): the
+     * style an act carries in its own NAME («Corridos de Fe», «Country Cristiano YT», «Mariachi …»), for one nothing else is known
+     * about. Only [NAME_STYLES]: «Banda», «Rock», «Son» or «Trap» in a name say nothing. Null with none, or with two.
+     */
+    fun fromArtistName(name: String?): String? = stylesIn(name).filter { it in NAME_STYLES }.singleOrNull()
+
+    private val NAME_STYLES = setOf(
+        "cumbia", "salsa", "merengue", "bachata", "vallenato", "reggaeton", "corridos", "tumbados", "norteno", "ranchera", "sierreno",
+        "huapango", "duranguense", "bolero", "country",
+    )
+
+    /**
+     * Row 2194: a list [title] that names one of [styles] and no other music («Corridos con banda», «Bachata y merengue» are of two); a
+     * style's parent and the ones it lives with ([Style.related]) are not another.
+     */
+    fun namesOnly(title: String, styles: Set<String>): Boolean {
+        // The others by the words a song's title is read with: «disco» or «musical» in a list's name are not a music.
+        var padded = " ${fold(title)} "
+        val others = phrases.filter { (phrase, _) ->
+            padded.contains(" $phrase ").also { if (it) padded = padded.replace(" $phrase ", " | ") }
+        }.map { it.second }
+        val near = styles.flatMapTo(HashSet(styles)) { id -> style(id)?.let { it.related + listOfNotNull(it.parent) }.orEmpty() }
+        return stylesIn(title).any { it in styles } && others.all { it in near || it in YIELDING }
     }
 
     /**

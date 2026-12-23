@@ -564,8 +564,13 @@ object MusicRequestIntent {
         if (style !in MusicStyle.stylesIn(title)) return false
         val t = " ${fold(title)} "
         if (qualifierGroups.any { group -> group.none { word -> t.contains(" $word ") } }) return false
-        if (!christian) return true
-        return CHRISTIAN_WORDS.any { t.contains(" $it ") } || GenreLane.laneOf(title) == GenreLane.CHRISTIAN
+        return !christian || namesFaith(title)
+    }
+
+    /** True when [text] (a list's title, a search) says it is Christian music. Pure. */
+    fun namesFaith(text: String): Boolean {
+        val t = " ${fold(text)} "
+        return CHRISTIAN_WORDS.any { t.contains(" $it ") } || GenreLane.laneOf(text) == GenreLane.CHRISTIAN
     }
 
     /** True when [text] (a song's title/album/artists) contains one of the excluded words. Pure. */
