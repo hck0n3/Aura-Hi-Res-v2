@@ -1625,6 +1625,8 @@ fun MusicService.startRadioSeamlessly(
             }
             resumeAfterSeed = false
             advanceIntoRadioRequested = false
+            // Row 2136: never stopped for good. A one-artist request ends when that artist has nothing unheard left (row 656).
+            if (!artistLockExhausted && queueGeneration == seedGeneration) retryEndedQueue(seedGeneration)
         }
     }
     // Release the claim from a completion handler rather than a `finally`. invokeOnCompletion fires even

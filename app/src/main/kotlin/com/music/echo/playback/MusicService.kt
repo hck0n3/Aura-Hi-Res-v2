@@ -3785,6 +3785,8 @@ class MusicService :
                 ) {
                     teardownInstantVideoSwap("network lost or metered", keepOnDemandEntry = true)
                 }
+                // Row 2136: the queue ended while the connection was down.
+                if (isConnected && endedQueueRetry.stopped(queueGeneration)) resumeEndedQueue(queueGeneration)
                 if (isConnected && waitingForNetworkConnection.value) {
                     triggerRetry()
                 }
@@ -7903,6 +7905,31 @@ class MusicService :
         }
     }
 
+    private val endedQueueRetry = EndedQueueRetry()
+    private var endedQueueRetryJob: Job? = null
+
+    /** Row 2136: the smart queue found nothing at the end of queue [generation]: it looks again after a while, or as soon as the connection is back. */
+    internal fun retryEndedQueue(generation: Int) {
+        val wait = endedQueueRetry.nextWaitMs(generation) ?: return
+        endedQueueRetryJob?.cancel()
+        endedQueueRetryJob = scope.launch {
+            delay(wait)
+            // Without a connection nothing is spent: its return looks at once.
+            if (isNetworkConnected.value && resumeEndedQueue(generation)) endedQueueRetry.spend()
+        }
+    }
+
+    /** Only while the player still stands at the end of that same queue and the user did not pause. True when a new look started. */
+    private fun resumeEndedQueue(generation: Int): Boolean {
+        if (queueGeneration != generation || !player.playWhenReady || player.playbackState != Player.STATE_ENDED ||
+            player.mediaItemCount == 0 || player.hasNextMediaItem() || radioSeedInFlight
+        ) return false
+        Timber.tag(TAG).i("RADIO_END_RETRY looking again for songs")
+        resumeAfterSeed = true
+        startRadioSeamlessly()
+        return true
+    }
+
     @Volatile private var cachedQueueOutcomes: Map<String, Double> = emptyMap()
     @Volatile private var cachedQueueOutcomesAt: Long = 0L
 
@@ -11873,7 +11900,8 @@ class MusicService :
             // Playback (re)started with something to play → the dead-end watchdog is moot; drop it so a stale
             // timer can never fire a redundant re-seed later.
             radioResumeWatchdogJob?.cancel()
-
+            endedQueueRetryJob?.cancel()
+            endedQueueRetry.reset()
 
             player.currentMediaItem?.mediaId?.let { mediaId ->
                 resetRetryCount(mediaId)
