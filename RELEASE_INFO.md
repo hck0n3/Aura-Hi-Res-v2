@@ -4,9 +4,14 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Beta 15 — lo nuevo
 
-- 1. **Inicio más variado:** tu artista más escuchado ya no tapa a los demás.
-- 2. **«Similares a…»:** parte de tus favoritos y va cambiando.
-- 3. **Estaciones por estado de ánimo:** suenan según tu gusto, con algo por descubrir.
+- 1. **Más del mismo cantante:** al tocar una canción siguen primero las demás de ese cantante, y cuando se acaban entra lo más parecido en fe, género y época.
+- 2. **La fe no cambia:** una cola cristiana sigue cristiana y una secular sigue secular; «Siguiendo» dice «cristiana» cuando lo es.
+- 3. **Saltar no borra al cantante:** saltar una canción ya no lo quita de la cola.
+- 4. **Reconoce al cantante siempre:** aunque YouTube mande la canción sin su nombre.
+- 5. **Más géneros:** catorce nuevos y muchos subgéneros. «Iniciar radio» y «Suena parecido» siguen mezclando música parecida.
+- 6. **Inicio más variado:** tu artista más escuchado ya no tapa a los demás.
+- 7. **«Similares a…»:** parte de tus favoritos y va cambiando.
+- 8. **Estaciones por estado de ánimo:** suenan según tu gusto, con algo por descubrir.
 
 ## Beta 14
 
