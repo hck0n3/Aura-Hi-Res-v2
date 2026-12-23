@@ -48,9 +48,16 @@ class SeedArtistFaithTest {
         listOf(
             "Sam Cooke, fue un cantante estadounidense de música góspel, rhythm and blues, soul y pop.",
             "El reverendo Al Green, es un cantante y compositor. Sus interpretaciones pertenecen a los géneros góspel y soul.",
+            "Nacida en Memphis, comenzó cantando música gospel en la iglesia. Tras dejar su grupo gospel, triunfó con el soul.",
             "Nacida en Lima, empezó como cantante cristiana y triunfó con la cumbia.",
             "Daddy Yankee, es un cantante de reguetón. En 2023 anunció su retiro para predicar y exaltar a Cristo.",
         ).forEach { assertFalse(it, SeedArtistStudy.christianBio(it)) }
+    }
+
+    @Test
+    fun `a page that sings to God further down is unknown, never secular`() {
+        assertFalse(SeedArtistStudy.secularBio("Es un cantante puertorriqueño. Con su música glorifica a Dios.", listOf("Flow")))
+        assertTrue(SeedArtistStudy.secularBio("Es un cantante puertorriqueño. Gracias a Dios llegó el éxito.", listOf("Flow")))
     }
 
     @Test
@@ -59,6 +66,7 @@ class SeedArtistFaithTest {
         assertTrue(labels("Vacío, vacío", "Salsa cristiana", "Clamo A Ti (Lyric Video) #SalsaCristiana", "Loco #Salsa"))
         assertFalse("the same title twice is one", labels("Salsa cristiana", "Salsa Cristiana (En Vivo)"))
         assertFalse("one album is one", SeedArtistStudy.christianLabels(listOf("A" to "Salsa Cristiana", "B" to "Salsa Cristiana")))
+        assertTrue("in brackets too", labels("Levántate (Salsa Cristiana)", "Clamo a Ti [Música Cristiana]"))
         assertFalse(labels("Suavemente", "Pintame", "Tu Sonrisa"))
         assertFalse(labels("Christian Nodal: Botella", "Cristiano Ronaldo Rap", "Pop Christian"))
     }

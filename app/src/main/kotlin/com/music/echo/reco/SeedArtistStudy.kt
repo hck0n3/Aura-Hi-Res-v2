@@ -115,7 +115,7 @@ object SeedArtistStudy {
     // («christian hip hop artist», «gospel singers») — so «the singer Christian …» or «el cantante Cristian …» (names) never match.
     private val CHRISTIAN_BIO = Regex("\\b${MUSIC_WORDS}s?\\s+(cristian[oa]s?|gospel)\\b|\\b(christian|gospel)\\s+${MUSIC_WORDS}s?\\b")
 
-    private val OTHER_THAN_GOSPEL = Regex("(?<!\\p{L})(soul|blues|r&b|jazz|country|rock|pop|funk|disco)(?!\\p{L})")
+    private val OTHER_THAN_GOSPEL = Regex("(?<!\\p{L})(soul|blues|r b|rnb|jazz|country|rock|pop|funk|disco)(?!\\p{L})")
 
     // Folded phrases that name Christian music by themselves.
     private val CHRISTIAN_PHRASES = listOf(
@@ -160,7 +160,7 @@ object SeedArtistStudy {
         if (DEVOTION.containsMatchIn(if (secularAct) defining.orEmpty() else MusicStyle.fold(description))) return true
         // Marcos Witt's page never says «es un…»: «se forjó como músico cristiano… impulsó la música cristiana». One mention is not enough.
         if (defining == null) {
-            return CHRISTIAN_BIO.findAll(MusicStyle.fold(sentences(description).take(3).joinToString(" "))).count() >= 2
+            return CHRISTIAN_BIO.findAll(MusicStyle.fold(sentences(description).take(3).joinToString(" "))).count { "gospel" !in it.value } >= 2
         }
         val padded = " $defining "
         // Sam Cooke: «cantante de música góspel, rhythm and blues, soul y pop»: gospel among other music is not a Christian act.
@@ -185,7 +185,8 @@ object SeedArtistStudy {
      * One title proves nothing (row 1615), nor do the songs of one album or the versions of one title.
      */
     fun christianLabels(catalogue: List<Pair<String, String?>>): Boolean = catalogue.mapNotNull { (title, album) ->
-        listOfNotNull(album, title).map { MusicStyle.fold(it.replace(VERSION_NOTE, " ")).trim() }.firstOrNull { CHRISTIAN_LABEL.containsMatchIn(it) }
+        listOfNotNull(album, title).firstOrNull { CHRISTIAN_LABEL.containsMatchIn(MusicStyle.fold(it)) }
+            ?.let { MusicStyle.fold(it.replace(VERSION_NOTE, " ")).trim() }
     }.distinct().size >= MIN_LABELS
 
     private val VERSION_NOTE = Regex("[(\\[][^)\\]]*[)\\]]")
@@ -199,6 +200,8 @@ object SeedArtistStudy {
      */
     fun secularBio(description: String?, texts: List<String>): Boolean {
         if (description.isNullOrBlank() || christianBio(description)) return false
+        // Row 2191: a page that speaks of singing to God further down is unknown, never secular.
+        if (DEVOTION.containsMatchIn(MusicStyle.fold(description))) return false
         val defining = sentences(description).take(3).map { MusicStyle.fold(it) }
             .firstOrNull { DEFINING.containsMatchIn(it) } ?: return false
         if (!SECULAR_MUSIC.containsMatchIn(defining)) return false

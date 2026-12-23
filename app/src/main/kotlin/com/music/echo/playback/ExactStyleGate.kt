@@ -2123,7 +2123,6 @@ private suspend fun MusicService.startFaithFromSeed(generation: Int, anchor: Tra
         st.faithSeen = true
         st.seedFaith = true
         st.follow.value = st.follow.value?.copy(christian = true)
-        st.followPreview.value = st.followPreview.value?.copy(christian = true)
         true
     } == true
     if (!decided) return
