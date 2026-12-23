@@ -1,6 +1,7 @@
 package iad1tya.echo.music.reco
 
 import iad1tya.echo.music.playlistimport.MusicRequestMoods
+import iad1tya.echo.music.playlistimport.MusicRequestRegion
 
 /**
  * Row 2192 (owner 2026-12-23: «del cantante que pongo… hasta que él lo decida cambiar», in the car too) — a song or a singer asked for by
@@ -21,6 +22,10 @@ object SpokenSong {
         "cuna", "relajacion", "relaxing", "himno", "himnos", "coro", "coros", "antiguo", "antiguos", "antigua", "antiguas", "viejitas", "hymns",
     )
     private val FAITH = Regex("cristian[oa]s?|christian|catolic[oa]s?|evangelic[oa]s?|gospel|adoracion|alabanzas?|worship|praise|secular(es)?")
+    /** Words that name nobody when they are all that is said: «música de Colombia», «canciones de Dios». */
+    private val THEME: Set<String> by lazy {
+        MusicRequestRegion.ALL.flatMap { it.words }.flatMap { it.split(' ') }.toSet() + setOf("dios", "jesus", "cristo", "biblia", "biblicas", "barrio", "iglesia", "god")
+    }
     private val WORD = Regex("[^\\p{L}\\p{N}]+")
     private val NOTE = Regex("[(\\[][^)\\]]*[)\\]]")
 
@@ -39,7 +44,7 @@ object SpokenSong {
     fun <T> find(query: String, songs: List<T>, titleOf: (T) -> String, singersOf: (T) -> List<String>): Named? {
         val asked = words(query)
         val core = naming(query)
-        if (core.isEmpty()) return null
+        if (core.isEmpty() || THEME.containsAll(core)) return null
         fun said(name: String): Set<String>? {
             val own = words(name).toSet()
             val essential = own - FILLER
@@ -47,9 +52,9 @@ object SpokenSong {
                 (essential.isNotEmpty() && asked.containsAll(essential) && essential.any { it in core }) ||
                     // «Papo Rivera» for «José "Papo" Rivera».
                     (core.size >= 2 && own.containsAll(core)) ||
-                    // «Banda MS» for «Banda MS de Sergio Lizárraga»: two words of the name said together, one of them its own.
-                    (own.containsAll(core) && words(name).zipWithNext().any { pair ->
-                        (pair.first in core || pair.second in core) && pair in asked.zipWithNext()
+                    // «Banda MS» for «Banda MS de Sergio Lizárraga»: the name's first words said as they are, one of them its own.
+                    (own.containsAll(core) && words(name).let { all ->
+                        (2..all.size).any { n -> all.take(n).any { it in core } && asked.windowed(n).any { it == all.take(n) } }
                     })
             }
         }

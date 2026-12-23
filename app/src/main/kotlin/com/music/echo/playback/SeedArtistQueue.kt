@@ -66,13 +66,13 @@ internal suspend fun MusicService.landSeedArtistSongs(chosen: MediaMetadata, gen
     fun stillHere() = queueGeneration == generation && !exactStyle.chipSteered && activeMoodParams == null
     if (!stillHere() || runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)) return
     val anchor = withContext(Dispatchers.IO) { withSingerChannel(chosen) }
-    val browseId = anchor.artists.firstOrNull()?.id?.takeIf { it.startsWith("UC") } ?: return
-    if (!stillHere()) return
+    val browseId = anchor.artists.firstOrNull()?.id?.takeIf { it.startsWith("UC") }
+    if ((browseId == null && fromSearch.isEmpty()) || !stillHere()) return
     if (anchor !== chosen && radioAnchorId == chosen.id) radioAnchorMetadata = anchor
     // The study says the singer's faith and reads their page, which the songs come from too; the rest of it runs next to them.
     val study = startSeedArtistStudy(anchor, emptyList(), collection = false, generation = generation)
     withTimeoutOrNull(PAGE_WAIT_MS) { while (study?.isActive == true && exactStyle.seedArtistPage == null) delay(100) }
-    val songs = withContext(Dispatchers.IO) { seedArtistSongs(browseId, generation) }
+    val songs = if (browseId == null) emptyList() else withContext(Dispatchers.IO) { seedArtistSongs(browseId, generation) }
     withTimeoutOrNull(STUDY_WAIT_MS) { study?.join() }
     if ((songs.isEmpty() && fromSearch.isEmpty()) || !stillHere()) return
     val given = if (fromSearch.isEmpty()) emptyList() else (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }.filter { it.mediaId in fromSearch }
