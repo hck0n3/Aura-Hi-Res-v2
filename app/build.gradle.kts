@@ -262,7 +262,7 @@ android {
         // plegable, «Añadir a lista» legible, sugerencias en listas seguidas, Inicio más personal, Novedades por tu
         // biblioteca, historial borrable, años como rango en Pedir música (comprobado por canción y conservado por la
         // cola), géneros nuevos y subgéneros, segunda opción deslizable y portadas en el listado.
-        versionName = "2.0.79"
+        versionName = "2.0.79-beta14"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
