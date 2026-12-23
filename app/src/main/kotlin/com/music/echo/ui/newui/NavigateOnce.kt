@@ -31,10 +31,13 @@ internal fun NavController.isAlreadyAt(route: String): Boolean {
  */
 internal fun NavController.navigateOnce(route: String) {
     if (isAlreadyAt(route)) return
-    // Owner 2026-12-22 («pincho al artista y hace parpadeos y vuelve a cargar la misma página»): the artist's own page right
-    // below (artist → album → its artist) is gone back to, already loaded, instead of a second copy that loads again.
+    // Owner 2026-12-22 («pincho al artista y hace parpadeos y vuelve a cargar la misma página»): from an album, its artist's
+    // page right below (artist → album → its artist) is gone back to, already loaded, instead of a second copy that loads
+    // again. Only from an album page: a search, another artist or a list on top is never closed by this.
     val below = previousBackStackEntry
-    if (below != null && isArtistPage(below.destination.route, below.arguments?.getString("artistId"), route)) {
+    if (currentBackStackEntry?.destination?.route == ALBUM_ROUTE && below != null &&
+        isArtistPage(below.destination.route, below.arguments?.getString("artistId"), route)
+    ) {
         popBackStack()
         return
     }

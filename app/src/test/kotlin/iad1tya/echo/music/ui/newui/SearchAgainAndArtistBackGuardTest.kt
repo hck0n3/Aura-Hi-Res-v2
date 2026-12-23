@@ -26,6 +26,8 @@ class SearchAgainAndArtistBackGuardTest {
         assertTrue(focused.contains("if (query.text.isNotBlank() && YouTubeUrlParser.parse(query.text) == null) {"))
         assertTrue(focused.contains("AuraLiveSearchResults("))
         assertTrue(focused.contains("onSearch(picked)"))
+        assertTrue(focused.contains("viewModel = liveSearchViewModel,"))
+        assertTrue("row 976: a cleared field stops the old text's work", results.contains("if (query.text.isBlank()) liveSearchViewModel.query.value = \"\""))
         val old = focused.substringAfter("} else {")
         assertTrue("history and links keep their panel", old.contains("AuraOnlineSearchSuggestions("))
     }
@@ -39,6 +41,7 @@ class SearchAgainAndArtistBackGuardTest {
         assertFalse(isArtistPage("artist/{artistId}", null, "artist/UC123"))
         assertFalse(isArtistPage("artist/{artistId}", "UC123", "album/UC123"))
         val nav = main("ui/newui/NavigateOnce.kt")
-        assertTrue(nav.contains("if (below != null && isArtistPage(below.destination.route, below.arguments?.getString(\"artistId\"), route)) {"))
+        assertTrue(nav.contains("if (currentBackStackEntry?.destination?.route == ALBUM_ROUTE && below != null &&"))
+        assertTrue(nav.contains("isArtistPage(below.destination.route, below.arguments?.getString(\"artistId\"), route)"))
     }
 }

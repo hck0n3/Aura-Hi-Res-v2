@@ -158,6 +158,12 @@ fun AuraSearchResultScreen(
     LaunchedEffect(decodedQuery) {
         query = TextFieldValue(decodedQuery, TextRange(decodedQuery.length))
     }
+    // Row 2130 with row 976's rule: the live panel (typing again here) is scoped to this page and outlives it; a cleared field
+    // hands it "" so the old text's work stops and the next text never opens on its answer.
+    val liveSearchViewModel: iad1tya.echo.music.viewmodels.LiveSearchViewModel = hiltViewModel()
+    LaunchedEffect(query.text.isBlank()) {
+        if (query.text.isBlank()) liveSearchViewModel.query.value = ""
+    }
 
     // Re-searching from this screen REPLACES it instead of stacking a second results page — the same
     // popUpTo the classic screen uses.
@@ -719,6 +725,7 @@ fun AuraSearchResultScreen(
                                 onSearch(picked)
                             },
                             modifier = panelModifier,
+                            viewModel = liveSearchViewModel,
                         )
                     } else {
                         AuraOnlineSearchSuggestions(
