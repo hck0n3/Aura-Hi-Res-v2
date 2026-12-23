@@ -81,7 +81,7 @@ object PowerTimeline {
     private val threadReader by lazy {
         java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "PowerThreads").apply { isDaemon = true } }
     }
-    @Volatile private var previousThreads: Map<String, Long>? = null
+    @Volatile private var previousThreads: Map<String, Pair<String, Long>>? = null
 
     /**
      * Off the calling thread (it can be the main one): every thread's CPU ticks from /proc/self/task, grouped by name. Only at the
@@ -103,8 +103,9 @@ object PowerTimeline {
         }
     }
 
-    private fun threadTicks(): Map<String, Long> {
-        val ticks = HashMap<String, Long>()
+    /** Thread id → (its group now, its CPU ticks). */
+    private fun threadTicks(): Map<String, Pair<String, Long>> {
+        val ticks = HashMap<String, Pair<String, Long>>()
         java.io.File("/proc/self/task").listFiles()?.forEach { task ->
             val stat = runCatching { java.io.File(task, "stat").readText() }.getOrNull() ?: return@forEach
             val open = stat.indexOf('(')
@@ -114,19 +115,27 @@ object PowerTimeline {
             // After «pid (comm) »: state is field 3, utime 14 and stime 15 (1-based) → indexes 11 and 12 here.
             val used = (fields.getOrNull(11)?.toLongOrNull() ?: 0L) + (fields.getOrNull(12)?.toLongOrNull() ?: 0L)
             val name = threadGroup(stat.substring(open + 1, close))
-            // Keyed by thread id too, so a thread that ended between two snapshots is not subtracted from a live one.
-            ticks["$name#${task.name}"] = used
+            // Keyed by thread id: a thread renamed between two snapshots (OkHttp names its threads after each call) keeps its delta.
+            ticks[task.name] = name to used
         }
         return ticks
     }
 
-    /** A pool's threads under one name: «DefaultDispatch», «OkHttp Dispatch», «hwuiTask1» → «hwuiTask». Pure. */
-    internal fun threadGroup(name: String): String = name.trim().trimEnd { it.isDigit() || it == '-' || it == '#' || it == ' ' }.ifEmpty { "?" }
+    /**
+     * A pool's threads under one name: «DefaultDispatch», «OkHttp Dispatch», «hwuiTask1» → «hwuiTask». A name holding a host or a
+     * URL (OkHttp names a thread after its call: «68.1.20:8096/...») is only «network call» — never a server's name in the log
+     * (rule 4). Pure.
+     */
+    internal fun threadGroup(name: String): String {
+        val n = name.trim()
+        if ('/' in n || '.' in n || n.startsWith("OkHttp http")) return "network call"
+        return n.trimEnd { it.isDigit() || it == '-' || it == '#' || it == ' ' || it == ':' }.ifEmpty { "?" }
+    }
 
-    /** The busiest thread groups between two snapshots (keys «group#tid»): «RenderThread=4.1s,DefaultDispatch=2.0s». Pure. */
-    internal fun topThreads(now: Map<String, Long>, before: Map<String, Long>, tickMs: Double, n: Int = 5): String =
+    /** The busiest thread groups between two snapshots (thread id → group, ticks): «RenderThread=4.1s,DefaultDispatch=2.0s». Pure. */
+    internal fun topThreads(now: Map<String, Pair<String, Long>>, before: Map<String, Pair<String, Long>>, tickMs: Double, n: Int = 5): String =
         now.entries
-            .groupBy({ it.key.substringBeforeLast('#') }) { (it.value - (before[it.key] ?: 0L)).coerceAtLeast(0L) }
+            .groupBy({ it.value.first }) { (it.value.second - (before[it.key]?.second ?: 0L)).coerceAtLeast(0L) }
             .mapValues { it.value.sum() }
             .filterValues { it > 0L }
             .entries.sortedByDescending { it.value }

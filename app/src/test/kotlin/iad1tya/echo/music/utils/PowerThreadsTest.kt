@@ -19,11 +19,23 @@ class PowerThreadsTest {
     }
 
     @Test
-    fun `the busiest groups since the last snapshot, a thread that ended is not subtracted`() {
-        val before = mapOf("RenderThread#10" to 100L, "DefaultDispatch#11" to 50L, "DefaultDispatch#12" to 20L, "gone#13" to 900L)
-        val now = mapOf("RenderThread#10" to 500L, "DefaultDispatch#11" to 150L, "DefaultDispatch#12" to 70L, "new#14" to 10L, "idle#15" to 0L)
+    fun `a host or a URL in a thread name never reaches the log`() {
+        assertEquals("network call", PowerTimeline.threadGroup("68.1.20:8096/..."))
+        assertEquals("network call", PowerTimeline.threadGroup("glevideo.com/..."))
+        assertEquals("network call", PowerTimeline.threadGroup("OkHttp https://"))
+    }
+
+    @Test
+    fun `the busiest groups since the last snapshot, by thread id`() {
+        val before = mapOf("10" to ("RenderThread" to 100L), "11" to ("DefaultDispatch" to 50L), "12" to ("DefaultDispatch" to 20L), "13" to ("gone" to 900L), "20" to ("OkHttp Dispatch" to 1000L))
+        val now = mapOf(
+            "10" to ("RenderThread" to 500L), "11" to ("DefaultDispatch" to 150L), "12" to ("DefaultDispatch" to 70L),
+            "14" to ("new" to 10L), "15" to ("idle" to 0L),
+            // Renamed during a call: only what it spent since the last snapshot counts.
+            "20" to ("network call" to 1010L),
+        )
         val top = PowerTimeline.topThreads(now, before, tickMs = 10.0)
-        assertEquals("RenderThread=4.0s,DefaultDispatch=1.5s,new=0.1s", top)
+        assertEquals("RenderThread=4.0s,DefaultDispatch=1.5s,new=0.1s,network call=0.1s", top)
         assertFalse(top.contains("idle"))
         assertEquals("-", PowerTimeline.topThreads(before, before, 10.0))
     }
