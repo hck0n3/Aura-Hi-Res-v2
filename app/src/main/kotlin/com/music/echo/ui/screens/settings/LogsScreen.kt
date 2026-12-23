@@ -68,9 +68,9 @@ fun LogsScreen(
     val scope = rememberCoroutineScope()
     val savedTo = stringResource(R.string.logs_saved_to)
     val saveFailed = stringResource(R.string.logs_save_failed)
+    val savedLegacy = stringResource(R.string.logs_saved)
     // Owner 2026-12-23: «guardarlo en el almacenamiento interno del teléfono» — the same bundle Share sends, as a .txt.
     // API 29+ writes straight to Downloads (no permission); older phones pick the place in the system's save dialog.
-    var legacyName by remember { mutableStateOf("") }
     val legacySave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -80,7 +80,7 @@ fun LogsScreen(
                     context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
                 }.getOrDefault(false)
             }
-            Toast.makeText(context, if (ok) savedTo.format(legacyName) else saveFailed, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, if (ok) savedLegacy else saveFailed, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -155,7 +155,6 @@ fun LogsScreen(
                                 Toast.makeText(context, if (ok) savedTo.format(name) else saveFailed, Toast.LENGTH_LONG).show()
                             }
                         } else {
-                            legacyName = name
                             legacySave.launch(name)
                         }
                     }, onLongClick = null) {
@@ -322,6 +321,7 @@ private fun saveAllLogsToDownloads(context: Context, name: String): Boolean = ru
     }
     values.clear()
     values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
-    true
+    val published = runCatching { resolver.update(uri, values, null, null) > 0 }.getOrDefault(false)
+    if (!published) runCatching { resolver.delete(uri, null, null) }
+    published
 }.getOrDefault(false)
