@@ -325,7 +325,7 @@ class HomeViewModel @Inject constructor(
         sequenceHere = runCatching {
             iad1tya.echo.music.reco.SongMap.here(
                 iad1tya.echo.music.reco.SongMap.current(context),
-                events.asSequence().map { it.song.id to it.song.artists.firstOrNull()?.name }.take(50).toList(),
+                events.sortedByDescending { it.event.timestamp }.take(50).map { it.song.id to it.song.artists.firstOrNull()?.name },
             )
         }.getOrNull()
         // Learn the real genres of your FOLLOWED artists too (not just played ones), so a followed artist's

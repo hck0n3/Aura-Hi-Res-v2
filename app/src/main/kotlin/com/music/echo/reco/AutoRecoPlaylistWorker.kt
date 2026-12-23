@@ -43,7 +43,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
@@ -142,18 +141,8 @@ class AutoRecoPlaylistWorker(
         val last7Days = mostPlayedSince(nowLocal.minusDays(7))
         val last30Days = mostPlayedSince(nowLocal.minusDays(30))
         val allTime = mostPlayedSince(null)
-        // Row 2160: a song marked «Menos de esto», or of an artist forgotten in «Mi gusto», does not lead the list.
-        val edits = ArtistTasteEdits.read(context)
-        fun teaching(songs: List<iad1tya.echo.music.db.entities.Song>, from: LocalDateTime?) =
-            songs.filter { TasteInputs.mayTeach(it, from?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L, disliked, edits) }
-        val seeds = RecoTasteSeeds.select(
-            last2Days = teaching(last2Days, nowLocal.minusDays(2)),
-            last7Days = teaching(last7Days, nowLocal.minusDays(7)),
-            last30Days = teaching(last30Days, nowLocal.minusDays(30)),
-            allTime = teaching(allTime, null),
-            liked = liked.filter { teaching(listOf(it), it.song.likedDate).isNotEmpty() },
-            idOf = { it.id },
-        )
+        // Row 2160: «Olvidar» and «Menos de esto» count for what leads the list.
+        val seeds = TasteInputs.seeds(last2Days, last7Days, last30Days, allTime, liked, nowLocal, disliked, ArtistTasteEdits.read(context))
         val tasteSongs = seeds.map { it.item }
         if (tasteSongs.isEmpty()) return // Nothing to learn from yet — keep whatever exists.
         // Every song READ above is known to the user, even past a seed cap (all-time top, older likes):
@@ -322,11 +311,14 @@ class AutoRecoPlaylistWorker(
         // Row 1437 (owner 2026-12-16: nothing comes out thin because of the filter): below MIN_SONGS, the songs held back only by
         // their LANGUAGE come back (never a known other style or faith), as in the weekly list (row 1430).
         if (resolved.size < MIN_SONGS) {
+            val own = resolved.toList()
             for ((meta, fit) in fitDropped.values) {
-                if (resolved.size >= TARGET_SONGS) break
-                if (resolved.any { it.id == meta.id } || isHeard(meta)) continue
+                if (isHeard(meta)) continue
                 if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) resolved += meta
             }
+            val filled = fill(own, resolved.drop(own.size), TARGET_SONGS)
+            resolved.clear()
+            resolved += filled
         }
         // Row 2161: only a list still below MIN_SONGS takes back songs he already knows.
         if (resolved.size < MIN_SONGS) resolved += fill(resolved, heard, MIN_SONGS).drop(resolved.size)

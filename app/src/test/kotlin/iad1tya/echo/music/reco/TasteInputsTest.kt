@@ -5,35 +5,51 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.SongEntity
 import iad1tya.echo.music.dislike.DislikeStore
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Rows 2160, 2162 and 2163 — what the user corrects reaches every feature, Inicio reads his sessions, a station obeys «No me gusta». */
 class TasteInputsTest {
-    private val song = Song(
-        song = SongEntity(id = "s1", title = "Canción", duration = 200),
-        artists = listOf(ArtistEntity(id = "a1", name = "Uno")),
-    )
     private val none = DislikeStore.Disliked()
 
+    private fun of(id: String, artist: String, likedDate: LocalDateTime? = null) = Song(
+        song = SongEntity(id = id, title = "Canción $id", duration = 200, likedDate = likedDate),
+        artists = listOf(ArtistEntity(id = artist, name = artist.uppercase())),
+    )
+
+    private val now = LocalDateTime.now()
+    private fun ms(at: LocalDateTime) = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun seeds(
+        week: List<Song> = emptyList(),
+        allTime: List<Song> = emptyList(),
+        liked: List<Song> = emptyList(),
+        disliked: DislikeStore.Disliked = none,
+        edits: ArtistTasteEdits.Edits = ArtistTasteEdits.Edits(),
+    ) = TasteInputs.seeds(emptyList(), week, emptyList(), allTime, liked, now, disliked, edits).map { it.item.id }
+
     @Test
-    fun `a forgotten artist leads nothing until it is played after`() {
-        val edits = ArtistTasteEdits.forgot(ArtistTasteEdits.Edits(), "a1", "Uno", 1_000L)
-        assertFalse(TasteInputs.mayTeach(song, 500L, none, edits))
-        assertFalse("a source with no date", TasteInputs.mayTeach(song, 0L, none, edits))
-        assertTrue(TasteInputs.mayTeach(song, 1_500L, none, edits))
-        assertTrue(TasteInputs.mayTeach(song, 0L, none, ArtistTasteEdits.Edits()))
+    fun `a forgotten artist leads nothing until what is read of it is newer`() {
+        val yesterday = ArtistTasteEdits.forgot(ArtistTasteEdits.Edits(), "a1", "A1", ms(now.minusDays(1)))
+        assertEquals(listOf("s2"), seeds(week = listOf(of("s1", "a1"), of("s2", "a2")), edits = yesterday))
+        val longAgo = ArtistTasteEdits.forgot(ArtistTasteEdits.Edits(), "a1", "A1", ms(now.minusDays(9)))
+        assertEquals(listOf("s1"), seeds(week = listOf(of("s1", "a1")), edits = longAgo))
+        assertEquals("the all-time top has no date", emptyList<String>(), seeds(allTime = listOf(of("s1", "a1")), edits = longAgo))
+        val likes = listOf(of("old", "a1", now.minusDays(20)), of("new", "a1", now.minusDays(2)), of("undated", "a1"))
+        assertEquals(listOf("new"), seeds(liked = likes, edits = longAgo))
     }
 
     @Test
-    fun `«Menos de esto» leads nothing, by song or by artist`() {
-        val edits = ArtistTasteEdits.Edits()
-        assertFalse(TasteInputs.mayTeach(song, 0L, none.copy(softSongs = setOf("s1")), edits))
-        assertFalse(TasteInputs.mayTeach(song, 0L, none.copy(softArtists = setOf("a1")), edits))
-        assertFalse(TasteInputs.mayTeach(song, 0L, none.copy(softArtists = setOf("uno")), edits))
-        assertTrue(TasteInputs.mayTeach(song, 0L, none.copy(softArtists = setOf("a2")), edits))
+    fun `«Menos de esto» is demoted, and never leaves a list without seeds`() {
+        val soft = none.copy(softArtists = setOf("a1"), softSongs = setOf("s2"))
+        val many = List(RecoTasteSeeds.THIN_HISTORY) { of("n$it", "b$it") }
+        val marked = listOf(of("s1", "a1"), of("s2", "a2"))
+        assertEquals(List(RecoTasteSeeds.CAP_LAST_7_DAYS) { "n$it" } + listOf("n8", "n9"), seeds(week = marked + many, allTime = many, disliked = soft))
+        assertEquals(listOf("n0", "s1", "s2"), seeds(week = marked + many.take(1), disliked = soft))
+        assertEquals(listOf("s1", "s2"), seeds(week = marked, disliked = soft))
     }
 
     @Test
@@ -72,12 +88,12 @@ class TasteInputsTest {
             }
         }
         assertTrue(request.contains("it.softPenalty(m.id, m.artists.map { a -> a.id }, m.artists.map { a -> a.name })"))
+        assertTrue(request.contains("ArtistTasteEdits.nameKey(it) in forgotten"))
+        assertTrue("«Conocido» keeps its rule (row 411)", request.contains("taste.isKnownArtist(it) || (focus != MusicRequestFocus.Familiar &&"))
         assertTrue(main("playlistimport/AiPlaylistGenerator.kt").contains("it.softPenalty(item.id, item.artists.map { a -> a.id }, names)"))
         assertTrue("a forgotten artist is not a discovery", weekly.contains("ArtistTasteEdits.nameKey(it) in forgotten"))
         for (src in listOf(weekly, main("reco/AutoRecoPlaylistWorker.kt"))) {
-            for (list in listOf("teaching(last2Days,", "teaching(last7Days,", "teaching(last30Days,", "teaching(allTime, null)", "it.song.likedDate")) {
-                assertTrue(list, src.contains(list))
-            }
+            assertTrue(src.contains("val seeds = TasteInputs.seeds(last2Days, last7Days, last30Days, allTime, liked, "))
         }
     }
 
@@ -86,6 +102,7 @@ class TasteInputsTest {
         val home = main("viewmodels/HomeViewModel.kt")
         val refresh = home.substringAfter("private suspend fun refreshTasteProfile()").substringBefore("private fun List<Song>.rankedByTaste()")
         assertTrue(refresh.contains("iad1tya.echo.music.reco.SongMap.current(context)"))
+        assertTrue("by the hour heard, not the order stored (synced plays)", refresh.contains("events.sortedByDescending { it.event.timestamp }"))
         assertEquals(1, Regex(Regex.escape("SongMap.current(")).findAll(home).count())
         val ranked = home.substringAfter("private fun List<Song>.rankedByTaste()").substringBefore("Diversity re-rank")
         assertTrue(ranked.contains("sequenceTerm(it.id, it.artists.firstOrNull()?.name)"))

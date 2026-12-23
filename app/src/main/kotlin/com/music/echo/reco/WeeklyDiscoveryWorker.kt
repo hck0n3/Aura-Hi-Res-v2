@@ -53,7 +53,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
@@ -141,17 +140,9 @@ class WeeklyDiscoveryWorker(
         val last7Days = mostPlayedSince(now.minusDays(7))
         val last30Days = mostPlayedSince(now.minusDays(30))
         val allTime = mostPlayedSince(null)
-        // Row 2160: a song marked «Menos de esto», or of an artist forgotten in «Mi gusto», does not lead the week.
+        // Row 2160: «Olvidar» and «Menos de esto» count for what leads the week.
         val marks = TasteInputs.marks(context, database, disliked)
-        fun teaching(songs: List<iad1tya.echo.music.db.entities.Song>, from: LocalDateTime?) =
-            songs.filter { TasteInputs.mayTeach(it, from?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L, disliked, marks.edits) }
-        val seeds = RecoTasteSeeds.select(
-            teaching(last2Days, now.minusDays(2)),
-            teaching(last7Days, now.minusDays(7)),
-            teaching(last30Days, now.minusDays(30)),
-            teaching(allTime, null),
-            liked.filter { teaching(listOf(it), it.song.likedDate).isNotEmpty() },
-        ) { it.id }
+        val seeds = TasteInputs.seeds(last2Days, last7Days, last30Days, allTime, liked, now, disliked, marks.edits)
         if (seeds.isEmpty()) return // Nothing to learn from yet: no network.
 
         // 2. What the user already knows — read ONCE per run: the whole history by id and by song identity, liked, library and
@@ -180,7 +171,7 @@ class WeeklyDiscoveryWorker(
             )
         }.getOrNull()
         // A forgotten artist is no longer in the profile, but is not a discovery either.
-        val forgotten = marks.edits.forgotten.mapNotNullTo(HashSet()) { ArtistTasteEdits.nameKey(it.name) }
+        val forgotten = TasteInputs.forgottenNames(marks.edits)
         val isKnownArtist: (String) -> Boolean = { name ->
             MusicRequestFocusFilter.artistVariants(name).any { taste?.hasHeardArtist(it) == true || ArtistTasteEdits.nameKey(it) in forgotten }
         }

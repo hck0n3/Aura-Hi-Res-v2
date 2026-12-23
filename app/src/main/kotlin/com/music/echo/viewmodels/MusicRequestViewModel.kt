@@ -407,9 +407,14 @@ constructor(
             val isPlayed: (MediaMetadata) -> Boolean = { m ->
                 m.id in playedIds || MusicRequestFocusFilter.songKey(m) in playedKeys
             }
+            // Row 2160: an artist forgotten in «Mi gusto», or only skipped, is not «Conocido», but is not new to him either.
+            val forgotten = iad1tya.echo.music.reco.TasteInputs.forgottenNames(iad1tya.echo.music.reco.ArtistTasteEdits.read(context))
             val isFamiliar: (MediaMetadata) -> Boolean = { m ->
                 taste != null && m.artists.any { a ->
-                    MusicRequestFocusFilter.artistVariants(a.name).any { taste.isKnownArtist(it) }
+                    MusicRequestFocusFilter.artistVariants(a.name).any {
+                        taste.isKnownArtist(it) || (focus != MusicRequestFocus.Familiar &&
+                            (taste.hasHeardArtist(it) || iad1tya.echo.music.reco.ArtistTasteEdits.nameKey(it) in forgotten))
+                    }
                 }
             }
             val familiarity: (MediaMetadata) -> Double = { m ->
