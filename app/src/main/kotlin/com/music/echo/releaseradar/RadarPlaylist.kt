@@ -193,6 +193,7 @@ object RadarPlaylist {
                 songKey = songKey,
                 isDisliked = { DislikeMatch.isDisliked(disliked, it) },
             ).let { week ->
+                if (week.isEmpty() || week.size >= RadarPlaylistPlan.TARGET) return@let week
                 val pool = week.map { (release, _) -> release to read[release.playId].orEmpty() } +
                     RadarPlaylistPlan.earlier(rows, used, { DislikeMatch.isDisliked(disliked, it, dislikedNames) }, now.toLocalDate())
                         .map { release -> release to RadarPlaylistPlan.ordered(release.title, storedTracks(release)) { it.song.title } }

@@ -12,7 +12,8 @@ import java.time.temporal.TemporalAdjusters
  * of the followed artists Novedades shows, NOT cumulative — replaced every Friday with releases it has not had before. Pure:
  * [RadarPlaylist] reads the table and asks YouTube, this decides.
  *
- *  - One song per release, at most [PER_ARTIST] releases per artist, at most [TARGET] songs.
+ *  - One song per release, at most [PER_ARTIST] releases per artist, at most [TARGET] songs; a shorter week is then topped up
+ *    to [TARGET] with more songs of the releases ([topUp], owner 2026-12-23), at most [PER_ARTIST_SONGS] per artist.
  *  - The artists subscribed in Aura first (their rows carry the artist id), then the newest release first.
  *  - Nothing hidden with «No recomendar» (the release, its artist, or the song), and no release or song (by id or by
  *    [iad1tya.echo.music.playback.NoRepeatKey]) of the last [HISTORY_WEEKS] weeks: longer than the radar keeps a release
@@ -169,7 +170,7 @@ object RadarPlaylistPlan {
         return out
     }
 
-    /** What a week leaves in the history:    /** What a week leaves in the history: its releases, and its songs by id and by [songKey]. Keys never hold `,` or `;`. */
+    /** What a week leaves in the history: its releases, and its songs by id and by [songKey]. Keys never hold `,` or `;`. */
     fun <T> historyBatch(chosen: List<Pair<ReleaseRadarItem, T>>, songId: (T) -> String, songKey: (T) -> String): List<String> =
         chosen.map { it.first.playId } + chosen.map { songId(it.second) } + chosen.map { songKey(it.second) }
 
