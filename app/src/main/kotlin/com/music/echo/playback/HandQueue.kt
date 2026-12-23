@@ -73,7 +73,7 @@ class HandQueue {
             queued.addAll(inOrder)
         }
         val at = ahead.indexOf(id)
-        if (at >= 0) ahead[at] = twinId
+        if (at >= 0) if (twinId in ahead) ahead.removeAt(at) else ahead[at] = twinId
         if (seenOnly.remove(id)) seenOnly.add(twinId)
     }
 

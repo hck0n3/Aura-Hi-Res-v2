@@ -565,7 +565,7 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     }
     if (knownTwin != null && meta != null) {
         iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
-        mediaId?.let { deadAhead.judged(it, twinMetadata(meta, knownTwin.mediaId)) }
+        mediaId?.let { deadAhead.rescued(it, twinMetadata(meta, knownTwin.mediaId)) }
         Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s (known)", mediaId, knownTwin.mediaId)
         player.replaceMediaItem(player.currentMediaItemIndex, knownTwin)
         player.prepare()
@@ -592,7 +592,7 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
                 sameSongTwinMemory.put(mediaId, twin.id)
                 scope.launch(Dispatchers.IO) { sameSongTwinMemory.save() }
                 iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
-                deadAhead.judged(mediaId, twinMetadata(meta, twin.id))
+                deadAhead.rescued(mediaId, twinMetadata(meta, twin.id))
             }
             if (twin != null && stillHere) {
                 // Video and list ids are allowed in the shared log (AGENTS.md rule 4).

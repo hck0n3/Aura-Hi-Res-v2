@@ -29,6 +29,9 @@ class HandQueueTest {
         q.sameSong("dead", "twin")
         assertEquals(listOf("a", "twin", "c"), q.ahead(1))
         assertEquals(listOf("a", "twin", "c"), q.queued(1).toList())
+        q.addToQueue(listOf("again"), 1)
+        q.sameSong("again", "twin")
+        assertEquals("once, never twice", listOf("a", "twin", "c"), q.ahead(1))
         q.sameSong("other", "x")
         assertEquals(listOf("a", "twin", "c"), q.ahead(1))
     }

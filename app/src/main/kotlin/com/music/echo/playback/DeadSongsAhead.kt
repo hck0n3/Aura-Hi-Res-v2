@@ -99,6 +99,12 @@ class DeadSongsAhead {
         verdicts[id] = Verdict(twin)
     }
 
+    /** Reached and played from its other link. Only a failure of its content keeps it that way: after a passing one it plays itself. */
+    @Synchronized
+    fun rescued(id: String, twin: MediaMetadata) {
+        if (id in failed) judged(id, twin)
+    }
+
     /** The other link of a song died too: another one is looked for. */
     @Synchronized
     fun twinDied(twinId: String) {

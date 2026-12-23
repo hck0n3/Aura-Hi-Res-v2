@@ -124,6 +124,30 @@ class DeadSongsAheadTest {
     }
 
     @Test
+    fun `blocked songs left for the next pass are still judged, though they are all it asks about`() {
+        val d = DeadSongsAhead()
+        assertEquals(listOf("s1", "s2", "s3"), d.answered(queue, setOf("s1", "s2", "s3")))
+        d.judged("s1", null)
+        d.later("s2")
+        d.later("s3")
+        assertEquals(listOf("s2", "s3"), d.toAsk(queue, 0L) { false })
+        assertEquals(listOf("s2", "s3"), d.answered(listOf("s2", "s3"), setOf("s2", "s3")))
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "innertube/src/main/kotlin").isDirectory }
+        val youTube = File(root, "innertube/src/main/kotlin/com/music/innertube/YouTube.kt").readText()
+        assertTrue("a few songs all blocked is an answer", youTube.contains("check(ids.size < ALL_BLOCKED_DOUBTFUL || it.size < ids.size)"))
+    }
+
+    @Test
+    fun `after a passing failure the song he chose is not swapped again`() {
+        val d = DeadSongsAhead()
+        d.rescued("s2", twin("T2"))
+        assertTrue(plan(d, queue, 0, emptySet()).isEmpty)
+        d.failedForContent("s2")
+        d.rescued("s2", twin("T2"))
+        assertEquals(setOf(2), plan(d, queue, 0, emptySet()).replace.keys)
+    }
+
+    @Test
     fun `when the other link dies too, another one is looked for`() {
         val d = DeadSongsAhead()
         d.answered(queue, setOf("s2"))
