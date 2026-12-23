@@ -240,4 +240,6 @@
     <string name="auto_skip_next_on_error">Avançar automaticamente para a música seguinte se ocorrer algum erro</string>
     <string name="stop_music_on_task_clear">Parar ao limpar a tarefa</string>
     <string name="action_login">Iniciar sessão</string>
+    <string name="artist_source_phone">No teu telemóvel</string>
+    <string name="source_badge_cloud">Nuvem</string>
 </resources>

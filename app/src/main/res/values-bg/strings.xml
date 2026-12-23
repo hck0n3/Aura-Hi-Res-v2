@@ -231,4 +231,6 @@
     <string name="preview">Преглед</string>
     <string name="action_logout">Изход</string>
     <string name="action_login">Вход</string>
+    <string name="artist_source_phone">На телефона</string>
+    <string name="source_badge_cloud">Облак</string>
 </resources>

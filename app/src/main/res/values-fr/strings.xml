@@ -328,4 +328,6 @@
     <string name="audio_devices">Appareils audio</string>
     <string name="license">Licence publique générale GNU v3.0</string>
     <string name="standard_lyrics_blur">Paroles standard floues</string>
+    <string name="artist_source_phone">Sur votre téléphone</string>
+    <string name="source_badge_cloud">Cloud</string>
 </resources>

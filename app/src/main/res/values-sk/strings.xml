@@ -249,4 +249,6 @@
     <string name="options">Možnosťi</string>
     <string name="preview">Náhľad</string>
     <string name="about">Informácie</string>
+    <string name="artist_source_phone">V telefóne</string>
+    <string name="source_badge_cloud">Cloud</string>
 </resources>

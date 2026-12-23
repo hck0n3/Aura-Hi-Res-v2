@@ -240,4 +240,6 @@
     <string name="options">Opcije</string>
     <string name="preview">Pregled</string>
     <string name="action_login">Prijavi se</string>
+    <string name="artist_source_phone">Na telefonu</string>
+    <string name="source_badge_cloud">Oblak</string>
 </resources>

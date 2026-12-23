@@ -233,4 +233,6 @@
     <string name="backup_create_failed">Varmuuskopiota ei voitu luoda</string>
     <string name="home_hero_title">Päivän soundisi</string>
     <string name="home_hero_lead">Aluksi: %1$s</string>
+    <string name="artist_source_phone">Puhelimessasi</string>
+    <string name="source_badge_cloud">Pilvi</string>
 </resources>

@@ -230,4 +230,6 @@
     <string name="action_logout">Logg ut</string>
     <string name="preview">Forhåndsvisning</string>
     <string name="about">Om</string>
+    <string name="artist_source_phone">På telefonen</string>
+    <string name="source_badge_cloud">Sky</string>
 </resources>

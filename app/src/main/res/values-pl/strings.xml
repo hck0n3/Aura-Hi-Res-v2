@@ -249,4 +249,6 @@
     <string name="preview">Podgląd</string>
     <string name="action_logout">Wyloguj</string>
     <string name="action_login">Zaloguj</string>
+    <string name="artist_source_phone">W telefonie</string>
+    <string name="source_badge_cloud">Chmura</string>
 </resources>

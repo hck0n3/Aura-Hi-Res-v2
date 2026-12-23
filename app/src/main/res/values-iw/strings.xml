@@ -240,4 +240,6 @@
     <string name="options">אפשרויות</string>
     <string name="preview">תצוגה מקדימה</string>
     <string name="about">אודות</string>
+    <string name="artist_source_phone">בטלפון שלך</string>
+    <string name="source_badge_cloud">ענן</string>
 </resources>

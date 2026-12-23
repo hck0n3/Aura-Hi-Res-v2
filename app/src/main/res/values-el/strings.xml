@@ -231,4 +231,6 @@
     <string name="search_history">Ιστορικό αναζήτησης</string>
     <string name="disable_screenshot">Απενεργοποίηση στιγμιότυπων οθόνης</string>
     <string name="action_login">Συνδεθείτε</string>
+    <string name="artist_source_phone">Στο κινητό σου</string>
+    <string name="source_badge_cloud">Cloud</string>
 </resources>

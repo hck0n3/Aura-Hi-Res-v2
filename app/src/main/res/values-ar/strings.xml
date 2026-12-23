@@ -267,4 +267,6 @@
     <string name="action_logout">تسجيل الخروج</string>
     <string name="disable_screenshot_desc">عند تفعيل هذا الخيار، يتم تعطيل اخذ لقطات للشاشة وعدم اظهار محتوى التطبيق في التطبيقات الأخيرة.</string>
     <string name="action_login">تسجيل دخول</string>
+    <string name="artist_source_phone">على هاتفك</string>
+    <string name="source_badge_cloud">السحابة</string>
 </resources>

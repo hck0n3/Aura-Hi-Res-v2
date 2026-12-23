@@ -397,4 +397,6 @@
     <string name="lyrics_romanize_as_main">แสดงเนื้อเพลงที่ถอดเสียงเป็นหลัก</string>
     <string name="home_hero_title">เสียงของคุณวันนี้</string>
     <string name="home_hero_lead">เริ่มต้นด้วย %1$s</string>
+    <string name="artist_source_phone">ในโทรศัพท์ของคุณ</string>
+    <string name="source_badge_cloud">คลาวด์</string>
 </resources>

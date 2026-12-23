@@ -356,4 +356,6 @@
     <string name="spotify_select_all">انتخاب همه</string>
     <string name="spotify_clear_selection">پاک کردن انتخاب‌ها</string>
     <string name="spotify_account">حساب کاربری اسپاتیفای</string>
+    <string name="artist_source_phone">در گوشی شما</string>
+    <string name="source_badge_cloud">فضای ابری</string>
 </resources>

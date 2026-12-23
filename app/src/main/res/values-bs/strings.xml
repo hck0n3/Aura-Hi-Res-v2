@@ -239,4 +239,6 @@
     <string name="preview">Pregled</string>
     <string name="action_logout">Izpiši se</string>
     <string name="about">O Aura Hi-Res Player-u</string>
+    <string name="artist_source_phone">Na telefonu</string>
+    <string name="source_badge_cloud">Oblak</string>
 </resources>

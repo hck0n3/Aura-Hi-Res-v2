@@ -231,4 +231,6 @@
         <item quantity="other">%d தேர்ந்தெடுக்கப்பட்டன</item>
     </plurals>
     <string name="action_login">புகுபதிகை</string>
+    <string name="artist_source_phone">உங்கள் ஃபோனில்</string>
+    <string name="source_badge_cloud">கிளவுட்</string>
 </resources>

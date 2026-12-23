@@ -186,4 +186,6 @@
     <string name="remember_shuffle_and_repeat">Atsiminti maišymą ir kartojimą</string>
     <string name="remember_shuffle_and_repeat_desc">Perkraunant programėlę, atsiminti maišymą ir kartojimo režimą</string>
     <string name="percentage_format">%d%%</string>
+    <string name="artist_source_phone">Jūsų telefone</string>
+    <string name="source_badge_cloud">Debesis</string>
 </resources>

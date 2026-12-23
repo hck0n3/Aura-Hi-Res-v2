@@ -231,4 +231,6 @@
     <string name="preview">Voorbeeld</string>
     <string name="action_logout">Afmelden</string>
     <string name="action_login">Inloggen</string>
+    <string name="artist_source_phone">Op je telefoon</string>
+    <string name="source_badge_cloud">Cloud</string>
 </resources>

@@ -37,4 +37,6 @@
     <string name="filter_albums">Albumi</string>
     <string name="filter_artists">Izvajalci</string>
     <string name="filter_playlists">Seznami predvajanja</string>
+    <string name="artist_source_phone">V telefonu</string>
+    <string name="source_badge_cloud">Oblak</string>
 </resources>

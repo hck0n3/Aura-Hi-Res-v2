@@ -215,4 +215,6 @@
     <string name="like">Lika</string>
     <string name="widget_description">Musikkavspelarwidget med avspelingskontrollar</string>
     <string name="turntable_widget_description">Snartilgang til songen du spela av nylegast</string>
+    <string name="artist_source_phone">På telefonen</string>
+    <string name="source_badge_cloud">Sky</string>
 </resources>

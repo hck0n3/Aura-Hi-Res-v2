@@ -50,4 +50,6 @@
     </plurals>
     <string name="seek_forward_dynamic">%1$d saniyə irəli</string>
     <string name="seek_backward_dynamic">%1$d saniyə geriyə</string>
+    <string name="artist_source_phone">Telefonunuzda</string>
+    <string name="source_badge_cloud">Bulud</string>
 </resources>

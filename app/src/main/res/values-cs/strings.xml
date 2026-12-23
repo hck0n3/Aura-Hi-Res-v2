@@ -240,4 +240,6 @@
     <string name="theme">Motiv</string>
     <string name="action_logout">Odhlásit se</string>
     <string name="action_login">Přihlásit se</string>
+    <string name="artist_source_phone">V telefonu</string>
+    <string name="source_badge_cloud">Cloud</string>
 </resources>
