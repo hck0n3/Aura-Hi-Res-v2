@@ -22,6 +22,6 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Todo lo demás
 
-- 10. **Búsqueda que aprende de ti:** salen primero los artistas a los que más vuelves; puedes borrarlo en Ajustes ▸ Privacidad.
+- 10. **Búsqueda que aprende de ti:** salen primero los artistas a los que más vuelves, y al volver a escribir en los resultados responde igual que Buscar.
 - 11. **Plegables y tabletas:** portadas a su tamaño, el reproductor de la derecha con el diseño nuevo y una barra para repartir la pantalla.
 - 12. **Más detalles:** efectos DJ más variados, letras traducidas desde más idiomas, letra en la pantalla de bloqueo, solo vídeos oficiales del artista y avisos en tu foto.
