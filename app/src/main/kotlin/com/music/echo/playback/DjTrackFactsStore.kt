@@ -37,6 +37,12 @@ object DjTrackFactsStore {
         val hiResA: Int = -1,
     )
 
+    /**
+     * Row 2101: the beat analysis a file's tempos come from ([iad1tya.echo.music.playback.audio.DjBeatAnalysis]), written as `bv=`.
+     * A line from an older analysis keeps its tempos, but a «no steady beat» (0) there is measured again once by the new one.
+     */
+    const val BEAT_VERSION = 2
+
     private val lock = Any()
 
     /** A tempo with four decimals, locale-free (a comma decimal separator would break the file). */
@@ -48,7 +54,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -59,6 +65,7 @@ object DjTrackFactsStore {
             val id = parts[0]
             if (parts.size < 2 || id.isBlank() || '=' in id) continue
             var f = Facts()
+            var beatVersion = 1
             for (field in parts.drop(1)) {
                 val key = field.substringBefore('=', "")
                 val value = field.substringAfter('=', "").trim()
@@ -74,7 +81,12 @@ object DjTrackFactsStore {
                     "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
                     "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }
                     "hiResA" -> value.toIntOrNull()?.let { f = f.copy(hiResA = it.coerceIn(-1, 1)) }
+                    "bv" -> value.toIntOrNull()?.let { beatVersion = it }
                 }
+            }
+            if (beatVersion < BEAT_VERSION) { // row 2101
+                if (f.bpmA == 0.0) f = f.copy(bpmA = -1.0)
+                if (f.bpmZ == 0.0) f = f.copy(bpmZ = -1.0)
             }
             out[id] = f
         }

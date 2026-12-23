@@ -488,8 +488,8 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
             plan.outId == outId && plan.inId == inId &&
                 (plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)
         } == true && djMix.swapVia == "preloaded",
-        bpmOut = outFacts?.bpmZ,
-        bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
+        bpmOut = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA), // row 2101
+        bpmIn = inId?.let { djMix.facts[it] }?.let { DjMixPlanning.steadyTempo(it.bpmA, it.bpmZ) },
     )
     val style = djMix.styles.next(
         eligible = DjGenreTable.eligible(outCls, inCls),
@@ -500,9 +500,10 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
     )
-    val flavor = djMix.styles.flavorFor(style, bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) // row 2100
+    val outBpm = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA).toFloat() // row 2101
+    val flavor = djMix.styles.flavorFor(style, bpm = outBpm) // row 2100
     djMixSaveStyles()
-    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat(), beats = flavor.echoBeats) else 0 // row 1474: on its tempo
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
         "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} " +
@@ -548,7 +549,10 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)
     // Owner 2026-12-21: a manual change is never beat-matched; two steady tempos then clash.
-    val pair = DjPairFit.of(beatMatched = false, bpmOut = outFacts?.bpmZ, bpmIn = inId?.let { djMix.facts[it] }?.bpmA)
+    val pair = DjPairFit.of(beatMatched = false,
+        bpmOut = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA), // row 2101
+        bpmIn = inId?.let { djMix.facts[it] }?.let { DjMixPlanning.steadyTempo(it.bpmA, it.bpmZ) },
+    )
     val style = djMix.styles.next(
         eligible = DjGenreTable.eligible(outCls, inCls),
         hardEnding = hard,
@@ -558,9 +562,10 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
     )
-    val flavor = djMix.styles.flavorFor(style, bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) // row 2100
+    val outBpm = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA).toFloat() // row 2101
+    val flavor = djMix.styles.flavorFor(style, bpm = outBpm) // row 2100
     djMixSaveStyles()
-    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat(), beats = flavor.echoBeats) else 0
+    val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
         "manual-dj-mix",
         "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +

@@ -131,8 +131,8 @@ class DjFlavorTest {
     @Test
     fun `the flavour reaches the effects and is logged`() {
         val dj = main("playback/DjMixEngine.kt")
-        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = \(outFacts\?\.bpmZ \?: 0\.0\)\.toFloat\(\)\) // row 2100""").findAll(dj).count())
-        assertEquals(2, Regex("""DjMixPlanning\.echoDelayMs\(bpm = \(outFacts\?\.bpmZ \?: 0\.0\)\.toFloat\(\), beats = flavor\.echoBeats\)""").findAll(dj).count())
+        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm\) // row 2100""").findAll(dj).count())
+        assertEquals(2, Regex("""DjMixPlanning\.echoDelayMs\(bpm = outBpm, beats = flavor\.echoBeats\)""").findAll(dj).count())
         assertTrue(dj.contains("flavor = flavor,\n    )"))
         assertTrue(dj.contains("style = style, flavor = flavor)"))
         assertEquals(2, Regex("""flavor=\$\{iad1tya\.echo\.music\.playback\.audio\.DjFlavor\.ALL\.indexOf\(flavor\)\}""").findAll(dj).count())
