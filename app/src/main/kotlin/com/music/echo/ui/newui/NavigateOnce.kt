@@ -30,7 +30,22 @@ internal fun NavController.isAlreadyAt(route: String): Boolean {
  * pressed twice to leave it. Every door out of the player goes through here.
  */
 internal fun NavController.navigateOnce(route: String) {
-    if (!isAlreadyAt(route)) navigate(route)
+    if (isAlreadyAt(route)) return
+    // Owner 2026-12-22 («pincho al artista y hace parpadeos y vuelve a cargar la misma página»): the artist's own page right
+    // below (artist → album → its artist) is gone back to, already loaded, instead of a second copy that loads again.
+    val below = previousBackStackEntry
+    if (below != null && isArtistPage(below.destination.route, below.arguments?.getString("artistId"), route)) {
+        popBackStack()
+        return
+    }
+    navigate(route)
+}
+
+/** A back-stack entry ([route], its [artistIdArg]) is the page `artist/<id>` that [target] names. Pure. */
+internal fun isArtistPage(route: String?, artistIdArg: String?, target: String): Boolean {
+    if (route != "artist/{artistId}" || artistIdArg.isNullOrEmpty()) return false
+    val id = target.removePrefix("artist/")
+    return target.startsWith("artist/") && '/' !in id && '?' !in id && id == artistIdArg
 }
 
 /**

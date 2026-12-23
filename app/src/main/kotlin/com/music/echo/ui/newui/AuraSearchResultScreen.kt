@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import com.music.innertube.utils.YouTubeUrlParser
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -703,19 +704,35 @@ fun AuraSearchResultScreen(
             // between the bar/filters and the first suggestion the moment the user started typing.
             if (isSearchFocused) {
                 CompositionLocalProvider(LocalPlayerAwareWindowInsets provides bodyInsets) {
-                    AuraOnlineSearchSuggestions(
-                        query = query.text,
-                        onQueryChange = { query = it },
-                        navController = navController,
-                        onSearch = onSearch,
-                        onDismiss = {
-                            isSearchFocused = false
-                            focusManager.clearFocus()
-                        },
-                        modifier = Modifier.drawBehind {
-                            drawRect(if (pureBlack) Color.Black else AuraPalette.GroundDrawn)
-                        }.auraGroundDepthPlate { AuraPalette.GroundDrawn },
-                    )
+                    val panelModifier = Modifier.drawBehind {
+                        drawRect(if (pureBlack) Color.Black else AuraPalette.GroundDrawn)
+                    }.auraGroundDepthPlate { AuraPalette.GroundDrawn }
+                    // Owner 2026-12-22 («me gustaba más antes en diseño y respuestas»): typing again here answers like Buscar
+                    // (row 977's live results); the empty field (history) and a pasted link keep this panel.
+                    if (query.text.isNotBlank() && YouTubeUrlParser.parse(query.text) == null) {
+                        AuraLiveSearchResults(
+                            query = query.text,
+                            onQueryChange = { query = it },
+                            navController = navController,
+                            onSearch = { picked ->
+                                query = TextFieldValue(picked, TextRange(picked.length))
+                                onSearch(picked)
+                            },
+                            modifier = panelModifier,
+                        )
+                    } else {
+                        AuraOnlineSearchSuggestions(
+                            query = query.text,
+                            onQueryChange = { query = it },
+                            navController = navController,
+                            onSearch = onSearch,
+                            onDismiss = {
+                                isSearchFocused = false
+                                focusManager.clearFocus()
+                            },
+                            modifier = panelModifier,
+                        )
+                    }
                 }
             }
         }
