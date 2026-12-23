@@ -1713,7 +1713,10 @@ object AiPlaylistGenerator {
             // Fila 493: when almost nothing is CONFIRMED Christian, the songs of a list whose title said so stay (a small
             // Christian artist Last.fm does not know) rather than leaving the request empty.
             // Row 1000: ...unless what is known of the song's own artist (its iTunes genre) says it is not Christian; and they only fill.
-            val mercy = if (pool.size - unproven.size < MusicRequestStyleGate.MIN_RESULT) {
+            // Owner 2026-12-23 («boleros cristianos… solo me salga ese género»): with a style asked too, a short list of proven
+            // Christian songs is better than filling it; the list's songs only come in when none is proven.
+            val mercyBelow = if (intent.styles.isNotEmpty()) 1 else MusicRequestStyleGate.MIN_RESULT
+            val mercy = if (pool.size - unproven.size < mercyBelow) {
                 unproven.filter { item ->
                     item.id in listFaith && item.artists.none { a ->
                         iad1tya.echo.music.reco.GenreLane.lookupGenre(genresNow, a.name)?.let { g ->

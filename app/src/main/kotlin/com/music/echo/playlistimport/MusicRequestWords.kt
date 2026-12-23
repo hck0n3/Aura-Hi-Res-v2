@@ -48,6 +48,8 @@ object MusicRequestWords {
     fun normalize(prompt: String, currentYear: Int = Year.now().value): String {
         var s = prompt
         for ((re, word) in ABBREVIATIONS) s = re.replace(s, word)
+        // Owner 2026-12-23: «voleros», «regeton», «vachata» are read as the words they are meant to be.
+        s = MusicRequestSpelling.correct(s)
         s = HOUR_AND_HALF.replace(s, "90 minutos")
         s = HALF_HOUR.replace(s, "30 minutos")
         s = COUPLE_OF_HOURS.replace(s, "2 horas")
