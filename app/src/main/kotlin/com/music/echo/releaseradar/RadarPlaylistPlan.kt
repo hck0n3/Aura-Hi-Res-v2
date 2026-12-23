@@ -98,7 +98,78 @@ object RadarPlaylistPlan {
         return chosen
     }
 
-    /** What a week leaves in the history: its releases, and its songs by id and by [songKey]. Keys never hold `,` or `;`. */
+    /**
+     * Owner 2026-12-23 («qué le falta» a la lista: with a handful of releases a week it held two or three songs, Spotify's holds about
+     * 30): the songs an artist may have in one week's list once it is topped up ([topUp]); the one-song-per-release walk ([fill]) is
+     * unchanged and comes first.
+     */
+    const val PER_ARTIST_SONGS = 3
+
+    /** The radar's releases of the remembered weeks still held ([used] has their ids): their unused songs may top a short list up. */
+    fun earlier(
+        rows: List<ReleaseRadarItem>,
+        used: Set<String>,
+        isHidden: (ReleaseRadarItem) -> Boolean,
+        today: LocalDate,
+    ): List<ReleaseRadarItem> =
+        rows.asSequence()
+            .filter { it.playId.isNotBlank() && it.playId in used && !ReleaseRadarRetention.isExpired(it, today) && !isHidden(it) }
+            .distinctBy { it.playId }
+            .sortedWith(
+                compareByDescending<ReleaseRadarItem> { it.artistId.isNotBlank() }
+                    .thenByDescending { ReleaseRadarRetention.ageAnchor(it) },
+            )
+            .toList()
+
+    /**
+     * Owner 2026-12-23: [chosen] ([fill]'s week, one song per release) topped up to [target] when it is shorter: the next songs of
+     * [pool]'s releases taken in turn, one per release a round (this week's releases first, then the remembered weeks' — their songs
+     * the list never had), with the same rules — never a song of the remembered weeks ([used], by id and [songKey]), none twice, none
+     * disliked — and at most [perArtistSongs] songs per artist in all. Nothing new when [chosen] is empty (last week's list stays).
+     */
+    fun <T> topUp(
+        chosen: List<Pair<ReleaseRadarItem, T>>,
+        pool: List<Pair<ReleaseRadarItem, List<T>>>,
+        used: Set<String>,
+        songId: (T) -> String,
+        songKey: (T) -> String,
+        isDisliked: (T) -> Boolean,
+        target: Int = TARGET,
+        perArtistSongs: Int = PER_ARTIST_SONGS,
+    ): List<Pair<ReleaseRadarItem, T>> {
+        if (chosen.isEmpty() || chosen.size >= target) return chosen
+        val out = ArrayList(chosen)
+        fun artistOf(release: ReleaseRadarItem) = NoRepeatKey.normalizeArtist(release.artist).ifEmpty { "#" + release.playId }
+        val perArtistCount = HashMap<String, Int>()
+        chosen.forEach { (release, _) -> artistOf(release).let { perArtistCount[it] = (perArtistCount[it] ?: 0) + 1 } }
+        val seenIds = chosen.mapTo(HashSet()) { songId(it.second) }
+        val seenKeys = chosen.mapTo(HashSet()) { songKey(it.second) }
+        val queues = pool.distinctBy { it.first.playId }.map { (release, tracks) -> release to ArrayDeque(tracks) }
+        var added = true
+        while (added && out.size < target) {
+            added = false
+            for ((release, queue) in queues) {
+                if (out.size >= target) break
+                val artist = artistOf(release)
+                if ((perArtistCount[artist] ?: 0) >= perArtistSongs) continue
+                while (queue.isNotEmpty()) {
+                    val t = queue.removeFirst()
+                    val id = songId(t)
+                    val key = songKey(t)
+                    if (id.isBlank() || id in used || id in seenIds || key in used || key in seenKeys || isDisliked(t)) continue
+                    seenIds += id
+                    seenKeys += key
+                    perArtistCount[artist] = (perArtistCount[artist] ?: 0) + 1
+                    out += release to t
+                    added = true
+                    break
+                }
+            }
+        }
+        return out
+    }
+
+    /** What a week leaves in the history:    /** What a week leaves in the history: its releases, and its songs by id and by [songKey]. Keys never hold `,` or `;`. */
     fun <T> historyBatch(chosen: List<Pair<ReleaseRadarItem, T>>, songId: (T) -> String, songKey: (T) -> String): List<String> =
         chosen.map { it.first.playId } + chosen.map { songId(it.second) } + chosen.map { songKey(it.second) }
 

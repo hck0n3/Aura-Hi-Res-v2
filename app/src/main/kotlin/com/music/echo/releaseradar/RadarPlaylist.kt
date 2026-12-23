@@ -135,6 +135,12 @@ object RadarPlaylist {
         var failuresInARow = 0
         var networkFailed = false
         suspend fun songsOf(ids: List<String>): List<Song> = ids.mapNotNull { database.getSongById(it) }
+        // Owner 2026-12-23: a remembered week's release tops the list up only with the songs already at hand (no request, rule 7).
+        suspend fun storedTracks(release: ReleaseRadarItem): List<Song> {
+            picks[release.playId]?.takeIf { it.startsWith("S:") }?.substring(2)
+                ?.let { value -> songsOf(value.split(',').filter { it.isNotBlank() }) }?.takeIf { it.isNotEmpty() }?.let { return it }
+            return database.albumWithSongs(release.playId).first()?.songs.orEmpty()
+        }
         suspend fun tracks(release: ReleaseRadarItem): List<Song> {
             val nowMs = System.currentTimeMillis()
             val cached = picks[release.playId]
@@ -176,15 +182,22 @@ object RadarPlaylist {
         }
 
         val songKey: (Song) -> String = { NoRepeatKey.of(it.song.title, it.artists.firstOrNull()?.name) }
+        // Owner 2026-12-23: each release's songs as the walk read them, for the top-up ([RadarPlaylistPlan.topUp]).
+        val read = LinkedHashMap<String, List<Song>>()
         val chosen = try {
             RadarPlaylistPlan.fill(
                 releases = releases,
                 used = used,
-                tracks = { release -> RadarPlaylistPlan.ordered(release.title, tracks(release)) { it.song.title } },
+                tracks = { release -> RadarPlaylistPlan.ordered(release.title, tracks(release)) { it.song.title }.also { read[release.playId] = it } },
                 songId = { it.id },
                 songKey = songKey,
                 isDisliked = { DislikeMatch.isDisliked(disliked, it) },
-            )
+            ).let { week ->
+                val pool = week.map { (release, _) -> release to read[release.playId].orEmpty() } +
+                    RadarPlaylistPlan.earlier(rows, used, { DislikeMatch.isDisliked(disliked, it, dislikedNames) }, now.toLocalDate())
+                        .map { release -> release to RadarPlaylistPlan.ordered(release.title, storedTracks(release)) { it.song.title } }
+                RadarPlaylistPlan.topUp(week, pool, used, { it.id }, songKey, { DislikeMatch.isDisliked(disliked, it) })
+            }
         } catch (e: NoNetwork) {
             Timber.tag(TAG).i("RADAR_LIST no_network releases=%d requests=%d", releases.size, requests)
             null
