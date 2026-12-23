@@ -6,6 +6,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.launch
 import iad1tya.echo.music.ui.newui.auraOnSettingsDeepGround
 import iad1tya.echo.music.ui.component.auraSettingsBarPlate
 import androidx.compose.ui.graphics.Color
@@ -61,6 +65,24 @@ fun LogsScreen(
     var tab by remember { mutableStateOf(LogTab.APP) }
     var reloadTrigger by remember { mutableStateOf(0) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val savedTo = stringResource(R.string.logs_saved_to)
+    val saveFailed = stringResource(R.string.logs_save_failed)
+    // Owner 2026-12-23: «guardarlo en el almacenamiento interno del teléfono» — the same bundle Share sends, as a .txt.
+    // API 29+ writes straight to Downloads (no permission); older phones pick the place in the system's save dialog.
+    var legacyName by remember { mutableStateOf("") }
+    val legacySave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = AppLogger.buildFullShareBundle(context, reason = "saved log")
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
+                }.getOrDefault(false)
+            }
+            Toast.makeText(context, if (ok) savedTo.format(legacyName) else saveFailed, Toast.LENGTH_LONG).show()
+        }
+    }
 
     val logText by produceState(initialValue = "", tab, reloadTrigger) {
         value = withContext(Dispatchers.IO) {
@@ -123,6 +145,21 @@ fun LogsScreen(
                     }
                     IconButton(onClick = { ActionLog.tap(ActionId.LOGS_SHARE); shareAllLogs(context) }, onLongClick = null) {
                         Icon(painterResource(R.drawable.share), contentDescription = stringResource(R.string.share))
+                    }
+                    IconButton(onClick = {
+                        ActionLog.tap(ActionId.LOGS_SAVE)
+                        val name = logFileName()
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { saveAllLogsToDownloads(context, name) }
+                                Toast.makeText(context, if (ok) savedTo.format(name) else saveFailed, Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            legacyName = name
+                            legacySave.launch(name)
+                        }
+                    }, onLongClick = null) {
+                        Icon(painterResource(R.drawable.download), contentDescription = stringResource(R.string.logs_save_phone))
                     }
                 },
                 windowInsets = TopAppBarDefaults.windowInsets,
@@ -261,3 +298,30 @@ private fun shareAllLogs(context: Context) {
         context.startActivity(Intent.createChooser(intent, null))
     }
 }
+
+/** «Aura-registro-2026-12-23_13-40-05.txt»: a new name each time, so a save never overwrites an older log. */
+private fun logFileName(): String =
+    "Aura-registro-" + java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date()) + ".txt"
+
+/** Writes EVERY log type (the bundle Share sends) into the public Downloads folder. API 29+, no permission needed. */
+@androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
+private fun saveAllLogsToDownloads(context: Context, name: String): Boolean = runCatching {
+    val text = AppLogger.buildFullShareBundle(context, reason = "saved log")
+    if (text.isBlank()) return false
+    val resolver = context.contentResolver
+    val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+        put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
+        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+    val written = runCatching { resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null }.getOrDefault(false)
+    if (!written) {
+        resolver.delete(uri, null, null)
+        return false
+    }
+    values.clear()
+    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+    resolver.update(uri, values, null, null)
+    true
+}.getOrDefault(false)

@@ -2,4 +2,7 @@
 <resources>
     <string name="logs_delete_all">Delete all logs</string>
     <string name="logs_delete_confirm">This erases the logs stored on this device. Share them first if you still need them.</string>
+    <string name="logs_save_phone">Save to phone</string>
+    <string name="logs_saved_to">Saved in Downloads: %1$s</string>
+    <string name="logs_save_failed">The log could not be saved</string>
 </resources>
