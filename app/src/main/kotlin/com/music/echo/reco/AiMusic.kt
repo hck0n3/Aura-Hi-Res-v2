@@ -62,6 +62,9 @@ object AiMusic {
     /** Bounded: the music, or the screen, waits for it. What arrives later is stored for the next time. */
     const val WAIT_MS = 2_500L
 
+    /** Where nothing sounds until the answer comes. */
+    const val SILENT_WAIT_MS = 800L
+
     data class Artist(val id: String?, val name: String)
 
     data class Track(val id: String, val artists: List<Artist>)
@@ -80,6 +83,7 @@ object AiMusic {
         private val notes: Map<String, Note>,
         private val ownIds: Set<String>,
         private val ownNames: Set<String>,
+        private val ownNamesWithoutChannel: Set<String> = emptySet(),
     ) {
         private val learned: Set<String> = notes.values
             .filter { it.artistId != null }
@@ -88,7 +92,9 @@ object AiMusic {
             .keys
 
         private fun isOwn(a: Artist): Boolean =
-            if (!a.id.isNullOrBlank()) a.id in ownIds else a.name.trim().lowercase() in ownNames
+            a.name.trim().lowercase().let { name ->
+                if (a.id.isNullOrBlank()) name in ownNames else a.id in ownIds || name in ownNamesWithoutChannel
+            }
 
         fun spares(artists: List<Artist>): Boolean = artists.any(::isOwn)
 
@@ -135,6 +141,9 @@ object AiMusic {
     private var notes: LinkedHashMap<String, Note>? = null
     private var ownIds: Set<String> = emptySet()
     private var ownNames: Set<String> = emptySet()
+
+    /** Saved under an id Aura made up («LA…»: local files, credits with no channel), so only the name can match. */
+    private var ownNamesWithoutChannel: Set<String> = emptySet()
     private var ownReadAt = 0L
 
     @Volatile
@@ -170,6 +179,7 @@ object AiMusic {
                         .database().ownArtists()
                     ownIds = own.mapTo(HashSet()) { it.id }
                     ownNames = own.mapTo(HashSet()) { it.name.trim().lowercase() }
+                    ownNamesWithoutChannel = own.filterNot { it.id.startsWith("UC") }.mapTo(HashSet()) { it.name.trim().lowercase() }
                     ownReadAt = now
                     changed = true
                 } catch (e: CancellationException) {
@@ -185,7 +195,7 @@ object AiMusic {
     }
 
     private fun publish() {
-        latest = Knowledge(listed.orEmpty(), HashMap(notes.orEmpty()), ownIds, ownNames)
+        latest = Knowledge(listed.orEmpty(), HashMap(notes.orEmpty()), ownIds, ownNames, ownNamesWithoutChannel)
     }
 
     /** [knowledge] after asking YouTube about the [tracks] nothing is known of, waiting at most [waitMs]. */

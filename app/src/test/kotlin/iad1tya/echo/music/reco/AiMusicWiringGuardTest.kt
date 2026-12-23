@@ -18,10 +18,15 @@ class AiMusicWiringGuardTest {
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("if (strictNoRepeat && artistLock == null) withoutAiMusic(kept, \"queue\") else kept"))
         assertTrue(service.contains(".let { radio -> withoutAiMusic(radio, \"tap\", TAP_AI_WAIT_MS, laneStatus.items[split - 1].metadata) }"))
-        assertTrue(service.contains("withoutAiMusic(tail, \"radio\", TAP_AI_WAIT_MS"))
+        assertTrue(service.contains("withoutAiMusic(tail, \"radio\", iad1tya.echo.music.reco.AiMusic.SILENT_WAIT_MS"))
         assertTrue(service.contains("val pool = withoutAiMusic("))
         // an AI artist the user plays himself goes on, and the music never stops for it
         assertTrue(service.contains("keepIfNothingLeft = playsAi,"))
+        val filter = service.substringAfter("private suspend fun withoutAiMusic(")
+        assertTrue(filter.indexOf("AiMusic.learn(this, asked, waitMs)") in 0 until filter.indexOf("val playsAi = "))
+        // the filter may wait on the network: a chip reads what is playing after it, or it would remove that song
+        val chip = service.substringAfter("STYLE_GATE chip: nothing keeps the queue's faith").substringBefore("rememberSmartTail(toAppend)")
+        assertTrue(chip.indexOf("gated.orderedByTaste(") in 0 until chip.indexOf("val liveIndex = player.currentMediaItemIndex"))
     }
 
     @Test
@@ -59,6 +64,7 @@ class AiMusicWiringGuardTest {
         val workers = listOf("reco/AutoRecoPlaylistWorker.kt", "reco/WeeklyDiscoveryWorker.kt", "releaseradar/RadarPlaylist.kt")
             .map { Regex("PLAYLIST_ID = \"(\\w+)\"").find(main(it))!!.groupValues[1] }
         for (id in workers) assertTrue(id, dao.contains("'$id'"))
+        assertTrue(dao.contains("NOT LIKE 'LP${iad1tya.echo.music.db.entities.PlaylistEntity.AURA_ID_MARK}%'"))
     }
 
     @Test

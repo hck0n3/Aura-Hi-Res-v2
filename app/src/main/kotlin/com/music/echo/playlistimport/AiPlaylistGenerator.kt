@@ -150,8 +150,8 @@ object AiPlaylistGenerator {
      */
     internal const val GATE_WAIT_MS = 2_500L
 
-    /** Row 2140: on top of [GATE_WAIT_MS]; the search has 20 s in all ([MUSIC_REQUEST_SEARCH_BUDGET_MS]) and its steps may use 19.5. */
-    private const val AI_NOTES_EXTRA_WAIT_MS = 300L
+    /** Row 2140: with the artists already known, the most the search waits for the AI notes; always inside [GATE_WAIT_MS]. */
+    private const val AI_NOTES_WAIT_MS = 1_000L
 
     /**
      * Fila 364 — the network steps of the search stop here (well inside [MUSIC_REQUEST_SEARCH_BUDGET_MS]), so
@@ -1678,7 +1678,8 @@ object AiPlaylistGenerator {
             pinned != null, artistLocked, themeRequest, qualifiers.size, versionsDropped, pool.size,
         )
         // Row 2140: a request for a style or a moment brings no AI-generated music, unless it asks for it or nothing else was found.
-        // YouTube is asked while the genres below are looked up, so the answer comes at most AI_NOTES_EXTRA_WAIT_MS later.
+        // YouTube is asked while the genres below are looked up, inside the same GATE_WAIT_MS: the search has no time to spare.
+        val aiNotesAskedAt = System.nanoTime()
         val leaveAiOut = context != null && !artistLocked && soloArtist == null && !iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)
         if (context != null && leaveAiOut) {
             iad1tya.echo.music.reco.AiMusic.prefetch(context, pool.map { iad1tya.echo.music.reco.AiMusic.track(it) })
@@ -1701,7 +1702,8 @@ object AiPlaylistGenerator {
             )
             if (leaveAiOut) {
                 val human = iad1tya.echo.music.reco.AiMusic.without(
-                    context, pool.toList(), "request", AI_NOTES_EXTRA_WAIT_MS, keepIfNothingLeft = true, spare = { it.id == specificMatchId },
+                    context, pool.toList(), "request", (GATE_WAIT_MS - (System.nanoTime() - aiNotesAskedAt) / 1_000_000L).coerceIn(0L, AI_NOTES_WAIT_MS),
+                    keepIfNothingLeft = true, spare = { it.id == specificMatchId },
                 ) { iad1tya.echo.music.reco.AiMusic.track(it) }
                 pool.clear()
                 pool.addAll(human)

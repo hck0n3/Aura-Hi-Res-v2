@@ -1667,7 +1667,7 @@ interface DatabaseDao {
         UNION
         SELECT a.id, a.name FROM artist a JOIN song_artist_map m ON m.artistId = a.id
         JOIN playlist_song_map pm ON pm.songId = m.songId JOIN playlist p ON p.id = pm.playlistId
-        WHERE (p.isEditable = 1 OR p.bookmarkedAt IS NOT NULL) AND p.id NOT IN ('AURA_AI_RECS', 'AURA_WEEKLY', 'AURA_RADAR')
+        WHERE (p.isEditable = 1 OR p.bookmarkedAt IS NOT NULL) AND p.id NOT IN ('AURA_AI_RECS', 'AURA_WEEKLY', 'AURA_RADAR') AND p.id NOT LIKE 'LPAur%'
         UNION
         SELECT a.id, a.name FROM artist a JOIN album_artist_map am ON am.artistId = a.id JOIN album al ON al.id = am.albumId
         WHERE al.bookmarkedAt IS NOT NULL OR al.likedDate IS NOT NULL OR al.inLibrary IS NOT NULL

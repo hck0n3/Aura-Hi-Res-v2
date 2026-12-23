@@ -22,7 +22,8 @@ class AiMusicTest {
         notes: Map<String, Note> = emptyMap(),
         ownIds: Set<String> = emptySet(),
         ownNames: Set<String> = emptySet(),
-    ) = Knowledge(listed, notes, ownIds, ownNames)
+        ownNamesWithoutChannel: Set<String> = emptySet(),
+    ) = Knowledge(listed, notes, ownIds, ownNames, ownNamesWithoutChannel)
 
     @Test
     fun `a song YouTube marks, or by a listed channel, is AI music`() {
@@ -50,6 +51,8 @@ class AiMusicTest {
         assertFalse(k.isAi(track(1, null to " Mine ")))
         // another channel that took the name is not his artist
         assertTrue(k.isAi(track(9, "UC-ai" to "Mine")))
+        // unless his was saved with no channel (a local file): then only the name can tell
+        assertFalse(known(listed = setOf("UC-ai"), ownNames = setOf("mine"), ownNamesWithoutChannel = setOf("mine")).isAi(track(9, "UC-ai" to "Mine")))
         assertFalse(k.isAi(ArtistItem(id = "UC-mine", title = "Mine", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null)))
     }
 

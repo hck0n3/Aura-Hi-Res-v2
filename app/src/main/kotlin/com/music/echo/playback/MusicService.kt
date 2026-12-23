@@ -7193,7 +7193,7 @@ class MusicService :
                 // Row 2140: the first page of a radio Aura offers (an artist's «y similares»); the song it opens with says whose it is.
                 val split = laneStatus.mediaItemIndex.coerceIn(0, laneStatus.items.size - 1) + 1
                 val tail = laneStatus.items.subList(split, laneStatus.items.size)
-                val kept = withoutAiMusic(tail, "radio", TAP_AI_WAIT_MS, laneStatus.items[split - 1].metadata)
+                val kept = withoutAiMusic(tail, "radio", iad1tya.echo.music.reco.AiMusic.SILENT_WAIT_MS, laneStatus.items[split - 1].metadata)
                 if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
             } else {
                 laneStatus
@@ -7818,8 +7818,6 @@ class MusicService :
                 // Same append semantics as appendSeed in startRadioSeamlessly: recompute the index from the
                 // LIVE player at append time, replace only the tail AFTER the current item (the tail is
                 // radio/autoplay content), and keep the current song playing untouched.
-                val liveIndex = player.currentMediaItemIndex
-                val itemCount = player.mediaItemCount
                 // Order FIRST, then decide (same reason as appendSeed): orderedByTaste() can return EMPTY when
                 // every candidate is hard-disliked, and truncating the tail before knowing that leaves the queue
                 // with nothing after the current track.
@@ -7831,6 +7829,8 @@ class MusicService :
                     return@launch // stale — see [queueGeneration]
                 }
                 if (exactStyle.faithRebuilds != chipFaithRebuilds) return@launch
+                // Row 2140 review: read HERE, after the last suspension (the AI notes may wait on the network), or the song now playing goes.
+                val liveIndex = player.currentMediaItemIndex
                 // Row 2070: what he queued by hand stays, first.
                 replaceableAfter(liveIndex).forEach { player.removeMediaItems(it.first, it.last + 1) }
                 player.addMediaItems(player.mediaItemCount, toAppend)
@@ -8946,11 +8946,14 @@ class MusicService :
         started: iad1tya.echo.music.models.MediaMetadata? = null,
     ): List<MediaItem> {
         val chosen = if (started != null) listOf(started) else listOfNotNull(radioAnchorMetadata, currentMediaMetadata.value)
-        val known = iad1tya.echo.music.reco.AiMusic.knowledge(this)
+        // The songs he chose are asked about too: whether he plays an AI artist is known only after the answers.
+        val asked = chosen.map { iad1tya.echo.music.reco.AiMusic.track(it) } +
+            items.mapNotNull { mi -> mi.metadata?.let { iad1tya.echo.music.reco.AiMusic.track(it) } }
+        val known = iad1tya.echo.music.reco.AiMusic.learn(this, asked, waitMs)
         val playsAi = chosen.any { known.isAi(iad1tya.echo.music.reco.AiMusic.track(it)) }
         val chosenArtists = if (playsAi) chosen.flatMap { it.artists }.mapNotNullTo(HashSet()) { it.id } else emptySet<String>()
         return iad1tya.echo.music.reco.AiMusic.without(
-            this, items, site, waitMs,
+            this, items, site, waitMs = 0L,
             keepIfNothingLeft = playsAi,
             spare = { mi -> mi.metadata?.artists?.any { it.id != null && it.id in chosenArtists } == true },
         ) { mi -> mi.metadata?.let { iad1tya.echo.music.reco.AiMusic.track(it) } }

@@ -448,7 +448,7 @@ internal object AuraTopPicksSource {
     /** Row 2140: a station Aura builds has no AI-generated music. */
     private suspend fun withoutAiMusic(songs: List<SongItem>): List<SongItem> {
         val context = appContext ?: return songs
-        return AiMusic.without(context, songs, "station", keepIfNothingLeft = true) { AiMusic.track(it) }
+        return AiMusic.without(context, songs, "station", AiMusic.SILENT_WAIT_MS, keepIfNothingLeft = true) { AiMusic.track(it) }
     }
 
     private suspend fun moodQueue(pick: AuraTopPickExtra.Mood, title: String, database: MusicDatabase): Queue? = coroutineScope {

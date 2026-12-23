@@ -2079,11 +2079,11 @@ class HomeViewModel @Inject constructor(
     private var shelvesShown = false
 
     private suspend fun load() {
-        runCatching { iad1tya.echo.music.reco.AiMusic.knowledge(context) }
         if (!shelvesShown) {
             quickPicks.subscriptionCount.first { it > 0 }
             shelvesShown = true
         }
+        iad1tya.echo.music.reco.AiMusic.knowledge(context)
         loadRunning.value = true
         try {
             loadFeed()
@@ -2334,7 +2334,8 @@ class HomeViewModel @Inject constructor(
                     sections = (published + nextSections.sections).mapIndexedNotNull { index, section ->
                         val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
                             .let { if (index < published.size) it else it.filterDisliked(dislikedNow) }
-                        if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
+                        // Row 2140 review: a published section keeps its place even when empty (YtmHomeShelves.usedSections are indexes).
+                        if (filteredItems.isEmpty() && (index >= published.size || selectedChip.value != null)) null else section.copy(items = filteredItems)
                     }
                 )
             } finally {
