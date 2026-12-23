@@ -7926,12 +7926,17 @@ class MusicService :
     }
 
     /** Row 2136: the queue playing ended with nothing to go on with. */
-    internal fun noteQueueEndedEmpty() = endedQueueRetry.noteStopped(queueGeneration, android.os.SystemClock.elapsedRealtime())
+    internal fun noteQueueEndedEmpty() {
+        // A Next with nothing ahead asks for songs too, with the music still playing: that is no stop.
+        if (player.playbackState != Player.STATE_ENDED) return
+        endedQueueRetry.noteStopped(queueGeneration, android.os.SystemClock.elapsedRealtime())
+    }
 
     /** Row 2136: the smart queue found nothing at the end of the queue: it looks again after a while, or as soon as the connection is back. */
     internal fun retryEndedQueue() {
         noteQueueEndedEmpty()
         val generation = queueGeneration
+        if (!endedQueueRetry.stopped(generation)) return
         endedQueueRetryJob?.cancel()
         val wait = endedQueueRetry.nextWaitMs()
         if (wait == null || !player.playWhenReady) {
