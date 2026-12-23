@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 2200 (owner 2026-12-23): Ajustes ▸ Registros can save the log as a .txt in the phone's Downloads, next to
+ * Registry row 2205 (owner 2026-12-23): Ajustes ▸ Registros can save the log as a .txt in the phone's Downloads, next to
  * Share, with the same bundle Share sends, and Share/Copy stay.
  */
 class LogsSaveToPhoneGuardTest {
