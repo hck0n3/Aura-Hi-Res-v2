@@ -10326,8 +10326,8 @@ class MusicService :
     /** When [pendingExternalShuffle] was armed, so a request that never lands cannot fire much later. */
     @Volatile private var pendingExternalShuffleAt = 0L
 
-    /** Row 2192: the external queue being adopted follows the song it starts on, not its whole list. */
-    private var externalFollowsSong = false
+    /** Row 2192: the singer the external queue being adopted follows; null = its whole list, as before. */
+    private var externalFollowsSinger: String? = null
 
     /** Landing signature of the external queue being adopted — see [adoptExternalQueue]. */
     @Volatile private var externalExpectedCount = 0
@@ -10408,8 +10408,8 @@ class MusicService :
         items: List<MediaItem> = emptyList(),
         startIndex: Int = 0,
         queuedKeys: List<String>? = null,
-        /** Row 2192: the list was started from one song of a search (tapped, or named by voice): the queue follows that song's singer. */
-        followsSong: Boolean = false,
+        /** Row 2192: the queue was started from one song of a search (tapped, or named by voice) and follows this singer of it. */
+        followsSinger: String? = null,
     ) {
         // 🔴 REPORTE DEL DUEÑO (2026-09-17, Android Auto): *"me meto a un playlist o álbum y empiezo a
         // reproducir, y de la nada después de la canción que selecciono me pone otra cosa […] si el
@@ -10477,7 +10477,12 @@ class MusicService :
         // queue vs an 80-song playlist measured earlier) the list could never finish, so the handoff to the
         // infinite radio never fired and the queue just re-shuffled what was already heard.
         // Zero = unknown until the items land; onTimelineChanged fills it in.
-        externalFollowsSong = followsSong
+        externalFollowsSinger = followsSinger
+        // As a song tapped in the app: a mood left on at Home does not steer it.
+        if (followsSinger != null) {
+            activeMoodParams = null
+            activeMoodTitle = null
+        }
         contextCoverageId = contextId
         smartMixCoverageJob?.cancel()
         contextCoverageSize = 0
@@ -10557,9 +10562,10 @@ class MusicService :
                 radioSeedTitle = null
                 // Row 2192: as a tapped song's queue in the app: anchored on that song, its singer's songs first. Posted: the player is
                 // still telling its listeners about this change.
-                if (externalFollowsSong) {
-                    externalFollowsSong = false
+                externalFollowsSinger?.let { singer ->
+                    externalFollowsSinger = null
                     val song = player.currentMediaItem?.metadata?.takeIf { !it.id.isLocalMediaId() }
+                        ?.let { m -> m.copy(artists = m.artists.sortedByDescending { it.name == singer }) }
                     if (song != null) {
                         radioSeedPool = emptyList()
                         radioAnchorId = song.id

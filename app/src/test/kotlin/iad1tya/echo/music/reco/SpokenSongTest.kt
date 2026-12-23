@@ -7,36 +7,64 @@ import org.junit.Test
 /** Row 2192: which search result a voice request names, and the queue it starts. */
 class SpokenSongTest {
     private val songs = listOf(
-        "Mi Dios (con Marcos Witt)" to listOf("Otro Cantante"),
+        "Mi Dios" to listOf("Otro Cantante", "Marcos Witt"),
         "Tu Fidelidad" to listOf("Marcos Witt"),
         "Renuévame" to listOf("Marcos Witt"),
         "Puerto de la Paz" to listOf("Jose \"Papo\" Rivera"),
         "Renuévame" to listOf("Coro Kids"),
-        "Salsa Cristiana" to listOf("Varios"),
         "Te Alabo" to listOf("Funky"),
-        "Funky Music" to listOf("DJ"),
+        "Tu Amor Es Mi Canción" to listOf("Salsa Cristiana"),
+        "Fiesta" to listOf("Grupo La Cumbia"),
+        "Música Para Dormir" to listOf("Musica Relajante"),
+        "Dios" to listOf("RAP CRISTIANO"),
+        "Amor" to listOf("Juan Gabriel"),
+        "Amor Eterno" to listOf("Juan Gabriel"),
+        "Hello" to listOf("Adele"),
+        "Ular Berbisa" to listOf("Hello"),
+        "Sin Ti" to listOf("Redimi2"),
+        "Ahora" to listOf("Alex Zurdo"),
+        "Rosas" to listOf("La Oreja de Van Gogh"),
     )
 
-    private fun said(query: String) = SpokenSong.indexOf(query, songs, { it.first }, { it.second })
+    private fun said(query: String, from: List<Pair<String, List<String>>> = songs) = SpokenSong.find(query, from, { it.first }, { it.second })
 
     @Test
     fun `a singer, a song or both are found`() {
-        assertEquals(1, said("Marcos Witt"))
-        assertEquals(1, said("pon canciones de marcos witt"))
-        assertEquals(2, said("Renuévame de Marcos Witt"))
-        assertEquals(2, said("renuevame"))
-        assertEquals(3, said("Papo Rivera"))
-        assertEquals(3, said("puerto de la paz"))
-        assertEquals(6, said("Funky"))
+        mapOf(
+            "Marcos Witt" to 1, "pon canciones de marcos witt" to 1, "lo mejor de Marcos Witt" to 1, "quiero escuchar a Marcos Witt" to 1,
+            "mix de Marcos Witt en vivo" to 1, "música cristiana de Marcos Witt" to 1, "best of Marcos Witt" to 1,
+            "Renuévame de Marcos Witt" to 2, "renuevame" to 2, "Papo Rivera" to 3, "puerto de la paz" to 3, "Funky" to 5,
+            "Amor Eterno Juan Gabriel" to 11, "La Oreja de Van Gogh" to 16,
+        ).forEach { (query, at) -> assertEquals(query, at, said(query)?.index) }
     }
 
     @Test
-    fun `a genre or a mood names nobody`() {
-        listOf("salsa cristiana", "música para correr", "música", "algo alegre", "").forEach { assertNull(it, said(it)) }
+    fun `a genre or a mood names nobody, even when a singer is called that`() {
+        listOf(
+            "salsa cristiana", "cumbia", "rap cristiano", "música relajante", "música para dormir", "música para correr", "música", "algo alegre",
+            "música de los 80", "",
+        ).forEach { assertNull(it, said(it)) }
     }
 
     @Test
-    fun `the queue is that song and its singer's others, nobody else's`() {
-        assertEquals(listOf("Renuévame", "Tu Fidelidad"), SpokenSong.queueFrom(2, songs) { it.second }.map { it.first })
+    fun `the search's first answer wins between a title and a singer of the same name`() {
+        assertEquals(12, said("Hello")?.index)
+    }
+
+    @Test
+    fun `the singer named is the one followed, also as a guest`() {
+        assertEquals(SpokenSong.Named(0, "Marcos Witt"), said("Marcos Witt", songs.take(1)))
+        assertEquals(SpokenSong.Named(0, "Marcos Witt"), said("Mi Dios Marcos Witt"))
+    }
+
+    @Test
+    fun `two singers give the song they share, else the first said`() {
+        assertEquals("Alex Zurdo", said("Alex Zurdo y Redimi2")?.singer)
+        assertEquals(songs.size, said("Alex Zurdo y Redimi2", songs + ("Juntos" to listOf("Redimi2", "Alex Zurdo")))?.index)
+    }
+
+    @Test
+    fun `with nothing more to ask for, the queue is that song and its singer's others`() {
+        assertEquals(listOf("Renuévame", "Mi Dios", "Tu Fidelidad"), SpokenSong.queueFrom(2, "Marcos Witt", songs) { it.second }.map { it.first })
     }
 }

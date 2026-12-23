@@ -705,7 +705,7 @@ constructor(
             // EMPTY — a list that never played would own the live context. Now only a successful, non-empty
             // resolution adopts, and it carries a LANDING SIGNATURE (count + first id) so onTimelineChanged
             // can tell THIS queue's arrival apart from any other timeline change in the arm window.
-            var followsSong = false
+            var followsSinger: String? = null
             val resolved = when (path.firstOrNull()) {
                 MusicService.SONG -> {
                     val songId = path.getOrNull(1) ?: return@future defaultResult
@@ -903,21 +903,29 @@ constructor(
                     val targetIndex = searchResults.indexOfFirst { it.id == songId }
 
                     // Row 2192: a song tapped, or one (or a singer) named by voice, starts the queue of that singer, as on the phone.
-                    val start = targetIndex.takeIf { it >= 0 } ?: iad1tya.echo.music.reco.SpokenSong.indexOf(
-                        searchQuery, searchResults, { it.song.title }, { song -> song.artists.map { it.name } },
-                    )
-                    if (start != null && !searchResults[start].song.isLocal) {
-                        followsSong = true
-                        return@run MediaItemsWithStartPosition(
-                            iad1tya.echo.music.reco.SpokenSong.queueFrom(start, searchResults) { song -> song.artists.map { it.name } }.map { it.toMediaItem() },
-                            0,
-                            C.TIME_UNSET,
-                        )
+                    val singersOf = { song: Song -> song.artists.map { it.name } }
+                    val named = if (targetIndex >= 0) {
+                        iad1tya.echo.music.reco.SpokenSong.Named(targetIndex, singersOf(searchResults[targetIndex]).firstOrNull())
+                    } else {
+                        iad1tya.echo.music.reco.SpokenSong.find(searchQuery, searchResults, { it.song.title }, singersOf)
+                    }
+                    if (named != null) {
+                        val song = searchResults[named.index]
+                        // Only that song: the singer's others land right after it, each judged (heard, faith, dislikes). Where nothing
+                        // more can be asked for, the singer's songs of this list.
+                        val more = named.singer != null && !song.song.isLocal && ::service.isInitialized && service.canLandSeedArtistSongs()
+                        if (more) followsSinger = named.singer
+                        val queue = if (more) {
+                            listOf(song)
+                        } else {
+                            iad1tya.echo.music.reco.SpokenSong.queueFrom(named.index, named.singer, searchResults, singersOf)
+                        }
+                        if (more || queue.size > 1) return@run MediaItemsWithStartPosition(queue.map { it.toMediaItem() }, 0, C.TIME_UNSET)
                     }
 
                     MediaItemsWithStartPosition(
                         searchResults.map { it.toMediaItem() },
-                        if (targetIndex >= 0) targetIndex else 0,
+                        named?.index ?: 0,
                         C.TIME_UNSET
                     )
                 }
@@ -950,7 +958,7 @@ constructor(
                     items = resolved.mediaItems,
                     startIndex = resolved.startIndex,
                     queuedKeys = queuedKeys,
-                    followsSong = followsSong,
+                    followsSinger = followsSinger,
                 )
             }
             // Review P2: the grant given when the selection arrived (onControllerSelectedItem) can expire while a slow branch

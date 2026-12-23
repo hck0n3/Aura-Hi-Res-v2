@@ -17,12 +17,15 @@ import iad1tya.echo.music.reco.MusicStyle
 import iad1tya.echo.music.reco.SeedArtistFirst
 import iad1tya.echo.music.reco.SeedArtistStudy
 import iad1tya.echo.music.reco.SeedSongFaith
+import iad1tya.echo.music.utils.AppleMusicArtistPage
 import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
+import iad1tya.echo.music.utils.iTunesDiscography
 import iad1tya.echo.music.utils.privacySafeSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,7 +38,16 @@ private const val ENOUGH = 40
 /** How long the songs wait for a crossfade that already holds a copy of the queue (as the reserve batch does). */
 private const val FADE_WAIT_MS = 10 * 60_000L
 
-private const val STUDY_WAIT_MS = 10_000L
+// Row 2192: how long the singer's songs wait for the page, the rest of the study and iTunes' albums; then what is known decides.
+private const val PAGE_WAIT_MS = 3_000L
+private const val STUDY_WAIT_MS = 3_000L
+private const val ALBUMS_WAIT_MS = 4_000L
+
+/** Row 2192: whether [landSeedArtistSongs] can ask for a singer's songs now: online, no Data Saver, «keep the style» and autoplay on. */
+internal suspend fun MusicService.canLandSeedArtistSongs(): Boolean = keepGenreLaneHint && isNetworkConnected.value &&
+    !PlaybackOfflineSession.isActive && withContext(Dispatchers.IO) {
+        !dataStore.get(DataSaverEnabledKey, false) && dataStore.get(iad1tya.echo.music.constants.AutoLoadMoreKey, true)
+    }
 
 /** Whether [artist] is the one the queue was started from (one tapped song), so skipping one of their songs only asks for another. */
 internal fun MusicService.isSeedArtist(artist: MediaMetadata.Artist?): Boolean {
@@ -52,15 +64,16 @@ internal fun MusicService.isSeedArtist(artist: MediaMetadata.Artist?): Boolean {
  */
 internal suspend fun MusicService.landSeedArtistSongs(chosen: MediaMetadata, generation: Int) {
     fun stillHere() = queueGeneration == generation && !exactStyle.chipSteered && activeMoodParams == null
-    if (!stillHere()) return
+    if (!stillHere() || runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)) return
     val anchor = withContext(Dispatchers.IO) { withSingerChannel(chosen) }
     val browseId = anchor.artists.firstOrNull()?.id?.takeIf { it.startsWith("UC") } ?: return
     if (!stillHere()) return
     if (anchor !== chosen && radioAnchorId == chosen.id) radioAnchorMetadata = anchor
-    // The study says the singer's faith and leaves their page read; nothing audible waits here.
-    startSeedArtistStudy(anchor, emptyList(), collection = false, generation = generation)
-    withTimeoutOrNull(STUDY_WAIT_MS) { exactStyle.seedStudy?.join() }
+    // The study says the singer's faith and reads their page, which the songs come from too; the rest of it runs next to them.
+    val study = startSeedArtistStudy(anchor, emptyList(), collection = false, generation = generation)
+    withTimeoutOrNull(PAGE_WAIT_MS) { while (study?.isActive == true && exactStyle.seedArtistPage == null) delay(100) }
     val songs = withContext(Dispatchers.IO) { seedArtistSongs(browseId, generation) }
+    withTimeoutOrNull(STUDY_WAIT_MS) { study?.join() }
     if (songs.isEmpty() || !stillHere()) return
     val faith = withContext(Dispatchers.IO) { seedFaithRule(anchor, songs) }
     val hideVideos = withContext(Dispatchers.IO) { dataStore.get(HideVideoSongsKey, false) }
@@ -141,10 +154,25 @@ private suspend fun MusicService.withSingerChannel(chosen: MediaMetadata): Media
     return anchorWithArtistIds(iad1tya.echo.music.utils.ArtistCreditRepair.credited(chosen, full), full)
 }
 
+/** Row 2192: the albums iTunes knows of a singer, asked for once per singer while the app is open. Guarded by itself. */
+private val seedAlbums = LinkedHashMap<String, List<SeedSongFaith.Album>>()
+
+private const val SEED_ALBUMS_KEPT = 40
+
+private suspend fun albumsOf(singer: String): List<SeedSongFaith.Album> {
+    synchronized(seedAlbums) { seedAlbums[singer] }?.let { return it }
+    val answer = AppleMusicArtistPage.inItunesTurn { iTunesDiscography.fetchAlbumMetaOrNull(singer) } ?: return emptyList()
+    val albums = answer.map { SeedSongFaith.Album(it.title, it.primaryGenre, it.releaseDate) }
+    synchronized(seedAlbums) {
+        seedAlbums[singer] = albums
+        if (seedAlbums.size > SEED_ALBUMS_KEPT) seedAlbums.remove(seedAlbums.keys.first())
+    }
+    return albums
+}
+
 /**
- * Row 2192 — which songs of the singer keep this queue's faith ([SeedSongFaith]): the user's correction decides it, else what the queue
- * already knows, else the song he chose and its singer. iTunes is asked for the singer's albums at most once, never for a singer who is
- * Christian without a secular past. IO.
+ * Row 2192 — which songs of the singer keep this queue's faith ([SeedSongFaith]). iTunes is asked for the singer's albums at most once,
+ * never for a singer who is Christian without a secular past, and never waited for longer than [ALBUMS_WAIT_MS] (then unknown). IO.
  */
 private suspend fun MusicService.seedFaithRule(anchor: MediaMetadata, songs: List<SongItem>): (MediaMetadata) -> Boolean {
     val service = this
@@ -152,21 +180,30 @@ private suspend fun MusicService.seedFaithRule(anchor: MediaMetadata, songs: Lis
     val genres = runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(service) }.getOrDefault(emptyMap())
     val tags = runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
     val sources = ArtistFaith.stored(service, genres)
-    val voted = ArtistFaith.of(sources, tags, singer.name)
-    val ownWords = SeedArtistStudy.ownWordsChristian(listOfNotNull(anchor.title, anchor.album?.title).joinToString(" "))
-    val queueChristian = exactStyle.faithOverride ?: if (ownWords) true else exactStyle.seedFaith ?: voted
-    if (queueChristian == null) return { true }
+    val evidence = ArtistFaith.evidence(sources, tags, singer.name)
+    val voted = ArtistFaith.vote(evidence)
     val secularPast = SeedSongFaith.secularPast(exactStyle.seedArtistPage?.takeIf { it.first == singer.id }?.second?.description)
-    val albums = if ((voted == true && queueChristian && !secularPast) || !queueExternalSourcesHint) {
+    val albums = if ((voted == true && !secularPast) || !queueExternalSourcesHint) {
         emptyList()
     } else {
-        iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMetaOrNull(singer.name).orEmpty().map { it.title to it.primaryGenre }
+        // In the service's scope: an answer that comes late still serves the singer's next queue.
+        val asked = scope.async(Dispatchers.IO) { runCatching { albumsOf(singer.name) }.getOrDefault(emptyList()) }
+        withTimeoutOrNull(ALBUMS_WAIT_MS) { asked.await() }.orEmpty()
     }
-    val rule = SeedSongFaith(queueChristian, voted == true, secularPast, albums)
+    val rule = SeedSongFaith(
+        corrected = exactStyle.faithOverride,
+        queueFaith = exactStyle.seedFaith,
+        voted = voted,
+        hintOnly = ArtistFaith.onlyHints(evidence),
+        chosenTitle = anchor.title,
+        chosenAlbum = anchor.album?.title,
+        secularPast = secularPast,
+        albums = albums,
+    )
     // A guest's faith counts only when proven: an ordinary iTunes genre is a hint (row 1720).
     val guests = songs.flatMap { it.artists }.map { it.name }.distinct().associateWith { name ->
-        val evidence = ArtistFaith.evidence(sources, tags, name)
-        ArtistFaith.vote(evidence).takeIf { it == true || !ArtistFaith.onlyHints(evidence) }
+        val theirs = ArtistFaith.evidence(sources, tags, name)
+        ArtistFaith.vote(theirs).takeIf { it == true || !ArtistFaith.onlyHints(theirs) }
     }
     return { m -> rule.fits(m.title, m.album?.title, m.artists.filter { it.id != singer.id && it.name != singer.name }.map { guests[it.name] }) }
 }
