@@ -349,7 +349,7 @@ internal suspend fun MusicService.ownFileSingerSongs(name: String, playing: Medi
             ?.filter { mi -> channel != null || mi.metadata?.artists?.firstOrNull()?.name?.let { RelatedRelevance.fold(it) } == key }
     }?.also {
         // Without the singer's page, or with nothing in it, the answer may be a failed search: not kept.
-        if (it.isNotEmpty() && (key in state.channels || key in state.pages)) {
+        if (it.isNotEmpty() && (state.channels.containsKey(key) || state.pages.containsKey(key))) {
             state.catalogue = key to it
             state.catalogueAt = System.currentTimeMillis()
         }
