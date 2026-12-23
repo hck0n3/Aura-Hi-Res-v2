@@ -699,3 +699,21 @@ files **are** redistributable with the rest of the repository as long as the not
 Licence declared in its POM: The Apache Software License, Version 2.0; the AAR carries its own `LICENSE` and
 `THIRD_PARTY_NOTICE.txt`. Plain Maven, not Google Play services: the FOSS flavour keeps working. Runs the two models above
 (`sound/SoundModels.kt`). It ships no 32-bit x86 library, so the x86 build never analyses (the rest of the app is unaffected).
+
+---
+
+## AI artist list — `app/src/main/assets/ai_artists.txt` (registry row 2140)
+
+YouTube channel ids of artists that publish AI-generated music, compiled by `scripts/update_ai_artists.py` from three public
+lists (modified: ids only, filtered and merged; no names are shipped):
+
+| Source | Licence |
+| --- | --- |
+| [Soul Over AI](https://souloverai.com) ([xoundbyte/soul-over-ai](https://github.com/xoundbyte/soul-over-ai)) — data provided by Soul Over AI | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [mankidev/aimusic-blocklist](https://github.com/mankidev/aimusic-blocklist), Copyright (c) 2026 mankidev | MIT |
+| [CennoxX/spotify-ai-blocker](https://github.com/CennoxX/spotify-ai-blocker), Copyright (c) 2026 CennoxX (includes entries of [loved.music](https://loved.music), CC BY 4.0, and of eye-wave/spotify-ai-blocklist, GPL-3.0) | MIT |
+
+MIT License text: as reproduced for the sound models above.
+
+The idea of reading YouTube's own note through the WEB client comes from the documentation of
+[CappyT/ammit](https://github.com/CappyT/ammit); no code or list of it is copied.

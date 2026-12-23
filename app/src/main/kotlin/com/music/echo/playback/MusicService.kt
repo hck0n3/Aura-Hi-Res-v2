@@ -7186,6 +7186,7 @@ class MusicService :
                             if (c.size != radio.size) Timber.tag(TAG).i("QUEUE_ARTIST_CAP playQueue dropped=%d of %d", radio.size - c.size, radio.size)
                         }
                     }
+                    .let { radio -> withoutAiMusic(radio, "tap", TAP_AI_WAIT_MS) }
                 if (kept.isEmpty() && tail.isNotEmpty()) heardFilterEmptiedGeneration = myGeneration
                 if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
             } else {
@@ -8199,7 +8200,8 @@ class MusicService :
             if (longMixes > 0) Timber.tag(TAG).i("QUEUE_LONG_MIX dropped=%d", longMixes)
             val kept = iad1tya.echo.music.reco.LiveVersion.keep(liveMode, all) { it.isLiveRecording() }
             if (kept.size != all.size) Timber.tag(TAG).i("QUEUE_LIVE mode=%s dropped=%d", liveMode, all.size - kept.size)
-            kept
+            // Row 2140: only what the queue chooses by itself; a page of a list the user chose, or of the artist he asked for, stays.
+            if (strictNoRepeat && artistLock == null) withoutAiMusic(kept, "queue") else kept
         }
         val p = tasteProfile() // may be null (no taste yet) → pure relatedness order, still recency/dislike-filtered
         // Row 1219: «Conocidas · Descubrir» only orders the smart queue's own batches (strict), never a page already ordered by
@@ -8926,6 +8928,27 @@ class MusicService :
             runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
         }
 
+    /**
+     * Row 2140 (owner 2026-12-23: «que no salga tanta música hecha con IA»): [items] without AI-generated music
+     * ([iad1tya.echo.music.reco.AiMusic]). While the user himself plays an AI artist, that artist stays, and a batch with nothing
+     * else comes back as it was, so the music never stops.
+     */
+    private suspend fun withoutAiMusic(
+        items: List<MediaItem>,
+        site: String,
+        waitMs: Long = iad1tya.echo.music.reco.AiMusic.WAIT_MS,
+    ): List<MediaItem> {
+        val chosen = listOfNotNull(radioAnchorMetadata, currentMediaMetadata.value)
+        val known = iad1tya.echo.music.reco.AiMusic.knowledge(this)
+        val playsAi = chosen.any { known.isAi(iad1tya.echo.music.reco.AiMusic.track(it)) }
+        val chosenArtists = if (playsAi) chosen.flatMap { it.artists }.mapNotNullTo(HashSet()) { it.id } else emptySet<String>()
+        return iad1tya.echo.music.reco.AiMusic.without(
+            this, items, site, waitMs,
+            keepIfNothingLeft = playsAi,
+            spare = { mi -> mi.metadata?.artists?.any { it.id != null && it.id in chosenArtists } == true },
+        ) { mi -> mi.metadata?.let { iad1tya.echo.music.reco.AiMusic.track(it) } }
+    }
+
     /** Row 721: the «Menos de esto» marks of [m] (the song, or its artist by id or name), as orderedByTaste reads them. */
     private fun softMarked(
         m: iad1tya.echo.music.models.MediaMetadata,
@@ -9142,7 +9165,7 @@ class MusicService :
         // Owner 2026-12-16 (Elvis Crespo → música cristiana, row 309): with the queue's seed known secular, a song proven Christian
         // ([faithMismatchIds]: proven evidence only, never a name) is not offered here either.
         val offFaith = if (exactStyle.seedFaith == false) faithMismatchIds(items) else emptySet<String>()
-        val pool = if (offFaith.isEmpty()) items else items.filter { it.mediaId !in offFaith }
+        val pool = withoutAiMusic(if (offFaith.isEmpty()) items else items.filter { it.mediaId !in offFaith }, "related")
         return runCatching {
             fun entry(m: iad1tya.echo.music.models.MediaMetadata) =
                 iad1tya.echo.music.reco.SuggestionFit.Entry(m.title, m.artists.map { it.name }, m.album?.title)
@@ -16406,6 +16429,9 @@ class MusicService :
          *    very items (resumeAfterSeed) — skips the wait entirely.
          */
         internal const val ENRICH_BEFORE_SCORE_MS = 1500L
+
+        /** Row 2140: a tapped song's own radio waits this long for YouTube's AI notes; a note that comes later is stored. */
+        private const val TAP_AI_WAIT_MS = 1_500L
 
         /**
          * Row 1218: how long a burst of like / dislike / «Menos de esto» taps waits before the upcoming smart songs are re-ranked

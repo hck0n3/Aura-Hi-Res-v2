@@ -1836,9 +1836,10 @@ class HomeViewModel @Inject constructor(
     private fun List<com.music.innertube.models.YTItem>.filterDisliked(
         d: iad1tya.echo.music.dislike.DislikeStore.Disliked,
     ): List<com.music.innertube.models.YTItem> {
-        if (d.isEmpty) return this
+        // Row 2140: Home offers no artist, album or song already known to be AI-generated (no request here).
+        val aiMusic = iad1tya.echo.music.reco.AiMusic.current()
         return filterNot { item ->
-            when (item) {
+            aiMusic.isAi(item) || when (item) {
                 is com.music.innertube.models.SongItem ->
                     d.songDisliked(item.id, item.title, item.artists.firstOrNull()?.name) || item.artists.any { it.id != null && it.id in d.artists }
                 is com.music.innertube.models.AlbumItem ->
@@ -2061,6 +2062,7 @@ class HomeViewModel @Inject constructor(
     private var shelvesShown = false
 
     private suspend fun load() {
+        runCatching { iad1tya.echo.music.reco.AiMusic.knowledge(context) }
         if (!shelvesShown) {
             quickPicks.subscriptionCount.first { it > 0 }
             shelvesShown = true

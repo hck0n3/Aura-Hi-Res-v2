@@ -292,6 +292,7 @@ class DiscoveryViewModel @Inject constructor(
             }.awaitAll()
         }.filterNotNull().distinctBy { it.song.id }
             .filterNot { iad1tya.echo.music.dislike.DislikeMatch.byDislikedArtist(disliked, it.song, hidden) }
+            .let { all -> iad1tya.echo.music.reco.AiMusic.without(context, all, "similar") { iad1tya.echo.music.reco.AiMusic.track(it.song) } }
         Timber.tag(TAG).i("SIMILAR seeds=%d candidates=%d shown=%d", seeds.size, picked.size, found.size)
         // Each artist keeps the sub-genre, language and faith of the artist it came from, else the language(s) and faith of the
         // user's taste, as Inicio's «Mix diario» (rows 1412 and 1430). Stored knowledge only; unknown is never held against one,

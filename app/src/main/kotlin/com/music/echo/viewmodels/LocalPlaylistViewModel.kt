@@ -769,8 +769,11 @@ constructor(
         val excluded = songIds.toHashSet() + sessionAddedIds + dismissedSuggestions.value + rejectedBefore
         // «No me gusta»: one snapshot per computation; a disliked song, artist or album is never suggested (any layer).
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song)
-        fun isDisliked(item: SongItem) =
+        // Row 2140: what is already known to be AI-generated is never suggested; the songs of the network are asked about as they come.
+        var aiMusic = iad1tya.echo.music.reco.AiMusic.knowledge(context)
+        fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song) ||
+            aiMusic.isAi(iad1tya.echo.music.reco.AiMusic.track(song))
+        fun isDisliked(item: SongItem) = aiMusic.isAi(item) ||
             iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
 
         // 1. Stride-sampled seeds, rotated by the refresh nonce.
@@ -795,6 +798,11 @@ constructor(
         // local pool can't fill [limit] by itself — per-add recomputes are pure-local + cache.
         // Fetches run in parallel and fail soft (offline-safe).
         val allowNetwork = forceNetwork ?: (isRefresh || localPoolSize < limit)
+        if (allowNetwork) {
+            val rows = localBySeed.maxOfOrNull { it.second.size } ?: 0
+            val inTurn = (0 until rows).flatMap { j -> localBySeed.mapNotNull { it.second.getOrNull(j) } }.filter { it.id !in excluded }
+            aiMusic = iad1tya.echo.music.reco.AiMusic.learn(context, inTurn.map { iad1tya.echo.music.reco.AiMusic.track(it) })
+        }
         val onlineSeeds = seedSongs.take(3)
         // HARD per-tap network bound: at most 3 related-fetch attempts per compute, SHARED between
         // this base layer and the expansion pass in step 6 (cache hits are free and don't count).
@@ -1206,6 +1214,7 @@ constructor(
                 }
                 val suggestions = if (k > 0) {
                     runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k, hideVideos) }.getOrDefault(emptyList())
+                        .let { found -> iad1tya.echo.music.reco.AiMusic.without(context, found, "smart_mix") { mi -> mi.metadata?.let { iad1tya.echo.music.reco.AiMusic.track(it) } } }
                 } else {
                     emptyList()
                 }
@@ -1255,8 +1264,13 @@ constructor(
         val waited = pendingFirstLoad?.let { job ->
             withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) { runCatching { job.await() }.getOrNull() }
         }
+        // Row 2140: a mix brings no AI-generated music.
+        val suggested = iad1tya.echo.music.reco.AiMusic.without(context, waited ?: sheetSuggestedSongs.value, "smart_mix") {
+            iad1tya.echo.music.reco.AiMusic.track(it)
+        }
+        val aiMusic = iad1tya.echo.music.reco.AiMusic.knowledge(context)
         val local = iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions(
-            candidates = waited ?: sheetSuggestedSongs.value,
+            candidates = suggested,
             limit = limit,
             id = { it.id },
             excludedIds = excluded,
@@ -1312,7 +1326,7 @@ constructor(
                     database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null || it.totalPlayTime > 0 } == true
                 },
                 isDisliked = { item ->
-                    iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
+                    aiMusic.isAi(item) || iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
                 },
                 isUnavailable = unavailable,
                 isHidden = { item -> hideVideos && item.toMediaMetadata().isVideoSong },
@@ -1363,7 +1377,9 @@ constructor(
         val endpoint = next?.relatedEndpoint
         val related = endpoint?.let { YouTube.related(it).getOrNull() }
         val fromRelated = related?.songs.orEmpty()
-        val items = (fromNext + fromRelated).distinctBy { it.id }
+        val items = iad1tya.echo.music.reco.AiMusic.without(context, (fromNext + fromRelated).distinctBy { it.id }, "suggestions", waitMs = 1_500L) {
+            iad1tya.echo.music.reco.AiMusic.track(it)
+        }
         // Only a complete answer is kept: a failed call (offline) must be retried later, not remembered as empty.
         if (next != null && (endpoint == null || related != null)) RelatedSeedMemo.put(seedId, items)
         return items

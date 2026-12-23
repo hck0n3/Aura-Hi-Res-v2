@@ -71,6 +71,8 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.Locale
 
+data class OwnArtist(val id: String, val name: String)
+
 @Dao
 @RewriteQueriesToDropUnusedColumns
 interface DatabaseDao {
@@ -1654,6 +1656,17 @@ interface DatabaseDao {
         """,
     )
     suspend fun weeklyKnownSongIds(): List<String>
+
+    /** Row 2140: the artists the user follows, or has a liked or library song of ([iad1tya.echo.music.reco.AiMusic]). */
+    @Query(
+        """
+        SELECT id, name FROM artist WHERE followedByUserAt IS NOT NULL
+        UNION
+        SELECT a.id, a.name FROM artist a JOIN song_artist_map m ON m.artistId = a.id JOIN song s ON s.id = m.songId
+        WHERE s.liked = 1 OR s.inLibrary IS NOT NULL
+        """,
+    )
+    suspend fun ownArtists(): List<OwnArtist>
 
     /** Distinct song ids ever played, newest first. Id-only on purpose: no relations are materialised. */
     @Query("SELECT songId FROM event GROUP BY songId ORDER BY MAX(id) DESC LIMIT :limit")

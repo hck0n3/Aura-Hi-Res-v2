@@ -280,7 +280,8 @@ class AutoRecoPlaylistWorker(
             }
         }
         val resolved = ArrayList<MediaMetadata>(TARGET_SONGS)
-        for (metadata in candidates) {
+        // Row 2140: a recommendation is never AI-generated music.
+        for (metadata in AiMusic.without(context, candidates, "daily", WORKER_AI_WAIT_MS) { AiMusic.track(it) }) {
             if (resolved.size >= TARGET_SONGS) break
             resolved += metadata
         }
@@ -374,7 +375,7 @@ class AutoRecoPlaylistWorker(
             val fit = fitOf(seed)
             val related = runCatching {
                 YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.items
-            }.getOrNull().orEmpty()
+            }.getOrNull().orEmpty().let { items -> AiMusic.without(context, items, "daily", WORKER_AI_WAIT_MS) { AiMusic.track(it) } }
             for (item in related) {
                 if (item.id in excludeIds) continue
                 if (disliked.songDisliked(item.id, item.title, item.artists.firstOrNull()?.name) || item.artists.any { it.id != null && it.id in disliked.artists }) continue
@@ -414,6 +415,9 @@ class AutoRecoPlaylistWorker(
         const val PLAYLIST_ID = "AURA_AI_RECS"
 
         /** Display name (the entity's name is re-asserted on every refresh). */
+        /** Nobody waits for this worker: YouTube's notes of a whole answer have time to come. */
+        private const val WORKER_AI_WAIT_MS = 20_000L
+
         const val PLAYLIST_NAME = "Recomendado para ti (IA)"
 
         /** Size of the rebuilt playlist. */

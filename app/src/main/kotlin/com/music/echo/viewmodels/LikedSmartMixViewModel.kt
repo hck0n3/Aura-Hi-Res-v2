@@ -23,6 +23,7 @@ import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.NoRepeatKey
 import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SmartMixWeave
+import iad1tya.echo.music.reco.AiMusic
 import iad1tya.echo.music.reco.GenreCache
 import iad1tya.echo.music.reco.SuggestionFit
 import iad1tya.echo.music.reco.SuggestionMemory
@@ -94,7 +95,8 @@ constructor(
                     emptyList()
                 } else {
                     try {
-                        suggestions(songs, k, hideVideos, hideExplicit)
+                        val found = suggestions(songs, k, hideVideos, hideExplicit)
+                        AiMusic.without(context, found, "liked_mix") { mi -> mi.metadata?.let { AiMusic.track(it) } }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -141,6 +143,8 @@ constructor(
         }.getOrNull()?.takeIf { it.judges }
         val takenKeys = liked.mapTo(HashSet()) { NoRepeatKey.queueOf(it.song.title, it.artists.firstOrNull()?.name) }
         val picked = ArrayList<MediaItem>()
+        // Row 2140: a mix brings no AI-generated music.
+        val aiMusic = AiMusic.knowledge(context)
 
         fun <T> pick(
             bySeed: Map<String, List<T>>,
@@ -191,7 +195,7 @@ constructor(
                 database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null || it.totalPlayTime > 0 } == true
             },
             isDisliked = { item ->
-                DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
+                aiMusic.isAi(item) || DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id, item.title, item.artists.firstOrNull()?.name)
             },
             isHidden = { (hideVideos && it.toMediaMetadata().isVideoSong) || (hideExplicit && it.explicit) },
             toItem = { it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem() },
@@ -206,7 +210,7 @@ constructor(
             key = { NoRepeatKey.queueOf(it.song.title, it.artists.firstOrNull()?.name) },
             fits = { profile == null || SuggestionFit.fits(profile, songFitEntry(it)) },
             isOwned = { it.song.liked || it.song.inLibrary != null || it.song.totalPlayTime > 0 },
-            isDisliked = { DislikeMatch.isDisliked(disliked, it) },
+            isDisliked = { aiMusic.isAi(AiMusic.track(it)) || DislikeMatch.isDisliked(disliked, it) },
             isHidden = { (hideVideos && it.song.isVideo) || (hideExplicit && it.song.explicit) },
             toItem = { it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem() },
         )
@@ -233,7 +237,9 @@ constructor(
         val next = YouTube.next(WatchEndpoint(videoId = seedId)).getOrNull()
         val endpoint = next?.relatedEndpoint
         val related = endpoint?.let { YouTube.related(it).getOrNull() }
-        val items = (next?.items.orEmpty() + related?.songs.orEmpty()).distinctBy { it.id }
+        val items = AiMusic.without(context, (next?.items.orEmpty() + related?.songs.orEmpty()).distinctBy { it.id }, "liked_mix", RELATED_AI_WAIT_MS) {
+            AiMusic.track(it)
+        }
         if (next != null && (endpoint == null || related != null)) RelatedSeedMemo.put(seedId, items)
         return items
     }
@@ -241,6 +247,7 @@ constructor(
     private companion object {
         const val LOCAL_SEEDS = 12
         const val ONLINE_SEEDS = 3
+        const val RELATED_AI_WAIT_MS = 1_500L
         const val ONLINE_TIMEOUT_MS = 5_000L
     }
 }

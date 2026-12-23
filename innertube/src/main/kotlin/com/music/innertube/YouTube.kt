@@ -64,6 +64,7 @@ import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSuggestionPage
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
+import com.music.innertube.pages.readMadeWithAi
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.delay
@@ -1457,6 +1458,14 @@ object YouTube {
             st = length,
             et = length,
         ).status.value
+    }
+
+    /**
+     * True when YouTube says the song was made with AI (declared by who published it, or detected), false when it says nothing;
+     * a failure when it did not answer about the song.
+     */
+    suspend fun madeWithAi(videoId: String): Result<Boolean> = runCatching {
+        readMadeWithAi(innerTube.howThisWasMade(videoId).bodyAsText()) ?: error("no description")
     }
 
     suspend fun next(endpoint: WatchEndpoint, continuation: String? = null): Result<NextResult> = runCatching {

@@ -296,7 +296,10 @@ class WeeklyDiscoveryWorker(
             requests++
             YouTube.related(endpoint).getOrNull()?.songs
         }.orEmpty()
-        return (next.items + related).filterNot { it.unavailable }.distinctBy { it.id }
+        // Row 2140: AI-generated music is no discovery.
+        return AiMusic.without(applicationContext, (next.items + related).filterNot { it.unavailable }.distinctBy { it.id }, "weekly", WORKER_AI_WAIT_MS) {
+            AiMusic.track(it)
+        }
     }
 
     /** One AI ask for songs by artists near [anchors] that the user does not know; bounded like the daily AI list. */
@@ -316,10 +319,11 @@ class WeeklyDiscoveryWorker(
                 model = prefs[OpenRouterModelKey] ?: DefaultOpenRouterModel,
             ).getOrNull()
         } ?: return emptyList()
-        return spec.tracks.mapNotNull { track ->
+        val resolved = spec.tracks.mapNotNull { track ->
             requests++
             SongResolver.resolve(database, track.title, track.artist)
         }
+        return AiMusic.without(applicationContext, resolved, "weekly", WORKER_AI_WAIT_MS) { AiMusic.track(it) }
     }
 
     companion object {
@@ -334,6 +338,9 @@ class WeeklyDiscoveryWorker(
 
         /** Fewer planned songs than this keep last week's list (chosen, not measured). */
         private const val MIN_SONGS = 10
+
+        /** Nobody waits for this worker: YouTube's notes of a whole answer have time to come. */
+        private const val WORKER_AI_WAIT_MS = 20_000L
 
         /** How many songs each taste query reads, as the daily AI list. */
         private const val TASTE_SONGS_PER_SOURCE = 20
