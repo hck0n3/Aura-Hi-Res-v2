@@ -102,7 +102,28 @@ class DjFlavorTest {
             var prevMs = -1
             repeat(40) {
                 val ms = DjMixPlanning.echoDelayMs(bpm, picker.flavorFor(DjOutStyle.ECHO, bpm).echoBeats)
-                if (prevMs > 0) assertTrue("$bpm: $prevMs then $ms", maxOf(ms, prevMs).toFloat() / minOf(ms, prevMs) >= DjFlavor.ECHO_ALIKE)
+                if (prevMs > 0) assertTrue("$bpm: $prevMs then $ms", maxOf(ms, prevMs).toFloat() / minOf(ms, prevMs) >= DjFlavor.SOUND_ALIKE)
+                prevMs = ms
+            }
+        }
+    }
+
+    @Test
+    fun `the next echo or brake never sounds like the one played last, whatever the tempo or the fade`() {
+        // Review: WIDE at 120 BPM played 500 ms; at 90 BPM STANDARD is 500 ms too, so it must not come next.
+        for (seed in 0 until 40) {
+            val p = DjStylePicker(Random(seed))
+            var f = p.flavorFor(DjOutStyle.ECHO, 120f)
+            while (f != DjFlavor.WIDE) f = p.flavorFor(DjOutStyle.ECHO, 120f)
+            assertNotEquals("seed $seed", 500, DjMixPlanning.echoDelayMs(90f, p.flavorFor(DjOutStyle.ECHO, 90f).echoBeats))
+        }
+        // Review: in a short fade the long brake is cut to the short one; the next brake differs from the one heard.
+        val p = DjStylePicker(Random(3))
+        for (fade in listOf(2_000L, 2_500L, 8_000L, 3_000L, 10_000L)) {
+            var prevMs = -1
+            repeat(30) {
+                val ms = DjFlavor.tapeStopMs(DjFlavor.fit(p.flavorFor(DjOutStyle.TAPE_STOP, fadeOutMs = fade), fade))
+                if (prevMs > 0) assertTrue("$fade: $prevMs then $ms", maxOf(ms, prevMs).toFloat() / minOf(ms, prevMs) >= DjFlavor.SOUND_ALIKE)
                 prevMs = ms
             }
         }
@@ -116,6 +137,7 @@ class DjFlavorTest {
         val stop = before.flavorFor(DjOutStyle.TAPE_STOP)
         val line = before.encode()
         assertTrue(line, line.contains("\tflav="))
+        assertTrue(line, line.contains("\tsnd="))
         for (seed in 0 until 30) {
             val after = DjStylePicker(Random(seed))
             assertTrue(after.restore(line))
@@ -131,7 +153,7 @@ class DjFlavorTest {
     @Test
     fun `the flavour reaches the effects and is logged`() {
         val dj = main("playback/DjMixEngine.kt")
-        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm\) // row 2100""").findAll(dj).count())
+        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm, fadeOutMs = crossfadeDuration\.toLong\(\)\) // row 2100""").findAll(dj).count())
         assertEquals(2, Regex("""DjMixPlanning\.echoDelayMs\(bpm = outBpm, beats = flavor\.echoBeats\)""").findAll(dj).count())
         assertTrue(dj.contains("flavor = flavor,\n    )"))
         assertTrue(dj.contains("style = style, flavor = flavor)"))

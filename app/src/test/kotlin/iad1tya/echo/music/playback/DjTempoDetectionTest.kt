@@ -121,6 +121,11 @@ class DjTempoDetectionTest {
         assertEquals(96.0, read.getValue("b").bpmA, 0.0)
         assertEquals(-1.0, read.getValue("b").bpmZ, 0.0)
         assertEquals(120.5, read.getValue("c").bpmZ, 0.0)
+        // Review: two older readings that clash (a 3/4 or 2/3 misread) are both measured again; a double tempo is the same beat.
+        val clash = DjTrackFactsStore.decode("e\tbpmA=86.0000\tbeatA=412\tbarA=1\tbpmZ=128.9800\tbeatZ=900\nf\tbpmA=90.0000\tbpmZ=180.0200\ng\tbpmA=105.0000\tbpmZ=106.0000")
+        assertEquals(DjTrackFactsStore.Facts(), clash.getValue("e"))
+        assertEquals(180.02, clash.getValue("f").bpmZ, 0.0)
+        assertEquals(105.0, clash.getValue("g").bpmA, 0.0)
         // Measured by this analysis: a «no steady beat» stays, so a song is measured again only once.
         val now = mapOf("d" to DjTrackFactsStore.Facts(bpmA = 0.0, bpmZ = 0.0))
         val line = DjTrackFactsStore.encode(now)
@@ -138,9 +143,13 @@ class DjTempoDetectionTest {
 
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val dj = File(root, "app/src/main/kotlin/com/music/echo/playback/DjMixEngine.kt").readText()
-        assertEquals(2, Regex("""bpmOut = DjMixPlanning\.steadyTempo\(outFacts\?\.bpmZ, outFacts\?\.bpmA\), // row 2101""").findAll(dj).count())
+        assertEquals(2, Regex("""bpmOut = outBpm\.toDouble\(\), // row 2101""").findAll(dj).count())
         assertEquals(2, Regex("""bpmIn = inId\?\.let \{ djMix\.facts\[it] }\?\.let \{ DjMixPlanning\.steadyTempo\(it\.bpmA, it\.bpmZ\) },""").findAll(dj).count())
         assertEquals(2, Regex("""val outBpm = DjMixPlanning\.steadyTempo\(outFacts\?\.bpmZ, outFacts\?\.bpmA\)\.toFloat\(\) // row 2101""").findAll(dj).count())
+        for (start in listOf("internal fun MusicService.djMixOnFadeStart(", "internal fun MusicService.djMixManualFadePlan(")) {
+            val body = dj.substringAfter(start).substringBefore("\n}\n")
+            assertTrue(start, body.indexOf("val outBpm = ") in 0 until body.indexOf("val pair = DjPairFit.of("))
+        }
         // The beat grid still needs the reading of the end it places (row 1474).
         assertTrue(dj.contains("if (out.bpmZ <= 0.0 || out.beatZ < 0L || inc.bpmA <= 0.0 || inc.beatA < 0L) return delayMs"))
     }

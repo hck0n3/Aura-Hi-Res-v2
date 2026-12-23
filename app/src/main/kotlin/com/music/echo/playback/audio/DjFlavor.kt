@@ -48,10 +48,10 @@ data class DjFlavor(
         }
 
         /**
-         * Row 2100 review: two echo delays closer than this share sound alike (a slow tempo clamps the long echo to
-         * [DjMixCurves.ECHO_MAX_MS], near the standard one). Design value, not measured.
+         * Row 2100 review: two echo delays or two brakes closer than this share sound alike (a slow tempo clamps the long echo to
+         * [DjMixCurves.ECHO_MAX_MS]; a short fade cuts the long brake). Design value, not measured.
          */
-        const val ECHO_ALIKE = 1.15f
+        const val SOUND_ALIKE = 1.15f
 
         /** The tape stop's length for [flavor]. */
         fun tapeStopMs(flavor: DjFlavor): Int = Math.round(DjMixCurves.TAPE_STOP_MS * flavor.tapeStopScale)
