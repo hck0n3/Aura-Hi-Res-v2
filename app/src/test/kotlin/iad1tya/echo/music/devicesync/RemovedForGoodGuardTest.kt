@@ -50,20 +50,59 @@ class RemovedForGoodGuardTest {
     }
 
     @Test
-    fun `what the account had lost and has again was saved again on YouTube, and comes back`() {
-        fun lost(before: Set<String>, has: Set<String>, removed: Set<String> = setOf("x"), here: List<String> = listOf("a", "b"), sure: Boolean = false) =
-            RemovedOnDevices.lost(before, here, removed, has, sure)
-        assertEquals("another account that never lost it: it stays out", emptySet<String>(), lost(emptySet(), setOf("a", "b", "x")))
-        val gone = lost(emptySet(), setOf("a", "b"))
-        assertEquals("deleted there too", setOf("x"), gone)
-        val again = lost(gone, setOf("a", "b", "x"))
-        assertEquals("saved again: known until it is here, however many times it is read", setOf("x"), again)
-        assertEquals("here again: a later removal counts as before", emptySet<String>(), lost(again, setOf("a", "b", "x"), removed = emptySet(), here = listOf("a", "b", "x")))
-        assertEquals("an empty or halved read proves nothing", emptySet<String>(), lost(emptySet(), emptySet()) + lost(emptySet(), setOf("a"), here = listOf("a", "b", "c")))
-        assertEquals("unless YouTube's own count agrees", setOf("a", "b", "x"), lost(emptySet(), emptySet(), sure = true))
+    fun `what the account had, lost and has again was saved again on YouTube, and comes back once`() {
+        val store = AccountLost(folder.root, "me")
+        fun read(vararg has: String, here: List<String> = listOf("a", "b"), removed: Set<String> = setOf("x"), sure: Boolean = false) =
+            store.note("albums", here, removed, has.toSet(), sure)
+        read("a", "b", "x")
+        assertEquals("an account nobody told: it stays out", emptySet<String>(), read("a", "b", "x"))
+        read("a", "b")
+        assertEquals("gone there too", setOf("x"), store.lost("albums"))
+        assertEquals("saved again", setOf("x"), read("a", "b", "x"))
+        assertEquals("until it is really here", setOf("x"), read("a", "b", "x"))
+        store.back("albums", listOf("x"))
+        assertEquals("a second removal is held back like the first", emptySet<String>(), read("a", "b", "x"))
+        read("a", "b")
+        read("a", "b", removed = emptySet())
+        assertEquals("neither here nor removed: forgotten", emptySet<String>(), store.lost("albums"))
+        assertEquals("another account", emptySet<String>(), AccountLost(folder.root, "other").lost("albums"))
+    }
+
+    @Test
+    fun `a save still on its way to the account is not a loss, so its removal does not come back`() {
+        val store = AccountLost(folder.root, "me")
+        // A saved x and it is here, not on the account yet.
+        store.note("songs:PL1", here = listOf("a", "x"), removed = emptySet(), has = setOf("a"))
+        assertEquals(emptySet<String>(), store.lost("songs:PL1"))
+        // The save lands and A removes it; this read is made before the removal lands.
+        assertEquals(emptySet<String>(), store.note("songs:PL1", here = listOf("a"), removed = setOf("x"), has = setOf("a", "x")))
+        assertEquals(emptySet<String>(), store.lost("songs:PL1"))
+        // It lands. Only now is it gone from there, and only saving it again brings it back.
+        store.note("songs:PL1", here = listOf("a"), removed = setOf("x"), has = setOf("a"))
+        assertEquals(setOf("x"), store.note("songs:PL1", here = listOf("a"), removed = setOf("x"), has = setOf("a", "x")))
+    }
+
+    @Test
+    fun `an empty or halved read proves nothing, and the songs of a deleted list are forgotten`() {
+        val store = AccountLost(folder.root, "me")
+        val all = listOf("a", "b", "c")
+        store.note("songs:PL1", all, emptySet(), all.toSet())
+        store.note("songs:PL1", all, emptySet(), emptySet())
+        store.note("songs:PL1", all, emptySet(), setOf("a"))
+        assertEquals(emptySet<String>(), store.lost("songs:PL1"))
+        store.note("songs:PL1", all, emptySet(), emptySet(), sure = true)
+        assertEquals("unless YouTube's own count agrees", all.toSet(), store.lost("songs:PL1"))
+        store.prune(setOf("albums"))
+        assertEquals(emptySet<String>(), store.lost("songs:PL1"))
+    }
+
+    @Test
+    fun `every whole look at the account is noted, and what comes back is told`() {
         val sync = source("utils/SyncUtils.kt")
-        assertTrue("one account, one profile", sync.contains("GuestProfile.prefsName(\"account_lost\")") && sync.contains("prefs.edit().clear().putString(\"account\", account)"))
-        assertTrue("read on every whole look at the account", sync.substringAfter("private suspend fun savedOnAccount(").substringBefore("\n    }\n").contains("noteLostAlbums(ids)"))
+        assertTrue("one account, one profile", sync.contains("AccountPush.accountTag()?.let {") && sync.contains("GuestProfile.dir(context.filesDir), \"account_lost\")"))
+        assertTrue(sync.substringAfter("private suspend fun savedOnAccount(").substringBefore("\n    }\n").contains("noteLostAlbums(ids)"))
+        for (told in listOf("back(LIVE_ALBUMS, listOf(album.id))", "back(LIVE_PLAYLISTS, listOf(playlist.id))", "back(LOST_SONGS + browseId, remoteIds)")) assertTrue(told, sync.contains(told))
+        assertTrue("the songs only once they are written", sync.indexOf("back(LOST_SONGS + browseId, remoteIds)") > sync.indexOf("database.clearPlaylist(playlistId)"))
         assertTrue("the ledger is read once per change, not once per list", source("devicesync/LibrarySyncAndroid.kt").contains("removedOnDisk?.takeIf { it.first == stamp }?.second"))
     }
 
