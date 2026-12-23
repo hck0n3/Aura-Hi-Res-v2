@@ -940,10 +940,11 @@ constructor(
                 "CONTROLLER_SELECT_RESOLVED n=%d start=%d ms=%d",
                 resolved.mediaItems.size, resolved.startIndex, android.os.SystemClock.elapsedRealtime() - selectedAtMs,
             )
+            var mixedIn = false
             if (this@MediaLibrarySessionCallback::service.isInitialized && resolved.mediaItems.isNotEmpty()) {
                 // Owner 2026-12-17: the no-repeat keys of the list (two normalized keys per song) are built off the Main thread.
                 val queuedKeys = withContext(Dispatchers.Default) { service.queuedItemKeys(resolved.mediaItems) }
-                service.adoptExternalQueue(
+                val adopt = { service.adoptExternalQueue(
                     externalContextId,
                     shuffle = isShuffleAction,
                     expectedCount = resolved.mediaItems.size,
@@ -955,8 +956,15 @@ constructor(
                     startIndex = resolved.startIndex,
                     queuedKeys = queuedKeys,
                     followsSinger = followsSinger,
-                )
+                ) }
+                // Row 2201 (owner 2026-12-23, «cuando esté la transición DJ nada la tiene que pausar»): over a song that sounds, with
+                // «Transición DJ» on, the service mixes this list in itself (adopted and set on the player inside the DJ change), and
+                // media3 is told to skip its own set below; otherwise it is adopted here and media3 sets it, as before.
+                mixedIn = service.mixExternalQueueIn(resolved.mediaItems, resolved.startIndex, resolved.startPositionMs, adopt)
+                if (!mixedIn) adopt()
             }
+            // A cancelled request is one media3 leaves alone (legacy controllers: nothing; media3 ones: «skipped»).
+            if (mixedIn) throw java.util.concurrent.CancellationException("mixed in by the DJ transition")
             // Review P2: the grant given when the selection arrived (onControllerSelectedItem) can expire while a slow branch
             // (a YouTube playlist, a search) resolves; renewed now, as media3 is about to set these items and play them here.
             if (resolved.mediaItems.isNotEmpty()) iad1tya.echo.music.devicesync.RemotePlayback.grantLocalStart()

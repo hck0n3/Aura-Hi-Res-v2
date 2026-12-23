@@ -1,5 +1,7 @@
 package iad1tya.echo.music.playback
 
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -252,6 +254,33 @@ internal fun MusicService.newListMixesIn(): Boolean = ManualDjTransition.shouldT
     crossfading = false,
     worthFading = playerVolumeInitialized && ManualFadeIn.worthFading(isMuted.value, playerVolume.value),
 )
+
+/**
+ * Row 2201 (owner 2026-12-23, «cuando esté la transición DJ nada la tiene que pausar … incluso en pedir música»): a list picked or
+ * asked for by voice on another device (Assistant, Android Auto, a watch: `onSetMediaItems`) while a song sounds with «Transición
+ * DJ» on comes in with the mix, as a list started in the app does ([playQueueManually]), instead of media3 replacing the queue at
+ * once. [adopt] (`adoptExternalQueue`, which calls adoptDirectQueue) runs right before the items are set, inside the change, on the
+ * player that takes them; then the same set, prepare and play media3 would do. False, with nothing done, when the song does not
+ * sound or the transition does not apply: the caller adopts and media3 sets the list as before.
+ */
+internal fun MusicService.mixExternalQueueIn(items: List<MediaItem>, startIndex: Int, startPositionMs: Long, adopt: () -> Unit): Boolean {
+    if (!newListMixesIn() || !ManualFadeIn.audible(ready = player.playbackState == Player.STATE_READY, playWhenReady = player.playWhenReady)) {
+        return false
+    }
+    traceCrossfade("external-mix", "n=${items.size}")
+    manualSongChange(changesSong = { player.mediaItemCount > 0 }, newQueue = true) {
+        adopt()
+        val p = player
+        // Row 1375 (review): a pause pressed during the fade-out is kept; the list then loads paused.
+        val pausedMeanwhile = !p.playWhenReady
+        if (startIndex == C.INDEX_UNSET) p.setMediaItems(items, true) else p.setMediaItems(items, startIndex, startPositionMs)
+        if (p.playbackState == Player.STATE_IDLE) p.prepare() else if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
+        if (!pausedMeanwhile) p.play()
+        // Review: the adoption above cannot be undone, so the old song is never brought back over this list (row 1592's undo).
+        manualHold?.takeIf { it.incoming === p }?.undoable = false
+    }
+    return true
+}
 
 /** Next song (`player.seekToNext()`), with the DJ transition when there is a next song. */
 internal fun MusicService.seekToNextSongManually() =

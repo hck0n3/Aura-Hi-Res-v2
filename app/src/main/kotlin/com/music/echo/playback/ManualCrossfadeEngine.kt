@@ -226,6 +226,12 @@ internal class ManualHold(
 
     /** Row 1508: the new song sounds and the two are blending (until the crossfade job ends). */
     var blending = false
+
+    /**
+     * Row 2201 (review): false for a list from another device ([mixExternalQueueIn]): its adoption replaced the queue's context,
+     * seeds and coverage, so [revertManualCrossfade] does not bring the old song back over it.
+     */
+    var undoable = true
 }
 
 /**
@@ -340,6 +346,7 @@ internal fun MusicService.revertsHeldManualChangeOnFailure(): Boolean {
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun MusicService.revertManualCrossfade(why: String): Boolean {
     val hold = manualHold ?: return false
+    if (!hold.undoable) return false // row 2201
     val back = fadingPlayer ?: return false
     val copy = hold.incoming
     if (!isCrossfading || player !== copy || back === copy) return false
