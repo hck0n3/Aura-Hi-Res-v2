@@ -24,7 +24,7 @@ class QueueNeverDriftsWiringTest {
         val ask = admit.indexOf("if (faithSource && lane.christian) askFoundFaith(fresh)")
         assertTrue(ask >= 0 && ask < admit.indexOf("judged.add(judge(mi, fromSearch, searchFaith, genericSearch))"))
         val lookup = gate.substringAfter("suspend fun askFoundFaith(").substringBefore("// Row 503: a Christian context may still SEARCH")
-        assertTrue(lookup.contains("GenreCache.enrich(service, names, onlyWifi = true)"))
+        assertTrue(lookup.contains("GenreCache.enrich(service, names, onlyWifi = true, reserved = true)"))
         assertTrue("one bounded wait", lookup.contains("withTimeoutOrNull(faithWaitLeft) { asking.join() }"))
         assertTrue("judged with the answer", lookup.contains("faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)"))
         assertTrue("never while the music waits", gate.contains("var faithWaitLeft = if (resumeAfterSeed || advanceIntoRadioRequested) 0L"))
@@ -32,9 +32,12 @@ class QueueNeverDriftsWiringTest {
 
     @Test
     fun `a late answer takes the secular singer out, and only that`() {
-        assertTrue(gate.contains("if (lane.christian) dropQueuedRevokedFaith(generation, ownArtists)"))
-        assertTrue(gate.contains("if (faithLate) scope.launch"))
+        assertTrue(gate.contains("if (lane.christian) dropQueuedRevokedFaith(generation, ownArtists, keptIds)"))
+        val late = gate.substringAfter("if (faithLate) scope.launch").substringBefore("st.writeFor(generation)")
+        assertTrue("what iTunes' budget left out is asked again", late.contains("GenreCache.enrich(service, left, onlyWifi = true, reserved = true)"))
+        assertTrue(gate.contains("if (!inTime || left.isNotEmpty()) faithLate = true"))
         val drop = gate.substringAfter("private suspend fun MusicService.dropQueuedRevokedFaith(").substringBefore("\n}\n")
+        assertTrue("waits for the batch to land", drop.contains(".mediaId in batch }"))
         assertTrue(drop.contains("ArtistFaith.searchVouchRevoked("))
         assertTrue(drop.contains("!t.artists.any { it.trim().lowercase() in ownArtists }"))
         assertTrue(drop.contains("GenreLane.laneOf(t.text) != GenreLane.CHRISTIAN"))

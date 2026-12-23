@@ -33,7 +33,7 @@ class QueueNeverDriftsTest {
 
     @Test
     fun `a weak style counts only when a title of the artist says it too`() {
-        val stored = mapOf("a" to "?ranchera", "b" to "??salsa", "c" to "rock")
+        val stored = mapOf("a" to "?ranchera", "b" to "??salsa", "c" to "~rock")
         assertEquals(mapOf("c" to "rock"), ListenBrainzSimilar.trusted(stored, emptyMap()))
         assertEquals(
             mapOf("b" to "salsa", "c" to "rock"),

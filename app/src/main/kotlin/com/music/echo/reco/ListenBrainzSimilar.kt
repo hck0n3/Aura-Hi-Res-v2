@@ -111,43 +111,44 @@ object ListenBrainzSimilar {
     }
 
     /** artist key → style id, from what is already stored. No network; off the main thread. */
-    fun styleSnapshot(context: Context): Map<String, String> =
-        run {
-            healWeakStylesOnce(context)
-            val stored = stylePrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
-            val memory = if (stored.values.none { it.startsWith(WEAK) }) emptyMap()
-            else runCatching { ArtistStyleMemory.snapshot(context) }.getOrDefault(emptyMap())
-            trusted(stored, memory)
-        }
+    fun styleSnapshot(context: Context): Map<String, String> {
+        healWeakStylesOnce(context)
+        val stored = stylePrefs(context).all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+        val memory = if (stored.values.none { it.startsWith(WEAK) }) emptyMap()
+        else runCatching { ArtistStyleMemory.snapshot(context) }.getOrDefault(emptyMap())
+        return trusted(stored, memory)
+    }
 
     /**
      * Row 2134 (owner 2026-12-23, Marcos Witt → rancheras): mark of a style too few listeners named next to what the artist mostly is
-     * ([isWeakStyle]); [UNCHECKED] marks one stored before that was looked at, which is asked again.
+     * ([isWeakStyle]); [UNCHECKED] marks one stored before that was looked at, which is asked again; [RECHECK] one of an artist
+     * nothing calls Christian, which still counts until it is asked again (when a queue starts from that artist).
      */
     private const val WEAK = "?"
     private const val UNCHECKED = "??"
+    private const val RECHECK = "~"
 
     /** Pure — the stored styles that count: a weak one only when a title of the artist's own says it too ([ArtistStyleMemory]). */
     internal fun trusted(stored: Map<String, String>, memory: ArtistStyleMemory.Memory): Map<String, String> =
         stored.mapNotNull { (k, v) ->
-            val style = v.trimStart('?')
+            val style = v.trimStart('?', '~')
             if (!v.startsWith(WEAK) || memory[k]?.containsKey(style) == true) k to style else null
         }.toMap()
 
     private const val WEAK_HEALED = "#weak_styles_v1"
 
-    /** Once: the style of an artist whose tags say Christian was kept without its votes; it waits for a new answer. */
+    /** Once: the styles were kept without their votes; each is asked again, and one of an artist tagged Christian waits for that answer. */
     private fun healWeakStylesOnce(context: Context) {
         val p = stylePrefs(context)
         if (p.contains(WEAK_HEALED)) return
         val faith = faithSnapshot(context)
         val edit = p.edit().putBoolean(WEAK_HEALED, true)
-        p.all.forEach { (k, v) -> if (v is String && v.isNotBlank() && !v.startsWith(WEAK) && faith[k] == true) edit.putString(k, UNCHECKED + v) }
+        p.all.forEach { (k, v) -> if (v is String && v.isNotBlank() && !v.startsWith(WEAK)) edit.putString(k, (if (faith[k] == true) UNCHECKED else RECHECK) + v) }
         edit.apply()
     }
 
     private fun styleAnswered(styles: android.content.SharedPreferences, key: String): Boolean =
-        styles.contains(key) && runCatching { styles.getString(key, null) }.getOrNull()?.startsWith(UNCHECKED) != true
+        styles.contains(key) && runCatching { styles.getString(key, null) }.getOrNull().orEmpty().let { !it.startsWith(UNCHECKED) && !it.startsWith(RECHECK) }
 
     /** What is stored of an answer: its style, marked when it is weak; "" = none. */
     internal fun styleToStore(body: String, artistName: String): String {

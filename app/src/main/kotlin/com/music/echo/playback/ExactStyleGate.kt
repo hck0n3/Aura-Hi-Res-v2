@@ -263,8 +263,12 @@ private const val FILL_PAGES_PER_CALL = 2
 /** Row 2134 — the singers of a Christian search's page looked up before it is judged (one [GenreCache.enrich] call holds as many). */
 private const val FOUND_FAITH_LOOKUPS = 15
 
-/** Row 2134 — how long a batch has to land in the queue before the late answers about its singers are read. */
+/** Row 2134 — a judged batch is looked for in the queue this often, this many times (a reserve waits up to a minute for a crossfade). */
 private const val BATCH_LANDS_MS = 3_000L
+private const val BATCH_LANDS_CHECKS = 22
+
+/** Row 2134 — iTunes' budget opens again after this long. */
+private const val ITUNES_WINDOW_MS = 61_000L
 
 // Row 1410: the sub-genre lookups of a queue's candidates (MusicBrainz, one request per second, cached per artist).
 private const val STYLE_LOOKUPS_PER_QUEUE = iad1tya.echo.music.reco.SessionStyle.STYLE_LOOKUPS_PER_QUEUE
@@ -1348,6 +1352,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // read by [dropQueuedRevokedFaith]. An artist nobody knows stays, as row 503 says.
     val faithLookups = ArrayList<kotlinx.coroutines.Job>()
     var faithLate = false
+    val faithLeft = ArrayList<String>()
     var faithWaitLeft = if (resumeAfterSeed || advanceIntoRadioRequested) 0L else MusicService.ENRICH_BEFORE_SCORE_MS
     suspend fun askFoundFaith(found: List<MediaItem>) {
         if (dataSaver) return
@@ -1355,9 +1360,10 @@ internal suspend fun MusicService.exactStyleFilter(
             !t.artists.any { it.trim().lowercase() in ownArtists } && !christianEvidence(t) &&
                 iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, t.primary) == iad1tya.echo.music.reco.ArtistFaith.FaithEvidence()
         }.sortedBy { t -> if (styleOf(t)?.let { it in gateTarget.styles.orEmpty() } == true) 0 else 1 }
-            .mapNotNull { it.primary?.trim()?.takeIf { p -> p.isNotEmpty() } }.distinctBy { it.lowercase() }.take(FOUND_FAITH_LOOKUPS)
+            .mapNotNull { it.primary?.trim()?.takeIf { p -> p.isNotEmpty() } }.distinctBy { it.lowercase() }
+            .let { GenreCache.unanswered(service, it) }.take(FOUND_FAITH_LOOKUPS)
         if (names.isEmpty()) return
-        val asking = scope.launch(Dispatchers.IO + SilentHandler) { runCatching { GenreCache.enrich(service, names, onlyWifi = true) } }
+        val asking = scope.launch(Dispatchers.IO + SilentHandler) { runCatching { GenreCache.enrich(service, names, onlyWifi = true, reserved = true) } }
         faithLookups.add(asking)
         var inTime = false
         if (faithWaitLeft > 0) {
@@ -1367,9 +1373,12 @@ internal suspend fun MusicService.exactStyleFilter(
             genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(genres)
             faithSources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
         }
-        if (!inTime) faithLate = true
+        // Asked again once iTunes' minute has passed: those its budget left out.
+        val left = if (inTime) GenreCache.unanswered(service, names) else emptyList()
+        faithLeft.addAll(if (inTime) left else names)
+        if (!inTime || left.isNotEmpty()) faithLate = true
         // Counts only (AGENTS.md rule 4).
-        Timber.tag(TAG).i("STYLE_GATE %s: found singers' faith asked=%d inTime=%b", site, names.size, inTime)
+        Timber.tag(TAG).i("STYLE_GATE %s: found singers' faith asked=%d inTime=%b left=%d", site, names.size, inTime, left.size)
     }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
@@ -1705,6 +1714,7 @@ internal suspend fun MusicService.exactStyleFilter(
             }
         }
     }
+    val keptIds = kept.mapTo(HashSet()) { it.mediaId }
     // Owner 2026-12-17 («investigar de todas las fuentes posibles»): with the seed's faith known, the candidates whose artist's faith no
     // stored source knows are asked to MusicBrainz too — its tags carry the faith in the same artist search as the style — within the
     // same per-batch and per-queue budgets, gates and one-request-per-second turn as the style lookups above. Their answers judge the
@@ -1730,13 +1740,19 @@ internal suspend fun MusicService.exactStyleFilter(
         if (ask.isNotEmpty() && st.writeFor(generation) { ask.forEach { st.styleLookupsAsked.add(iad1tya.echo.music.reco.DeezerRelated.key(it)) } } != null) {
             scope.launch(Dispatchers.IO + SilentHandler) {
                 runCatching { iad1tya.echo.music.reco.ListenBrainzSimilar.ensureStyles(service, ask) { queueGeneration == generation } }
-                if (lane.christian) dropQueuedRevokedFaith(generation, ownArtists)
+                if (lane.christian) dropQueuedRevokedFaith(generation, ownArtists, keptIds)
             }
         }
     }
     if (faithLate) scope.launch(Dispatchers.IO + SilentHandler) {
         faithLookups.forEach { it.join() }
-        dropQueuedRevokedFaith(generation, ownArtists)
+        dropQueuedRevokedFaith(generation, ownArtists, keptIds)
+        val left = GenreCache.unanswered(service, faithLeft)
+        if (left.isEmpty()) return@launch
+        kotlinx.coroutines.delay(ITUNES_WINDOW_MS)
+        if (queueGeneration != generation) return@launch
+        runCatching { GenreCache.enrich(service, left, onlyWifi = true, reserved = true) }
+        dropQueuedRevokedFaith(generation, ownArtists, keptIds)
     }
     st.writeFor(generation) {
         if (st.gatedIds.size > GATED_IDS_CAP) st.gatedIds.clear()
@@ -2704,8 +2720,16 @@ private suspend fun MusicService.dropQueuedProvenSecular(generation: Int) {
  * the current song, the next one while it is preloaded or blending, the start's own artists, a song whose own words are Christian, or
  * one the user queued by hand. Stored data only; counts only in the log.
  */
-private suspend fun MusicService.dropQueuedRevokedFaith(generation: Int, ownArtists: Set<String>) {
-    kotlinx.coroutines.delay(BATCH_LANDS_MS)
+private suspend fun MusicService.dropQueuedRevokedFaith(generation: Int, ownArtists: Set<String>, batch: Set<String>) {
+    if (batch.isEmpty()) return
+    // The batch these answers are about has to be in the queue first.
+    for (check in 1..BATCH_LANDS_CHECKS) {
+        kotlinx.coroutines.delay(BATCH_LANDS_MS)
+        val landed = withContext(Dispatchers.Main) {
+            queueGeneration != generation || (0 until player.mediaItemCount).any { player.getMediaItemAt(it).mediaId in batch }
+        }
+        if (landed) break
+    }
     val st = exactStyle
     fun stillWanted() = queueGeneration == generation && st.faithOverride != false
     val tail = withContext(Dispatchers.Main) {
