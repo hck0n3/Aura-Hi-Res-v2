@@ -200,7 +200,7 @@ object GenreCache {
         onlyWifi: Boolean,
         // Row 1663: filled with the artists whose album search the budget did not let go out (see [retryFailed]).
         overBudget: MutableSet<String>? = null,
-        // Row 2134: with the usual budget spent, these may still use [reservedBudget].
+        // Row 2134: these use [reservedBudget] first, then the usual budget.
         reserved: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         // withContext(IO) is a self-defence, not a formality: this is reachable from MusicService's scope, which
@@ -240,7 +240,7 @@ object GenreCache {
                         // With 4-way concurrency "consecutive" is approximate — good enough for a
                         // throttle tell. Skipped artists are NOT marked failed: they were never tried.
                         if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
-                        if (!itunesBudget.tryTake() && !(reserved && reservedBudget.tryTake())) {
+                        if (!(reserved && reservedBudget.tryTake())) if (!itunesBudget.tryTake()) {
                             overBudget?.let { synchronized(it) { it.add(name.lowercase()) } }
                             return@withPermit null
                         }
