@@ -107,6 +107,17 @@ class UnavailableRegistry(private val now: () -> Long = System::currentTimeMilli
         }
     }
 
+    /** Fila 2210: YouTube la da por bloqueada y el resolutor de Aura coincide: dos pruebas, no espera a otra canción. */
+    @Synchronized
+    fun confirmFailure(id: String): Boolean {
+        if (id.isBlank()) return false
+        pending.remove(id)
+        val changed = id !in entries
+        entries[id] = Entry(now(), Source.FAILED)
+        capSize()
+        return changed
+    }
+
     /**
      * [id] sonó bien: la sesión y la red funcionan, así que los fallos pendientes de OTRAS canciones eran
      * de verdad del contenido y se confirman. Y si [id] estaba marcada, deja de estarlo. Devuelve true si

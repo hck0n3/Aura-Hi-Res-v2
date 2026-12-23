@@ -547,7 +547,10 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     // Row 1651: a saved twin that is dead itself is forgotten on disk too, so every later start does not try it again.
     if (mediaId != null && sameSongTwinMemory.forgetTwin(mediaId)) scope.launch(Dispatchers.IO) { sameSongTwinMemory.save() }
     // Row 2210: nor by this session.
-    if (mediaId != null) sameSongTwins.values.removeAll { it.id == mediaId }
+    if (mediaId != null) {
+        sameSongTwins.values.removeAll { it.id == mediaId }
+        deadAhead.twinDied(mediaId)
+    }
     // Already found this session: the song stays visible (owner 2026-12-15) and plays from its twin at once.
     // Row 1651: after a restart only the twin's id is known (kept on disk); the same song plays under it with this song's
     // own title, artists, length and cover, so no network call is needed. A twin that already failed this session is not
@@ -562,6 +565,7 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
     }
     if (knownTwin != null && meta != null) {
         iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
+        mediaId?.let { deadAhead.judged(it, twinMetadata(meta, knownTwin.mediaId)) }
         Timber.tag(TAG).i("SAME_SONG_TWIN id=%s -> %s (known)", mediaId, knownTwin.mediaId)
         player.replaceMediaItem(player.currentMediaItemIndex, knownTwin)
         player.prepare()
@@ -571,13 +575,15 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
         !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped &&
         sameSongTwinTried.add(mediaId)
     ) {
-        val index = player.currentMediaItemIndex
+        val searchedFrom = player.currentMediaItemIndex
         val wanted = SameSongTwin.Wanted(mediaId, meta.title, meta.artists.firstOrNull()?.name, meta.duration)
         scope.launch {
             val search = withContext(Dispatchers.IO) { searchSameSongTwin(wanted) }
             val twin = search.twin
             // Row 2210: a search the network cut says nothing: the next time the song is reached it is looked for again.
             if (twin == null && search.failed) sameSongTwinTried.remove(mediaId)
+            // Row 2210: songs may have left the queue before this one meanwhile ([healQueueAhead]).
+            val index = if (player.currentMediaItem?.mediaId == mediaId) player.currentMediaItemIndex else searchedFrom
             val stillHere = index < player.mediaItemCount && player.getMediaItemAt(index).mediaId == mediaId
             if (twin != null) {
                 // Owner 2026-12-15: only a song that plays from NOWHERE is hidden; this one plays from its twin, even if the
@@ -586,6 +592,7 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
                 sameSongTwinMemory.put(mediaId, twin.id)
                 scope.launch(Dispatchers.IO) { sameSongTwinMemory.save() }
                 iad1tya.echo.music.utils.UnavailableSongs.forgetFailure(mediaId)
+                deadAhead.judged(mediaId, twinMetadata(meta, twin.id))
             }
             if (twin != null && stillHere) {
                 // Video and list ids are allowed in the shared log (AGENTS.md rule 4).
@@ -593,7 +600,7 @@ internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: Strin
                 player.replaceMediaItem(index, twin.toMediaItem())
                 player.prepare()
             } else if (player.currentMediaItem?.mediaId == mediaId) {
-                giveUpUnresolvableSong(mediaId, reason)
+                giveUpUnresolvableSong(mediaId, reason, searched = !search.failed)
             } else if (twin == null) {
                 // The listener moved on while the search ran: record the dead id, never skip the song they chose.
                 markSongAsFailed(mediaId)
@@ -649,7 +656,8 @@ internal fun twinMetadata(dead: iad1tya.echo.music.models.MediaMetadata, twinId:
         smartMixSuggestion = dead.smartMixSuggestion,
     )
 
-private fun MusicService.giveUpUnresolvableSong(mediaId: String?, reason: String?) {
+/** [searched] false: the look for another link got no answer, so the song keeps its place in the queue. */
+private fun MusicService.giveUpUnresolvableSong(mediaId: String?, reason: String?, searched: Boolean = true) {
     // Owner 2026-12-21: an age gate is not a dead song. With the app on screen it stays, paused, and the app asks (sign in /
     // confirm the age, retry, skip); it is not marked failed, so it is never hidden. Off screen it is skipped as before.
     // Not in picture-in-picture: a dialog in that small window cannot be used, so there it is skipped as before.
@@ -672,7 +680,10 @@ private fun MusicService.giveUpUnresolvableSong(mediaId: String?, reason: String
     }
     val msg = if (clean != null) "$base: $clean" else base
     runCatching { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
-    if (mediaId != null) markSongAsFailed(mediaId)
+    if (mediaId != null) {
+        markSongAsFailed(mediaId)
+        if (searched) deadAhead.skippedWithNotice(mediaId)
+    }
     songUnavailableNoticeShown = true
     try { skipOnError() } finally { songUnavailableNoticeShown = false }
 }

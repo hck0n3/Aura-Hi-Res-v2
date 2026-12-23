@@ -13412,7 +13412,7 @@ class MusicService :
                     !isAgeGateReason(PlaybackErrorClassifier.noStreamReason(error))
                 ) {
                     iad1tya.echo.music.utils.UnavailableSongs.recordFailure(mediaId)
-                    mediaId?.let(deadAhead::skippedWithNotice)
+                    mediaId?.let(deadAhead::failedForContent)
                 }
                 logErrorBranch("no_stream_skip", mediaId, error)
                 handleUnresolvableSong(mediaId, PlaybackErrorClassifier.noStreamReason(error))
@@ -16820,7 +16820,9 @@ class MusicService :
                 healAheadAgain = false
                 if (!offlineQueueEditable() || offlineQueueModeNow()) return@launch
                 applyDeadAhead()
-                judgeSongsAhead(upcomingInPlayOrder(DeadSongsAhead.WINDOW), ::applyDeadAhead)
+                val saving = dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false) ||
+                    (getSystemService(POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+                judgeSongsAhead(upcomingInPlayOrder(DeadSongsAhead.WINDOW), saving, ::offlinePlayableMemo, ::applyDeadAhead)
             } while (healAheadAgain)
         }
     }
@@ -16831,9 +16833,16 @@ class MusicService :
     private fun applyDeadAhead() {
         if (isCrossfading || !offlineQueueEditable() || offlineQueueModeNow()) return
         val items = player.mediaItems.toList()
-        val edit = deadAhead.plan(items.map { it.mediaId }, player.currentMediaItemIndex, handQueue.queued(queueGeneration))
+        val ahead = indicesInPlayOrder(forward = true) ?: return
+        val edit = deadAhead.plan(
+            ids = items.map { it.mediaId },
+            current = player.currentMediaItemIndex,
+            ahead = ahead.toHashSet(),
+            byHand = handQueue.queued(queueGeneration),
+            networkEpoch = iad1tya.echo.music.utils.NetworkState.epoch.value,
+        )
         if (edit.isEmpty) return
-        val next = indicesInPlayOrder(forward = true)?.firstOrNull()
+        val next = ahead.firstOrNull()
         val nextChanges = next != null && (next in edit.replace || next in edit.drop)
         if (secondaryPlayer != null && !nextChanges) return // the next pass, once the song changed
         val shuffleStaleBefore = shuffleOrderStale

@@ -1603,9 +1603,12 @@ object YouTube {
 
     /**
      * Which of [videoIds] YouTube says cannot be played here (blocked, removed). One removed video makes the whole answer a 404, so
-     * then the list is asked in halves until it stands alone.
+     * then the list is asked in halves until it stands alone. A whole list blocked is YouTube failing, not an answer.
      */
-    suspend fun blockedAmong(videoIds: List<String>): Result<Set<String>> = runCatching { askBlocked(videoIds.distinct()) }
+    suspend fun blockedAmong(videoIds: List<String>): Result<Set<String>> = runCatching {
+        val ids = videoIds.distinct()
+        askBlocked(ids).also { check(ids.size == 1 || it.size < ids.size) { "every song blocked: not an answer" } }
+    }
 
     private suspend fun askBlocked(videoIds: List<String>): Set<String> {
         if (videoIds.isEmpty()) return emptySet()

@@ -92,9 +92,9 @@ object UnavailableSongs {
         Timber.i("UNAVAILABLE content failure pending (confirmed only if another song plays next)")
     }
 
-    /** Row 2210: YouTube says [id] is blocked and Aura's own resolver agrees: hidden like a greyed out one, until a list shows it back. */
+    /** Row 2210: YouTube says [id] is blocked and Aura's own resolver agrees: a confirmed failure. */
     fun markBlocked(id: String) {
-        if (registry.markGreyedOut(listOf(id))) persist()
+        if (registry.confirmFailure(id)) persist()
     }
 
     /** [id] failed but the same song plays from another link (SameSongTwin): it is not hidden. */

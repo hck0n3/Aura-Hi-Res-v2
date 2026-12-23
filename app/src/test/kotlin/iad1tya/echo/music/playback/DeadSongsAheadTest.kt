@@ -19,6 +19,9 @@ import java.io.File
 class DeadSongsAheadTest {
     private fun twin(id: String) = MediaMetadata(id = id, title = "t", artists = listOf(MediaMetadata.Artist(null, "A")), duration = 200)
 
+    private fun plan(d: DeadSongsAhead, ids: List<String>, current: Int, byHand: Set<String>, epoch: Long = 0L) =
+        d.plan(ids, current, (current + 1 until ids.size).toSet(), byHand, epoch)
+
     private val queue = listOf("s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7")
 
     @Test
@@ -45,9 +48,11 @@ class DeadSongsAheadTest {
     fun `YouTube alone never condemns a song`() {
         val d = DeadSongsAhead()
         assertEquals(listOf("s2"), d.answered(queue, setOf("s2")))
-        assertTrue("blocked, not yet judged by Aura's own resolver", d.plan(queue, 0, emptySet()).isEmpty)
-        d.askAgain("s2")
+        assertTrue("blocked, not yet judged by Aura's own resolver", plan(d, queue, 0, emptySet()).isEmpty)
+        d.unanswered(listOf("s2"))
         assertEquals(listOf("s2"), d.toAsk(queue, 0L) { false })
+        d.unanswered(listOf("s2"))
+        assertTrue("no answer twice: no more until the network changes", d.toAsk(queue, 0L) { false }.isEmpty())
     }
 
     @Test
@@ -55,10 +60,13 @@ class DeadSongsAheadTest {
         val d = DeadSongsAhead()
         d.judged("s2", twin("T2"))
         d.judged("s5", null)
-        val edit = d.plan(queue, 0, emptySet())
+        val edit = plan(d, queue, 0, emptySet())
         assertEquals(mapOf(2 to twin("T2")), edit.replace)
         assertEquals(listOf(5), edit.drop)
-        assertEquals("its other link is in the queue already", listOf(2, 5), d.plan(queue + "T2", 0, emptySet()).drop)
+        assertEquals("its other link is still to play", listOf(2, 5), plan(d, queue + "T2", 0, emptySet()).drop)
+        val played = listOf("T2", "s1", "s2")
+        assertEquals("its other link already played", setOf(2), plan(d, played, 1, emptySet()).replace.keys)
+        assertEquals("he asked for it by hand", setOf(2), plan(d, queue + "T2", 0, setOf("s2")).replace.keys)
     }
 
     @Test
@@ -67,7 +75,7 @@ class DeadSongsAheadTest {
         d.judged("s2", null)
         d.judged("s3", null)
         d.judged("s4", twin("T4"))
-        val edit = d.plan(queue, 2, setOf("s3", "s4"))
+        val edit = plan(d, queue, 2, setOf("s3", "s4"))
         assertTrue(edit.drop.isEmpty())
         assertEquals(setOf(4), edit.replace.keys)
     }
@@ -76,20 +84,53 @@ class DeadSongsAheadTest {
     fun `a song skipped with its reason leaves the queue once YouTube confirms it, so going back does not fall on it`() {
         val d = DeadSongsAhead()
         d.answered(queue, emptySet())
+        d.failedForContent("s3")
         d.skippedWithNotice("s3")
         assertEquals("asked again although it was known", listOf("s3"), d.toAsk(queue.drop(5), 0L) { false })
         assertTrue("already failed in Aura: no second opinion", d.answered(listOf("s3"), setOf("s3")).isEmpty())
-        assertEquals("also one he queued by hand: he was told", listOf(3), d.plan(queue, 4, setOf("s3")).drop)
-        assertTrue(d.plan(queue, 3, emptySet()).isEmpty)
+        assertEquals(listOf(3), plan(d, queue, 4, emptySet()).drop)
+        assertTrue("he queued it by hand again: he is told again", plan(d, queue, 4, setOf("s3")).isEmpty)
+        assertTrue(plan(d, queue, 3, emptySet()).isEmpty)
     }
 
     @Test
     fun `a skipped song YouTube does not call blocked stays`() {
         val d = DeadSongsAhead()
+        d.failedForContent("s3")
         d.skippedWithNotice("s3")
         d.answered(queue, emptySet())
-        assertTrue(d.plan(queue, 4, emptySet()).isEmpty)
+        assertTrue(plan(d, queue, 4, emptySet()).isEmpty)
         assertTrue(d.toAsk(queue, 0L) { false }.isEmpty())
+    }
+
+    @Test
+    fun `a failure that was not for its content never takes a song out`() {
+        val d = DeadSongsAhead()
+        d.answered(queue, emptySet())
+        d.skippedWithNotice("s3")
+        assertFalse(d.needsAsking(queue, 0L))
+    }
+
+    @Test
+    fun `a song that failed when reached but has another link is swapped, not dropped`() {
+        val d = DeadSongsAhead()
+        d.failedForContent("s3")
+        d.skippedWithNotice("s3")
+        d.answered(queue, setOf("s3"))
+        d.judged("s3", twin("T3"))
+        val edit = plan(d, queue, 0, emptySet())
+        assertEquals(setOf(3), edit.replace.keys)
+        assertTrue(edit.drop.isEmpty())
+    }
+
+    @Test
+    fun `when the other link dies too, another one is looked for`() {
+        val d = DeadSongsAhead()
+        d.answered(queue, setOf("s2"))
+        d.judged("s2", twin("T2"))
+        d.twinDied("T2")
+        assertTrue(plan(d, queue, 0, emptySet()).isEmpty)
+        assertEquals(listOf("s2"), d.toAsk(queue, 0L) { false })
     }
 
     @Test
@@ -98,8 +139,18 @@ class DeadSongsAheadTest {
         d.toAsk(queue, 1L) { false }
         d.answered(queue, setOf("s2"))
         d.judged("s2", null)
+        assertEquals(listOf(2), plan(d, queue, 0, emptySet(), epoch = 1L).drop)
+        assertTrue("before anything is asked on the new one", plan(d, queue, 0, emptySet(), epoch = 2L).isEmpty)
         assertEquals(queue, d.toAsk(queue, 2L) { false })
-        assertTrue(d.plan(queue, 0, emptySet()).isEmpty)
+    }
+
+    @Test
+    fun `a confirmed block hides the song at once, and playing it brings it back`() {
+        val registry = iad1tya.echo.music.utils.UnavailableRegistry { 1_000L }
+        assertTrue(registry.confirmFailure("s2"))
+        assertTrue(registry.isUnavailable("s2"))
+        assertTrue(registry.recordSuccess("s2"))
+        assertFalse(registry.isUnavailable("s2"))
     }
 
     /** The masked answer YouTube gave on 2026-12-23 for a song of his queue. */
@@ -198,6 +249,8 @@ class DeadSongsAheadTest {
         assertTrue("an age gate is not a dead song", judge.contains("return !isAgeGateReason(verdict.reason)"))
         assertTrue("not in his search history", judge.contains("searchSameSongTwin(wanted, anonymous = true)"))
         assertTrue(judge.contains("identityRejections.isIdentityShaped) return"))
+        assertTrue("an exported or downloaded song plays anyway", service.contains("judgeSongsAhead(upcomingInPlayOrder(DeadSongsAhead.WINDOW), saving, ::offlinePlayableMemo, ::applyDeadAhead)"))
+        assertTrue("a cut search does not take the song out", recovery.contains("giveUpUnresolvableSong(mediaId, reason, searched = !search.failed)"))
     }
 
     @Test
