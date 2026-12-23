@@ -1188,7 +1188,11 @@ internal suspend fun MusicService.exactStyleFilter(
         val ownArtist = t.artists.any { it.trim().lowercase() in ownArtists }
         // Owner 2026-12-20 («Cambiar la cola a cristiana» on a queue that started from a secular song): then the start song's artists
         // prove no faith (a list's own artists still do, row 503).
-        val christian = christianEvidence(t) || (lane.christian && (ownArtist || faithSource)) && !(startFaithRebuilt && !faithSource)
+        // Row 2131 (owner 2026-12-22, «estoy escuchando Marcos Witt y la cola va a cambiar a Pepe Aguilar»): a Christian search's
+        // result whose artist is KNOWN secular (iTunes and the stored sources) is not proven Christian by the search — YouTube also
+        // answers «ranchera cristiana» with secular rancheras. Unknown stays as row 503 says; the context's own artists too.
+        val christian = (christianEvidence(t) || (lane.christian && (ownArtist || faithSource)) && !(startFaithRebuilt && !faithSource)) &&
+            !(faithSource && !ownArtist && knownSecular(t))
         // Row 524: remember what proved this candidate, for the summary line (counts only).
         basisById[mi.mediaId] = StyleContinuity.basis(
             gateTarget,
