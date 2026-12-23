@@ -84,6 +84,14 @@ class AiMusicTest {
     }
 
     @Test
+    fun `a song YouTube has not answered for is told apart from a clean one`() {
+        val k = known(notes = mapOf(id(1) to Note(false, "UC-x", today)), ownIds = setOf("UC-mine"))
+        assertTrue(k.isAnswered(track(1, "UC-x" to "X")))
+        assertTrue(k.isAnswered(track(2, "UC-mine" to "Mine")))
+        assertFalse(k.isAnswered(track(3, "UC-x" to "X")))
+    }
+
+    @Test
     fun `the notes survive being stored`() {
         val notes = linkedMapOf(id(1) to Note(true, "UC-x", today), id(2) to Note(false, null, today))
         assertEquals(notes, AiMusic.decode(AiMusic.encode(notes)))

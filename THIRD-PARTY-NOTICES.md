@@ -705,7 +705,8 @@ Licence declared in its POM: The Apache Software License, Version 2.0; the AAR c
 ## AI artist list — `app/src/main/assets/ai_artists.txt` (registry row 2140)
 
 YouTube channel ids of artists that publish AI-generated music, compiled by `scripts/update_ai_artists.py` from three public
-lists (modified: ids only, filtered and merged; no names are shipped):
+lists (modified: ids only, filtered and merged; no names are shipped) and from what YouTube itself marks as AI on each artist's page
+(`scripts/ai_artists_measured.txt`, measured by the same script):
 
 | Source | Licence |
 | --- | --- |

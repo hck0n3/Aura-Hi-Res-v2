@@ -5,10 +5,12 @@ Only ids, never names: many AI projects take the name of a real artist. An id go
   - Soul Over AI lists it (each entry reviewed by hand), or it is the ONLY YouTube Music artist with exactly that distinctive
     name (the channel Soul Over AI writes down is often not the one YouTube Music credits), with a small audience, or
   - mankidev's crawler lists the channel AND Spotify AI Blocker lists the same, distinctive name, or
-  - mankidev's crawler read in the channel's own description that its music is made with AI.
+  - mankidev's crawler read in the channel's own description that its music is made with AI, or
+  - YouTube's own «How this was made» note is on most of the songs or videos of its page (--measure: the artists of what people ask
+    Aura for, and those YouTube shows beside the AI ones). What was measured stays in scripts/ai_artists_measured.txt, since every search answers something else.
 What only the crawler's score says stays out: real artists who release many singles score high.
 
-Sources and licences: THIRD-PARTY-NOTICES.md. Usage: python3 scripts/update_ai_artists.py
+Sources and licences: THIRD-PARTY-NOTICES.md. Usage: python3 scripts/update_ai_artists.py [--measure]
 """
 import csv
 import io
@@ -25,6 +27,7 @@ SOUL = RAW + "xoundbyte/soul-over-ai/main/dist/artists.json"
 CRAWLER = RAW + "mankidev/aimusic-blocklist/HEAD/data/blocklist.json"
 SPOTIFY = RAW + "CennoxX/spotify-ai-blocker/main/SpotifyAiArtists.csv"
 OUT = Path(__file__).resolve().parent.parent / "app/src/main/assets/ai_artists.txt"
+MEASURED = Path(__file__).resolve().parent / "ai_artists_measured.txt"
 
 CHANNEL = re.compile(r"UC[A-Za-z0-9_-]{22}")
 # A one-word short name («Luna», «Nova») is shared by too many artists to prove anything.
@@ -104,6 +107,129 @@ def music_artist(name):
         return None
 
 
+SONGS, FEATURED, COMMUNITY = "EgWKAQIIAWoQEAMQBBAJEAoQBRAREBAQFQ==", "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=", "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="
+NOTE_FIELDS = (
+    "engagementPanels.engagementPanelSectionListRenderer.content.structuredDescriptionContentRenderer.items"
+    ".howThisWasMadeSectionViewModel"
+)
+STYLES = (
+    "bachata, balada, banda, blues, bolero, bossa nova, cumbia, corridos, corridos tumbados, country, dembow, drill, electronica, folk, "
+    "funk, gospel, hip hop, house, jazz, lofi, mariachi, merengue, metal, norteño, pop, punk, r&b, ranchera, rap, reggae, reggaeton, "
+    "rock, salsa, soul, tango, trap, vallenato, afrobeat, amapiano, synthwave, k-pop, regional mexicano"
+).split(", ")
+MORE = (
+    "alabanzas, adoracion, alabanza y adoracion, himnos cristianos, musica cristiana para orar, worship, christian music, gospel soul, "
+    "afro gospel, afro soul, blues rock, dark country, outlaw country, delta blues, soul blues, neo soul, christian country, "
+    "christian rock, christian metal, worship afro, musica para dormir, musica para estudiar, musica para entrenar, musica relajante, "
+    "musica instrumental, piano, musica para bailar, musica romantica, baladas en español, musica de los 80, motivational songs, "
+    "sad songs, chill, jazz cafe, celtic, epic music, phonk, salmos cantados, musica catolica, musica para trabajar, country en español, country cristiano en español, sierreño cristiano, rancheras de fe"
+).split(", ")
+MAX_ARTISTS = 20_000
+
+
+def innertube(host, endpoint, body, client=("WEB_REMIX", "1.20260213.01.00"), fields=None):
+    context = {"client": {"clientName": client[0], "clientVersion": client[1], "hl": "es", "gl": "US"}}
+    headers = {"Content-Type": "application/json", "User-Agent": "Mozilla/5.0", "Origin": f"https://{host}"}
+    if fields:
+        headers["X-Goog-FieldMask"] = fields
+    req = urllib.request.Request(f"https://{host}/youtubei/v1/{endpoint}?prettyPrint=false", json.dumps({"context": context, **body}).encode(), headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.read().decode("utf-8")
+    except OSError:
+        return "{}"
+
+
+def marked(video):
+    """YouTube's AI note of a song, as readMadeWithAi (innertube) reads it; None when it did not answer."""
+    text = innertube("www.youtube.com", "next", {"videoId": video}, ("WEB", "2.20260213.00.00"), NOTE_FIELDS)
+    if "structuredDescriptionContentRenderer" not in text:
+        return None
+    return "howThisWasMadeSectionViewModel" in text and "answer/15447836" in text
+
+
+def rows(node, kind="musicResponsiveListItemRenderer"):
+    if isinstance(node, list):
+        for v in node:
+            yield from rows(v, kind)
+    elif isinstance(node, dict):
+        if kind in node:
+            yield node[kind]
+        for v in node.values():
+            yield from rows(v, kind)
+
+
+def songs(answer):
+    """(video id, channel of the main artist) of the songs of an answer."""
+    for item in rows(json.loads(answer)):
+        video = item.get("playlistItemData", {}).get("videoId")
+        for column in item.get("flexColumns", [])[1:]:
+            runs = column["musicResponsiveListItemFlexColumnRenderer"].get("text", {}).get("runs", [])
+            artists = [r.get("navigationEndpoint", {}).get("browseEndpoint", {}).get("browseId", "") for r in runs]
+            artists = [a for a in artists if CHANNEL.fullmatch(a)]
+            if video and artists:
+                yield video, artists[0]
+                break
+
+
+def music(endpoint, **body):
+    return innertube("music.youtube.com", endpoint, body)
+
+
+def asked(query):
+    found = list(songs(music("search", query=query, params=SONGS)))
+    for kind in (FEATURED, COMMUNITY):
+        lists = [r.get("navigationEndpoint", {}).get("browseEndpoint", {}).get("browseId", "") for r in rows(json.loads(music("search", query=query, params=kind)))]
+        for playlist in [i for i in lists if i.startswith("VL")][:2]:
+            found += list(songs(music("browse", browseId=playlist)))
+    return found
+
+
+def page(artist):
+    """The songs and the videos of an artist's own page, and the artists YouTube shows beside it."""
+    answer = music("browse", browseId=artist)
+    videos, similar = [], []
+    for card in rows(json.loads(answer), "musicTwoRowItemRenderer"):
+        target = card.get("navigationEndpoint", {})
+        browse = target.get("browseEndpoint", {}).get("browseId", "")
+        if target.get("watchEndpoint", {}).get("videoId"):
+            videos.append(target["watchEndpoint"]["videoId"])
+        elif CHANNEL.fullmatch(browse):
+            similar.append(browse)
+    return [v for v, _ in songs(answer)], videos, similar
+
+
+def judge(song_notes, video_notes):
+    """Whether YouTube's notes on an artist's own page make it an AI artist. Measured 2026-12-23 over 1,093 artists: a human one with
+    AI clips has the note on 4 of 10 videos at most, and on none of the songs."""
+    song_marks, video_marks = sum(map(bool, song_notes)), sum(map(bool, video_notes))
+    return (song_marks >= 3 and song_marks >= 0.6 * len(song_notes)) or (video_marks >= 7 and video_marks >= 0.75 * len(video_notes))
+
+
+def measure():
+    queries = STYLES + [f"{s} cristiano" for s in STYLES] + MORE
+    notes, seen, ai = {}, set(), set()
+    with ThreadPoolExecutor(8) as pool:
+        found = list(dict.fromkeys(a for answer in pool.map(asked, queries) for _, a in answer))
+    print(f"{len(queries)} searches: {len(found)} artists", flush=True)
+    with ThreadPoolExecutor(50) as pool:
+        def ask(videos):
+            videos = [v for v in dict.fromkeys(videos) if notes.get(v) is None]
+            notes.update(zip(videos, pool.map(marked, videos)))
+        # The artists YouTube shows beside an AI artist are mostly AI too: they are looked at in the next round.
+        while found and len(seen) < MAX_ARTISTS:
+            seen.update(found)
+            pages = dict(zip(found, pool.map(page, found)))
+            ask(v for s, videos, _ in pages.values() for v in s[:2] + videos[:3])
+            suspects = [a for a, (s, videos, _) in pages.items() if any(notes.get(v) for v in s + videos)]
+            ask(v for a in suspects for v in pages[a][0] + pages[a][1])
+            new = {a for a in suspects if judge([notes.get(v) for v in pages[a][0]], [notes.get(v) for v in pages[a][1]])}
+            ai |= new
+            print(f"{len(found)} looked at, {len(suspects)} with a mark, {len(new)} AI artists", flush=True)
+            found = [a for a in dict.fromkeys(r for a in new for r in pages[a][2]) if a not in seen]
+    return ai
+
+
 def fetch(url):
     with urllib.request.urlopen(url, timeout=60) as r:
         return r.read().decode("utf-8")
@@ -119,6 +245,11 @@ def main():
     names = [a["name"] for a in soul if not a.get("removed") and len(key(a["name"])) >= MIN_NAME and key(a["name"]) not in NOT_AI]
     with ThreadPoolExecutor(8) as pool:
         ids |= {i for i in pool.map(music_artist, names) if i}
+    measured = set(MEASURED.read_text(encoding="utf-8").split()) if MEASURED.exists() else set()
+    if "--measure" in sys.argv:
+        measured |= measure()
+        MEASURED.write_text("\n".join(sorted(measured)) + "\n", encoding="utf-8")
+    ids |= measured
     ids = sorted(ids)
     if len(ids) < 3000:
         raise SystemExit(f"only {len(ids)} ids: a source changed, nothing written")

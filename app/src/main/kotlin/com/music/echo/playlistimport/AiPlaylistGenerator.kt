@@ -150,6 +150,9 @@ object AiPlaylistGenerator {
      */
     internal const val GATE_WAIT_MS = 2_500L
 
+    /** Row 2210: the most the steps of one search wait for the AI notes, all together; always inside [SEARCH_STEPS_BUDGET_MS]. */
+    private const val AI_NOTES_STEPS_WAIT_MS = 3_000L
+
     /** Row 2140: with the artists already known, the most the search waits for the AI notes; always inside [GATE_WAIT_MS]. */
     private const val AI_NOTES_WAIT_MS = 1_000L
 
@@ -1189,18 +1192,45 @@ object AiPlaylistGenerator {
         // por título normalizado + artista principal hace que dos subidas de la misma canción cuenten
         // como una sola candidata, dejando sitio real para el resto de la cola.
         val seenTitles = HashSet<String>()
+        // Row 2210 (owner 2026-12-23: «que meta lo mínimo posible» of AI music): YouTube is asked about each song as it is found, and
+        // [dropAi] takes the marked ones out between the steps, so the next sources fill their place with songs made by people. An
+        // artist he named is never judged, nor a request that asks for AI music.
+        val aiWanted = context == null || iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)
+        val aiLeftOut = ArrayList<SongItem>()
         fun absorb(items: List<SongItem>) {
+            val before = pool.size
+            val judge = !aiWanted && effectiveSolo == null
+            val known = iad1tya.echo.music.reco.AiMusic.current()
             for (item in items) {
-                if (pool.size >= POOL_TARGET) return
+                if (pool.size >= POOL_TARGET) break
                 val titleKey = dedupKey(item.title, item.artists.firstOrNull()?.name)
                 if (seen.add(item.id) &&
                     seenTitles.add(titleKey) &&
                     soloPrimaryMatch(item.artists.map { it.name }, effectiveSolo) &&
                     soloIdMatch(item.artists.map { it.name to it.id }, effectiveSolo, effectiveSoloId)
                 ) {
-                    pool += item
+                    if (judge && known.isAi(iad1tya.echo.music.reco.AiMusic.track(item))) aiLeftOut += item else pool += item
                 }
             }
+            if (context != null && judge && pool.size > before) {
+                iad1tya.echo.music.reco.AiMusic.prefetch(context, pool.drop(before).map { iad1tya.echo.music.reco.AiMusic.track(it) })
+            }
+        }
+        suspend fun dropAi(waitMs: Long) {
+            if (context == null || aiWanted || effectiveSolo != null || pool.isEmpty()) return
+            val human = iad1tya.echo.music.reco.AiMusic.without(context, pool.toList(), "request", waitMs, spare = { it.id == specificMatchId }) {
+                iad1tya.echo.music.reco.AiMusic.track(it)
+            }
+            if (human.size == pool.size) return
+            val kept = human.mapTo(HashSet()) { it.id }
+            aiLeftOut += pool.filter { it.id !in kept }
+            pool.retainAll { it.id in kept }
+        }
+        var aiWaitLeft = AI_NOTES_STEPS_WAIT_MS
+        suspend fun dropAiBetweenSteps() {
+            val from = System.currentTimeMillis()
+            dropAi(minOf(aiWaitLeft, searchDeadline - from).coerceAtLeast(0L))
+            aiWaitLeft -= System.currentTimeMillis() - from
         }
 
         // Ronda 9 (dueño): "pedí reggae cristiano y me salió un artista que no es cristiano... si al
@@ -1469,6 +1499,7 @@ object AiPlaylistGenerator {
                             val before = pool.size
                             absorbListSongs(songs.shuffled())
                             for (idx in before until pool.size) styleVerified.add(pool[idx].id)
+                            if (pool.size >= POOL_TARGET) dropAiBetweenSteps()
                         }
                     }
             }
@@ -1552,6 +1583,7 @@ object AiPlaylistGenerator {
             !MusicRequestQuery.hasSubstance(residual)
         if (newestOnly && inBudget()) absorb(trendingSongs())
 
+        dropAiBetweenSteps()
         if ((parsed.preferPlaylists || intent.styles.isNotEmpty() || themeRequest) && effectiveSolo == null && inBudget()) {
             // Peldaño 0 — TENDENCIAS REALES (ronda 6, dueño: "lo que suena ahora"). Mismo espíritu que
             // el peldaño 1: no se le pide a la búsqueda ni a un LLM que ADIVINE qué está de moda —
@@ -1582,6 +1614,7 @@ object AiPlaylistGenerator {
             // Peldaño 2 — listas de la búsqueda, y solo las que DEMUESTRAN por título que
             // corresponden ([MusicRequestMatch]). Ahora se usan las DOS mejores en vez de una: dos
             // curadores distintos dan más variedad que uno, y las dos han pasado la misma prueba.
+            dropAiBetweenSteps()
             if (pool.size < POOL_TARGET && query.isNotBlank()) {
                 val candidates = ArrayList<PlaylistItem>()
                 YouTube.search(query, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()
@@ -1602,6 +1635,7 @@ object AiPlaylistGenerator {
             }
         }
 
+        dropAiBetweenSteps()
         // Peldaño 3 — canciones sueltas del buscador (siempre, si todavía no hay nada).
         if (query.isNotBlank() && pool.size < POOL_TARGET && (inBudget() || pool.isEmpty()) && !(newestOnly && pool.isNotEmpty())) {
             (songSearchCache ?: YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
@@ -1618,6 +1652,7 @@ object AiPlaylistGenerator {
         }
         // Peldaño 4 — los VÍDEOS son lo menos fiable (recopilaciones de una hora, versiones de
         // aficionado): en una petición de época o momento solo se tocan si no hay NADA.
+        dropAiBetweenSteps()
         val videosAllowed = query.isNotBlank() &&
             (if (parsed.preferPlaylists || themeRequest) pool.isEmpty() else pool.size < target) &&
             (inBudget() || pool.isEmpty()) && !(newestOnly && pool.isNotEmpty())
@@ -1677,13 +1712,8 @@ object AiPlaylistGenerator {
             "MUSIC_REQUEST specific=%b artist=%b theme=%b qualifiers=%d versionsDropped=%d pool=%d",
             pinned != null, artistLocked, themeRequest, qualifiers.size, versionsDropped, pool.size,
         )
-        // Row 2140: a request for a style or a moment brings no AI-generated music, unless it asks for it or nothing else was found.
-        // YouTube is asked while the genres below are looked up, inside the same GATE_WAIT_MS: the search has no time to spare.
-        val aiNotesAskedAt = System.nanoTime()
-        val leaveAiOut = context != null && !artistLocked && soloArtist == null && !iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)
-        if (context != null && leaveAiOut) {
-            iad1tya.echo.music.reco.AiMusic.prefetch(context, pool.map { iad1tya.echo.music.reco.AiMusic.track(it) })
-        }
+        // Row 2140: the last answers are waited for inside the same GATE_WAIT_MS as the genres below: the search has no time to spare.
+        val gateAt = System.nanoTime()
         // Row 1000: the ids kept only as filler (style or faith not confirmed); they go after the confirmed ones.
         val unconfirmed = HashSet<String>()
         // Fila 361 — LA COMPROBACIÓN POR CANCIÓN ([MusicRequestStyleGate]): estilo, idioma, exclusiones y artista
@@ -1700,14 +1730,9 @@ object AiPlaylistGenerator {
                 MusicRequestRanking.lookupOrder(pool, pending = { it.id in faithPending }).mapNotNull { it.artists.firstOrNull()?.name },
                 if (intent.checkable) GATE_WAIT_MS else GATE_WAIT_MS / 2,
             )
-            if (leaveAiOut) {
-                val human = iad1tya.echo.music.reco.AiMusic.without(
-                    context, pool.toList(), "request", (GATE_WAIT_MS - (System.nanoTime() - aiNotesAskedAt) / 1_000_000L).coerceIn(0L, AI_NOTES_WAIT_MS),
-                    keepIfNothingLeft = true, spare = { it.id == specificMatchId },
-                ) { iad1tya.echo.music.reco.AiMusic.track(it) }
-                pool.clear()
-                pool.addAll(human)
-            }
+            dropAi((GATE_WAIT_MS - (System.nanoTime() - gateAt) / 1_000_000L).coerceIn(0L, AI_NOTES_WAIT_MS))
+            // Only when no source brought a single song made by people.
+            if (pool.isEmpty() && pinned == null) pool.addAll(aiLeftOut)
             val outcome = MusicRequestStyleGate.judgeWithFallback(
                 intent,
                 pool.map { item ->
@@ -1798,6 +1823,11 @@ object AiPlaylistGenerator {
             val byYear = pool.sortedByDescending { MusicRequestEraYears.yearOf(it) ?: 0 }
             pool.clear()
             pool.addAll(byYear)
+        }
+        // Row 2210: a song YouTube said nothing about yet goes after those it answered for.
+        if (!aiWanted && effectiveSolo == null && !newestFirst) {
+            val known = iad1tya.echo.music.reco.AiMusic.current()
+            pool.sortBy { if (known.isAnswered(iad1tya.echo.music.reco.AiMusic.track(it))) 0 else 1 }
         }
         val fresh = pool.filter { it.id == specificMatchId || !MusicRequestRecents.isRecent(it.id) }
         // Ronda 10 (dueño: "sin importar cuántas veces lo pida, la lista debe ser diferente" para un

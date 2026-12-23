@@ -107,6 +107,10 @@ class InnerTube {
         // Enhanced network configuration for better performance
         engine {
             config {
+                // OkHttp's own limit is 5 calls per host at once: the AI notes (30 at a time, [howThisWasMade]) waited in line, and held
+                // up everything else asked of www.youtube.com.
+                dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 40 })
+
                 // Connection pool settings for better connection reuse
                 connectionPool(
                     okhttp3.ConnectionPool(

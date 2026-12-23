@@ -32,8 +32,8 @@ class AiMusicWiringGuardTest {
     @Test
     fun `requests, mixes, lists and Home leave it out`() {
         val request = main("playlistimport/AiPlaylistGenerator.kt")
-        assertTrue(request.contains("val leaveAiOut = context != null && !artistLocked && soloArtist == null && !iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)"))
-        assertTrue(request.contains("keepIfNothingLeft = true, spare = { it.id == specificMatchId },"))
+        assertTrue(request.contains("val aiWanted = context == null || iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)"))
+        assertTrue(request.contains("if (context == null || aiWanted || effectiveSolo != null || pool.isEmpty()) return"))
         for (site in listOf("request_ai", "request_radio")) assertTrue(site, request.contains("\"$site\""))
         val uses = mapOf(
             "viewmodels/LocalPlaylistViewModel.kt" to 1,
@@ -53,6 +53,35 @@ class AiMusicWiringGuardTest {
         assertTrue(home.contains(".shuffled(Random(daySeed))\n                        .withoutKnownAi()"))
         // what the user already played stays
         assertTrue(home.contains("listenAgain = y.listenAgain.filterDisliked(d, judgeAi = false),"))
+    }
+
+    /** Row 2210: 1 of 60 was dropped, and 33 of the same 60 three seconds later: the answers did not arrive in time. */
+    @Test
+    fun `a request asks as it finds, refills between its steps, and leaves the unanswered for last`() {
+        val request = main("playlistimport/AiPlaylistGenerator.kt")
+        val search = request.substringAfter("private suspend fun searchFallbackPlaylist(").substringBefore("private data class SearchOutcome(")
+        val absorb = search.substringAfter("fun absorb(items: List<SongItem>) {").substringBefore("suspend fun dropAi(")
+        assertTrue(absorb.contains("AiMusic.prefetch(context, pool.drop(before)"))
+        assertTrue(absorb.contains("aiLeftOut += item else pool += item"))
+        // before each source that only runs while there is room
+        assertEquals(5, Regex("(?<!fun )dropAiBetweenSteps\\(\\)").findAll(search).count())
+        assertTrue(search.contains("if (pool.size >= POOL_TARGET) dropAiBetweenSteps()"))
+        assertTrue("never past the steps' own deadline", search.contains("minOf(aiWaitLeft, searchDeadline - from).coerceAtLeast(0L)"))
+        val last = search.indexOf("dropAi((GATE_WAIT_MS")
+        assertTrue(last in 0 until search.indexOf("MusicRequestStyleGate.judgeWithFallback("))
+        assertTrue("AI only when nothing else was found", search.contains("if (pool.isEmpty() && pinned == null) pool.addAll(aiLeftOut)"))
+        val order = search.indexOf("pool.sortBy { if (known.isAnswered(")
+        assertTrue(order in last until search.indexOf("MusicRequestRanking.pick("))
+    }
+
+    @Test
+    fun `sixty notes come in two rounds, not in twelve`() {
+        val parallel = Regex("PARALLEL = (\\d+)").find(main("reco/AiMusic.kt"))!!.groupValues[1].toInt()
+        val http = File(root, "innertube/src/main/kotlin/com/music/innertube/InnerTube.kt").readText()
+        val perHost = Regex("maxRequestsPerHost = (\\d+)").find(http)!!.groupValues[1].toInt()
+        assertTrue(parallel >= AiMusic.MAX_ASKED / 2)
+        assertTrue("the notes never take every connection to YouTube", perHost >= parallel + 5)
+        assertTrue("what another batch was told is not asked again", main("reco/AiMusic.kt").contains("if (notes != null) store(context)\n        val before = knowledge(context)"))
     }
 
     @Test
@@ -86,6 +115,15 @@ class AiMusicWiringGuardTest {
             "UCe7tFgYMzJv5NSzHGLQMemg", "UCqYNJskchMbyNYkr3i86eAw", "UCDaQK4nrsvz27YzufrhJfgg",
         )
         assertEquals(emptyList<String>(), real.filter { it in ids })
+        // Row 2210: human artists with YouTube's AI note on some of their clips: Millonario, Miguel Gallardo, Olga Tañón, Los Cadetes
+        // De Linares, Panam Percy Paul, Luther Barnes
+        val withAiClips = listOf(
+            "UCGMXCDQwW6T_02_c-let9oQ", "UCytPN214l5qwIUu9hYdPaOA", "UCjwWnt9K3CXTZVj2o85ZeAA", "UCczkRfTxw-0es8dOumHTyLQ",
+            "UC_zVnftCD71IsO3KXIgFjrg", "UCunkbnUPDH-fv3Izv-_TBIw",
+        )
+        assertEquals(emptyList<String>(), withAiClips.filter { it in ids })
+        // registro37: the artist of most of «country cristiano en español», whose songs carry no note (15 of its 19 videos do)
+        assertTrue("UCyxSBq4dOhqhZs-N5DDkfcQ" in ids)
         // and the known AI acts are there
         for (ai in listOf("UCi5lJ9LflY1Pn05ArHyQxEA", "UCTH2Iy0erLYQSPRILNaG2sg", "UCg7vw1Vm0kn1PHI8SXpac1A")) assertTrue(ai, ai in ids)
     }

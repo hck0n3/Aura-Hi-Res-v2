@@ -54,10 +54,12 @@ object AiMusic {
 
     /** One answer is about 1 KB; a batch asks for at most this many songs. */
     const val MAX_ASKED = 60
-    private const val PARALLEL = 10
+
+    /** One answer takes about 0.7 s (measured 2026-12-23): 60 songs in about two rounds. InnerTube lets this many through at once. */
+    private const val PARALLEL = 30
     private const val OWN_ARTISTS_TTL_MS = 60_000L
-    private const val PAUSE_AFTER_FAILURES_MS = 5 * 60_000L
-    private const val FAILURES_TO_PAUSE = 5
+    private const val PAUSE_AFTER_FAILURES_MS = 60_000L
+    private const val FAILURES_TO_PAUSE = PARALLEL
 
     /** Bounded: the music, or the screen, waits for it. What arrives later is stored for the next time. */
     const val WAIT_MS = 2_500L
@@ -104,6 +106,9 @@ object AiMusic {
         fun isAi(t: Track): Boolean =
             !spares(t.artists) && (notes[t.id]?.ai == true || isAiArtist(t.artists.firstOrNull()?.id))
 
+        /** YouTube answered for this song, or it is of an artist of his. */
+        fun isAnswered(t: Track): Boolean = t.id in notes || spares(t.artists)
+
         fun isAi(item: YTItem): Boolean = when (item) {
             is SongItem -> isAi(track(item))
             is AlbumItem -> item.artists.orEmpty().map { Artist(it.id, it.name) }.let { !spares(it) && isAiArtist(it.firstOrNull()?.id) }
@@ -146,8 +151,7 @@ object AiMusic {
     private var ownNamesWithoutChannel: Set<String> = emptySet()
     private var ownReadAt = 0L
 
-    @Volatile
-    private var failures = 0
+    private val failures = java.util.concurrent.atomic.AtomicInteger()
 
     @Volatile
     private var pausedUntil = 0L
@@ -200,6 +204,8 @@ object AiMusic {
 
     /** [knowledge] after asking YouTube about the [tracks] nothing is known of, waiting at most [waitMs]. */
     suspend fun learn(context: Context, tracks: Collection<Track>, waitMs: Long = WAIT_MS): Knowledge {
+        // What another batch still on its way was already told, or it would be asked again.
+        if (notes != null) store(context)
         val before = knowledge(context)
         if (tracks.isEmpty() || before === Knowledge.EMPTY || System.currentTimeMillis() < pausedUntil) return before
         val today = today()
@@ -231,12 +237,12 @@ object AiMusic {
         if (System.currentTimeMillis() < pausedUntil) return@withPermit
         val ai = YouTube.madeWithAi(t.id).getOrNull()
         if (ai == null) {
-            if (++failures >= FAILURES_TO_PAUSE) {
-                failures = 0
+            if (failures.incrementAndGet() >= FAILURES_TO_PAUSE) {
+                failures.set(0)
                 pausedUntil = System.currentTimeMillis() + PAUSE_AFTER_FAILURES_MS
             }
         } else {
-            failures = 0
+            failures.set(0)
             answered[t.id] = Note(ai, t.artists.firstOrNull()?.id, today)
         }
     }
