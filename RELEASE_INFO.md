@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.79-beta16 — Tu nube con portadas y una cola que no se detiene
+# Aura Hi-Res v2.0.79-beta17 — Pedir música sin pausas y tu registro en el teléfono
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 16 — lo nuevo
+## Beta 17 — lo nuevo
+
+- 1. **Pedir música con transición DJ:** lo que suena sigue sonando mientras busca, y lo que pediste entra con la mezcla.
+- 2. **Guarda tu registro en el teléfono:** en Ajustes ▸ Registros, «Guardar en el teléfono» lo deja como archivo de texto en Descargas.
+
+## Beta 16
 
 - 1. **Tu nube ya no detiene la cola:** al terminar una canción tuya, sigue con el mismo cantante, primero con tus archivos y luego en streaming.
 - 2. **Pedir por voz en el carro:** si pides un cantante o una canción, la cola sigue primero con ese cantante.
