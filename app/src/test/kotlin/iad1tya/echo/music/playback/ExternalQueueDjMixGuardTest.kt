@@ -28,7 +28,11 @@ class ExternalQueueDjMixGuardTest {
         assertTrue(action.contains("val p = player"))
         assertTrue(action.contains("if (startIndex == C.INDEX_UNSET) p.setMediaItems(items, true) else p.setMediaItems(items, startIndex, startPositionMs)"))
         assertTrue(action.contains("if (p.playbackState == Player.STATE_IDLE) p.prepare() else if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()"))
-        assertTrue(action.contains("p.play()"))
+        assertTrue(action.indexOf("val pausedMeanwhile = !p.playWhenReady") in 0 until action.indexOf(".setMediaItems("))
+        assertTrue(action.contains("if (!pausedMeanwhile) p.play()"))
+        assertTrue(action.contains("manualHold?.takeIf { it.incoming === p }?.undoable = false"))
+        val revert = main("playback/ManualCrossfadeEngine.kt").substringAfter("internal fun MusicService.revertManualCrossfade(why: String): Boolean {")
+        assertTrue(revert.substringBefore("manualHold = null").contains("if (!hold.undoable) return false // row 2201"))
         assertTrue(fn.indexOf("return true") > fn.indexOf("manualSongChange("))
     }
 

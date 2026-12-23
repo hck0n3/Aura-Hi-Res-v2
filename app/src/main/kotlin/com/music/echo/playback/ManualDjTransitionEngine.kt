@@ -271,9 +271,13 @@ internal fun MusicService.mixExternalQueueIn(items: List<MediaItem>, startIndex:
     manualSongChange(changesSong = { player.mediaItemCount > 0 }, newQueue = true) {
         adopt()
         val p = player
+        // Row 1375 (review): a pause pressed during the fade-out is kept; the list then loads paused.
+        val pausedMeanwhile = !p.playWhenReady
         if (startIndex == C.INDEX_UNSET) p.setMediaItems(items, true) else p.setMediaItems(items, startIndex, startPositionMs)
         if (p.playbackState == Player.STATE_IDLE) p.prepare() else if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition()
-        p.play()
+        if (!pausedMeanwhile) p.play()
+        // Review: the adoption above cannot be undone, so the old song is never brought back over this list (row 1592's undo).
+        manualHold?.takeIf { it.incoming === p }?.undoable = false
     }
     return true
 }
