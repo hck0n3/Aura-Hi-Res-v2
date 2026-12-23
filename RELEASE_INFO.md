@@ -20,14 +20,15 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 14. **Mejorar lista:** recuerda las sugerencias que quitas, con «Deshacer», y cada día trae otras.
 - 15. **Mejorar lista:** botón para actualizar, te dice a qué canción tuya se parece cada una, y al tocar la portada la escuchas sin tocar tu cola.
 - 16. **Reproductor sin huecos en tableta y plegable:** la portada llena el panel, los controles van seguidos y, si sobra sitio, ves las siguientes canciones y puedes tocarlas.
-- 17. **Transición DJ más variada:** cada efecto suena distinto cada vez (el eco, la sala y la frenada cambian), para que no se sienta repetitivo.
-- 18. **Suscripciones y me gusta al momento:** lo que cambies en Aura o en tu cuenta de Google se iguala solo al abrir la app y cada pocos minutos.
-- 19. **Lo que borras se borra de verdad:** listas, canciones, álbumes y me gusta desaparecen en los dos lados y no vuelven.
-- 20. **Escuchar juntos:** si te rechazan, cancelas o te sacan de una sala, puedes entrar en otra enseguida, sin quedarse en «Conectando».
-- 21. **Escuchar juntos, sugerencias:** las canciones que apruebas entran de verdad en la cola, y los bloqueados ya no pueden entrar.
-- 22. **Controlar otro dispositivo:** la barra, la pausa y el aleatorio ya no saltan atrás, y ves su cola al día.
-- 23. **Pasar la música a otro dispositivo:** se lleva la cola en el orden en que iba a sonar, y si el otro no puede recibirla sigue sonando aquí.
-- 24. **Borrados en todos tus dispositivos:** también el historial, y tu cuenta de YouTube en otro dispositivo ya no lo devuelve.
+- 17. **Efectos DJ más variados:** cada efecto suena distinto cada vez y recuerda cómo sonó la última, también después de reiniciar, para no repetirse.
+- 18. **Tempo:** Aura reconoce el ritmo de muchas más canciones (sobre todo reguetón y música latina), y las mezclas DJ lo usan más a menudo.
+- 19. **Suscripciones y me gusta al momento:** lo que cambies en Aura o en tu cuenta de Google se iguala solo al abrir la app y cada pocos minutos.
+- 20. **Lo que borras se borra de verdad:** listas, canciones, álbumes y me gusta desaparecen en los dos lados y no vuelven.
+- 21. **Escuchar juntos:** si te rechazan, cancelas o te sacan de una sala, puedes entrar en otra enseguida, sin quedarse en «Conectando».
+- 22. **Escuchar juntos, sugerencias:** las canciones que apruebas entran de verdad en la cola, y los bloqueados ya no pueden entrar.
+- 23. **Controlar otro dispositivo:** la barra, la pausa y el aleatorio ya no saltan atrás, y ves su cola al día.
+- 24. **Pasar la música a otro dispositivo:** se lleva la cola en el orden en que iba a sonar, y si el otro no puede recibirla sigue sonando aquí.
+- 25. **Borrados en todos tus dispositivos:** también el historial, y tu cuenta de YouTube en otro dispositivo ya no lo devuelve.
 
 ## Beta 12
 
