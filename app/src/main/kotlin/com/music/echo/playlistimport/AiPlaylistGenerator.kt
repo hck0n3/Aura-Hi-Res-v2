@@ -1516,8 +1516,10 @@ object AiPlaylistGenerator {
             val placeWords = qualifiers.filter { MusicRequestRegion.isRegionWord(it) }
             val subWords = qualifiers.filterNot { MusicRequestRegion.isRegionWord(it) }
             if (subWords.isNotEmpty() && placeWords.isNotEmpty()) {
-                if (styleVerified.size < target) styleLists(subWords)
-                if (styleVerified.size < target) styleLists(placeWords)
+                // Row 2210: only those still here; the AI ones that left prove nothing.
+                fun verified(): Int = pool.count { it.id in styleVerified }
+                if (verified() < target) styleLists(subWords)
+                if (verified() < target) styleLists(placeWords)
             }
         }
         // Peldaño P (fila 361) — "PARECIDO A X": la radio de una canción de X, con X solo una o dos veces (pidió
@@ -1716,7 +1718,9 @@ object AiPlaylistGenerator {
         val gateAt = System.nanoTime()
         // Only when no source brought a single song made by people. Before the checks below, which still hold for them.
         fun onlyAiWasFound() {
-            if (pool.isEmpty() && pinned == null) pool.addAll(aiLeftOut)
+            if (pool.isNotEmpty() || pinned != null) return
+            pool.addAll(aiLeftOut)
+            aiLeftOut.clear()
         }
         onlyAiWasFound()
         // Row 1000: the ids kept only as filler (style or faith not confirmed); they go after the confirmed ones.
@@ -1799,6 +1803,20 @@ object AiPlaylistGenerator {
                 waiting,
                 pool.count { it.id in faithPending },
             )
+        }
+        // Row 2210: the few songs made by people were not what he asked for. The AI ones that ARE (their style, language, faith) answer it.
+        if (context != null && pool.isEmpty() && pinned == null && aiLeftOut.isNotEmpty()) {
+            val fitting = aiLeftOut.filter { it.id !in faithPending || it.id in listFaith }
+            val outcome = MusicRequestStyleGate.judgeWithFallback(
+                intent,
+                fitting.map { item -> MusicRequestStyleGate.Cand(item.id, item.title, item.album?.name, item.artists.map { it.name }) },
+                styleVerified,
+                emptySet(),
+                MusicRequestStyleGate.learn(context, fitting.mapNotNull { it.artists.firstOrNull()?.name }, 0L),
+                target = target,
+            )
+            val keep = outcome.keptIds.toHashSet()
+            pool.addAll(fitting.filter { it.id in keep })
         }
         // Fila 435 — LA COMPROBACIÓN POR AÑO. Una canción de año seguro FUERA del rango pedido no suena nunca; las de año
         // desconocido solo rellenan cuando las seguras son pocas, y van detrás (ver [MusicRequestEra.select]).

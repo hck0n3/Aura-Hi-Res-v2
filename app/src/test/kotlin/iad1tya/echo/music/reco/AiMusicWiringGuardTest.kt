@@ -68,7 +68,11 @@ class AiMusicWiringGuardTest {
         assertTrue("never past the steps' own deadline", search.contains("minOf(aiWaitLeft, searchDeadline - from).coerceAtLeast(0L)"))
         val last = search.indexOf("dropAi((GATE_WAIT_MS")
         assertTrue(last in 0 until search.indexOf("MusicRequestStyleGate.judgeWithFallback("))
-        assertTrue("AI only when nothing else was found", search.contains("if (pool.isEmpty() && pinned == null) pool.addAll(aiLeftOut)"))
+        assertTrue("AI only when nothing else was found, and once", search.contains("if (pool.isNotEmpty() || pinned != null) return\n            pool.addAll(aiLeftOut)\n            aiLeftOut.clear()"))
+        val rescue = search.indexOf("if (context != null && pool.isEmpty() && pinned == null && aiLeftOut.isNotEmpty()) {")
+        assertTrue("after the faith check, before the years", rescue in search.indexOf("MUSIC_REQUEST faith pending=") until search.indexOf("MusicRequestEra.select("))
+        assertTrue(search.contains("aiLeftOut.filter { it.id !in faithPending || it.id in listFaith }"))
+        assertTrue("a list of AI songs is not enough", search.contains("fun verified(): Int = pool.count { it.id in styleVerified }"))
         // once before the checks, which an empty pool skips, and once after the last answers
         val refills = Regex("(?<!fun )onlyAiWasFound\\(\\)").findAll(search).map { it.range.first }.toList()
         assertEquals(2, refills.size)
