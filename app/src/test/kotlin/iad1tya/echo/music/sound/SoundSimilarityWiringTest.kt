@@ -189,10 +189,11 @@ class SoundSimilarityWiringTest {
         assertTrue(resolve.contains("if (!backgroundResolve) ClientRefusals.noteWebTokensRejected(videoId)"))
         assertTrue(resolve.contains("if (backgroundResolve) Unit // row 1691: a background resolve learns nothing app-wide\n                        else if (nAlreadyDecoded) NewPipeRefusals.refusedInPlace(videoId)"))
         assertTrue(resolve.contains("if (status == \"UNPLAYABLE\" && YouTube.cookie != null && !backgroundResolve) {"))
-        // Every other caller resolves as before: only the sound analysis asks for it.
+        // Every other caller resolves as before: only the sound analysis asks for it and, row 2210, the check of a blocked song ahead
+        // in the queue (while music plays, as the preload's own resolves do; at most a few, and only for songs YouTube calls blocked).
         val users = root.resolve("app/src/main/kotlin").walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }
-            .filter { it.readText().contains("YTPlayerUtils.BackgroundResolve()") }.map { it.name }.toList()
-        assertEquals(listOf("SoundClipSource.kt"), users)
+            .filter { it.readText().contains("YTPlayerUtils.BackgroundResolve()") }.map { it.name }.toList().sorted()
+        assertEquals(listOf("DeadSongsAhead.kt", "SoundClipSource.kt"), users)
     }
 
     @Test

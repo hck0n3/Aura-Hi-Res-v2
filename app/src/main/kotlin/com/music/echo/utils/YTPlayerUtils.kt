@@ -634,7 +634,8 @@ object YTPlayerUtils {
      * skipped). It still TOUCHES what any resolve touches: the extractor's memo ([newPipeMemo]) and its leftover early extraction
      * (`droppedNewPipeStillRunning`), `YouTube.visitorData` when there is none yet (`awaitVisitorDataBriefly`), the cipher decoders'
      * own state, and the logs (`RESOLVE_TIMING`, `LINK_REFUSED`, the playback log). That is why the sound analysis stops while
-     * any music plays (`AudioManager.isMusicActive`, second fresh review). Every other caller runs without it and resolves exactly
+     * any music plays (`AudioManager.isMusicActive`, second fresh review). Row 2210: the check of a song YouTube calls blocked, ahead in
+     * the queue, also runs in it; it does while music plays, like the preload, which touches the same. Every other caller runs without it and resolves exactly
      * as before.
      */
     class BackgroundResolve : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
