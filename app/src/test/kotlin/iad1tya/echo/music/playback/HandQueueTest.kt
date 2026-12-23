@@ -21,6 +21,19 @@ class HandQueueTest {
     }
 
     @Test
+    fun `row 2210 - a song under another link keeps its place and stays his`() {
+        val q = HandQueue()
+        q.addToQueue(listOf("a"), 1)
+        q.addToQueue(listOf("dead"), 1)
+        q.addToQueue(listOf("c"), 1)
+        q.sameSong("dead", "twin")
+        assertEquals(listOf("a", "twin", "c"), q.ahead(1))
+        assertEquals(listOf("a", "twin", "c"), q.queued(1).toList())
+        q.sameSong("other", "x")
+        assertEquals(listOf("a", "twin", "c"), q.ahead(1))
+    }
+
+    @Test
     fun `songs added one by one wait in the order he added them`() {
         val q = HandQueue()
         q.playNext(listOf("next"), 1)

@@ -2117,6 +2117,10 @@ class MusicService :
     internal val sameSongTwinTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** The twin found for a dead id this session: a later tap on that id plays it at once, with no new search. */
     internal val sameSongTwins = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.models.SongItem>()
+    /** Row 2210: the blocked songs of the queue, found before they are reached. */
+    internal val deadAhead = DeadSongsAhead()
+    /** Row 2210: the new tries of a song whose failure says nothing about it. */
+    internal val secondLook = SecondLook()
     /** The YouTube ids found for the user's own files, so the smart queue can continue them ([OwnFileSeeds]). */
     internal val ownFileSeeds = OwnFileSeedState()
     /** Row 1651: the twin's id kept across restarts (ids only), so a known dead id does not search again after a start. */
@@ -5283,6 +5287,9 @@ class MusicService :
         }
     }
 
+    /** Row 2210: the song [skipOnError] moved to, so its start is not taken for one of his. Main thread. */
+    private var errorSkipTargetId: String? = null
+
     internal fun skipOnError(wasPlayWhenReady: Boolean = player.playWhenReady) {
         // ONE per failure, not two. With `+= 2` against MAX_CONSECUTIVE_ERR = 5 the real budget was 2 skips,
         // so THREE unresolvable songs in a row hard-paused playback. On a slower device — where resolves
@@ -5299,6 +5306,7 @@ class MusicService :
                 consecutivePlaybackErr,
                 wasPlayWhenReady,
             )
+            errorSkipTargetId = runCatching { player.getMediaItemAt(nextWindowIndex).mediaId }.getOrNull()
             player.seekTo(nextWindowIndex, C.TIME_UNSET)
             player.prepare()
 
@@ -10676,6 +10684,14 @@ class MusicService :
         currentPlayingMediaId = mediaItem?.mediaId
         mediaItem?.mediaId?.let { playStartContexts[it] = radioOriginContextId to (it in queueAddedIds) }
         val trackChanged = previousMediaId != mediaItem?.mediaId
+        // Row 2210: a song Aura had given up on, started again by him, is tried again from zero.
+        if (trackChanged && mediaItem != null) {
+            val movedByError = errorSkipTargetId == mediaItem.mediaId
+            errorSkipTargetId = null
+            if (!movedByError && reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && secondLook.startedByHim(mediaItem.mediaId)) {
+                iad1tya.echo.music.utils.YTPlayerUtils.forgetRefusalsOf(mediaItem.mediaId)
+            }
+        }
         // Row 1675: repeat-one finishing a loop is a soft like.
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && iad1tya.echo.music.reco.SoftLikeLog.isUserReplay(
                 repeatLoop = true, sameSong = true, fromMs = 0L, toMs = 0L, facts = softLikeFacts(mediaItem?.mediaId),
@@ -13311,6 +13327,10 @@ class MusicService :
         }
 
         if (mediaId != null && hasExceededRetryLimit(mediaId)) {
+            if (!PlaybackErrorClassifier.isAudioRendererError(error) && lookAgain(mediaId)) {
+                logErrorBranch("second_look", mediaId, error)
+                return
+            }
             Timber.tag(TAG).w("Song ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)} has exceeded retry limit, skipping")
             logErrorBranch("retry_limit", mediaId, error)
             markSongAsFailed(mediaId)
@@ -13372,6 +13392,17 @@ class MusicService :
                     logErrorBranch("no_stream_video", mediaId, error)
                     return
                 }
+                // Row 2210: no verdict on the song (no client answered, a network just changed): try it again before skipping it.
+                // Not when every client's link was refused for it (row 1490): that is known and asks nothing.
+                if (!PlaybackErrorClassifier.isContentLevelNoStream(error) &&
+                    !isAgeGateReason(PlaybackErrorClassifier.noStreamReason(error)) &&
+                    !iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.isIdentityShaped &&
+                    mediaId != null && !iad1tya.echo.music.utils.YTPlayerUtils.ClientRefusals.allAudioClientsRefused(mediaId) &&
+                    lookAgain(mediaId)
+                ) {
+                    logErrorBranch("second_look", mediaId, error)
+                    return
+                }
                 // Owner 2026-10-06 — remember a CONTENT-level dead end (region, Premium-only, removed…) so
                 // the song is hidden from lists and never queued again. Pending until another song plays
                 // (UnavailableRegistry), and never while the resolver itself sees an identity-shaped streak.
@@ -13381,6 +13412,7 @@ class MusicService :
                     !isAgeGateReason(PlaybackErrorClassifier.noStreamReason(error))
                 ) {
                     iad1tya.echo.music.utils.UnavailableSongs.recordFailure(mediaId)
+                    mediaId?.let(deadAhead::skippedWithNotice)
                 }
                 logErrorBranch("no_stream_skip", mediaId, error)
                 handleUnresolvableSong(mediaId, PlaybackErrorClassifier.noStreamReason(error))
@@ -13497,6 +13529,10 @@ class MusicService :
                 if (mediaId != null) {
                     incrementRetryCount(mediaId)
                     if (hasExceededRetryLimit(mediaId)) {
+                        if (lookAgain(mediaId)) {
+                            logErrorBranch("second_look", mediaId, error)
+                            return
+                        }
                         Timber.tag(TAG).w("Connected but ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)} keeps failing network-like; giving up (skip)")
                         logErrorBranch("network_giveup", mediaId, error)
                         markSongAsFailed(mediaId)
@@ -16767,6 +16803,62 @@ class MusicService :
         }
     }
 
+    private var healAheadJob: Job? = null
+    private var healAheadAgain = false
+
+    /**
+     * Row 2210: the blocked songs among the next ones are replaced by another link of the same song, or leave this queue, before they
+     * are reached. With the preload's own triggers (a song that starts to sound, a queue change), one pass at a time, no timer.
+     */
+    private fun healQueueAhead() {
+        if (healAheadJob?.isActive == true) {
+            healAheadAgain = true
+            return
+        }
+        healAheadJob = scope.launch(SilentHandler) {
+            do {
+                healAheadAgain = false
+                if (!offlineQueueEditable() || offlineQueueModeNow()) return@launch
+                applyDeadAhead()
+                judgeSongsAhead(upcomingInPlayOrder(DeadSongsAhead.WINDOW), ::applyDeadAhead)
+            } while (healAheadAgain)
+        }
+    }
+
+    internal fun metadataInQueue(id: String) = player.mediaItems.firstOrNull { it.mediaId == id }?.metadata
+
+    /** Main thread. As the other drops of the queue (rows 1007/1218): the order kept, and a loaded crossfade only if its song changes. */
+    private fun applyDeadAhead() {
+        if (isCrossfading || !offlineQueueEditable() || offlineQueueModeNow()) return
+        val items = player.mediaItems.toList()
+        val edit = deadAhead.plan(items.map { it.mediaId }, player.currentMediaItemIndex, handQueue.queued(queueGeneration))
+        if (edit.isEmpty) return
+        val next = indicesInPlayOrder(forward = true)?.firstOrNull()
+        val nextChanges = next != null && (next in edit.replace || next in edit.drop)
+        if (secondaryPlayer != null && !nextChanges) return // the next pass, once the song changed
+        val shuffleStaleBefore = shuffleOrderStale
+        val orderBefore = if (player.shuffleModeEnabled) fullPlayOrder() else null
+        edit.replace.forEach { (index, twin) ->
+            val id = items[index].mediaId
+            smartTailIds.remove(id)?.let { smartTailIds[twin.id] = it }
+            if (queueAddedIds.remove(id)) queueAddedIds.add(twin.id)
+            handQueue.sameSong(id, twin.id)
+            player.replaceMediaItem(index, twin.toMediaItem())
+        }
+        if (edit.replace.isNotEmpty() && orderBefore != null && orderBefore.size == player.mediaItemCount) {
+            setShuffleOrderAsItWas(orderBefore.toIntArray())
+            shuffleOrderStale = shuffleStaleBefore
+        }
+        if (edit.drop.isNotEmpty()) {
+            val dropped = edit.drop.toHashSet()
+            val target = items.indices.filter { it !in dropped }.toIntArray()
+            removeMediaItemsAt(edit.drop)
+            if (keepShuffleOrderAfterDrops(orderBefore, target)) shuffleOrderStale = shuffleStaleBefore
+        }
+        Timber.tag(TAG).i("DEAD_AHEAD_QUEUE replaced=%d dropped=%d", edit.replace.size, edit.drop.size)
+        if (nextChanges) scheduleCrossfade()
+    }
+
     /** T21/980: main thread. The current song whose next-songs preload waits for its first READY; null = nothing waits. */
     @Volatile private var preloadAwaitsReadyId: String? = null
 
@@ -16802,6 +16894,7 @@ class MusicService :
         // The songs that PLAY next (the shuffle order when shuffle is on), not the next queue positions.
         val upcomingAll = upcomingInPlayOrder(PreloadPlanning.MAX_LOOKAHEAD)
         preloadedUpcoming = upcomingAll
+        healQueueAhead()
 
         preloadJob?.cancel()
         preloadJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {

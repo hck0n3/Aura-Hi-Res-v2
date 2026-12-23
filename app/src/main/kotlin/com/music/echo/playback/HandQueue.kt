@@ -65,6 +65,18 @@ class HandQueue {
         queued.add(id)
     }
 
+    /** Row 2210: [id] is the same song under [twinId] now, in the same place. */
+    fun sameSong(id: String, twinId: String) {
+        if (id in queued) {
+            val inOrder = queued.map { if (it == id) twinId else it }
+            queued.clear()
+            queued.addAll(inOrder)
+        }
+        val at = ahead.indexOf(id)
+        if (at >= 0) ahead[at] = twinId
+        if (seenOnly.remove(id)) seenOnly.add(twinId)
+    }
+
     /** [id] started to sound. */
     fun started(id: String?) {
         if (id == null) return

@@ -479,6 +479,13 @@ object YTPlayerUtils {
         synchronized(newPipeMemo) { newPipeMemo.clear() }
     }
 
+    /** Row 2210: he starts again a song Aura had given up on: every source is asked for it again. */
+    fun forgetRefusalsOf(videoId: String) {
+        ClientRefusals.forget(videoId)
+        NewPipeRefusals.forget(videoId)
+        forgetNewPipeStreams(videoId)
+    }
+
     /** The system WebView was found broken ([PoTokenGenerator]): web tokens stay off until the app is closed and opened again. */
     val webViewBrokenForProcess: Boolean get() = poTokenGenerator.webViewBroken
 
@@ -2482,6 +2489,13 @@ object YTPlayerUtils {
             retrySkipUntil.clear()
         }
 
+        /** Row 2210: what was learnt about [videoId] alone. */
+        fun forget(videoId: String) {
+            lastRefusalAt.remove(videoId)
+            skipUntil.remove(videoId)
+            retrySkipUntil.remove(videoId)
+        }
+
         fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
             prune(nowMs)
             if (lastRefusalAt.any { (id, at) -> id != videoId && nowMs - at < REFUSAL_WINDOW_MS }) {
@@ -2543,6 +2557,11 @@ object YTPlayerUtils {
         private val refusedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         private fun key(videoId: String, clientName: String) = "$videoId|${clientName.uppercase()}"
+
+        /** Row 2210: what was learnt about [videoId] alone. */
+        fun forget(videoId: String) {
+            refusedUntil.keys.removeAll { it.startsWith("$videoId|") }
+        }
 
         fun note(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()) {
             if (clientName.isBlank()) return

@@ -64,9 +64,12 @@ import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSuggestionPage
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
+import com.music.innertube.pages.readBlockedInQueue
 import com.music.innertube.pages.readMadeWithAi
 import io.ktor.client.call.body
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1596,6 +1599,25 @@ object YouTube {
                     NextPage.fromPlaylistPanelVideoRenderer(renderer)
                 }
             }
+    }
+
+    /**
+     * Which of [videoIds] YouTube says cannot be played here (blocked, removed). One removed video makes the whole answer a 404, so
+     * then the list is asked in halves until it stands alone.
+     */
+    suspend fun blockedAmong(videoIds: List<String>): Result<Set<String>> = runCatching { askBlocked(videoIds.distinct()) }
+
+    private suspend fun askBlocked(videoIds: List<String>): Set<String> {
+        if (videoIds.isEmpty()) return emptySet()
+        val answer = try {
+            innerTube.blockedInQueue(videoIds).bodyAsText()
+        } catch (e: ClientRequestException) {
+            if (e.response.status != HttpStatusCode.NotFound) throw e
+            if (videoIds.size == 1) return videoIds.toSet()
+            val half = videoIds.size / 2
+            return askBlocked(videoIds.take(half)) + askBlocked(videoIds.drop(half))
+        }
+        return readBlockedInQueue(answer) ?: error("no songs in the answer")
     }
 
     suspend fun transcript(videoId: String): Result<String> = runCatching {
