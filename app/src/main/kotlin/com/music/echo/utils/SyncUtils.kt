@@ -2238,7 +2238,7 @@ class SyncUtils @Inject constructor(
         val rows = database.playlistSongs(playlistId).first().map { it.map }
         val gone = rows.filter { it.setVideoId != null && it.songId !in remote }
         val countAgrees = AccountLiveSync.countOf(page.playlist.songCountText) == page.songs.size
-        if (gone.isNotEmpty() && (countAgrees || (page.songs.isNotEmpty() && page.songs.size >= rows.size / 2)) &&
+        if (gone.isNotEmpty() && (countAgrees || (page.songs.isNotEmpty() && page.songs.size * 2 >= rows.size)) &&
             !PlaylistSyncGuard.standDown(
                 localEmpty = rows.isEmpty(),
                 editedBeforeFetch = stampBefore,

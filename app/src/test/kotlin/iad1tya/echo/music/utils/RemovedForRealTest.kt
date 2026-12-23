@@ -43,6 +43,9 @@ class RemovedForRealTest {
             }
             assertTrue("a cut read is not the first of the two looks", AccountLiveSync.removals(r.seen, r.waiting, seen - "s3").gone.isEmpty())
         }
+        val refused = AccountLiveSync.removals(seen, setOf("s3"), setOf("s1", "s2"))
+        assertTrue("nothing waits, so the list is not read again every few minutes", refused.gone.isEmpty() && refused.waiting.isEmpty())
+        assertTrue("one of three is less than half", AccountLiveSync.removals(setOf("a", "b", "c"), setOf("a", "b"), setOf("c")).gone.isEmpty())
         assertTrue(AccountLiveSync.removals(seen, seen, emptySet()).gone.isEmpty())
         assertTrue(AccountLiveSync.removals(seen, seen, setOf("s1", "s2")).gone.isEmpty())
         assertTrue(AccountLiveSync.removals(null, emptySet(), emptySet()).gone.isEmpty())
@@ -70,6 +73,7 @@ class RemovedForRealTest {
         assertEquals(AccountLiveSync.EVERY_MS, AccountLiveSync.nextLookMs(metered = false, dataSaver = false))
         assertEquals(AccountLiveSync.EVERY_METERED_MS, AccountLiveSync.nextLookMs(metered = true, dataSaver = false))
         assertEquals(null, AccountLiveSync.nextLookMs(metered = true, dataSaver = true))
+        assertEquals("Wi-Fi", AccountLiveSync.EVERY_MS, AccountLiveSync.nextLookMs(metered = false, dataSaver = true))
         assertTrue(src("MainActivity.kt").contains("AccountLiveSync.nextLookMs("))
     }
 
