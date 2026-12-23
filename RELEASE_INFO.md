@@ -5,7 +5,8 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 ## Beta 17 — lo nuevo
 
 - 1. **Pedir música con transición DJ:** lo que suena sigue sonando mientras busca, y lo que pediste entra con la mezcla.
-- 2. **Guarda tu registro en el teléfono:** en Ajustes ▸ Registros, «Guardar en el teléfono» lo deja como archivo de texto en Descargas.
+- 2. **Pedir por voz con transición DJ:** lo que pides al Asistente o en el coche entra con la mezcla, sin cortar la canción.
+- 3. **Guarda tu registro en el teléfono:** en Ajustes ▸ Registros, «Guardar en el teléfono» lo deja como archivo de texto en Descargas.
 
 ## Beta 16
 
