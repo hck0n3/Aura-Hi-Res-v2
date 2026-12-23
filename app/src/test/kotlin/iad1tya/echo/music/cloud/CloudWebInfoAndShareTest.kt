@@ -162,4 +162,19 @@ class CloudWebInfoAndShareTest {
         val paths = File(root, "app/src/main/res/xml/provider_paths.xml").readText()
         assertTrue(paths.contains("name=\"shared_audio\"\n        path=\"shared_audio/\""))
     }
+
+    @Test
+    fun `a song with no cover asks the internet as the import goes, not only once every file is read`() {
+        // Owner 2026-12-23: «lo que está en la biblioteca de mi nube sale sin portada».
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        val reads = indexer.substringAfter("readOne(record, serves.getValue(record.remote)").substringBefore("// Step 2b")
+        assertTrue("each batch, on Wi-Fi, within the run's budget", reads.contains("if (!metered && webBudget > 0 && !isMetered()) {"))
+        assertTrue("this batch first, then earlier runs' songs",
+            reads.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) }.sortedBy { if (it.id in fresh) 0 else 1 }"))
+        assertTrue("one batch's worth at a time", reads.contains("minOf(webBudget, CloudIndexPolicy.TAG_BATCH)"))
+        assertTrue("counted against the budget", reads.contains("webBudget -= asked.asked"))
+        assertTrue("written with the batch (library rows too)", reads.contains("asked.updated.forEach { unwritten[it.id] = it }"))
+        assertTrue("step 2b spends what is left", indexer.substringAfter("// Step 2b").contains("                webBudget,\n                stillUnmetered"))
+        assertTrue(indexer.contains("return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done)"))
+    }
 }

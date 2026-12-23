@@ -227,6 +227,9 @@ class CloudLibraryIndexer @Inject constructor(
         var outcome = Outcome(removed = 0, kept = 0, moved = 0)
         var metered = true
         var toReadCount = 0
+        // Internet lookups this run may still make (step 2's batches, then step 2b).
+        var webBudget = CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START || resuming)
+        val webRules = splitRules()
         RcloneDaemon.use(context) { client ->
             underUse = true
             daemonOfRun = RcloneDaemon.generation
@@ -372,6 +375,22 @@ class CloudLibraryIndexer @Inject constructor(
                     for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
                     updated.forEach { unwritten[it.id] = it }
                 }
+                // Owner 2026-12-23 («lo de mi nube sale sin portada»): a song with no cover in the cloud asks the internet
+                // as the import goes, this batch's songs first, then those read in earlier runs — not only once all
+                // 8000 are read (an import cut before that never got there). Wi-Fi only; Deezer, not the cloud.
+                if (!metered && webBudget > 0 && !isMetered()) {
+                    val known = CloudTagFallback.knownArtists(records) { splitArtistNames(it, webRules) }
+                    val fresh = updated.mapTo(HashSet(), CloudFileRecord::id)
+                    val wanting = seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) }.sortedBy { if (it.id in fresh) 0 else 1 }
+                    val asked = lookOnline(wanting, known, minOf(webBudget, CloudIndexPolicy.TAG_BATCH), stillUnmetered = { !isMetered() }) { _, _ -> }
+                    webBudget -= asked.asked
+                    if (asked.updated.isNotEmpty()) {
+                        val byId = asked.updated.associateBy(CloudFileRecord::id)
+                        records = records.map { byId[it.id] ?: it }
+                        for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
+                        asked.updated.forEach { unwritten[it.id] = it }
+                    }
+                }
                 val now = System.currentTimeMillis()
                 val last = (batchIndex + 1) * CloudIndexPolicy.TAG_BATCH >= toRead.size
                 if (unwritten.isNotEmpty() && (last || now - lastWriteAt >= STORE_EVERY_MS)) {
@@ -402,7 +421,7 @@ class CloudLibraryIndexer @Inject constructor(
             val asked = lookOnline(
                 seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) },
                 knownArtists,
-                CloudIndexPolicy.webLookupLimit(userAsked = trigger != Trigger.APP_START || resuming),
+                webBudget,
                 stillUnmetered = { !isMetered() },
             ) { done, total ->
                 _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
@@ -502,7 +521,8 @@ class CloudLibraryIndexer @Inject constructor(
     private fun isMetered(): Boolean =
         runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
 
-    private class Asked(val updated: List<CloudFileRecord>, val pending: Int)
+    /** [asked]: the lookups made (against the run's budget). */
+    private class Asked(val updated: List<CloudFileRecord>, val pending: Int, val asked: Int = 0)
 
     /**
      * Owner 2026-12-21 (cover and missing details from the internet, only for the songs the cloud has none for): one lookup per
@@ -559,7 +579,7 @@ class CloudLibraryIndexer @Inject constructor(
             failedInARow = 0
             group.forEach { r -> updated += r.copy(web = info, webFor = CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)) }
         }
-        return Asked(updated, unanswered + groups.drop(done).sumOf { it.size })
+        return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done)
     }
 
     /** The one place the index builds a serve URL (a file, or a folder's cover image). In memory only, never logged. */
