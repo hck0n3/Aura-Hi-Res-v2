@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.79-beta14 — Una cola que no se desvía y menos música hecha con IA
+# Aura Hi-Res v2.0.79-beta15 — Una cola más exacta y un Inicio más variado
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 14 — lo nuevo
+## Beta 15 — lo nuevo
+
+- 1. **Inicio más variado:** tu artista más escuchado ya no tapa a los demás.
+- 2. **«Similares a…»:** parte de tus favoritos y va cambiando.
+- 3. **Estaciones por estado de ánimo:** suenan según tu gusto, con algo por descubrir.
+
+## Beta 14
 
 - 1. **La cola no cambia de estilo:** en una cola cristiana ya no se cuelan cantantes seculares, ni conocidos ni desconocidos, y ningún artista toma un estilo que no es el suyo.
 - 2. **«Siguiendo» siempre a la vista:** desde que empieza un álbum o una lista, la cola muestra qué estilo sigue y puedes corregirlo.
@@ -10,7 +16,7 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 4. **Menos música hecha con IA:** la cola, «Pedir música», las mezclas y las recomendaciones dejan fuera lo que YouTube marca como hecho con IA y los artistas de IA conocidos. Tus artistas y lo que tú buscas no se tocan.
 - 5. **«Pedir música» entiende las faltas:** si escribes «voleros», «regeton» o «vachata», entiende boleros, reguetón y bachata.
 - 6. **Solo el género que pides:** «boleros cristianos» trae solo boleros cristianos; si hay pocos, la lista sale más corta en vez de rellenarse con otra música.
-- 7. **Quitar varios géneros:** «sin reggaetón, trap» quita los dos.
+- 7. **Pide lo que no quieres oír:** si en «Pedir música» escribes que no quieres dos géneros, Aura respeta los dos. Todos los géneros siguen disponibles.
 - 8. **Recomendado para ti:** trae canciones que de verdad no has escuchado y más variedad de artistas.
 - 9. **Aura te hace caso en más sitios:** lo que fijas, olvidas o marcas con «Menos de esto» también cuenta al pedir música, en Descubrimiento semanal y en Recomendado para ti.
 - 10. **Inicio más al momento:** sus recomendaciones se acercan a lo que estás escuchando ahora.

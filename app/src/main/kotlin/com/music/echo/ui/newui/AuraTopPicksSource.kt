@@ -26,6 +26,8 @@ import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.reco.AiMusic
 import iad1tya.echo.music.reco.SuggestionFit
 import iad1tya.echo.music.reco.SuggestionTaste
+import iad1tya.echo.music.reco.TasteMixPlanner
+import iad1tya.echo.music.reco.TasteProfile
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.utils.NetworkState
 import kotlinx.coroutines.CancellationException
@@ -412,7 +414,7 @@ internal object AuraTopPicksSource {
 
     /**
      * The queue behind [pick] (never [AuraTopPickExtra.Station], which is Aura's own list): a radio, a shuffle or a mix as YouTube
-     * gives it; a discovery station without what was already heard; a mood's own playlists shuffled together. Null when there is
+     * gives it; a discovery station without what was already heard; a mood's own playlists mixed by taste ([auraMoodStation]). Null when there is
      * nothing to play (a failure included): the tap then does nothing.
      */
     suspend fun queue(pick: AuraTopPickExtra, title: String, database: MusicDatabase): Queue? = withContext(Dispatchers.IO) {
@@ -478,7 +480,7 @@ internal object AuraTopPicksSource {
             }
         }.awaitAll().flatten().distinctBy { it.id }.let { withoutAiMusic(withoutDisliked(it)) }
         val fitting = tasteFitting(found, database)
-        val songs = (if (fitting.size >= MIN_FILTERED_QUEUE) fitting else found).shuffled().take(MOOD_QUEUE)
+        val songs = auraMoodStation(if (fitting.size >= MIN_FILTERED_QUEUE) fitting else found, TasteProfile.home, MOOD_QUEUE)
         if (songs.isEmpty()) null else ListQueue(title = title, items = songs.map { it.toMediaItem() })
     }
 
@@ -516,6 +518,26 @@ internal fun auraTopPicksWaitMs(tries: Int, sinceLastTryMs: Long): Long? = when 
 /** Row 1621: the row has at least one card beyond Aura's station and the mood (an artist, a mix or the discovery station). Pure. */
 internal fun auraTopPicksHasCards(row: List<AuraTopPickExtra>?): Boolean = row.orEmpty().any {
     it is AuraTopPickExtra.Similar || it is AuraTopPickExtra.Featured || it is AuraTopPickExtra.NewReleaseMix || it is AuraTopPickExtra.Discovery
+}
+
+/**
+ * Row 2182: at most [size] songs of a mood in the order of [taste], by the rules of «Mezcla de tu gusto» ([TasteMixPlanner]): his
+ * artists are likelier, one song in five is any of the mood, the same artist is spaced and no two taps are the same. Pure.
+ */
+internal fun auraMoodStation(songs: List<SongItem>, taste: TasteProfile?, size: Int, random: Random = Random): List<SongItem> {
+    val byId = songs.associateBy { it.id }
+    val candidates = songs.map { song ->
+        val names = song.artists.map { it.name }
+        TasteMixPlanner.Candidate(
+            id = song.id,
+            title = song.title,
+            artist = names.firstOrNull(),
+            affinity = taste?.let { it.scoreNames(names, song.title) - it.softPenalty(song.id, song.artists.map { a -> a.id }, names) } ?: 0.0,
+            liked = false,
+            playTimeMs = 0L,
+        )
+    }
+    return TasteMixPlanner.plan(candidates, memory = emptyMap(), size = size, random = random).picks.mapNotNull { byId[it.id] }
 }
 
 /** A name as compared when telling one artist from another (case and spacing aside). Pure. */
