@@ -333,7 +333,8 @@ object MusicRequestIntent {
                     (
                         MusicStyle.stylesIn(folded.subList(0, start).joinToString(" ")).isNotEmpty() ||
                             MusicStyle.withoutStyles(folded.subList(j, folded.size).joinToString(" "))
-                                .split(' ').all { it.isEmpty() || it == "ni" || it == "nor" }
+                                // «y» stays a request («…, salsa y merengue»); a «por favor» at the end changes nothing.
+                                .split(' ').all { it.isEmpty() || it in setOf("ni", "nor", "por", "favor", "please", "gracias", "porfa") }
                         )
                 ) {
                     flush()

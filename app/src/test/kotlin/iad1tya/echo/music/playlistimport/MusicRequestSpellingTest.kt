@@ -68,7 +68,7 @@ class MusicRequestSpellingTest {
         assertEquals(setOf("salsa"), one.styles)
         assertEquals(setOf("reggaeton", "trap", "dembow"), MusicRequestIntent.parse("bachata sin reggaeton, trap ni dembow").excludedStyles)
         // The owner's own words, without a style before: only styles end the request, so they are excluded too.
-        for (text in listOf("sin reggaetón, trap", "música urbana sin reggaetón, trap", "música tranquila sin reggaetón, trap")) {
+        for (text in listOf("sin reggaetón, trap", "música urbana sin reggaetón, trap", "música tranquila sin reggaetón, trap", "sin reggaetón, trap por favor")) {
             assertEquals(text, setOf("reggaeton", "trap"), MusicRequestIntent.parse(text).excludedStyles)
             assertFalse(text, "trap" in MusicRequestIntent.parse(text).styles)
         }
