@@ -112,7 +112,10 @@ internal object OwnFileSeeds {
     /** «01 - Song» without its number; «505 - Live» is the song «505», and keeps it. */
     private fun unnumbered(title: String): String {
         val rest = title.replace(trackNumber, "").trim()
-        val versionTail = !title.startsWith("0") && NoRepeatKey.queueOf("x - $rest", null) == NoRepeatKey.queueOf("x", null)
+        fun version(tail: String) = NoRepeatKey.queueOf("x - $tail", null) == NoRepeatKey.queueOf("x", null)
+        val words = rest.split(' ')
+        // It must START with the version («12 - Al Corazon En Vivo» is track 12).
+        val versionTail = !title.startsWith("0") && version(rest) && (version(words[0]) || version(words.take(2).joinToString(" ")))
         return if (rest.isEmpty() || versionTail) title else rest
     }
 
@@ -194,6 +197,12 @@ internal class OwnFileSeedState {
     /** The collection whose songs are already in the no-repeat memory under the names read from their files. */
     @Volatile var keyedPool: List<MediaMetadata>? = null
 
+    /** Folded singer -> the page with exactly that name, which may be a namesake's: never in [channels], which judge style and faith. */
+    val pages = ConcurrentHashMap<String, String>()
+
+    /** File id -> the metadata it had and its [OwnFileSeeds.asSong], worked out once: a whole queue is compared at each end of batch. */
+    val songs = ConcurrentHashMap<String, Pair<MediaMetadata, MediaMetadata>>()
+
     /** Files YouTube answered about, found or not: never asked again. A search that failed is not here. */
     val answered: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -232,7 +241,10 @@ internal fun MusicService.ownFilesNamed(songs: List<MediaMetadata>): List<MediaM
 
 /** [song] as the no-repeat memory knows it ([OwnFileSeeds.asSong]); a streaming song as it is. */
 internal fun MusicService.asSong(song: MediaMetadata): MediaMetadata =
-    if (song.id.isLocalMediaId()) OwnFileSeeds.asSong(song, getString(R.string.unknown_artist)) else song
+    if (!song.id.isLocalMediaId()) song else {
+        ownFileSeeds.songs[song.id]?.takeIf { it.first.title == song.title && it.first.artists == song.artists }?.second
+            ?: OwnFileSeeds.asSong(song, getString(R.string.unknown_artist)).also { ownFileSeeds.songs[song.id] = song to it }
+    }
 
 /** Looks [song], one of the user's own files, up once. False when the search failed (a later batch asks again). */
 private suspend fun MusicService.lookUpOwnFileSeed(song: MediaMetadata): Boolean {
@@ -332,12 +344,12 @@ internal suspend fun MusicService.ownFileSingerSongs(name: String, playing: Medi
     val state = ownFileSeeds
     val key = RelatedRelevance.fold(name)
     val songs = state.catalogue?.takeIf { it.first == key && System.currentTimeMillis() - state.catalogueAt < CATALOGUE_KEPT_MS }?.second ?: withContext(Dispatchers.IO) {
-        val channel = state.channels[key] ?: CloudStreamingLink.artistId(name)?.also { state.channels[key] = it }
+        val channel = state.channels[key] ?: state.pages[key] ?: CloudStreamingLink.artistId(name)?.also { state.pages[key] = it }
         requestArtistCatalogue(RequestArtistTargets.Lock(name, channel))
             ?.filter { mi -> channel != null || mi.metadata?.artists?.firstOrNull()?.name?.let { RelatedRelevance.fold(it) } == key }
     }?.also {
         // Without the singer's page, or with nothing in it, the answer may be a failed search: not kept.
-        if (it.isNotEmpty() && key in state.channels) {
+        if (it.isNotEmpty() && (key in state.channels || key in state.pages)) {
             state.catalogue = key to it
             state.catalogueAt = System.currentTimeMillis()
         }

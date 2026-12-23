@@ -91,6 +91,7 @@ class OwnFileSeedsTest {
         assertEquals("a song named after its singer keeps its name", "barak|barak", key("Barak", "Barak"))
         assertTrue(key("24/7") != key("7"))
         assertEquals("a number is a name too", key("505"), key("505 - Live at the Royal Albert Hall"))
+        assertEquals("track 12, not a song named 12", key("Al Corazon En Vivo"), key("12 - Al Corazon En Vivo"))
         assertEquals("a streaming title is never read as a file", "505|babynory", NoRepeatKey.queueOf("505 - Live", "Baby Nory"))
         val service = main("MusicService.kt")
         assertEquals("both keys", 2, service.split("val md = metadata?.let { asSong(it) } ?: return null").size - 1)
@@ -131,6 +132,7 @@ class OwnFileSeedsTest {
         assertTrue("a cloud nobody asked gives two at most", files.contains("sure.ifEmpty { unsure.take(UNPROVEN_FILES) }"))
         val cloud = File("src/main/kotlin/com/music/echo/cloud/CloudStreams.kt").readText()
         assertTrue(cloud.contains("if (it == CloudFailure.RECONNECT || it == CloudFailure.DENIED) answering[record.remote] = false"))
+        assertTrue("a page found by name alone never judges the singer", main("OwnFileSeeds.kt").contains("CloudStreamingLink.artistId(name)?.also { state.pages[key] = it }"))
         assertTrue("a respelled singer keeps the page", main("OwnFileSeeds.kt").contains("channels[RelatedRelevance.fold(artist.name)]"))
         assertTrue(engine.indexOf("tryOwnFileSinger(any = true)") in 0 until engine.indexOf("R.string.smart_queue_no_new_songs"))
     }
