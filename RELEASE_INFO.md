@@ -1,12 +1,23 @@
-# Aura Hi-Res v2.0.79-beta14 — La cola cristiana ya no se cuela
+# Aura Hi-Res v2.0.79-beta14 — Una cola que no se desvía y menos música hecha con IA
 
 Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
 ## Beta 14 — lo nuevo
 
-- 1. **La cola cristiana se mantiene cristiana:** ya no se cuelan cantantes seculares que traía la búsqueda de relleno (por ejemplo, rancheras o salsa seculares), en cualquier género.
-- 2. **Búsqueda como antes:** al volver a escribir en la pantalla de resultados, responde igual que en Buscar.
-- 3. **Volver al artista sin recargar:** del artista a un álbum y otra vez a su artista, vuelves a la página que ya tenías, sin parpadeos.
+- 1. **La cola no cambia de estilo:** en una cola cristiana ya no se cuelan cantantes seculares, ni conocidos ni desconocidos, y ningún artista toma un estilo que no es el suyo.
+- 2. **«Siguiendo» siempre a la vista:** desde que empieza un álbum o una lista, la cola muestra qué estilo sigue y puedes corregirlo.
+- 3. **La cola nunca se queda parada:** si falla internet o no encuentra canciones, vuelve a buscar sola.
+- 4. **Menos música hecha con IA:** la cola, «Pedir música», las mezclas y las recomendaciones dejan fuera lo que YouTube marca como hecho con IA y los artistas de IA conocidos. Tus artistas y lo que tú buscas no se tocan.
+- 5. **«Pedir música» entiende las faltas:** si escribes «voleros», «regeton» o «vachata», entiende boleros, reguetón y bachata.
+- 6. **Solo el género que pides:** «boleros cristianos» trae solo boleros cristianos; si hay pocos, la lista sale más corta en vez de rellenarse con otra música.
+- 7. **Quitar varios géneros:** «sin reggaetón, trap» quita los dos.
+- 8. **Recomendado para ti:** trae canciones que de verdad no has escuchado y más variedad de artistas.
+- 9. **Aura te hace caso en más sitios:** lo que fijas, olvidas o marcas con «Menos de esto» también cuenta al pedir música, en Descubrimiento semanal y en Recomendado para ti.
+- 10. **Inicio más al momento:** sus recomendaciones se acercan a lo que estás escuchando ahora.
+- 11. **Descubrimiento sin lo que no te gusta:** la estación de Inicio ya no pone lo que marcaste con «No me gusta» o «No recomendar».
+- 12. **Radar de novedades más completo:** la lista de cada viernes se llena hasta 30 canciones nuevas de tus artistas, sin repetir.
+- 13. **Búsqueda como antes:** al volver a escribir en la pantalla de resultados, responde igual que en Buscar.
+- 14. **Volver al artista sin recargar:** del artista a un álbum y otra vez a su artista, vuelves a la página que ya tenías, sin parpadeos.
 
 ## Beta 13
 
