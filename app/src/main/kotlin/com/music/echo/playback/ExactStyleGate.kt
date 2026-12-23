@@ -687,8 +687,12 @@ internal suspend fun MusicService.exactStyleFilter(
     // Review 2026-12-16 (row 41): what may make the SEED Christian — its own words (a name, or a credit naming one, never counts) or
     // what is PROVEN of its artist (iTunes genre, stored tags, the seed study); never the artist's name while its genre is unknown.
     fun seedEvidenceChristian(t: TrackText): Boolean =
-        iad1tya.echo.music.reco.SeedArtistStudy.ownWordsChristian(t.text) ||
-            iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == true
+        iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, t.primary).let { known ->
+            val voted = iad1tya.echo.music.reco.ArtistFaith.vote(known)
+            // Row 2192: an ambiguous word («Personal Jesus») does not outweigh a singer PROVEN secular.
+            val provenSecular = voted == false && !iad1tya.echo.music.reco.ArtistFaith.onlyHints(known)
+            voted == true || iad1tya.echo.music.reco.SeedArtistStudy.run { ownWordsChristian(t.text) && (!provenSecular || plainlyFaith(t.text)) }
+        }
 
     // Row 999 (owner 2026-12-06): what SAYS a track is secular — its artist's iTunes genre is known and is not a Christian one, or
     // the Last.fm tags stored before 2026-12-04 said not Christian — and nothing says it is Christian. Nothing known is unknown, not secular.
@@ -1962,6 +1966,9 @@ private fun MusicService.removeQueuedAfterCurrent(ids: Set<String>, spareNext: B
     if (sec == null && targets.isNotEmpty() && secondaryPlayer != null && !isCrossfading) scheduleCrossfade()
     return targets.size
 }
+
+/** Row 2192: [ids] leave the queue after the current song, as [removeQueuedAfterCurrent] does it. Main thread. */
+internal fun MusicService.takeOutOfQueue(ids: Set<String>): Int = removeQueuedAfterCurrent(ids, spareNext = false)
 
 /**
  * Row 459 — songs of the context's OWN artists and of the artists YouTube lists next to them (the «Fans might also

@@ -911,15 +911,11 @@ constructor(
                     }
                     if (named != null) {
                         val song = searchResults[named.index]
-                        // Only that song: the singer's others land right after it, each judged (heard, faith, dislikes). Where nothing
-                        // more can be asked for, the singer's songs of this list.
+                        // The singer's songs of this list follow it; where more can be asked for, those not heard lately land before
+                        // them, and any that does not keep the queue's faith leaves.
                         val more = named.singer != null && !song.song.isLocal && ::service.isInitialized && service.canLandSeedArtistSongs()
                         if (more) followsSinger = named.singer
-                        val queue = if (more) {
-                            listOf(song)
-                        } else {
-                            iad1tya.echo.music.reco.SpokenSong.queueFrom(named.index, named.singer, searchResults, singersOf)
-                        }
+                        val queue = iad1tya.echo.music.reco.SpokenSong.queueFrom(named.index, named.singer, searchResults, singersOf)
                         if (more || queue.size > 1) return@run MediaItemsWithStartPosition(queue.map { it.toMediaItem() }, 0, C.TIME_UNSET)
                     }
 

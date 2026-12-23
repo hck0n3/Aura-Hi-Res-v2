@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** Row 2192 (owner 2026-12-23: «que la cola nunca varíe de secular a cristiana, de cristiana a secular»): the singer's own songs too. */
 class SeedSongFaithTest {
@@ -44,9 +45,14 @@ class SeedSongFaithTest {
 
     @Test
     fun `a word of the title does not make a secular singer Christian`() {
-        val rule = rule(voted = false, title = "Personal Jesus", albums = emptyList())
-        assertEquals(false, rule.queueChristian)
-        assertTrue(rule.fits("Enjoy the Silence", "Violator", emptyList()))
+        listOf(null, true).forEach { queue ->
+            val rule = rule(voted = false, queue = queue, title = "Personal Jesus", albums = emptyList())
+            assertEquals(false, rule.queueChristian)
+            assertTrue(rule.fits("Enjoy the Silence", "Violator", emptyList()))
+        }
+        assertEquals("what only a song of faith says", true, rule(voted = false, title = "Jesucristo", albums = emptyList()).queueChristian)
+        assertTrue(File(generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile },
+            "app/src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText().contains("ownWordsChristian(t.text) && (!provenSecular || plainlyFaith(t.text))"))
     }
 
     @Test

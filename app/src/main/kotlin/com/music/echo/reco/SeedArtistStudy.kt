@@ -276,6 +276,9 @@ object SeedArtistStudy {
 
     const val MIN_FAITH_LYRICS = 2
 
+    /** Row 2192: [text] says what only a song of faith says («Jesucristo», «Espíritu Santo»); «Personal Jesus» does not. Pure. */
+    fun plainlyFaith(text: String): Boolean = FAITH_LYRIC_WORDS.containsMatchIn(withoutCredits(text.lowercase()))
+
     /** Pure: [text] (a title and its album) says the faith in its own words; a name or a credit that names one never does (row 41). */
     fun ownWordsChristian(text: String): Boolean =
         // Leading space: the markers « jesus» / « jesús» are written for a word that starts after one.

@@ -24,6 +24,10 @@ class SpokenSongTest {
         "Sin Ti" to listOf("Redimi2"),
         "Ahora" to listOf("Alex Zurdo"),
         "Rosas" to listOf("La Oreja de Van Gogh"),
+        "Tu Postura" to listOf("Banda MS de Sergio Lizárraga"),
+        "Y Llegaste Tú" to listOf("Banda El Recodo de Cruz Lizárraga"),
+        "Duerme" to listOf("Cuna"),
+        "Lluvia" to listOf("Relaxing Music"),
     )
 
     private fun said(query: String, from: List<Pair<String, List<String>>> = songs) = SpokenSong.find(query, from, { it.first }, { it.second })
@@ -34,7 +38,7 @@ class SpokenSongTest {
             "Marcos Witt" to 1, "pon canciones de marcos witt" to 1, "lo mejor de Marcos Witt" to 1, "quiero escuchar a Marcos Witt" to 1,
             "mix de Marcos Witt en vivo" to 1, "música cristiana de Marcos Witt" to 1, "best of Marcos Witt" to 1,
             "Renuévame de Marcos Witt" to 2, "renuevame" to 2, "Papo Rivera" to 3, "puerto de la paz" to 3, "Funky" to 5,
-            "Amor Eterno Juan Gabriel" to 11, "La Oreja de Van Gogh" to 16,
+            "Amor Eterno Juan Gabriel" to 11, "La Oreja de Van Gogh" to 16, "pon la Banda MS" to 17, "Banda El Recodo" to 18,
         ).forEach { (query, at) -> assertEquals(query, at, said(query)?.index) }
     }
 
@@ -42,7 +46,7 @@ class SpokenSongTest {
     fun `a genre or a mood names nobody, even when a singer is called that`() {
         listOf(
             "salsa cristiana", "cumbia", "rap cristiano", "música relajante", "música para dormir", "música para correr", "música", "algo alegre",
-            "música de los 80", "",
+            "música de los 80", "canciones de cuna", "relaxing music", "",
         ).forEach { assertNull(it, said(it)) }
     }
 

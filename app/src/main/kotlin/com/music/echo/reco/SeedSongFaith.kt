@@ -28,8 +28,8 @@ class SeedSongFaith(
     private val proven: Boolean? = voted.takeIf { it == true || !hintOnly }
     private val christianAlbums = albums.filter { it.genre != null && GenreLane.isChristianGenre(it.genre) }.groupBy { key(it.title) }.keys
 
-    // Before the singer's first Christian album: what came after turning to God is theirs, however iTunes files it.
-    private val turned: String? = albums.filter { key(it.title) in christianAlbums }.mapNotNull { it.released?.take(DATE) }.minOrNull()
+    // Before the singer's first Christian album (by its genre or its title): what came after turning to God is theirs, however filed.
+    private val turned: String? = albums.filter { key(it.title) in christianAlbums || SeedArtistStudy.ownWordsChristian(it.title) }.mapNotNull { it.released?.take(DATE) }.minOrNull()
     private val secularAlbums: Set<String> = if (!secularPast || turned == null) {
         emptySet()
     } else {
@@ -39,11 +39,13 @@ class SeedSongFaith(
     /** The faith the songs are judged by; null = nothing is judged. */
     val queueChristian: Boolean? = when {
         corrected != null -> corrected
-        queueFaith == true || proven == true -> true
-        // One word of a title («Personal Jesus») never outweighs a singer known secular; the album's own genre does.
+        proven == true -> true
+        // An ambiguous word («Personal Jesus»), or a queue that went by it, never outweighs a singer known secular; what only a song of
+        // faith says, or the album's own genre, does.
         chosenAlbum != null && key(chosenAlbum) in christianAlbums -> true
+        SeedArtistStudy.plainlyFaith(listOfNotNull(chosenTitle, chosenAlbum).joinToString(" ")) -> true
         proven == false -> false
-        saysFaith(chosenTitle, chosenAlbum) -> true
+        queueFaith == true || saysFaith(chosenTitle, chosenAlbum) -> true
         // A secular verdict by the genre alone falls when iTunes itself files two of their albums as Christian (row 1668).
         queueFaith == false || voted == false -> if (christianAlbums.size >= CHRISTIAN_ALBUMS) null else false
         else -> null

@@ -10571,7 +10571,8 @@ class MusicService :
                         radioAnchorId = song.id
                         radioAnchorMetadata = song
                         val generation = queueGeneration
-                        if (keepGenreLaneHint) scope.launch(SilentHandler) { landSeedArtistSongs(song, generation) }
+                        val others = (0 until player.mediaItemCount).mapTo(HashSet()) { i -> player.getMediaItemAt(i).mediaId } - song.id
+                        if (keepGenreLaneHint) scope.launch(SilentHandler) { landSeedArtistSongs(song, generation, fromSearch = others) }
                     }
                 }
                 // A plain tap (no shuffle action) with shuffle mode REMEMBERED ON: media3 never fires

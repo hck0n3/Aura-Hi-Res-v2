@@ -18,6 +18,7 @@ object SpokenSong {
         "radio", "album", "disco", "discos", "lista", "playlist", "nuevo", "nueva", "nuevas", "nuevos", "ultimo", "ultima", "vivo", "aura",
         "artista", "cantante", "grupo", "banda", "ano", "anos", "decada", "play", "the", "song", "songs", "music", "by", "from", "of", "and", "to",
         "for", "listen", "want", "i", "some", "something", "on", "hits", "best", "greatest", "new", "latest", "live",
+        "cuna", "relajacion", "relaxing", "himno", "himnos", "coro", "coros", "antiguo", "antiguos", "antigua", "antiguas", "viejitas", "hymns",
     )
     private val FAITH = Regex("cristian[oa]s?|christian|catolic[oa]s?|evangelic[oa]s?|gospel|adoracion|alabanzas?|worship|praise|secular(es)?")
     private val WORD = Regex("[^\\p{L}\\p{N}]+")
@@ -45,7 +46,11 @@ object SpokenSong {
             return own.takeIf {
                 (essential.isNotEmpty() && asked.containsAll(essential) && essential.any { it in core }) ||
                     // «Papo Rivera» for «José "Papo" Rivera».
-                    (core.size >= 2 && own.containsAll(core))
+                    (core.size >= 2 && own.containsAll(core)) ||
+                    // «Banda MS» for «Banda MS de Sergio Lizárraga»: two words of the name said together, one of them its own.
+                    (own.containsAll(core) && words(name).zipWithNext().any { pair ->
+                        (pair.first in core || pair.second in core) && pair in asked.zipWithNext()
+                    })
             }
         }
 
@@ -77,7 +82,7 @@ object SpokenSong {
         return rows.filter { it.leads }.minByOrNull { place(it.singers.first().second) }?.let { Named(it.index, it.singers.first().first) }
     }
 
-    /** [songs] as a queue that starts on [start] and goes on only with [singer]'s, for when nothing more can be asked for. */
+    /** [songs] as a queue that starts on [start] and goes on only with [singer]'s, to go on with after the ones that land. */
     fun <T> queueFrom(start: Int, singer: String?, songs: List<T>, singersOf: (T) -> List<String>): List<T> {
         val key = singer?.let { MusicStyle.fold(it).trim() }
         return listOf(songs[start]) + songs.filterIndexed { i, s -> i != start && key != null && singersOf(s).any { MusicStyle.fold(it).trim() == key } }

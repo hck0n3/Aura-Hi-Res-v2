@@ -45,7 +45,7 @@ private const val ALBUMS_WAIT_MS = 4_000L
 
 /** Row 2192: whether [landSeedArtistSongs] can ask for a singer's songs now: online, no Data Saver, «keep the style» and autoplay on. */
 internal suspend fun MusicService.canLandSeedArtistSongs(): Boolean = keepGenreLaneHint && isNetworkConnected.value &&
-    !PlaybackOfflineSession.isActive && withContext(Dispatchers.IO) {
+    !PlaybackOfflineSession.isActive && !runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false) && withContext(Dispatchers.IO) {
         !dataStore.get(DataSaverEnabledKey, false) && dataStore.get(iad1tya.echo.music.constants.AutoLoadMoreKey, true)
     }
 
@@ -62,7 +62,7 @@ internal fun MusicService.isSeedArtist(artist: MediaMetadata.Artist?): Boolean {
  * out. At most the singer's page and their song list are asked for, once per queue (three pages for a singer he has heard a lot);
  * nothing with Data Saver on, offline or with «keep the style» off. Main thread, after the queue landed. Logs counts only.
  */
-internal suspend fun MusicService.landSeedArtistSongs(chosen: MediaMetadata, generation: Int) {
+internal suspend fun MusicService.landSeedArtistSongs(chosen: MediaMetadata, generation: Int, fromSearch: Set<String> = emptySet()) {
     fun stillHere() = queueGeneration == generation && !exactStyle.chipSteered && activeMoodParams == null
     if (!stillHere() || runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)) return
     val anchor = withContext(Dispatchers.IO) { withSingerChannel(chosen) }
@@ -74,8 +74,9 @@ internal suspend fun MusicService.landSeedArtistSongs(chosen: MediaMetadata, gen
     withTimeoutOrNull(PAGE_WAIT_MS) { while (study?.isActive == true && exactStyle.seedArtistPage == null) delay(100) }
     val songs = withContext(Dispatchers.IO) { seedArtistSongs(browseId, generation) }
     withTimeoutOrNull(STUDY_WAIT_MS) { study?.join() }
-    if (songs.isEmpty() || !stillHere()) return
-    val faith = withContext(Dispatchers.IO) { seedFaithRule(anchor, songs) }
+    if ((songs.isEmpty() && fromSearch.isEmpty()) || !stillHere()) return
+    val given = if (fromSearch.isEmpty()) emptyList() else (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }.filter { it.mediaId in fromSearch }
+    val faith = withContext(Dispatchers.IO) { seedFaithRule(anchor, songs.map { it.toMediaMetadata() } + given.mapNotNull { it.metadata }) }
     val hideVideos = withContext(Dispatchers.IO) { dataStore.get(HideVideoSongsKey, false) }
     val disliked = runCatching { withContext(Dispatchers.IO) { dislikeStore.snapshot() } }
         .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
@@ -86,7 +87,15 @@ internal suspend fun MusicService.landSeedArtistSongs(chosen: MediaMetadata, gen
         waited += 1_000
     }
     if (isCrossfading || secondaryPlayer != null) return
-    if (!stillHere() || player.mediaItemCount == 0 || anchor.artists.any { it.id != null && it.id in disliked.artists }) return
+    if (!stillHere() || player.mediaItemCount == 0) return
+    // Row 2192: the singer's songs the car's search brought stay behind the new ones, those that keep the queue's faith.
+    val unfit = given.filter { mi ->
+        val m = mi.metadata
+        m != null && (!faith(m) || disliked.songDisliked(mi.mediaId, m.title, m.artists.firstOrNull()?.name))
+    }.mapTo(HashSet()) { it.mediaId }
+    if (unfit.isNotEmpty()) takeOutOfQueue(unfit)
+    exactStyle.seedArtistSongIds.addAll(given.map { it.mediaId }.filterNot { it in unfit })
+    if (anchor.artists.any { it.id != null && it.id in disliked.artists }) return
     val seedStyles = MusicStyle.fromText(listOfNotNull(anchor.title, anchor.album?.title).joinToString(" "))?.let { setOf(it) }
         ?: exactStyle.lockedStyles?.filterNotTo(HashSet()) { MusicStyle.isLearned(it) }.orEmpty()
     val seedLive = LiveVersion.isLive(anchor.title, anchor.album?.title)
@@ -161,7 +170,9 @@ private const val SEED_ALBUMS_KEPT = 40
 
 private suspend fun albumsOf(singer: String): List<SeedSongFaith.Album> {
     synchronized(seedAlbums) { seedAlbums[singer] }?.let { return it }
-    val answer = AppleMusicArtistPage.inItunesTurn { iTunesDiscography.fetchAlbumMetaOrNull(singer) } ?: return emptyList()
+    val answer = withContext(AppleMusicArtistPage.ItunesCaller(urgent = true)) {
+        AppleMusicArtistPage.inItunesTurn { iTunesDiscography.fetchAlbumMetaOrNull(singer) }
+    } ?: return emptyList()
     val albums = answer.map { SeedSongFaith.Album(it.title, it.primaryGenre, it.releaseDate) }
     synchronized(seedAlbums) {
         seedAlbums[singer] = albums
@@ -174,7 +185,7 @@ private suspend fun albumsOf(singer: String): List<SeedSongFaith.Album> {
  * Row 2192 — which songs of the singer keep this queue's faith ([SeedSongFaith]). iTunes is asked for the singer's albums at most once,
  * never for a singer who is Christian without a secular past, and never waited for longer than [ALBUMS_WAIT_MS] (then unknown). IO.
  */
-private suspend fun MusicService.seedFaithRule(anchor: MediaMetadata, songs: List<SongItem>): (MediaMetadata) -> Boolean {
+private suspend fun MusicService.seedFaithRule(anchor: MediaMetadata, songs: List<MediaMetadata>): (MediaMetadata) -> Boolean {
     val service = this
     val singer = anchor.artists.firstOrNull() ?: return { true }
     val genres = runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(service) }.getOrDefault(emptyMap())

@@ -62,12 +62,13 @@ class SeedArtistQueueWiringTest {
         val callback = source("MediaLibrarySessionCallback.kt")
         val search = callback.substringAfter("MusicService.SEARCH -> run {").substringBefore("else -> defaultResult")
         assertTrue(search.contains("SpokenSong.find(") && search.contains("if (more) followsSinger = named.singer"))
-        assertTrue("only the song: what follows is judged one by one", search.contains("if (more) {\n                            listOf(song)"))
+        assertTrue("the singer's songs of the search stay, heard or not", search.contains("SpokenSong.queueFrom(named.index, named.singer, searchResults, singersOf)"))
+        assertTrue("and are judged too", land.contains("if (unfit.isNotEmpty()) takeOutOfQueue(unfit)") && land.contains("!faith(m) || disliked.songDisliked("))
         assertTrue(callback.contains("followsSinger = followsSinger,"))
         val landed = service.substringAfter("override fun onTimelineChanged(").substringBefore("if (pendingExternalShuffle) {")
         val follow = landed.substringAfter("externalFollowsSinger?.let { singer ->")
         assertTrue(landed.indexOf("externalFollowsSinger?.let { singer ->") > landed.indexOf("runCatching { player.getMediaItemAt(0).mediaId }.getOrNull() == externalExpectedFirstId"))
-        assertTrue(follow.contains("radioAnchorId = song.id") && follow.contains("landSeedArtistSongs(song, generation)"))
+        assertTrue(follow.contains("radioAnchorId = song.id") && follow.contains("landSeedArtistSongs(song, generation, fromSearch = others)"))
         assertTrue("another list from the car does not follow a song", service.contains("externalFollowsSinger = followsSinger"))
     }
 
