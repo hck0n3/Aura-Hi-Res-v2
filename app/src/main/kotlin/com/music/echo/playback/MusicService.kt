@@ -12113,6 +12113,13 @@ class MusicService :
                 ownStopPause = expectingOwnStopPause,
                 pausedByVolumeMute = isPausedByVolumeMute,
             )
+            // Row 2136: a pause while the queue looks for songs at its end is respected when they land; Play goes on with them.
+            if (deliberatePause && player.playbackState == Player.STATE_ENDED) {
+                noteQueueEndedEmpty()
+                resumeAfterSeed = false
+                endedQueueRetryJob?.cancel()
+                releaseEndedQueueAwake()
+            }
             if (expectingOwnStopPause) {
                 expectingOwnStopPause = false
             } else {
@@ -12132,10 +12139,10 @@ class MusicService :
             expectingOwnStopPause = false
             pausedByNoisy = false
             deliberatePause = false
-            // Row 2136: Play on a queue stopped at its end looks for songs again.
-            if (endedQueueRetry.stopped(queueGeneration)) scope.launch { resumeEndedQueue(queueGeneration) }
             pausedByPlaybackFailure = false
             pausedByForegroundRefusal = false
+            // Row 2136: Play on a queue stopped at its end looks for songs again.
+            if (endedQueueRetry.stopped(queueGeneration)) scope.launch { resumeEndedQueue(queueGeneration) }
         }
 
         if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {

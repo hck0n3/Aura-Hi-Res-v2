@@ -52,6 +52,8 @@ class EndedQueueRetryTest {
         assertTrue(resume.contains("offlineQueueModeNow()") && resume.contains("shouldBlockPlaybackChanges()"))
         assertTrue("songs already ahead play", resume.contains("player.seekToNextMediaItem()"))
         assertTrue(service.contains("endedQueueRetry.reset()"))
+        val pause = service.substringAfter("if (deliberatePause && player.playbackState == Player.STATE_ENDED) {").substringBefore("\n            }\n")
+        assertTrue("songs landing after a pause stay silent", pause.contains("resumeAfterSeed = false") && pause.contains("endedQueueRetryJob?.cancel()"))
         assertFalse("the wake lock always has a limit", service.contains("endedQueueWakeLock?.acquire()"))
     }
 }
