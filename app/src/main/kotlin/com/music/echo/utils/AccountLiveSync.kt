@@ -5,6 +5,12 @@ object AccountLiveSync {
     /** While the app is on screen the account is asked this often: one page of likes and one of subscriptions. */
     const val EVERY_MS = 5L * 60_000L
 
+    /** The same on a connection that is paid by use. */
+    const val EVERY_METERED_MS = 15L * 60_000L
+
+    /** How long until the next look while the app stays on screen; null = not again until the user comes back (Data Saver). */
+    fun nextLookMs(metered: Boolean, dataSaver: Boolean): Long? = if (dataSaver) null else if (metered) EVERY_METERED_MS else EVERY_MS
+
     /** Two triggers closer than this (coming back to the app, a screen) are one. */
     const val MIN_GAP_MS = 60_000L
 
@@ -60,32 +66,15 @@ object AccountLiveSync {
     /**
      * Row 2103: what the user removed on YouTube from a list Aura reads whole (saved albums, lists, library songs). Only something
      * the account's list HELD before ([seen]) can be gone, and only when two whole reads in a row miss it ([missingBefore]). A list
-     * that comes back empty or with less than half is believed only when [SHORT_READS] reads in a row say exactly the same
-     * ([shortBefore], [shortReads]).
+     * that comes back empty or with less than half is NEVER believed, however often it repeats: these lists carry no count to check
+     * it against, and a change in YouTube's page or a lost account context gives the same wrong answer every time.
      */
-    data class Removals(
-        val gone: Set<String>,
-        val seen: Set<String>,
-        val waiting: Set<String>,
-        val short: Set<String>? = null,
-        val shortReads: Int = 0,
-    )
+    data class Removals(val gone: Set<String>, val seen: Set<String>, val waiting: Set<String>)
 
-    const val SHORT_READS = 3
-
-    fun removals(
-        seen: Set<String>?,
-        missingBefore: Set<String>,
-        now: Set<String>,
-        shortBefore: Set<String>? = null,
-        shortReads: Int = 0,
-    ): Removals {
+    fun removals(seen: Set<String>?, missingBefore: Set<String>, now: Set<String>): Removals {
         if (seen == null || seen.isEmpty()) return Removals(emptySet(), now, emptySet())
+        if (!AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, seen.size)) return Removals(emptySet(), seen + now, missingBefore)
         val missing = seen - now
-        if (!AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, seen.size)) {
-            val reads = if (now == shortBefore) shortReads + 1 else 1
-            return if (reads >= SHORT_READS) Removals(missing, now, emptySet()) else Removals(emptySet(), seen + now, missing, now, reads)
-        }
         val gone = missing intersect missingBefore
         return Removals(gone, now + (missing - gone), missing - gone)
     }

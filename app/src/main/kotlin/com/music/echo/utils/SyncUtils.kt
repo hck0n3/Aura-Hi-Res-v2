@@ -1299,7 +1299,7 @@ class SyncUtils @Inject constructor(
                     // Row 2103: a list cut to less than half drops nothing above; what it lacks is still remembered as «the account had
                     // it», so no upload likes it again and [refreshLikes] can settle it with YouTube's own count.
                     val refused = if (AccountLibraryReconcile.remoteListSafeToDropMissing(remoteSongs.size, localSongs.size)) emptySet()
-                    else confirmedBefore.orEmpty()
+                    else confirmedBefore.orEmpty() intersect localSongs.map { it.id }.toSet()
                     if (remoteComplete && remoteIds.isNotEmpty()) {
                         likeConfirmPrefs.edit().putStringSet(LIKED_CONFIRMED_KEY, HashSet(remoteIds + refused)).apply()
                     }
@@ -1971,6 +1971,10 @@ class SyncUtils @Inject constructor(
     private suspend fun isLiveSyncOn(): Boolean =
         isLoggedIn() && context.isInternetConnected() && context.dataStore.data.first()[iad1tya.echo.music.constants.AccountLiveSyncKey] != false
 
+    /** Row 678: albums, lists and their songs follow the account only where the library download is on and not set to «never». */
+    private suspend fun isLibraryPullOn(): Boolean =
+        context.isSyncEnabled() && context.dataStore.get(YtmAutoSyncFreqDaysKey, YtmAutoSyncWorker.DEFAULT_FREQ_DAYS) > 0
+
     private suspend fun executeAccountRefresh() = withContext(Dispatchers.IO) {
         refreshQueued.set(false)
         if (!isLiveSyncOn()) return@withContext
@@ -1980,6 +1984,7 @@ class SyncUtils @Inject constructor(
         subscriptionsAsked = false
         singleFlightOp(OP_ARTISTS) { refreshSubscriptions(asked) }
         singleFlightOp(OP_LIKED_SONGS) { refreshLikes() }
+        if (!isLibraryPullOn()) return@withContext
         singleFlightOp(OP_LIKED_ALBUMS) { dropAlbumsRemovedOnAccount() }
         singleFlightOp(OP_SAVED_PLAYLISTS) { dropPlaylistsRemovedOnAccount() }
     }
@@ -2146,20 +2151,14 @@ class SyncUtils @Inject constructor(
     /** See [AccountLiveSync.removals]; [now] is a WHOLE read of the list [name]. */
     private suspend fun removedOnAccount(name: String, now: Set<String>): Set<String> {
         val prefs = livePrefs(context)
-        // An expired session also answers with an empty list: only a live one can say the user has nothing left.
-        if (now.isEmpty() && YouTube.accountInfo().isFailure) return emptySet()
         val result = AccountLiveSync.removals(
             seen = prefs.getStringSet(name + "_seen", null),
             missingBefore = prefs.getStringSet(name + "_missing", null).orEmpty(),
             now = now,
-            shortBefore = prefs.getStringSet(name + "_short", null),
-            shortReads = prefs.getInt(name + "_short_reads", 0),
         )
         prefs.edit().putLong(name + "_at", System.currentTimeMillis())
             .putStringSet(name + "_seen", HashSet(result.seen))
             .putStringSet(name + "_missing", HashSet(result.waiting))
-            .putStringSet(name + "_short", result.short?.let { HashSet(it) })
-            .putInt(name + "_short_reads", result.shortReads)
             .apply()
         return result.gone
     }
@@ -2203,7 +2202,8 @@ class SyncUtils @Inject constructor(
             !justSaved(it.bookmarkedAt) && AccountPush.currentPlaylistOp(it.playlistId ?: it.id) != AccountPushPolicy.Op.PLAYLIST_SAVE
         }
         lookAgain(LIVE_ALBUMS, recent.map { it.id })
-        albums.forEach { database.update(it.copy(bookmarkedAt = null)) }
+        // Only this column: the rows were read before, and something else may have changed since (row 716).
+        albums.forEach { database.syncSetAlbumSaved(it.id, null) }
         if (albums.isNotEmpty()) runCatching { iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("albums") }
         Timber.i("ACCOUNT_LIVE albums removed on the account=%d here=%d", gone.size, albums.size)
     }
@@ -2230,7 +2230,7 @@ class SyncUtils @Inject constructor(
      * on YouTube: the ones that carry YouTube's entry id, so the account had them, and that a whole read no longer has.
      */
     private suspend fun dropSongsRemovedOnAccount(browseId: String, playlistId: String) = withContext(Dispatchers.IO) {
-        if (isSpotifyMirror(playlistId) || !isLiveSyncOn()) return@withContext
+        if (isSpotifyMirror(playlistId) || !isLiveSyncOn() || !isLibraryPullOn()) return@withContext
         val stampBefore = database.playlist(playlistId).first()?.playlist?.lastUpdateTime
         val page = YouTube.playlist(browseId).completed(maxRequests = FULL_READ_MAX_PAGES).getOrNull() ?: return@withContext
         if (page.songsContinuation != null) return@withContext
