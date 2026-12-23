@@ -759,8 +759,9 @@ fun MusicService.startRadioSeamlessly(
                     titleStyle = listTitleStyle,
                 )
                 // Row 2134: an artists' label that says only the faith never overrules the style their songs are known to have.
+                // Row 2135: nor the style he corrected by hand in «Siguiendo»; the gate below judges by that one.
                 val allowedStyles = labelStyles.takeUnless {
-                    it == setOf(iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP) &&
+                    exactStyle.override != null || it == setOf(iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP) &&
                         iad1tya.echo.music.reco.CollectionContinuation.labelHidesStyle(it, listTitleStyle, exactStylesOf(pool))
                 }
                 val collectionArtists = pool

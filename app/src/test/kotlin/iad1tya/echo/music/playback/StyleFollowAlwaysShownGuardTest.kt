@@ -30,13 +30,18 @@ class StyleFollowAlwaysShownGuardTest {
         assertTrue(gate.substringAfter("internal fun MusicService.setExactStyleOverride(").substringBefore("\n}\n").contains("refreshStylePreview()"))
         assertTrue(gate.substringAfter("internal fun MusicService.rebuildQueueForFaith(").substringBefore("\n}\n").contains("refreshStylePreview()"))
         val preview = gate.substringAfter("internal fun MusicService.refreshStylePreview()").substringBefore("\n}\n")
+        // Row 999: not under a chip or a mood; rule 7: a sample, never the whole list.
+        assertTrue(preview.contains("if (st.chipSteered || activeMoodParams != null)") && preview.contains("i % step == 0"))
+        // The coarse filter before the gate does not undo the correction.
+        assertTrue(source("playback/RadioContinuationEngine.kt").contains("exactStyle.override != null || it == setOf("))
         assertTrue(preview.contains("val override = st.override") && preview.contains("st.faithOverride ?:"))
     }
 
     @Test
     fun `the preview is only for the screen and starts clean with each queue`() {
         assertTrue(gate.substringAfter("fun resetForNewQueue()").substringBefore("gatedIds.clear()").contains("followPreview.value = null"))
-        // Declared, cleared and written: no batch reads it.
-        assertEquals(3, Regex("followPreview(?=\\.value| = Mutable)").findAll(gate).count())
+        // Declared once and filled once; every other mention only clears it: no batch reads it.
+        assertEquals(Regex("followPreview\\.value").findAll(gate).count(), Regex("followPreview\\.value = ").findAll(gate).count())
+        assertEquals(2, Regex("followPreview(?=\\.value = StyleContinuity| = Mutable)").findAll(gate).count())
     }
 }

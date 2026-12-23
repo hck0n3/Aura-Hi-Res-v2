@@ -2476,10 +2476,20 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
 internal fun MusicService.refreshStylePreview() {
     val st = exactStyle
     if (!keepGenreLaneHint || st.follow.value != null) return
+    // Row 999: under a chip or a mood the queue does not follow the seed's style, so it does not say it does.
+    if (st.chipSteered || activeMoodParams != null) {
+        st.followPreview.value = null
+        return
+    }
     val generation = queueGeneration
-    val songs = radioAnchorMetadata?.let { listOf(it) } ?: radioSeedPool.ifEmpty {
-        (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }.filter { it.mediaId !in queueAddedIds }
-            .take(PREVIEW_SONGS).mapNotNull { it.metadata }
+    val pool = radioSeedPool
+    // A spread sample, never a whole list of thousands on every song change (rule 7).
+    val songs = radioAnchorMetadata?.let { listOf(it) } ?: if (pool.isNotEmpty()) {
+        val step = (pool.size + PREVIEW_SONGS - 1) / PREVIEW_SONGS
+        pool.filterIndexed { i, _ -> i % step == 0 }
+    } else {
+        (0 until minOf(player.mediaItemCount, PREVIEW_SONGS)).map { player.getMediaItemAt(it) }.filter { it.mediaId !in queueAddedIds }
+            .mapNotNull { it.metadata }
     }
     if (songs.isEmpty()) return
     val titleChristian = radioSeedTitleIsChristian()

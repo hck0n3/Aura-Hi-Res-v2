@@ -1150,7 +1150,7 @@ fun AuraQueue(
                                 if (!isListenTogetherGuest || automix.isNotEmpty()) {
                                     item(key = "aura_autoplay_header", contentType = "aura_autoplay_header") {
                                         // Row 2135: a list is only judged near its end; until then this shows what is recognised of it.
-                                        LaunchedEffect(styleFollow == null, mediaMetadata?.id, isListenTogetherGuest) {
+                                        LaunchedEffect(styleFollow == null, styleFollowPreview == null, mediaMetadata?.id, queueWindows.size, isListenTogetherGuest) {
                                             if (styleFollow == null && !isListenTogetherGuest) playerConnection.refreshStylePreview()
                                         }
                                         Column {
