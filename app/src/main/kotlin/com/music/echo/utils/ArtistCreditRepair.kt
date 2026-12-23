@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.edit
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.isDurationText
+import com.music.innertube.models.isSongTypeLabel
+import com.music.innertube.models.songTypeLabels
 import iad1tya.echo.music.constants.ArtistCreditTriedKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
@@ -41,7 +43,25 @@ object ArtistCreditRepair {
     /** The artists found in this session, by song id. */
     val repaired = _repaired.asStateFlow()
 
-    fun isLengthArtist(id: String?, name: String): Boolean = (id == null || id.startsWith("LA")) && isDurationText(name)
+    /** The name is a track length, or (row 2191) the type of the search result («Canción»): never an artist. */
+    fun isLengthArtist(id: String?, name: String): Boolean =
+        (id == null || id.startsWith("LA")) && (isDurationText(name) || isSongTypeLabel(name))
+
+    private fun wrongCredit(song: MediaMetadata): Boolean =
+        song.artists.none { it.name.isNotBlank() } || song.artists.any { isLengthArtist(it.id, it.name) }
+
+    /**
+     * Row 2191 (owner 2026-12-23: the queues of Marcos Witt and Giovanni Rios followed nobody): [tapped] with the artists YouTube's own
+     * copy of the same song ([full], the one its radio starts with) names, when the row he tapped carried none or no real one. Those
+     * artists are then the song's everywhere in this session ([corrected]). Any other row is returned as it was.
+     */
+    fun credited(tapped: MediaMetadata, full: MediaMetadata?): MediaMetadata {
+        if (full == null || full.id != tapped.id || !wrongCredit(tapped)) return tapped
+        val artists = full.artists.filter { it.name.isNotBlank() }
+        if (artists.isEmpty() || artists.any { isLengthArtist(it.id, it.name) }) return tapped
+        _repaired.update { it + (tapped.id to artists) }
+        return tapped.copy(artists = artists, album = tapped.album ?: full.album)
+    }
 
     /** The artists of [song] that can replace a wrong credit; null when it names none. */
     fun realArtists(song: SongItem): List<MediaMetadata.Artist>? =
@@ -52,7 +72,7 @@ object ArtistCreditRepair {
     /** [song] with the artists found in this session, when its own are a length. */
     fun corrected(song: MediaMetadata): MediaMetadata {
         val artists = _repaired.value[song.id] ?: return song
-        return if (song.artists.any { isLengthArtist(it.id, it.name) }) song.copy(artists = artists) else song
+        return if (wrongCredit(song)) song.copy(artists = artists) else song
     }
 
     /** What YouTube said about some songs: the [songs] it knows, and every id it [answered] about. */
@@ -141,7 +161,7 @@ object ArtistCreditRepair {
     /** Repairs the saved songs and the ones in the queue ([queued]); true when any got its artists. */
     suspend fun run(context: Context, database: MusicDatabase, queued: List<MediaMetadata>): Boolean {
         val inQueue = queued.filter { song -> song.artists.any { isLengthArtist(it.id, it.name) } }.map { it.id }
-        val wrong = (database.songIdsWithLengthAsArtist() + inQueue).distinct()
+        val wrong = (database.songIdsWithLengthAsArtist() + database.songIdsWithArtistNamed(songTypeLabels) + inQueue).distinct()
         if (wrong.isEmpty()) return false
         val before = answers(context.dataStore.data.first()[ArtistCreditTriedKey].orEmpty())
         val ids = wrong.filter { (before[it] ?: 0) < MAX_ANSWERS }
@@ -158,6 +178,7 @@ object ArtistCreditRepair {
                 database.withTransaction {
                     batch.forEach { (songId, artists) -> replaceArtists(songId, artists) }
                     deleteUnusedLengthArtists()
+                    deleteUnusedArtistsNamed(songTypeLabels)
                 }
             }.onFailure { Timber.tag("ArtistCreditRepair").w("ARTIST_CREDIT_REPAIR batch not saved: %s", it.javaClass.simpleName) }
         }

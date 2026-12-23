@@ -785,6 +785,20 @@ interface DatabaseDao {
     )
     fun deleteUnusedLengthArtists()
 
+    /** Row 2191: streamed songs whose artist, under an id Aura made up, has one of [names] (the type of a search result: «Canción»). */
+    @Query(
+        "SELECT DISTINCT song.id FROM song_artist_map JOIN artist ON artist.id = song_artist_map.artistId JOIN song ON song.id = song_artist_map.songId " +
+            "WHERE song.isLocal = 0 AND artist.id LIKE 'LA%' AND artist.name IN (:names)",
+    )
+    suspend fun songIdsWithArtistNamed(names: List<String>): List<String>
+
+    /** Row 2191: the made-up artists of those [names] that no song nor album uses any more. */
+    @Query(
+        "DELETE FROM artist WHERE id LIKE 'LA%' AND name IN (:names) " +
+            "AND id NOT IN (SELECT artistId FROM song_artist_map) AND id NOT IN (SELECT artistId FROM album_artist_map)",
+    )
+    fun deleteUnusedArtistsNamed(names: List<String>)
+
     @Transaction
     @Query("SELECT * FROM song_artist_map WHERE songId = :songId")
     fun songArtistMap(songId: String): List<SongArtistMap>

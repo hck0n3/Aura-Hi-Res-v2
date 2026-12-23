@@ -75,6 +75,26 @@ class SearchArtistCreditTest {
         assertEquals(album.second, withAlbum.album?.id)
     }
 
+    // Row 2191: every card of this test brought its artist, and the owner's phone got none: Marcos Witt's queue followed nobody.
+    @Test
+    fun `a top result sent with its type and its length alone has no artist, never its type`() {
+        listOf("Canción", "Song", "Música", "Vídeo", "Video", "曲").forEach { type ->
+            assertEquals(type, emptyList<String>(), card(listOf(plain(type)), listOf(plain("4:42"))).names())
+        }
+        assertEquals(listOf("Marcos Witt"), card(listOf(plain("Canción")), listOf(plain("Marcos Witt")), listOf(plain("4:42"))).names())
+    }
+
+    @Test
+    fun `the page asks for the songs without an artist and fills only those`() {
+        val nameless = card(listOf(plain("Canción")), listOf(plain("4:42")))
+        val named = card(listOf(plain("Canción")), listOf(meece), listOf(plain("3:45"))).copy(id = "other")
+        val page = SearchSummaryPage(listOf(com.music.innertube.pages.SearchSummary("Top", listOf(nameless, named))))
+        assertEquals(listOf(nameless.id), page.songsWithoutArtist())
+        val witt = com.music.innertube.models.Artist("Marcos Witt", "UC3mtHD1HICCpqgEfPVN5qoA")
+        val filled = page.withArtistsFrom(listOf(nameless.copy(artists = listOf(witt)), named.copy(artists = listOf(witt))))
+        assertEquals(listOf(listOf("Marcos Witt"), listOf("David Meece")), filled.summaries.single().items.map { (it as SongItem).names() })
+    }
+
     @Test
     fun `artists without a link are read too, never the length nor the album`() {
         assertEquals(listOf("Bach Cello Suite", "Bach"), card(

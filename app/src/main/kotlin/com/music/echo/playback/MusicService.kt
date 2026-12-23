@@ -6945,10 +6945,10 @@ class MusicService :
         contextProfile = null
         contextSteerActive = false
         exactStyle.resetForNewQueue()
-        val tappedAnchor = queue.preloadItem
+        val preloadAnchor = queue.preloadItem
             ?.takeIf { !it.id.isLocalMediaId() && !it.id.startsWith("http", ignoreCase = true) }
-        radioAnchorId = tappedAnchor?.id
-        radioAnchorMetadata = tappedAnchor
+        radioAnchorId = preloadAnchor?.id
+        radioAnchorMetadata = preloadAnchor
         queueAddedIds.clear()
         radioOriginContextId = queue.contextId
         queueSourceRoute = (queue as? ListQueue)?.sourceRoute
@@ -7033,6 +7033,17 @@ class MusicService :
                             protectAnchor = true,
                         )
                 }
+            // Row 2191 (owner 2026-12-23): a row that came without its singer takes the one YouTube's copy of the same song names, before
+            // anything below asks who the queue follows.
+            val tappedAnchor = preloadAnchor?.let { tapped ->
+                iad1tya.echo.music.utils.ArtistCreditRepair.credited(tapped, rawStatus.items.firstOrNull { it.mediaId == tapped.id }?.metadata)
+            }
+            if (tappedAnchor !== preloadAnchor && queueGeneration == myGeneration) {
+                radioAnchorMetadata = tappedAnchor
+                repairedArtistsPending = true
+                currentMediaMetadata.value = player.currentMetadata
+                Timber.tag(TAG).i("STYLE_GATE seed artist taken from the queue's own copy: artists=%d", tappedAnchor?.artists?.size ?: 0)
+            }
             // Duplicate ROWS of one mediaId (a playlist can hold the same song twice) defeat the id-keyed
             // no-repeat memory: both rows play, and the second reads as a repeat. Context queues dedupe at
             // load (first occurrence wins; the tapped start item is preserved by remapping its index).
@@ -7135,7 +7146,7 @@ class MusicService :
                         runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService) }
                             .getOrDefault(emptyMap())
                     }
-                    val laneKept = anchorLanePartition(tail, tappedAnchor, genres, "playQueue")?.first
+                    val laneKept = anchorLanePartition(tail, tappedAnchor, laneGenresOf(genres, tail, tappedAnchor), "playQueue")?.first
                     // Fila 354 — and the tapped song's EXACT style/language (ExactStyleGate.kt). No search here:
                     // if little survives, the list just ends sooner and the normal seed (which does search the
                     // style) continues it. A YouTube playlist tap is never judged — only a song's own radio.
@@ -7531,6 +7542,14 @@ class MusicService :
             }
 
             preloadUpcomingItems()
+
+            // Row 2191 (owner 2026-12-23): one tapped song = more of that singer first, then what is closest to them.
+            if (keepGenreLaneHint && !isRestore && queue is YouTubeQueue && queue.isSongRadio && !queue.isShaped && !queue.automaticRadio &&
+                tappedAnchor != null && queue.contextId == null
+            ) {
+                val seed = radioAnchorMetadata ?: tappedAnchor
+                scope.launch(SilentHandler) { landSeedArtistSongs(seed, myGeneration) }
+            }
         }
         // Fila #311 — release the claim however the load ends (items landed, empty, threw, or a newer
         // playQueue() superseded it). invokeOnCompletion, not finally: it also fires when the body never
@@ -7581,6 +7600,21 @@ class MusicService :
         if (armed || (autoLoadMoreHint && player.playWhenReady && (!currentQueue.hasNextPage() || heardFilterEmptied))) {
             startRadioSeamlessly()
         }
+    }
+
+    /** Row 2191: [genres] for [anchorLanePartition], with the singers known to be Christian read so ([ArtistFaith.laneGenres]). Disk only. */
+    internal suspend fun laneGenresOf(
+        genres: Map<String, String>,
+        items: List<MediaItem>,
+        anchorMeta: iad1tya.echo.music.models.MediaMetadata?,
+    ): Map<String, String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val tags = runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(this@MusicService) }.getOrDefault(emptyMap())
+            iad1tya.echo.music.reco.ArtistFaith.laneGenres(
+                genres, iad1tya.echo.music.reco.ArtistFaith.stored(this@MusicService, genres), tags,
+                items.mapNotNull { it.metadata?.artists?.firstOrNull()?.name }, anchorMeta?.artists?.firstOrNull()?.name,
+            )
+        }.getOrDefault(genres)
     }
 
     /**
@@ -11294,6 +11328,11 @@ class MusicService :
                     // (battery), and none at all when the user turned "keep the style" off.
                     val genres = if (keepLane) {
                         runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService) }.getOrDefault(emptyMap())
+                            .let { known -> iad1tya.echo.music.reco.ArtistFaith.stored(this@MusicService, known).let { faith ->
+                                // Row 2191: a singer known to be Christian is so here too, whatever ordinary genre iTunes gives.
+                                val tags = runCatching { iad1tya.echo.music.reco.ArtistTagStyles.christianSnapshot(this@MusicService) }.getOrDefault(emptyMap())
+                                iad1tya.echo.music.reco.ArtistFaith.laneGenres(known, faith, tags, next.map { it.mediaMetadata.artist?.toString().orEmpty() }, curArtist)
+                            } }
                     } else {
                         emptyMap()
                     }
@@ -12923,6 +12962,7 @@ class MusicService :
             )
             // Row 2070: last, so neither the taste, the spacing nor the played sink moves what he placed by hand.
             val finalIndices = HandQueue.pinAfterCurrent(shuffledIndices, handQueuePinnedIndices(currentIndex, itemKeys.mediaIds.asList()))
+                .let { withSeedArtistFirst(it, itemKeys.mediaIds.asList()) } // Row 2191: then the singer he chose
             applyingShuffleOrder = true
             try {
                 player.setShuffleOrder(DefaultShuffleOrder(finalIndices, System.currentTimeMillis()))
@@ -13046,6 +13086,7 @@ class MusicService :
             )
             // Row 2070: last, so neither the taste, the spacing nor the played sink moves what he placed by hand.
             val finalIndices = HandQueue.pinAfterCurrent(shuffledIndices, handQueuePinnedIndices(currentIndex, itemKeys.mediaIds.asList()))
+                .let { withSeedArtistFirst(it, itemKeys.mediaIds.asList()) } // Row 2191: then the singer he chose
             applyingShuffleOrder = true
             try {
                 player.setShuffleOrder(DefaultShuffleOrder(finalIndices, System.currentTimeMillis()))

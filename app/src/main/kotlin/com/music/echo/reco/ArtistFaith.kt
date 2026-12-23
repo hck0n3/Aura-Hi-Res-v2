@@ -96,6 +96,49 @@ object ArtistFaith {
         else -> false
     }
 
+    /**
+     * Row 2191 — what the artists YouTube lists next to a singer say of the singer's own faith. Christian: at least [CIRCLE_MIN] proven
+     * Christian, a third of the list, and three for each one a strong source calls secular (iTunes' ordinary genre is only a hint: it
+     * files Christian rap and salsa like any other). Secular (false): at least [CIRCLE_MIN] known and not one Christian. Else null. Pure.
+     */
+    fun ofCircle(circle: List<FaithEvidence>): Boolean? {
+        val christian = circle.count { vote(it) == true }
+        val secular = circle.count { vote(it) == false }
+        val provenSecular = circle.count { vote(it) == false && !onlyHints(it) }
+        return when {
+            christian >= CIRCLE_MIN && christian * 3 >= circle.size && provenSecular * 3 <= christian -> true
+            christian == 0 && secular >= CIRCLE_MIN -> false
+            else -> null
+        }
+    }
+
+    const val CIRCLE_MIN = 3
+
+    /**
+     * Row 2191 (José «Papo» Rivera: 34 of the 64 songs of his radio left by their iTunes genre alone, the Christian ones) — [genres] as the
+     * lane filter reads them, with every one of [artists] voted Christian marked so next to the genre iTunes gives. The [anchor]'s own reads
+     * as Christian alone: its style is the exact gate's to judge, with every source. Pure.
+     */
+    fun laneGenres(
+        genres: Map<String, String>,
+        sources: Sources,
+        lastFm: Map<String, Boolean>,
+        artists: Collection<String>,
+        anchor: String?,
+    ): Map<String, String> {
+        val marked = (artists + listOfNotNull(anchor)).distinct().filter { it.isNotBlank() && of(sources, lastFm, it) == true }.mapNotNull { name ->
+            val genre = GenreLane.lookupGenre(genres, name)
+            when {
+                genre != null && GenreLane.isChristianGenre(genre) -> null
+                genre == null || name == anchor -> name.trim().lowercase() to CHRISTIAN_GENRE
+                else -> name.trim().lowercase() to "$genre · $CHRISTIAN_GENRE"
+            }
+        }
+        return if (marked.isEmpty()) genres else genres + marked
+    }
+
+    private const val CHRISTIAN_GENRE = "Christian & Gospel"
+
     /** Everything stored about the artists' faith, read once per batch (keys as [ArtistStyleMemory.key] / [GenreCache]). */
     data class Sources(
         val itunesAlbums: Map<String, String> = emptyMap(),

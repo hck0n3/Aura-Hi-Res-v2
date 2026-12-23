@@ -171,6 +171,9 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
 
     /** Row 999 — that page (browse id → page), so the lane fill does not ask for it a second time. */
     @Volatile var seedArtistPage: Pair<String, com.music.innertube.pages.ArtistPage>? = null
+
+    /** Row 2191: the songs of the singer he chose that this queue plays first ([landSeedArtistSongs]). Main thread. */
+    val seedArtistSongIds = HashSet<String>()
     val skippedArtists: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     val skippedStyles: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
     val confirmedStyles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -245,6 +248,7 @@ internal class ExactStyleState(private val currentGeneration: () -> Int = { 0 })
         seedStudyNoIdLogged.set(false)
         seedGenreRetry.set(0)
         seedArtistPage = null
+        seedArtistSongIds.clear()
         chipTitle = null
         chipKind = null
         continuationFill.reset()
@@ -611,7 +615,9 @@ internal suspend fun MusicService.exactStyleFilter(
         st.writeFor(generation) { st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) } }
             ?.let { job -> kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { job.join() } }
     }
-    val seedStudiedSecular = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.secularSnapshot(service) }.getOrDefault(emptyMap())
+    val seedStudiedSecular = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.secularSnapshot(service) }.getOrDefault(emptyMap()) +
+        // Row 2191: and one whose own neighbours are secular.
+        runCatching { iad1tya.echo.music.reco.SeedArtistStudy.secularCircleSnapshot(service) }.getOrDefault(emptyMap())
 
     val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
     val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
@@ -2087,11 +2093,40 @@ internal fun MusicService.startSeedArtistStudy(
                     studySeedArtist(seed.name, seedId, generation)
                     styleLookup?.join()
                     if (studiedAnchor != null) lockAnchorStyleAndDrop(generation, studiedAnchor)
+                    if (studiedAnchor != null) startFaithFromSeed(generation, studiedAnchor)
                 }
             }
         }
         st.seedStudy?.takeIf { it.isActive }
     }
+}
+
+/**
+ * Row 2191 (owner 2026-12-23, José «Papo» Rivera: «me cambió la cola a secular, a cristiana…») — the singer the queue was started from is
+ * known to be Christian once the study ends: the queue is Christian from here on, as [exactStyleFilter] decides it from its batches, what
+ * it had already queued by singers known secular leaves, and «Siguiendo: …» says so. Never over the user's correction, a request, a chip
+ * or a mood. Stored data only; nothing is logged here.
+ */
+private suspend fun MusicService.startFaithFromSeed(generation: Int, anchor: TrackText) {
+    val st = exactStyle
+    val requested = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
+    if (queueGeneration != generation || st.chipSteered || activeMoodParams != null || requested != null || st.startFaith == true) return
+    val service = this
+    val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+    val sources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+    if (iad1tya.echo.music.reco.ArtistFaith.of(sources, christianTags, anchor.primary) != true) return
+    val decided = st.writeFor(generation) {
+        if (st.faithOverride != null) return@writeFor false
+        st.startFaithDecided = true
+        st.startFaith = true
+        st.faithSeen = true
+        st.seedFaith = true
+        st.follow.value = st.follow.value?.copy(christian = true)
+        st.followPreview.value = st.followPreview.value?.copy(christian = true)
+        true
+    } == true
+    if (decided) dropQueuedProvenSecular(generation)
 }
 
 /**
@@ -2156,7 +2191,8 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
     val christian = iad1tya.echo.music.reco.SeedArtistStudy.christianBio(page.description) ||
         iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(titles) ||
         iad1tya.echo.music.reco.SeedArtistStudy.christianBio(summary) ||
-        iad1tya.echo.music.reco.SeedArtistStudy.christianLyrics(lyrics)
+        iad1tya.echo.music.reco.SeedArtistStudy.christianLyrics(lyrics) ||
+        iad1tya.echo.music.reco.SeedArtistStudy.christianLabels(titles)
     // Review 2026-12-16 (rows 999/554): secular only when the page SAYS so, never because nothing Christian was read.
     val faith = when {
         christian -> true
@@ -2164,10 +2200,48 @@ private suspend fun MusicService.studySeedArtist(name: String, browseId: String,
         iad1tya.echo.music.reco.SeedArtistStudy.secularBio(summary, titles) -> false
         else -> null
     }
-    runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, faith) }
+    // Row 2191: nothing of theirs says it either way: the artists YouTube lists next to them do.
+    val circle = if (faith == null) faithOfNeighbours(page, name) else null
+    runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(this, browseId, name, faith ?: circle?.takeIf { it }, circleSecular = circle == false) }
     // Counts and flags only (AGENTS.md rule 4).
-    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d summary=%b lyrics=%d faith=%s", titles.size, summary != null, lyrics.size, faith)
+    Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d summary=%b lyrics=%d faith=%s circle=%s", titles.size, summary != null, lyrics.size, faith, circle)
 }
+
+/**
+ * Row 2191 — what the artists of the page's own «Fans might also like» shelf say of its faith ([ArtistFaith.ofCircle]), when no strong
+ * source knows the seed: at most [CIRCLE_LOOKUPS] of them are looked up, once a week per seed; nothing with the outside sources off,
+ * offline or with Data Saver on. Null = they say nothing.
+ */
+private suspend fun MusicService.faithOfNeighbours(page: com.music.innertube.pages.ArtistPage, name: String): Boolean? {
+    val service = this
+    val names = page.sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }
+        ?.items.orEmpty().map { it.title }.filter { it.isNotBlank() && !it.trim().equals(name.trim(), ignoreCase = true) }.take(CIRCLE_ARTISTS)
+    if (names.isEmpty()) return null
+    val christianTags = runCatching { ArtistTagStyles.christianSnapshot(service) }.getOrDefault(emptyMap())
+    fun evidence(genres: Map<String, String>, artists: List<String>): List<iad1tya.echo.music.reco.ArtistFaith.FaithEvidence> {
+        val sources = iad1tya.echo.music.reco.ArtistFaith.stored(service, genres)
+        return artists.map { iad1tya.echo.music.reco.ArtistFaith.evidence(sources, christianTags, it) }
+    }
+    val before = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
+    if (evidence(before, listOf(name)).any { !iad1tya.echo.music.reco.ArtistFaith.onlyHints(it) }) return null
+    val unknown = names.zip(evidence(before, names)).filter { (_, e) -> iad1tya.echo.music.reco.ArtistFaith.vote(e) == null }.map { it.first }
+    if (unknown.isNotEmpty() && queueExternalSourcesHint && isNetworkConnected.value &&
+        !dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
+    ) {
+        try {
+            GenreCache.enrich(service, unknown.take(CIRCLE_LOOKUPS), onlyWifi = true, reserved = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // What is stored already answers.
+        }
+    }
+    val after = runCatching { GenreCache.snapshot(service) }.getOrDefault(before)
+    return iad1tya.echo.music.reco.ArtistFaith.ofCircle(evidence(after, names))
+}
+
+private const val CIRCLE_ARTISTS = 10
+private const val CIRCLE_LOOKUPS = 6
 
 private val GUEST_SHELVES = listOf("Aparece en", "Appears on", "Featured on")
 
@@ -2409,7 +2483,10 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
         when (reason) {
             Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> if ((now - startedAt) in 0L until QUICK_SKIP_MS) {
                 // Owner 2026-12-20 («Reaccionar a saltos ya»): the songs of that artist already queued move down now too.
-                if (st.quickSkips.record(previous.artists.firstOrNull()?.name)) reactToQuickSkipDemotion(previous.artists.firstOrNull()?.name)
+                // Row 2191: never the singer the queue was started from: skipping one of their songs asks for another of theirs.
+                if (!isSeedArtist(previous.artists.firstOrNull())) {
+                    if (st.quickSkips.record(previous.artists.firstOrNull()?.name)) reactToQuickSkipDemotion(previous.artists.firstOrNull()?.name)
+                }
             }
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> st.quickSkips.forgive(previous.artists.firstOrNull()?.name)
         }
@@ -2445,6 +2522,8 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
     val ownStyle = MusicStyle.fromText(t.text)
     when (reason) {
         Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> if ((now - startedAt) in 0L until QUICK_SKIP_MS) {
+            // Row 2191: one skip does not put out the singer the queue was started from.
+            if (isSeedArtist(previous.artists.firstOrNull())) return
             ArtistStyleMemory.key(t.primary)?.let { st.skippedArtists.add(it) }
             // Row 525: and for the next queues too (only songs the smart queue added reach this branch).
             val skippedKey = ArtistStyleMemory.key(t.primary)

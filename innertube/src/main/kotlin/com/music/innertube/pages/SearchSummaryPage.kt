@@ -76,6 +76,26 @@ data class SearchSummaryPage(
             },
         )
 
+    /** Row 2191: the songs YouTube sent without their artists («Canción • 4:42»). */
+    fun songsWithoutArtist(): List<String> =
+        summaries.flatMap { it.items }.filterIsInstance<SongItem>().filter { song -> song.artists.none { it.name.isNotBlank() } }.map { it.id }.distinct()
+
+    /** Row 2191: this page with the artists (and the album, when it lacked it) of [found] in the songs that came without them. */
+    fun withArtistsFrom(found: List<SongItem>): SearchSummaryPage {
+        val real = found.filter { song -> song.artists.any { it.name.isNotBlank() } }.associateBy { it.id }
+        if (real.isEmpty()) return this
+        return SearchSummaryPage(
+            summaries.map { s ->
+                s.copy(
+                    items = s.items.map { item ->
+                        val full = (item as? SongItem)?.takeIf { song -> song.artists.none { it.name.isNotBlank() } }?.let { real[it.id] }
+                        if (full == null) item else (item as SongItem).copy(artists = full.artists, album = item.album ?: full.album)
+                    },
+                )
+            },
+        )
+    }
+
     fun filterYoutubeShorts(enabled: Boolean = false) =
         if (enabled) {
             SearchSummaryPage(

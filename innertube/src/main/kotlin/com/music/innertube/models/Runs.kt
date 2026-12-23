@@ -91,6 +91,28 @@ private fun isCountText(text: String): Boolean {
     return words.size > 1 && words.first().first().isDigit() && words.last().first().isLowerCase()
 }
 
+/** What YouTube Music calls a song or a video in each of its languages (read from its own answers, 2026-12-23). */
+val songTypeLabels: List<String> = listOf(
+    "Abestia", "Bideoa", "Brano", "Bài hát", "Canción", "Cançó", "Chanson", "Daina", "Dziesma",
+    "Film", "Ingoma", "Ividiyo", "Kanta", "Kappale", "Këngë", "Lag", "Lagu", "Liedjie",
+    "Lugu", "Låt", "Mahnı", "Melodie", "Música", "Nummer", "Pesma", "Pjesma", "Sang",
+    "Skladba", "Song", "Tarona", "Titel", "Titre", "Utwór", "Vaizdo įrašas", "Video", "Videoclip",
+    "Videoklips", "Videoposnetek", "Videozapis", "Videó", "Vidéo", "Vídeo", "Vídeó", "Wimbo", "Zeneszám",
+    "Şarkı", "Βίντεο", "Τραγούδι", "Бейне", "Видео", "Видеоклип", "Відео", "Відэа", "Дуу хөгжим",
+    "Композиция", "Песен", "Песма", "Песна", "Песня", "Пісня", "Ыр", "Ән", "Երգ",
+    "Տեսանյութ", "סרטון", "שיר", "أغنية", "ترانه", "فيديو", "ویدیو", "ویڈیو", "گانا",
+    "गाणे", "गाना", "गीत", "भिडियो", "वीडियो", "व्हिडिओ", "গান", "গীত", "ভিডিঅ’",
+    "ভিডিও", "ਗੀਤ", "ਵੀਡੀਓ", "ગીત", "વીડિયો", "ଗୀତ", "ଭିଡିଓ", "பாடல்", "வீடியோ",
+    "పాట", "వీడియో", "ವೀಡಿಯೊ", "ಹಾಡು", "ഗാനം", "വീഡിയോ", "ගීතය", "වීඩියෝව", "วิดีโอ",
+    "เพลง", "ວິດີໂອ", "ເພງ", "ဗီဒီယို", "သီချင်း", "ვიდეო", "სიმღერა", "ቪድዮ", "ዘፈን",
+    "បទ​ចម្រៀង", "វីដេអូ", "動画", "影片", "曲", "歌曲", "视频", "노래", "동영상",
+)
+
+private val songTypeLabelKeys: Set<String> = songTypeLabels.mapTo(HashSet()) { it.lowercase() }
+
+/** Row 2191: [text] is the type of a search result («Canción», «Vídeo»), not a name. */
+fun isSongTypeLabel(text: String): Boolean = text.trim().lowercase() in songTypeLabelKeys
+
 private val yearRegex = Regex("\\p{Nd}{4}")
 
 /** Aura row 2005: the artists of an album's subtitle («Álbum • David Meece • 1978»): as [artistCredit], without its closing year. */
@@ -113,6 +135,10 @@ private val Run.isAlbumLink: Boolean
  * are and not by their place — the first part with an artist or channel link. YouTube Music writes the same line with or without its
  * type («Canción • David Meece • 3:45», «David Meece • 3:45»), and the fixed place then read the length as the artist. Without any
  * link: the part after the type label when [labelled] (the first one when it is the only one left), never a length, a count nor an album.
+ *
+ * Row 2191 (owner 2026-12-23, Marcos Witt and Giovanni Rios): YouTube also sends the main result with its type and its length alone
+ * («Canción • 4:42»), and the type was then the artist, so nothing was known of the singer the queue started from. The type is never
+ * the artist: the credit is empty and the caller asks for it ([com.music.innertube.YouTube.searchSummary]).
  */
 fun List<List<Run>>.artistCredit(labelled: Boolean): List<Run> {
     val credit = firstOrNull { part -> part.any { it.isArtistLink } } ?: run {
@@ -120,7 +146,9 @@ fun List<List<Run>>.artistCredit(labelled: Boolean): List<Run> {
             val text = part.joinToString("") { it.text }
             part.isNotEmpty() && part.none { it.isAlbumLink } && !isDurationText(text) && !isCountText(text)
         }
-        (if (labelled) plain.getOrNull(1) else null) ?: plain.firstOrNull()
+        val first = plain.firstOrNull()
+        val typed = first != null && isSongTypeLabel(first.joinToString("") { it.text })
+        if (labelled || typed) plain.getOrNull(1) ?: first.takeUnless { typed } else first
     }
     return credit.orEmpty().oddElements()
 }

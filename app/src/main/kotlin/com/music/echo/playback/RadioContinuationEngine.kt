@@ -729,7 +729,7 @@ fun MusicService.startRadioSeamlessly(
                 }
                 // Ronda 10 (Elvis Crespo → puro cristiano): the unknown-anchor branch logs too, so
                 // "the anchor has no genre" and "nothing to remove" no longer look identical.
-                anchorLanePartition(items, radioAnchorMetadata, genres, "appendSeed")
+                anchorLanePartition(items, radioAnchorMetadata, laneGenresOf(genres, items, radioAnchorMetadata), "appendSeed")
                     ?: (items to emptySet<String>())
             } else items to emptySet<String>()
             // Row 344 (owner: "después cambia a otro idioma") + row 345b ("cumbia cristiana… no continúa con el

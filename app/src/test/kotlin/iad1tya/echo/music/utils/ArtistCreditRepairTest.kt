@@ -40,6 +40,21 @@ class ArtistCreditRepairTest {
     }
 
     @Test
+    fun `a tapped song without its singer takes the one of the queue's own copy`() {
+        fun meta(id: String, vararg artists: MediaMetadata.Artist) = MediaMetadata(id = id, title = "Song", artists = artists.toList(), duration = 282)
+        val witt = MediaMetadata.Artist("UC3mtHD1HICCpqgEfPVN5qoA", "Marcos Witt")
+        val full = meta("r2191a", witt)
+        listOf(meta("r2191a"), meta("r2191a", MediaMetadata.Artist(null, "Canción")), meta("r2191a", MediaMetadata.Artist(null, "4:42"))).forEach {
+            assertEquals(listOf(witt), ArtistCreditRepair.credited(it, full).artists)
+        }
+        val right = meta("r2191b", MediaMetadata.Artist(null, "Otro"))
+        assertSame("a named row stays", right, ArtistCreditRepair.credited(right, meta("r2191b", witt)))
+        val bare = meta("r2191c")
+        assertSame("another song names nobody", bare, ArtistCreditRepair.credited(bare, full))
+        assertSame(bare, ArtistCreditRepair.credited(bare, null))
+    }
+
+    @Test
     fun `a song answered without an artist is asked three times at most`() {
         var stored = emptySet<String>()
         repeat(ArtistCreditRepair.MAX_ANSWERS) {

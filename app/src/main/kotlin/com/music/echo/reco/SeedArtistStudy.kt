@@ -18,6 +18,9 @@ object SeedArtistStudy {
     private const val CHRISTIAN = "c:"
     private const val SECULAR = "s:"
 
+    /** Row 2191: the artists listed next to the seed are known and none is Christian. */
+    private const val SECULAR_CIRCLE = "n:"
+
     /** A seed artist's page is read again after this long (owner's brief: about a week). */
     const val TTL_MS = 7L * 24 * 60 * 60 * 1000
 
@@ -33,6 +36,7 @@ object SeedArtistStudy {
      */
     private const val RULES_HEALED = "#christian_rules_v1"
     private const val LYRICS_RULE = "#lyrics_rule_v1"
+    private const val CIRCLE_RULE = "#circle_rule_v1"
 
     @Synchronized
     private fun healed(context: Context): android.content.SharedPreferences {
@@ -44,6 +48,10 @@ object SeedArtistStudy {
         // Row 1720: once, every seed artist is studied again (its lyrics now count too); the marks it holds stay.
         if (!p.getBoolean(LYRICS_RULE, false)) {
             p.edit().also { e -> p.all.keys.filter { it.startsWith(READ_AT) }.forEach { e.remove(it) } }.putBoolean(LYRICS_RULE, true).apply()
+        }
+        // Row 2191: once more, for what the description, the labels and the neighbours now say; the marks it holds stay.
+        if (!p.getBoolean(CIRCLE_RULE, false)) {
+            p.edit().also { e -> p.all.keys.filter { it.startsWith(READ_AT) }.forEach { e.remove(it) } }.putBoolean(CIRCLE_RULE, true).apply()
         }
         return p
     }
@@ -70,22 +78,31 @@ object SeedArtistStudy {
             if (k.startsWith(SECULAR) && fresh(v as? Long, now, CHRISTIAN_TTL_MS)) k.removePrefix(SECULAR) to true else null
         }.toMap()
 
+    /** Row 2191: artist key → true for the seed artists whose neighbours were known and none Christian ([ArtistFaith.ofCircle]). */
+    fun secularCircleSnapshot(context: Context, now: Long = System.currentTimeMillis()): Map<String, Boolean> =
+        healed(context).all.mapNotNull { (k, v) ->
+            if (k.startsWith(SECULAR_CIRCLE) && fresh(v as? Long, now, CHRISTIAN_TTL_MS)) k.removePrefix(SECULAR_CIRCLE) to true else null
+        }.toMap()
+
     /**
      * Remembers that [browseId]'s page was read now and what it said of [artist]'s faith: true Christian, false secular (only on
      * positive evidence, [secularBio]), null nothing said — no mark is written or removed (row 999: unknown is never secular).
      * Expired entries are dropped.
      */
     @Synchronized
-    fun record(context: Context, browseId: String, artist: String, christian: Boolean?, now: Long = System.currentTimeMillis()) {
+    fun record(context: Context, browseId: String, artist: String, christian: Boolean?, now: Long = System.currentTimeMillis(), circleSecular: Boolean = false) {
         val p = healed(context)
         val edit = p.edit()
         p.all.forEach { (k, v) ->
-            val ttl = if (k.startsWith(CHRISTIAN) || k.startsWith(SECULAR)) CHRISTIAN_TTL_MS else TTL_MS
-            if (k != RULES_HEALED && k != LYRICS_RULE && !fresh(v as? Long, now, ttl)) edit.remove(k)
+            val ttl = if (k.startsWith(CHRISTIAN) || k.startsWith(SECULAR) || k.startsWith(SECULAR_CIRCLE)) CHRISTIAN_TTL_MS else TTL_MS
+            if (k != RULES_HEALED && k != LYRICS_RULE && k != CIRCLE_RULE && !fresh(v as? Long, now, ttl)) edit.remove(k)
         }
         edit.putLong(READ_AT + browseId, now)
         if (christian != null) ArtistStyleMemory.key(artist)?.let { key ->
             if (christian) edit.putLong(CHRISTIAN + key, now).remove(SECULAR + key) else edit.remove(CHRISTIAN + key).putLong(SECULAR + key, now)
+        }
+        ArtistStyleMemory.key(artist)?.let { key ->
+            if (circleSecular) edit.putLong(SECULAR_CIRCLE + key, now) else edit.remove(SECULAR_CIRCLE + key)
         }
         edit.apply()
     }
@@ -134,11 +151,31 @@ object SeedArtistStudy {
      */
     fun christianBio(description: String?): Boolean {
         if (description.isNullOrBlank()) return false
+        // Row 2191 (José «Papo» Rivera: «…y glorifica a Jesucristo»): what the music is made for, wherever the page says it.
+        if (DEVOTION.containsMatchIn(MusicStyle.fold(description))) return true
         val defining = sentences(description).take(3).map { MusicStyle.fold(it) }
             .firstOrNull { DEFINING.containsMatchIn(it) } ?: return false
         val padded = " $defining "
         return CHRISTIAN_BIO.containsMatchIn(defining) || CHRISTIAN_PHRASES.any { padded.contains(" $it ") }
     }
+
+    // «glorifica a Jesucristo», «exaltan a Dios», «glorifying God»: a deed done to God, never «gracias a Dios» nor «adora a su madre».
+    private val DEVOTION = Regex(
+        "\\b(glorifi|exalt|alab|ador)\\p{L}*\\s+(a\\s+|al\\s+)(nuestro\\s+)?(senor\\s+)?((jesucristo|jesus|cristo|dios|deus)\\b|senor(?=\\s*(?:[.,;:)]|$|y\\b)))|" +
+            "\\bglorif(y|ies|ying)\\s+(god|jesus|christ|the\\s+lord)\\b",
+    )
+
+    // «Salsa cristiana», «#MusicaCristiana»: a kind of Christian music named by the artist's own title.
+    private val CHRISTIAN_LABEL = Regex(
+        "(?<!\\p{L})(musica|salsa|merengue|bachata|cumbia|vallenato|balada|ranchera|corridos?|nortena|banda|mariachi|reggaeton|regueton|rap|trap|" +
+            "dembow|urbano|rock|pop|adoracion|alabanza)s?\\s?cristian[oa]s?(?!\\p{L})|(?<!\\p{L})christian\\s?(music|rap|hip\\s?hop|rock|pop|worship)(?!\\p{L})",
+    )
+
+    /** Pure (row 2191): [MIN_LABELS] different titles of the artist's own call their music Christian. One title proves nothing (row 1615). */
+    fun christianLabels(titles: List<String>): Boolean =
+        titles.map { MusicStyle.fold(it) }.distinct().count { CHRISTIAN_LABEL.containsMatchIn(it) } >= MIN_LABELS
+
+    const val MIN_LABELS = 2
 
     /**
      * Pure — positive evidence of a SECULAR artist (review 2026-12-16, rows 999/554): the page's defining sentence says it makes

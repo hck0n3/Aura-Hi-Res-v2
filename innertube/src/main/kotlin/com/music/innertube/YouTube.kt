@@ -69,6 +69,7 @@ import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -231,10 +232,17 @@ object YouTube {
             groupedSummaries.add(SearchSummary(title = "Playlists", items = flatPlaylists))
         }
 
-        SearchSummaryPage(
+        val page = SearchSummaryPage(
             summaries = shelfSummaries + groupedSummaries
         )
+        // Row 2191: a main result sent without its artist is asked for by its id (one small request, only then).
+        val nameless = page.songsWithoutArtist().take(NAMELESS_LOOKUP)
+        if (nameless.isEmpty()) page
+        else page.withArtistsFrom(withTimeoutOrNull(NAMELESS_WAIT_MS) { queue(nameless).getOrNull() }.orEmpty())
     }
+
+    private const val NAMELESS_LOOKUP = 10
+    private const val NAMELESS_WAIT_MS = 2_000L
 
     /** [anonymous]: a search the user did not type, sent without their account ([InnerTube.search]'s noLogin, row 997). */
     suspend fun search(query: String, filter: SearchFilter, anonymous: Boolean = false): Result<SearchResult> = runCatching {
