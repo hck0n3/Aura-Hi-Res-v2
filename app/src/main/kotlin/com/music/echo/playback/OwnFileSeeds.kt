@@ -1,10 +1,16 @@
 package iad1tya.echo.music.playback
 
+import androidx.media3.common.MediaItem
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.R
+import iad1tya.echo.music.cloud.CloudStreamingLink
+import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.localmedia.localArtistId
+import iad1tya.echo.music.lyrics.LyricsQuery
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.playlistimport.RequestArtistTargets
+import iad1tya.echo.music.utils.RelatedRelevance
 import iad1tya.echo.music.utils.isLocalMediaId
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
@@ -13,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -30,6 +37,7 @@ internal object OwnFileSeeds {
 
     private val trackNumber = Regex("""^\d{1,3}\s*[-._)]\s*""")
     private val dash = Regex("""\s+[-–—]\s+""")
+    private val featured = Regex("""\s+(feat|ft|featuring)\b.*$""", RegexOption.IGNORE_CASE)
 
     /**
      * [song] as its file says it. A file with no artist tag is often named «Artist - Title»: read that way, the queue knows who sings
@@ -37,7 +45,7 @@ internal object OwnFileSeeds {
      */
     fun named(song: MediaMetadata, unknownArtist: String): MediaMetadata {
         if (artistOf(song, unknownArtist) != null) return song
-        val parts = song.title.trim().replace(trackNumber, "").split(dash, limit = 2).map { it.trim() }
+        val parts = spaced(song.title).replace(trackNumber, "").split(dash, limit = 2).map { it.trim() }
         if (parts.size < 2 || parts.any { it.isEmpty() } || parts[0].all { it.isDigit() }) return song
         return song.copy(title = parts[1], artists = listOf(MediaMetadata.Artist(localArtistId(parts[0]), parts[0])))
     }
@@ -49,8 +57,52 @@ internal object OwnFileSeeds {
     fun wanted(song: MediaMetadata, unknownArtist: String): SameSongTwin.Wanted? {
         val named = named(song, unknownArtist)
         val artist = artistOf(named, unknownArtist) ?: return null
-        val title = named.title.trim().takeIf { it.isNotEmpty() } ?: return null
+        val title = tidy(named.title, artist).takeIf { it.isNotEmpty() } ?: return null
         return SameSongTwin.Wanted(song.id, title, artist, song.duration.takeIf { it > 0 })
+    }
+
+    /** «Baby_Nory_-_Al_Corazon», a name a file system wrote, as words. */
+    private fun spaced(title: String): String =
+        title.replace('_', ' ').trim().replace(Regex("""\s+"""), " ")
+
+    /**
+     * Row 2193: the song's own name in a [title] that is still the file's: without the track number, «(Video Oficial)» and the like, nor
+     * the singer's name when it is written before or after a dash. A title that is already one comes back as it is.
+     */
+    fun tidy(title: String, artist: String): String {
+        val clean = LyricsQuery.cleanTitle(spaced(title).replace(trackNumber, ""))
+        val parts = clean.split(dash).map { it.trim() }.filter { it.isNotEmpty() }
+        val singer = RelatedRelevance.fold(artist)
+        if (parts.size < 2 || singer.isEmpty()) return clean
+        val first = RelatedRelevance.fold(parts.first())
+        return when {
+            first == singer || first.startsWith("$singer ") -> parts.drop(1).joinToString(" - ")
+            RelatedRelevance.fold(parts.last()) == singer -> parts.dropLast(1).joinToString(" - ")
+            else -> clean
+        }
+    }
+
+    /**
+     * Row 2193 (owner 2026-12-23, a song of his cloud ended and the smart queue stopped: «¿cómo no vas a encontrar con qué seguir?») — the
+     * singer the queue goes on with when it is made of the user's own files: the one ALL of [pool] is credited to, the lead of [playing]
+     * first. With [any] (nothing else was found), the lead of [playing], or of the last own file. Null without own files.
+     */
+    fun singer(
+        playing: MediaMetadata,
+        pool: List<MediaMetadata>,
+        isOwnFile: (String) -> Boolean,
+        unknownArtist: String,
+        any: Boolean = false,
+    ): String? {
+        val songs = pool.ifEmpty { listOf(playing) }.map { if (isOwnFile(it.id)) named(it, unknownArtist) else it }
+        val own = songs.filter { isOwnFile(it.id) }
+        if (own.isEmpty()) return null
+        fun names(song: MediaMetadata) = song.artists.map { it.name.replace(featured, "").trim() }
+            .filter { it.isNotEmpty() && !it.equals(unknownArtist, ignoreCase = true) }
+        val last = songs.lastOrNull { it.id == playing.id } ?: own.last()
+        if (any) return names(last).firstOrNull() ?: own.asReversed().firstNotNullOfOrNull { names(it).firstOrNull() }
+        val credited = songs.map { song -> names(song).mapTo(HashSet()) { RelatedRelevance.fold(it) } }
+        return (names(last) + own.flatMap(::names)).firstOrNull { name -> RelatedRelevance.fold(name).let { key -> credited.all { key in it } } }
     }
 
     /** The same song: title and lead artist, the closest length first. */
@@ -134,6 +186,21 @@ internal fun MusicService.ownFilesNamed(songs: List<MediaMetadata>): List<MediaM
     val unknown = getString(R.string.unknown_artist)
     return songs.map { if (it.id.isLocalMediaId()) OwnFileSeeds.named(it, unknown) else it }
 }
+
+/**
+ * Row 2193: what the queue of [name]'s own files goes on with: first the user's other files of that singer, then the singer's songs on
+ * YouTube Music, whose page is the one with exactly that name. Null when YouTube did not answer. Only candidates: every one goes through
+ * the gate and the no-repeat memory.
+ */
+internal suspend fun MusicService.ownFileSingerSongs(name: String, playing: MediaMetadata): Pair<List<MediaItem>, List<MediaItem>?> =
+    withContext(Dispatchers.IO) {
+        val own = runCatching { database.artistLibraryOrLikedSongs("", name).first() }.getOrDefault(emptyList())
+            .filter { it.song.isLocal && it.id != playing.id }.map { it.toMediaItem() }
+        val online = requestArtistCatalogue(RequestArtistTargets.Lock(name, CloudStreamingLink.artistId(name)))
+        // Once that singer has nothing unheard left, the very last source grows from one of their songs.
+        online?.firstOrNull()?.let { if (playing.id.isLocalMediaId()) ownFileSeeds.guesses.putIfAbsent(playing.id, it.mediaId) }
+        own to online
+    }
 
 /** Looks [song], one of the user's own files, up once. False when the search failed (a later batch asks again). */
 private suspend fun MusicService.lookUpOwnFileSeed(song: MediaMetadata): Boolean {

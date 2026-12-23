@@ -1101,6 +1101,40 @@ fun MusicService.startRadioSeamlessly(
             ok
         }.getOrElse { radioSourceFailed("mood", it) }
 
+        // Row 2193 — a queue of the user's own files (cloud or phone) by one singer goes on with that singer: their other files, then their
+        // songs on YouTube Music, whether or not the song itself was found there. [any]: nothing else was found, whoever sings the last one.
+        var ownSinger: String? = null
+        var ownSingerSongs: Pair<List<MediaItem>, List<MediaItem>?>? = null
+        suspend fun tryOwnFileSinger(any: Boolean = false): Boolean = runCatching {
+            weaveOwn = false
+            if (activeMoodParams != null || exactStyle.chipSteered ||
+                iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null
+            ) return@runCatching false
+            val singer = OwnFileSeeds.singer(
+                currentMediaMetadata, radioSeedPool, { it.isLocalMediaId() }, getString(R.string.unknown_artist), any,
+            ) ?: return@runCatching false
+            contextSteerActive = true
+            // Asked for once per batch; again only when YouTube did not answer.
+            val found = ownSingerSongs?.takeIf { ownSinger == singer && it.second != null } ?: ownFileSingerSongs(singer, currentMediaMetadata)
+            ownSinger = singer
+            ownSingerSongs = found
+            stopIfStale()
+            if (found.second == null) sourceFailed = true
+            val queued = liveQueueSnapshot(afterCurrent = false)
+            suspend fun land(songs: List<MediaItem>): Boolean {
+                val unheard = songs.filter { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
+                return unheard.chunked(ARTIST_CATALOGUE_BATCH).take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it) }
+            }
+            val online = found.second.orEmpty()
+                .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
+                .filterNonMusicForAutoQueue()
+            val landed = land(found.first) || land(online)
+            // Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("OWN_FILE_SINGER own=%d online=%d last=%b landed=%b", found.first.size, online.size, any, landed)
+            if (landed) currentQueue = EmptyQueue
+            landed
+        }.getOrElse { radioSourceFailed("own file singer", it) }
+
         // Source 0.5 — CONTEXT multi-seed. When the user started from an album/playlist/list
         // (radioSeedPool > 1), seed the infinite radio from a REPRESENTATIVE SAMPLE of that collection (not
         // just the last song) so the continuation keeps the collection's artist/genre MIX. Picks up to 4
@@ -1120,6 +1154,8 @@ fun MusicService.startRadioSeamlessly(
                 if (ownSeedsPending) sourceFailed = true
                 if (queueGeneration != seedGeneration) return@runCatching false
             }
+            if (tryOwnFileSinger()) return@runCatching true
+            weaveOwn = true
             if (radioSeedPool.size <= 1) return@runCatching false
             // Genre-aware continuation: this IS the context's own continuation — steer its batches
             // toward the context profile (no-op while the profile is null/inactive).
@@ -1548,6 +1584,8 @@ fun MusicService.startRadioSeamlessly(
         // que se mantenga… si la cola es secular continúa secular»: nothing past level 2 — the genre family, the language
         // and the faith (Christian or secular) always hold, also for YouTube's picks; if nothing fits, the end notice.
         if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)
+        // Row 2193: a mixed folder of the user's own files YouTube could not name still has the singer of its last song.
+        if (!appended && !artistLockExhausted) appended = tryOwnFileSinger(any = true)
         // Owner 2026-12-21 («mínimo 100 canciones y después puede ir variando»; chose «Buscar más a fondo, sin cambiar»): before its
         // first [StyleHold.SONGS] songs a queue whose style is known searches that style deeper — the next pages of the same search,
         // which keep the style and its family — before the style may go. Only if that finds nothing does level 2 run, with its notice.

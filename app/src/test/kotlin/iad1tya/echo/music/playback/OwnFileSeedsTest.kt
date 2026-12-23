@@ -69,6 +69,46 @@ class OwnFileSeedsTest {
         assertEquals(listOf("own:8"), ask(emptySet(), OwnFileSeeds.PER_ROUND, playing = "own:8"))
     }
 
+    @Test
+    fun `a title that is still the file's name says the song`() {
+        assertEquals("Al Corazon", wanted("Baby_Nory_-_Al_Corazon", "Baby Nory").title)
+        assertEquals("Con Calma", wanted("01. Baby Nory Feat Alex Zurdo - Con Calma", "Baby Nory").title)
+        assertEquals("Al Corazón", wanted("Al Corazón - Baby Nory (Video Oficial)", "Baby Nory").title)
+        assertEquals("a real title stays", "Uno - Dos", wanted("Uno - Dos", "Baby Nory").title)
+        assertEquals("same", OwnFileSeeds.pick(wanted("Baby_Nory_-_Al_Corazon", "Baby Nory"), listOf(hit("same", "Al Corazón", "Baby Nory")))?.id)
+        assertEquals("Baby Nory", OwnFileSeeds.named(file("f", "Baby_Nory_-_Al_Corazon", unknown), unknown).artists.single().name)
+    }
+
+    @Test
+    fun `own files of one singer go on with that singer, found on YouTube or not`() {
+        fun singer(playing: MediaMetadata, pool: List<MediaMetadata>, any: Boolean = false) =
+            OwnFileSeeds.singer(playing, pool, { it.startsWith("own:") }, unknown, any)
+        val nory = file("own:1", "Baby_Nory__Noriel_Tema", "Baby Nory")
+        val dile = nory.copy(id = "own:2", artists = listOf("Niko Eme", "El Leo Pa", "BABY NORY").map { MediaMetadata.Artist("LA$it", it) })
+        val other = file("own:3", "Otra", "Marcos Witt")
+        assertEquals("Baby Nory", singer(nory, listOf(nory)))
+        assertEquals("the list was not kept", "Baby Nory", singer(nory, emptyList()))
+        assertEquals("the singer every song shares", "Baby Nory", singer(nory, listOf(nory, dile)))
+        assertEquals("BABY NORY", singer(dile, listOf(nory, dile)))
+        assertEquals("a song the queue added changes nothing", "Baby Nory", singer(file("yt", "x", "Otro"), listOf(nory)))
+        assertEquals("Baby Nory", singer(nory.copy(artists = listOf(MediaMetadata.Artist("LA", "Baby Nory Feat. Alex Zurdo"))), emptyList()))
+        assertNull("a mixed folder keeps its mix", singer(other, listOf(nory, dile, other)))
+        assertEquals("until nothing else is found", "Marcos Witt", singer(other, listOf(nory, dile, other), any = true))
+        assertNull(singer(file("yt", "x", "Otro"), emptyList()))
+        assertNull(singer(file("own:4", "Track 01", unknown), emptyList(), any = true))
+    }
+
+    @Test
+    fun `the queue of a cloud song asks for its singer before it may stop`() {
+        val engine = main("RadioContinuationEngine.kt")
+        val context = engine.substringAfter("suspend fun tryContextRadio()").substringBefore("}.getOrElse")
+        assertTrue("one song too", context.indexOf("if (tryOwnFileSinger()) return") in 0 until context.indexOf("if (radioSeedPool.size <= 1)"))
+        val source = engine.substringAfter("suspend fun tryOwnFileSinger(").substringBefore("}.getOrElse")
+        assertTrue("his own files first", source.contains("land(found.first) || land(online)"))
+        assertTrue("through the gate, never straight to the player", source.contains(".any { appendSeed(it) }"))
+        assertTrue(engine.indexOf("tryOwnFileSinger(any = true)") in 0 until engine.indexOf("R.string.smart_queue_no_new_songs"))
+    }
+
     private fun main(path: String) = File("src/main/kotlin/com/music/echo/playback/$path").readText()
 
     @Test
