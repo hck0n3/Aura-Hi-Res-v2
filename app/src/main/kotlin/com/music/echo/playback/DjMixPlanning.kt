@@ -122,6 +122,19 @@ internal object DjMixPlanning {
         return (60_000f * beats / bpm).toInt().coerceIn(DjMixCurves.ECHO_MIN_MS, DjMixCurves.ECHO_MAX_MS)
     }
 
+    /**
+     * Row 2101 (owner 2026-12-22): a song's tempo for the echo and the pair fit — the reading of the side that meets the mix
+     * ([near]: the outgoing song's end, the incoming one's start), else the song's other reading ([far]), else 0. His beta12 log:
+     * at the transition the outgoing song's end was never measured yet (it is measured as it plays out) and the incoming one's
+     * start only on a later play, so 59 of 60 mixes had no tempo, though most outgoing songs had their start measured. Only
+     * where the beat grid is not needed: the grid of one end does not place the other end's beats.
+     */
+    fun steadyTempo(near: Double?, far: Double?): Double = when {
+        (near ?: -1.0) > 0.0 -> near!!
+        (far ?: -1.0) > 0.0 -> far!!
+        else -> 0.0
+    }
+
     /** Row 1473: three quarters of a beat, the dotted eighth. */
     const val STANDARD_ECHO_BEATS = 0.75f
 

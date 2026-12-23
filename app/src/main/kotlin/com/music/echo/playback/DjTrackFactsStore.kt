@@ -37,6 +37,23 @@ object DjTrackFactsStore {
         val hiResA: Int = -1,
     )
 
+    /**
+     * Row 2101: the beat analysis a file's tempos come from ([iad1tya.echo.music.playback.audio.DjBeatAnalysis]), written as `bv=`.
+     * A line from an older analysis keeps its tempos, but a «no steady beat» (0) there, or two readings that clash
+     * ([oldReadingsClash]), is measured again once by the new one.
+     */
+    const val BEAT_VERSION = 2
+
+    /**
+     * Row 2101 review: two tempos of the older analysis that are neither the same (within 4 %) nor one double the other — the
+     * 3/4 and 2/3 misreads it made of a syncopated bass (86 against 129) — so both are measured again.
+     */
+    internal fun oldReadingsClash(a: Double, z: Double): Boolean {
+        if (a <= 0.0 || z <= 0.0) return false
+        val r = maxOf(a, z) / minOf(a, z)
+        return r > 1.04 && kotlin.math.abs(r - 2.0) > 0.08
+    }
+
     private val lock = Any()
 
     /** A tempo with four decimals, locale-free (a comma decimal separator would break the file). */
@@ -48,7 +65,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -59,6 +76,7 @@ object DjTrackFactsStore {
             val id = parts[0]
             if (parts.size < 2 || id.isBlank() || '=' in id) continue
             var f = Facts()
+            var beatVersion = 1
             for (field in parts.drop(1)) {
                 val key = field.substringBefore('=', "")
                 val value = field.substringAfter('=', "").trim()
@@ -74,7 +92,13 @@ object DjTrackFactsStore {
                     "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
                     "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }
                     "hiResA" -> value.toIntOrNull()?.let { f = f.copy(hiResA = it.coerceIn(-1, 1)) }
+                    "bv" -> value.toIntOrNull()?.let { beatVersion = it }
                 }
+            }
+            if (beatVersion < BEAT_VERSION) { // row 2101
+                if (oldReadingsClash(f.bpmA, f.bpmZ)) f = f.copy(bpmA = -1.0, beatA = -1L, barA = 0, bpmZ = -1.0, beatZ = -1L, barZ = 0)
+                if (f.bpmA == 0.0) f = f.copy(bpmA = -1.0)
+                if (f.bpmZ == 0.0) f = f.copy(bpmZ = -1.0)
             }
             out[id] = f
         }

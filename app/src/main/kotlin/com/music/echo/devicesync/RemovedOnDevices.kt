@@ -11,8 +11,8 @@ import iad1tya.echo.music.devicesync.LibrarySyncCore.Reg
  */
 class RemovedOnDevices private constructor(
     private val songs: Set<String>,
-    private val albums: Set<String>,
-    private val lists: Set<String>,
+    val albums: Set<String>,
+    val lists: Set<String>,
     /** Any name of the list → the songs removed from it. */
     private val members: Map<String, Set<String>>,
 ) {
@@ -26,6 +26,16 @@ class RemovedOnDevices private constructor(
 
     companion object {
         val NONE = RemovedOnDevices(emptySet(), emptySet(), emptySet(), emptyMap())
+
+        /**
+         * The items a WHOLE read of the account ([has]) did not have, given the ones known [before]: [here] = what Aura has of that list,
+         * [removed] = what the devices removed from it. One of them that is on the account again was saved again on YouTube, so it may
+         * come back; it stays known until it is here again. A read that lost most of what is here is not believed, unless [sure].
+         */
+        fun lost(before: Set<String>, here: Collection<String>, removed: Set<String>, has: Set<String>, sure: Boolean = false): Set<String> {
+            val gone = if (sure || (has.isNotEmpty() && has.size * 2 >= here.size)) here + removed - has else emptyList()
+            return before.filterTo(HashSet()) { it !in has || it in removed } + gone
+        }
 
         /** A change of [key] can change the answer (a song played does not, so it costs nothing). */
         fun concerns(key: String) = key.substringBefore(':') in FAMILIES

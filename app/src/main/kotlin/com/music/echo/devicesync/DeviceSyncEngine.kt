@@ -657,6 +657,8 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             }
             return
         }
+        // An answer or an order of a newer app that this one does not know changes nothing here.
+        if (cmd !in KNOWN_ORDERS) return
         Timber.tag(TAG).i("DEVICE_SYNC command %s", cmd)
         lastOrderHereAt = System.currentTimeMillis()
         // The other device is addressing THIS one as the player: what it orders may start playback here.
@@ -1307,6 +1309,10 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         const val CHUNK_IDS = 1_000
         /** Row 809: a queue edit sent to the controlled device, and its answer (an older app ignores both). */
         const val CMD_QUEUE = "queue"
+        /** Every order [runCommand] can carry out. */
+        val KNOWN_ORDERS = setOf(
+            "play", "pause", "next", "prev", "seek", "dislike", "like", "playitem", "volume", "shuffle", CMD_QUEUE, "handoff", "take",
+        )
         const val CMD_QUEUE_OK = "queue_ok"
 
         /** Row 2112: the answer to a `take` this device cannot do. */

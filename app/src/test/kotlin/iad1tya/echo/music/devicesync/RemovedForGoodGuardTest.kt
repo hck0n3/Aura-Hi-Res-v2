@@ -50,16 +50,34 @@ class RemovedForGoodGuardTest {
     }
 
     @Test
+    fun `what the account had lost and has again was saved again on YouTube, and comes back`() {
+        fun lost(before: Set<String>, has: Set<String>, removed: Set<String> = setOf("x"), here: List<String> = listOf("a", "b"), sure: Boolean = false) =
+            RemovedOnDevices.lost(before, here, removed, has, sure)
+        assertEquals("another account that never lost it: it stays out", emptySet<String>(), lost(emptySet(), setOf("a", "b", "x")))
+        val gone = lost(emptySet(), setOf("a", "b"))
+        assertEquals("deleted there too", setOf("x"), gone)
+        val again = lost(gone, setOf("a", "b", "x"))
+        assertEquals("saved again: known until it is here, however many times it is read", setOf("x"), again)
+        assertEquals("here again: a later removal counts as before", emptySet<String>(), lost(again, setOf("a", "b", "x"), removed = emptySet(), here = listOf("a", "b", "x")))
+        assertEquals("an empty or halved read proves nothing", emptySet<String>(), lost(emptySet(), emptySet()) + lost(emptySet(), setOf("a"), here = listOf("a", "b", "c")))
+        assertEquals("unless YouTube's own count agrees", setOf("a", "b", "x"), lost(emptySet(), emptySet(), sure = true))
+        val sync = source("utils/SyncUtils.kt")
+        assertTrue("one account, one profile", sync.contains("GuestProfile.prefsName(\"account_lost\")") && sync.contains("prefs.edit().clear().putString(\"account\", account)"))
+        assertTrue("read on every whole look at the account", sync.substringAfter("private suspend fun savedOnAccount(").substringBefore("\n    }\n").contains("noteLostAlbums(ids)"))
+        assertTrue("the ledger is read once per change, not once per list", source("devicesync/LibrarySyncAndroid.kt").contains("removedOnDisk?.takeIf { it.first == stamp }?.second"))
+    }
+
+    @Test
     fun `no YouTube pull brings back what another device removed`() {
         val sync = source("utils/SyncUtils.kt")
         fun body(name: String) = sync.substringAfter("private suspend fun $name(").substringBefore("\n    private suspend fun ")
         assertTrue(body("executeSyncLikedSongs").contains("songs.filterNot { removed.song(it.id) && hadBefore?.contains(it.id) != false }"))
         val albums = body("executeSyncLikedAlbums")
-        assertTrue(albums.indexOf("removed.album(album.id)) return@forEach") in 0 until albums.indexOf("YouTube.album("))
+        assertTrue(albums.indexOf("removed.album(album.id) && album.id !in lost) return@forEach") in 0 until albums.indexOf("YouTube.album("))
         val lists = body("syncSavedPlaylistsPage")
-        assertTrue(lists.indexOf("removed.list(playlist.id)) continue") in 0 until lists.indexOf("database.insert(playlistEntity)"))
+        assertTrue(lists.indexOf("removed.list(playlist.id) && playlist.id !in lost) continue") in 0 until lists.indexOf("database.insert(playlistEntity)"))
         assertTrue("with the app closed too", sync.contains("LibrarySyncAndroid.removedOnDevices(context)"))
-        assertTrue(source("devicesync/LibrarySyncAndroid.kt").contains("RemovedOnDevices.of(LibraryLedgerStore(ledgerFile(context, roomDir(group))).load())"))
+        assertTrue(source("devicesync/LibrarySyncAndroid.kt").contains("RemovedOnDevices.of(LibraryLedgerStore(file).load())"))
         val songs = body("executeSyncPlaylist")
         assertTrue("never one that is here, nor one added again on YouTube", songs.contains("it.id !in lost && it.id !in localIds && (removed.member("))
         assertTrue(songs.indexOf("removed.member(browseId, it.id) || removed.member(playlistId, it.id)") in 0 until songs.indexOf("val remoteIds = songs.map { it.id }"))

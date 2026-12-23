@@ -146,18 +146,34 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
 
     val last: DjOutStyle? get() = history.lastOrNull()
 
-    /** Row 2100: the flavour each style had the last time it played (in memory only). */
+    /** Row 2100: the flavour each style had the last time it played (kept with the styles by [encode]). */
     private val lastFlavor = HashMap<DjOutStyle, iad1tya.echo.music.playback.audio.DjFlavor>()
+
+    /** Row 2100 review: what each style's last flavour sounded like (the echo's delay, the brake's length, in ms). */
+    private val lastSoundMs = HashMap<DjOutStyle, Int>()
 
     /**
      * Row 2100 (owner 2026-12-22, «los siento repetitivos»): how [style] plays this time — one of [DjFlavor.ALL], never the one it had
-     * the last time; a style a flavour does not change always plays [DjFlavor.STANDARD].
+     * the last time; a style a flavour does not change always plays [DjFlavor.STANDARD]. An echo (at [bpm], 0 when unknown) or a tape
+     * stop (in a fade of about [fadeOutMs]) also skips a flavour that would sound like the last one played ([DjFlavor.SOUND_ALIKE]).
      */
-    fun flavorFor(style: DjOutStyle): iad1tya.echo.music.playback.audio.DjFlavor {
+    fun flavorFor(style: DjOutStyle, bpm: Float = 0f, fadeOutMs: Long = Long.MAX_VALUE): iad1tya.echo.music.playback.audio.DjFlavor {
         if (!iad1tya.echo.music.playback.audio.DjFlavor.varies(style)) return iad1tya.echo.music.playback.audio.DjFlavor.STANDARD
-        val choices = iad1tya.echo.music.playback.audio.DjFlavor.ALL.filter { it != lastFlavor[style] }
+        fun soundMs(f: iad1tya.echo.music.playback.audio.DjFlavor): Int? = when {
+            style.echo -> DjMixPlanning.echoDelayMs(bpm, f.echoBeats)
+            style == DjOutStyle.TAPE_STOP ->
+                iad1tya.echo.music.playback.audio.DjFlavor.tapeStopMs(iad1tya.echo.music.playback.audio.DjFlavor.fit(f, fadeOutMs))
+            else -> null
+        }
+        val others = iad1tya.echo.music.playback.audio.DjFlavor.ALL.filter { it != lastFlavor[style] }
+        val lastMs = lastSoundMs[style]?.toFloat()
+        val choices = if (lastMs == null) others else others.filter { f ->
+            val ms = soundMs(f)?.toFloat() ?: return@filter true
+            maxOf(ms, lastMs) / minOf(ms, lastMs) >= iad1tya.echo.music.playback.audio.DjFlavor.SOUND_ALIKE
+        }.ifEmpty { others }
         val pick = choices[random.nextInt(choices.size)]
         lastFlavor[style] = pick
+        soundMs(pick)?.let { lastSoundMs[style] = it } ?: lastSoundMs.remove(style)
         return pick
     }
 
@@ -221,7 +237,9 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         val hist = history.joinToString(",") { it.log }
         val ago = lastAt.entries.filter { count - it.value < MEMORY_AGO_CAP }.joinToString(",") { "${it.key.log}:${count - it.value}" }
         val show = (count - lastShowAt).coerceAtMost(MEMORY_AGO_CAP)
-        return "v=1\thist=$hist\tago=$ago\tshow=$show"
+        val flav = lastFlavor.entries.joinToString(",") { "${it.key.log}:${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(it.value)}" } // row 2100
+        val snd = lastSoundMs.entries.joinToString(",") { "${it.key.log}:${it.value}" }
+        return "v=1\thist=$hist\tago=$ago\tshow=$show\tflav=$flav\tsnd=$snd"
     }
 
     /**
@@ -251,6 +269,22 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
                 "show" -> value.toIntOrNull()?.takeIf { it in 1 until MEMORY_AGO_CAP }?.let {
                     lastShowAt = -it
                     taken = true
+                }
+                "flav" -> value.split(',').forEach { part -> // row 2100
+                    val style = byLog[part.substringBefore(':')]
+                    val flavor = part.substringAfter(':', "").toIntOrNull()?.let { iad1tya.echo.music.playback.audio.DjFlavor.ALL.getOrNull(it) }
+                    if (style != null && flavor != null && iad1tya.echo.music.playback.audio.DjFlavor.varies(style)) {
+                        lastFlavor[style] = flavor
+                        taken = true
+                    }
+                }
+                "snd" -> value.split(',').forEach { part -> // row 2100 review
+                    val style = byLog[part.substringBefore(':')]
+                    val ms = part.substringAfter(':', "").toIntOrNull()
+                    if (style != null && ms != null && ms in 1..10_000 && iad1tya.echo.music.playback.audio.DjFlavor.varies(style)) {
+                        lastSoundMs[style] = ms
+                        taken = true
+                    }
                 }
             }
         }

@@ -65,7 +65,7 @@ object AccountLibraryReconcile {
     fun remoteListSafeToDropMissing(remoteCount: Int, localConfirmedCount: Int): Boolean {
         if (remoteCount <= 0) return false
         if (localConfirmedCount <= 0) return false
-        return remoteCount >= localConfirmedCount / 2
+        return remoteCount * 2 >= localConfirmedCount
     }
 
     fun toEpochMilli(value: LocalDateTime?): Long? =

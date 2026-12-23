@@ -8,8 +8,8 @@ object AccountLiveSync {
     /** The same on a connection that is paid by use. */
     const val EVERY_METERED_MS = 15L * 60_000L
 
-    /** How long until the next look while the app stays on screen; null = not again until the user comes back (Data Saver). */
-    fun nextLookMs(metered: Boolean, dataSaver: Boolean): Long? = if (dataSaver) null else if (metered) EVERY_METERED_MS else EVERY_MS
+    /** How long until the next look while the app stays on screen; null = not again until the user comes back (Data Saver, which only counts on such a connection). */
+    fun nextLookMs(metered: Boolean, dataSaver: Boolean): Long? = if (!metered) EVERY_MS else if (dataSaver) null else EVERY_METERED_MS
 
     /** Two triggers closer than this (coming back to the app, a screen) are one. */
     const val MIN_GAP_MS = 60_000L
@@ -73,7 +73,7 @@ object AccountLiveSync {
 
     fun removals(seen: Set<String>?, missingBefore: Set<String>, now: Set<String>): Removals {
         if (seen == null || seen.isEmpty()) return Removals(emptySet(), now, emptySet())
-        if (!AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, seen.size)) return Removals(emptySet(), seen + now, missingBefore)
+        if (!AccountLibraryReconcile.remoteListSafeToDropMissing(now.size, seen.size)) return Removals(emptySet(), seen + now, emptySet())
         val missing = seen - now
         val gone = missing intersect missingBefore
         return Removals(gone, now + (missing - gone), missing - gone)

@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback.audio
 
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.pow
@@ -9,9 +10,12 @@ import kotlin.math.pow
  * Row 1474 («Transición DJ» profesional, punto 4, beat matching): the tempo and the beat grid of a stretch of a song,
  * from its bass level every hop ([DjAudioProbe], time order, dBFS). Run ONCE per song, off the audio and main threads.
  *
- *  1. Onsets: how much the bass level rises from one hop to the next (kicks and bass notes).
+ *  1. Onsets: how much the bass level rises from one hop to the next (kicks and bass notes). Row 2101: smoothed over a few
+ *     hops ([SMOOTH_HOPS]), so a hit played a few ms early or late still meets the comb.
  *  2. Tempo: the autocorrelation of the onsets over [MIN_BPM]..[MAX_BPM], then a comb (a pulse every period, at every
- *     phase) refines the period to a hundredth of a hop over the whole stretch, and its phase to a tenth.
+ *     phase) refines the period to a hundredth of a hop over the whole stretch, and its phase to a tenth. Row 2101: a lag
+ *     is scored with its double and its quadruple too (the half bar and the bar), so a syncopated bass line (reggaeton's
+ *     dembow, a tumbao) is not read at 3/4 or 2/3 of its beat.
  *  3. Only a steady, clear beat counts ([analyse] returns null otherwise): the comb's best phase must stand
  *     [MIN_PEAK_RATIO] times above its average over all phases, and the two halves of the stretch must agree on the
  *     tempo within [MAX_HALF_DRIFT] (a live, rubato or beatless passage is never stretched).
@@ -30,6 +34,9 @@ object DjBeatAnalysis {
     const val HALF_SEARCH = 0.03
     private const val FLOOR_DB = -90.0
 
+    /** Row 2101: the onsets are smoothed by a Gaussian of this half-width (hops), its sigma half of it. */
+    const val SMOOTH_HOPS = 3
+
     /** Fewer hops than this (12 s at 10 ms) are not enough to trust a tempo. */
     const val MIN_HOPS = 1_200
 
@@ -41,20 +48,24 @@ object DjBeatAnalysis {
 
     fun analyse(bassDb: FloatArray, n: Int = bassDb.size, hopMs: Double): Beat? {
         if (n < MIN_HOPS || hopMs <= 0.0) return null
-        val onset = DoubleArray(n)
+        val raw = DoubleArray(n)
         for (i in 1 until n) {
-            onset[i] = max(0.0, max(bassDb[i].toDouble(), FLOOR_DB) - max(bassDb[i - 1].toDouble(), FLOOR_DB))
+            raw[i] = max(0.0, max(bassDb[i].toDouble(), FLOOR_DB) - max(bassDb[i - 1].toDouble(), FLOOR_DB))
         }
+        val onset = smooth(raw)
         val lagMin = floor(60_000.0 / MAX_BPM / hopMs).toInt().coerceAtLeast(2)
         val lagMax = (60_000.0 / MIN_BPM / hopMs).toInt() + 1
         if (lagMax * 8 > n) return null
         val mean = onset.average()
         var bestLag = -1
         var bestAcf = 0.0
-        for (lag in lagMin..lagMax) {
+        fun acf(lag: Int): Double {
             var acc = 0.0
             for (i in 0 until n - lag) acc += (onset[i] - mean) * (onset[i + lag] - mean)
-            acc /= (n - lag)
+            return acc / (n - lag)
+        }
+        for (lag in lagMin..lagMax) {
+            val acc = acf(lag) + acf(2 * lag) + acf(4 * lag) // row 2101: the beat, the half bar, the bar
             if (acc > bestAcf) {
                 bestAcf = acc
                 bestLag = lag
@@ -90,6 +101,18 @@ object DjBeatAnalysis {
             bar = bar,
             confidence = whole.peakRatio,
         )
+    }
+
+    /** Row 2101: [x] smoothed by a Gaussian of half-width [SMOOTH_HOPS] (the ends held). */
+    private fun smooth(x: DoubleArray): DoubleArray {
+        val sigma = SMOOTH_HOPS / 2.0
+        val w = DoubleArray(2 * SMOOTH_HOPS + 1) { val d = (it - SMOOTH_HOPS) / sigma; exp(-0.5 * d * d) }
+        val total = w.sum()
+        return DoubleArray(x.size) { i ->
+            var acc = 0.0
+            for (j in -SMOOTH_HOPS..SMOOTH_HOPS) acc += x[(i + j).coerceIn(0, x.size - 1)] * w[j + SMOOTH_HOPS]
+            acc / total
+        }
     }
 
     private class Fit(val period: Double, val phase: Double, val peakRatio: Double)
