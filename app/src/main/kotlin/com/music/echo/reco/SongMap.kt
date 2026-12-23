@@ -278,6 +278,17 @@ object SongMap {
     /** Pure: [lift] in places for a [similarity]: only a positive one, at most [QUEUE_RANKS]. */
     fun ranks(similarity: Double?): Double = if (similarity == null || similarity <= 0.0) 0.0 else similarity * QUEUE_RANKS
 
+    /** Row 2162: where he is in the map, for Inicio: the direction of the last [WINDOW] songs he heard. */
+    class Here(private val map: Vectors, private val query: FloatArray) {
+        /** 0 … [RouteTaste.HOME_WEIGHT] of a taste score: only a song (or artist) near what he hears now is lifted. */
+        fun homeLift(id: String?, artistName: String?): Double =
+            (map.similarity(query, id, artistName) ?: 0.0).coerceAtLeast(0.0) * RouteTaste.HOME_WEIGHT
+    }
+
+    /** Null with no map yet, or when it knows none of [lastHeard] (id to primary artist, newest first). */
+    fun here(map: Vectors?, lastHeard: List<Pair<String?, String?>>): Here? =
+        map?.query(lastHeard.distinct().take(WINDOW))?.let { Here(map, it) }
+
     fun encode(v: Vectors, trainedAtMs: Long, out: DataOutputStream) {
         out.writeInt(MAGIC)
         out.writeInt(VERSION)

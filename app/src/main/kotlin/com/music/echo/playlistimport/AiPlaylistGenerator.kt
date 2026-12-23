@@ -1784,7 +1784,8 @@ object AiPlaylistGenerator {
             target = if (head != null) target - 1 else target,
             artistOf = { it.artists.firstOrNull()?.name },
             tasteOf = { item ->
-                val fit = taste?.scoreNames(item.artists.map { a -> a.name }, item.title) ?: 0.0
+                val names = item.artists.map { a -> a.name }
+                val fit = taste?.let { it.scoreNames(names, item.title) - it.softPenalty(item.id, item.artists.map { a -> a.id }, names) } ?: 0.0
                 // Newest first: the taste still drops a «No me gusta», it does not move the years around.
                 if (newestFirst && fit > iad1tya.echo.music.reco.TasteProfile.AVOID / 2) 0.0 else fit
             },
