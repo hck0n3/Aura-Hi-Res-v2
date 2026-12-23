@@ -18,6 +18,9 @@ Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 12. **Radar de novedades más completo:** la lista de cada viernes se llena hasta 30 canciones nuevas de tus artistas, sin repetir.
 - 13. **Búsqueda como antes:** al volver a escribir en la pantalla de resultados, responde igual que en Buscar.
 - 14. **Volver al artista sin recargar:** del artista a un álbum y otra vez a su artista, vuelves a la página que ya tenías, sin parpadeos.
+- 15. **Reconocer canciones, más rápido:** cada intento responde un segundo antes.
+- 16. **Mensaje correcto al reconocer:** ya no culpa a tu conexión cuando la canción simplemente no se encontró.
+- 17. **Letras listas antes:** también se preparan las de las canciones nuevas de la cola.
 
 ## Beta 13
 
