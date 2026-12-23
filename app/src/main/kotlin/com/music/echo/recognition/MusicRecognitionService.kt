@@ -228,7 +228,11 @@ object MusicRecognitionService {
                             recorder.cancel()
                             return@coroutineScope outcome
                         }
-                        is RecognitionStatus.NoMatch -> lastNoMatch = outcome
+                        is RecognitionStatus.NoMatch -> {
+                            // Row 2171: Shazam answered, so an earlier failed window no longer says «check your connection».
+                            lastNoMatch = outcome
+                            lastError = null
+                        }
                         is RecognitionStatus.Error -> lastError = outcome
                         else -> Unit
                     }
@@ -267,7 +271,7 @@ object MusicRecognitionService {
         if (!heardSound && silentWindows > 0) {
             return@coroutineScope RecognitionStatus.Error(context.getString(R.string.recognition_mic_silent))
         }
-        // Un error de red pesa más que un "no encontrado": ver el KDoc.
+        // Un error de red posterior al último "no encontrado" pesa más que él: ver el KDoc.
         lastError
             ?: lastNoMatch
             ?: RecognitionStatus.Error("No se pudo capturar audio del micrófono")

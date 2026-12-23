@@ -360,6 +360,9 @@ object Shazam {
                     delay(100)
                 }
 
+                // Row 2170: spaced BEFORE it is sent. Spacing after the launch stamped the clock first, and the request
+                // that had just been launched waited a whole second for nothing.
+                enforceRateLimit()
                 activeRequests.incrementAndGet()
 
                 scope.launch {
@@ -372,8 +375,6 @@ object Shazam {
                         activeRequests.decrementAndGet()
                     }
                 }
-
-                enforceRateLimit()
             }
         } finally {
             // Whatever happens, never leave the flag stuck true — that would poison the queue
@@ -406,7 +407,7 @@ object Shazam {
 
         for (attempt in 0 until MAX_RETRIES) {
             try {
-                enforceRateLimit()
+                if (attempt > 0) enforceRateLimit()
                 
                 val result = performRecognition(signature, sampleDurationMs, host)
                 
