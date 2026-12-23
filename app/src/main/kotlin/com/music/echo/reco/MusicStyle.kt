@@ -592,9 +592,7 @@ object MusicStyle {
      * style an act carries in its own NAME («Corridos de Fe», «Country Cristiano YT», «Mariachi …»), for one nothing else is known
      * about. Only [NAME_STYLES]: «Banda», «Rock», «Son» or «Trap» in a name say nothing. Null with none, or with two.
      */
-    fun fromArtistNames(names: List<String>): String? = names.flatMapTo(HashSet()) { name ->
-        stylesIn(name).filter { it in NAME_STYLES }
-    }.singleOrNull()
+    fun fromArtistName(name: String?): String? = stylesIn(name).filter { it in NAME_STYLES }.singleOrNull()
 
     private val NAME_STYLES = setOf(
         "cumbia", "salsa", "merengue", "bachata", "vallenato", "reggaeton", "corridos", "tumbados", "norteno", "ranchera", "sierreno",

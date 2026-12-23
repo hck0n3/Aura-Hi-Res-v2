@@ -87,7 +87,7 @@ internal object MusicRequestStyleGate {
         protectedIds: Set<String>,
         k: Knowledge,
         target: Int,
-        said: Map<String, Set<String>> = emptyMap(),
+        said: Map<String, Map<String, Set<String>>> = emptyMap(),
     ): Outcome {
         val enough = minOf(target, MIN_RESULT).coerceAtLeast(1)
         val steps = listOf(
@@ -161,7 +161,7 @@ internal object MusicRequestStyleGate {
         k: Knowledge,
         minMatches: Int,
         popularity: Popularity = Popularity.STRICT,
-        said: Map<String, Set<String>> = emptyMap(),
+        said: Map<String, Map<String, Set<String>>> = emptyMap(),
     ): Outcome {
         val target = StyleContinuity.Target(
             styles = intent.styles.ifEmpty { null },
@@ -183,7 +183,7 @@ internal object MusicRequestStyleGate {
             val textStyle = MusicStyle.fromText(text).let { if (c.id in verified) StyleContinuity.listedTextStyle(it, text, intent.styles) else it }
             val genre = MusicStyle.fromGenre(GenreLane.lookupGenre(k.genres, primary))
             // Row 2194: an act nothing is known about may say it in its name («Corridos de Fe»).
-            val learned = artistStyle(k, primary) ?: if (genre.style == null && genre.family == null) MusicStyle.fromArtistNames(c.artists) else null
+            val learned = artistStyle(k, primary) ?: if (genre.style == null && genre.family == null) MusicStyle.fromArtistName(primary) else null
             val known = textStyle ?: learned ?: genre.style
             if ((known != null && known in intent.excludedStyles) ||
                 MusicRequestIntent.mentionsExcluded(intent, (listOf(text) + c.artists).joinToString(" ")) ||

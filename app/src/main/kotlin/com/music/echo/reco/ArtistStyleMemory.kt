@@ -114,10 +114,11 @@ object ArtistStyleMemory {
     /**
      * Row 2134, once — what was learned before counted the same title again every day, so nothing tells a real style from one odd title.
      * An artist iTunes files only as Christian (a label that says no style, so nothing ever contradicted the mistake) learns again;
-     * any other keeps its decided style, at the least evidence that decides, so a different title can now correct it. Pure.
+     * any other keeps its decided style, at the least evidence that decides, so a different title can now correct it. Row 2194: and one
+     * whose decided style its own genre contradicts ([contradicted]: artist, style) learns again too. Pure.
      */
-    internal fun migrated(memory: Memory, christianOnly: (String) -> Boolean): Memory =
-        memory.filterKeys { !christianOnly(it) }.mapValues { (k, counts) ->
+    internal fun migrated(memory: Memory, contradicted: (String, String) -> Boolean = { _, _ -> false }, christianOnly: (String) -> Boolean): Memory =
+        memory.filterKeys { k -> !christianOnly(k) && styleOf(memory, k)?.let { contradicted(k, it) } != true }.mapValues { (k, counts) ->
             styleOf(memory, k)?.let { mapOf(it to MIN_EVIDENCE) } ?: counts.mapValues { (_, n) -> n.coerceAtMost(MIN_EVIDENCE) }
         }
 
@@ -141,7 +142,10 @@ object ArtistStyleMemory {
             val old = p.all.mapNotNull { (k, v) -> (v as? String)?.let { k to decode(it) } }.toMap()
             val genres = runCatching { GenreCache.snapshot(context) }.getOrDefault(emptyMap())
             val edit = p.edit().clear().putInt(SCHEMA_KEY, SCHEMA_VERSION).putLong(RELEARN_KEY, System.currentTimeMillis())
-            migrated(old) { GenreLane.lookupGenre(genres, it)?.let(GenreLane::isChristianGenre) == true }
+            val otherMusic = { artist: String, style: String ->
+                MusicStyle.fromGenre(GenreLane.lookupGenre(genres, artist)).family?.let { it !in MusicStyle.neighbourFamilies(setOf(style)) } == true
+            }
+            migrated(old, otherMusic) { GenreLane.lookupGenre(genres, it)?.let(GenreLane::isChristianGenre) == true }
                 .forEach { (k, counts) -> edit.putString(k, encode(counts)) }
             edit.apply()
         }

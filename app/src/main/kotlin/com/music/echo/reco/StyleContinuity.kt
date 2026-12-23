@@ -284,18 +284,27 @@ object StyleContinuity {
     }
 
     /**
-     * The styles each singer's own songs and albums say, over whole lists of [asked]: [songs] = singer to its titles (song, album).
-     * Those of [asked] by the words a request is read with too: a «country» in a title is a land, but not in a list of country.
+     * The styles each singer's own songs and albums say, over whole lists of [asked], each with the different titles that say it (an
+     * album counts once, a «(versión balada)» says nothing of the singer): [songs] = singer to its titles (song, album). Those of
+     * [asked] by the words a request is read with too: a «country» in a title is a land, but not in a list of country.
      */
-    fun saidStyles(songs: List<Pair<String?, List<String?>>>, asked: Set<String>): Map<String, Set<String>> {
-        val out = HashMap<String, MutableSet<String>>()
+    fun saidStyles(songs: List<Pair<String?, List<String?>>>, asked: Set<String>): Map<String, Map<String, Set<String>>> {
+        val out = HashMap<String, HashMap<String, MutableSet<String>>>()
         for ((artist, texts) in songs) {
             val key = ArtistStyleMemory.key(artist) ?: continue
-            texts.flatMap { t -> listOfNotNull(MusicStyle.fromText(t)) + MusicStyle.stylesIn(t).filter { it in asked } }
-                .forEach { out.getOrPut(key) { HashSet() }.add(it) }
+            for (text in texts.filterNotNull()) {
+                val own = MusicStyle.fromText(text)?.takeIf { ArtistStyleMemory.evidenceOf(text, null, it) != null }
+                (listOfNotNull(own) + MusicStyle.stylesIn(text).filter { it in asked }).forEach {
+                    out.getOrPut(key) { HashMap() }.getOrPut(it) { HashSet() }.add(MusicStyle.fold(text).trim())
+                }
+            }
         }
         return out
     }
+
+    /** What one singer's titles say, from several [saidStyles]. */
+    fun saidTogether(parts: List<Map<String, Set<String>>>): Map<String, Set<String>> =
+        parts.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { (_, titles) -> titles.flatten().toSet() }
 
     /** «Country Worship Song» in a list of country is country, not worship: [textStyle] as read there ([MusicStyle.YIELDING] gives way). */
     fun listedTextStyle(textStyle: String?, text: String, styles: Set<String>): String? =
@@ -304,15 +313,24 @@ object StyleContinuity {
     /**
      * Row 2194 (his log: the ranchera was in a list called «country cristiano», by a singer with country songs and corridos): whether a
      * list of [styles] proves nothing of a song whose own [text], singer and genre say nothing, because the singer's other songs
-     * ([said]) name another music: one of another family, or only others. A singer nobody knows keeps the list's word.
+     * ([said]) name another music: one of another family in [DENIED_SHARE] of what they say, or never the one asked and others in
+     * [DENIED_TITLES] titles (one odd title is no evidence). A singer nobody knows keeps the list's word.
      */
-    fun listDenied(styles: Set<String>, text: String, textStyle: String?, learnedStyle: String?, genre: MusicStyle.GenreInfo, said: Set<String>): Boolean {
+    fun listDenied(
+        styles: Set<String>, text: String, textStyle: String?, learnedStyle: String?, genre: MusicStyle.GenreInfo, said: Map<String, Set<String>>,
+    ): Boolean {
         if (styles.isEmpty() || textStyle != null || learnedStyle != null || genre.style != null || genre.family != null) return false
         if (MusicStyle.stylesIn(text).any { it in styles }) return false
-        val others = said.filter { it !in styles && it !in MusicStyle.YIELDING && !isParentOf(it, styles) }
+        val asked = styles.sumOf { said[it]?.size ?: 0 }
+        val others = said.filterKeys { it !in styles && it !in MusicStyle.YIELDING && !isParentOf(it, styles) }
         val families = styles.mapNotNull { MusicStyle.familyOf(it) }
-        return others.isNotEmpty() && (said.none { it in styles } || others.any { MusicStyle.familyOf(it) !in families })
+        val apart = others.filterKeys { MusicStyle.familyOf(it) !in families }.values.sumOf { it.size }
+        if (asked == 0) return apart >= DENIED_TITLES || others.values.any { it.size >= DENIED_TITLES }
+        return apart > 0 && apart >= (asked + apart) * DENIED_SHARE
     }
+
+    private const val DENIED_SHARE = 0.25
+    private const val DENIED_TITLES = 2
 
     /**
      * Row 503: what to ask YouTube when a CHRISTIAN context knows no concrete style but knows its language, so the

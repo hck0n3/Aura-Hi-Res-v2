@@ -1474,7 +1474,7 @@ object AiPlaylistGenerator {
                     .sortedByDescending { year != null && it.title.contains(year) }
                     .take(PLAYLISTS_USED + 1)
                     .forEach { pl ->
-                        if (pool.size >= POOL_TARGET) return@forEach
+                        if (pool.size >= POOL_TARGET || (pool.isNotEmpty() && !inBudget())) return@forEach
                         YouTube.playlist(pl.id).getOrNull()?.songs?.let { songs ->
                             listSongs += songs
                             val order = songs.shuffled()

@@ -58,10 +58,10 @@ class RequestedStyleOnlyTest {
 
     @Test
     fun `an act nothing is known about says its music in its name`() {
-        assertEquals("corridos", MusicStyle.fromArtistNames(listOf("Batallando Con Fé", "Corridos Del Rey")))
-        assertEquals("country", MusicStyle.fromArtistNames(listOf("Country Cristiano YT")))
-        assertEquals("ranchera", MusicStyle.fromArtistNames(listOf("Mariachi de Dios")))
-        for (name in listOf("Banda MS", "La Sonora Dinamita", "Alientto Musical", "The Rock Band")) assertNull(name, MusicStyle.fromArtistNames(listOf(name)))
+        assertEquals("corridos", MusicStyle.fromArtistName("Corridos Del Rey"))
+        assertEquals("country", MusicStyle.fromArtistName("Country Cristiano YT"))
+        assertEquals("ranchera", MusicStyle.fromArtistName("Mariachi de Dios"))
+        for (name in listOf("Banda MS", "La Sonora Dinamita", "Alientto Musical", "The Rock Band")) assertNull(name, MusicStyle.fromArtistName(name))
 
         val intent = MusicRequestIntent.parse("country cristiano")
         assertEquals(setOf("country"), intent.styles)
@@ -84,8 +84,11 @@ class RequestedStyleOnlyTest {
     fun `the queue that continues a request only trusts such lists`() {
         val gate = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
         assertTrue(gate.contains("found.filter { StyleContinuity.listAnswers(it.title, query) }"))
-        assertTrue("a loose song proves nothing when there are lists", gate.contains("val proven = !st.playlistsFound && (st.searchQuery != query || st.searchContinuation == null)"))
-        assertTrue(gate.contains("val fromSearch = vouchedList && !StyleContinuity.listDenied("))
+        assertTrue("a loose song proves nothing when there are lists", gate.contains("val proven = asked && !st.playlistsFound && (st.searchQuery != query || st.searchContinuation == null)"))
+        assertTrue(gate.contains("val fromSearch = vouchedList && !denied"))
+        assertTrue("not even by a singer of the request's own list", gate.contains("ownArtist = !denied && t.artists.any") && gate.contains("mi.mediaId !in deniedIds && mi.trackText()"))
+        assertTrue("the lists come round before the style is exhausted", gate.contains("st.unread.firstOrNull()?.let"))
+        assertTrue("the deeper search counts too", gate.contains("else st.continuationFill.listed"))
         assertTrue("nor is its singer taught the style", gate.contains("impliedStyle.takeIf { requested != null && vouched && !gateTarget.christian }"))
         val memory = File("src/main/kotlin/com/music/echo/reco/ArtistStyleMemory.kt").readText()
         assertTrue("what was taught wrong is corrected once", memory.contains("in 2..3) {") && ArtistStyleMemory.SCHEMA_VERSION == 4)
@@ -103,7 +106,7 @@ class RequestedStyleOnlyTest {
             ),
             setOf("country"),
         )
-        assertEquals(setOf("country", "corridos"), said["alientto musical"])
+        assertEquals(setOf("country", "corridos"), said.getValue("alientto musical").keys)
         fun cand(id: String, title: String, artist: String, album: String? = null) = MusicRequestStyleGate.Cand(id, title, album, listOf(artist))
         fun ask(request: String, cands: List<MusicRequestStyleGate.Cand>) = MusicRequestStyleGate.judgeWithFallback(
             MusicRequestIntent.parse(request), cands, cands.map { it.id }.toSet(), emptySet(), MusicRequestStyleGate.Knowledge.EMPTY, 25, said,
@@ -120,15 +123,26 @@ class RequestedStyleOnlyTest {
         assertTrue(o.keptIds.containsAll(listOf("says", "same")))
         assertEquals("a singer nobody knows keeps the list's word", 9, o.keptIds.count { it.startsWith("alone") })
         assertEquals(setOf("salsa"), MusicRequestIntent.parse("salsa cristiana").styles)
-        assertTrue("other musics too", ask("salsa cristiana", listOf(says, sameSinger, mixed) + alone).keptIds.all { it.startsWith("alone") })
+        assertTrue("other musics too", ask("salsa cristiana", listOf(says, mixed) + alone).keptIds.all { it.startsWith("alone") })
 
-        fun denied(style: String, vararg said: String) =
-            StyleContinuity.listDenied(setOf(style), "Salmo 23", null, null, MusicStyle.GenreInfo(null, null), said.toSet())
-        assertTrue(denied("merengue", "bachata"))
-        assertFalse("the same singer has both, and the list says which", denied("merengue", "merengue", "bachata"))
-        assertTrue(denied("norteno", "norteno", "bolero"))
-        assertFalse("worship is no other music", denied("salsa", "salsa", "worship"))
-        assertFalse(denied("tumbados", "corridos"))
+        fun denied(style: String, vararg said: Pair<String, Int>) = StyleContinuity.listDenied(
+            setOf(style), "Salmo 23", null, null, MusicStyle.GenreInfo(null, null), said.associate { (s, n) -> s to (1..n).map { "$s $it" }.toSet() },
+        )
+        assertTrue(denied("merengue", "bachata" to 2))
+        assertFalse("one odd title is no evidence («Métele Dembow» of a reggaeton singer)", denied("reggaeton", "dembow" to 1, "rap" to 1))
+        assertFalse("the same singer has both, and the list says which", denied("merengue", "merengue" to 1, "bachata" to 3))
+        assertTrue(denied("country", "country" to 3, "corridos" to 1))
+        assertFalse("a norteño group with one bolero", denied("norteno", "norteno" to 20, "bolero" to 1))
+        assertFalse("worship is no other music", denied("salsa", "salsa" to 1, "worship" to 9))
+        assertFalse(denied("tumbados", "corridos" to 5))
+        val ballad = StyleContinuity.saidStyles(listOf("V" to listOf("Así (Versión Balada)", null), "V" to listOf("Otra", "Salsa Viva"), "V" to listOf("Más", "Salsa Viva")), setOf("salsa"))
+        assertEquals("a version tag says nothing and an album counts once", mapOf("salsa" to 1), ballad.getValue("v").mapValues { it.value.size })
+    }
+
+    @Test
+    fun `what a past request taught against the singer's genre is forgotten`() {
+        val memory = mapOf("a" to mapOf("country" to 9), "b" to mapOf("country" to 9), "c" to mapOf("salsa" to 9))
+        assertEquals(setOf("b"), ArtistStyleMemory.migrated(memory, { artist, _ -> artist == "a" }) { it == "c" }.keys)
     }
 
     @Test
