@@ -805,13 +805,13 @@ class SyncUtils @Inject constructor(
         if (pagePlaylists.isEmpty()) return
 
         val removed = removedOnDevices()
-        val lost = accountLost()?.lost(LIVE_PLAYLISTS).orEmpty()
+        val again = accountLost()?.savedAgain(LIVE_PLAYLISTS).orEmpty()
         for (playlist in pagePlaylists) {
             try {
                 // Row 2103: deleted or un-saved in Aura moments ago; the account's list has not caught up yet.
                 if (AccountPush.suppressesRemotePlaylistSave(playlist.id)) continue
                 // Row 2113: deleted on another device; this account was never told (row 835). Saved again on YouTube: it comes back.
-                if (removed.list(playlist.id) && playlist.id !in lost) continue
+                if (removed.list(playlist.id) && playlist.id !in again) continue
                 if (suppressedIds.contains(playlist.id)) {
                     Timber.d("syncSavedPlaylists: skipping ${playlist.title} (${playlist.id}) — suppressed by user")
                     continue
@@ -849,7 +849,7 @@ class SyncUtils @Inject constructor(
                         radioEndpointParams = playlist.radioEndpoint?.params
                     )
                     database.insert(playlistEntity)
-                    if (playlist.id in lost) accountLost()?.back(LIVE_PLAYLISTS, listOf(playlist.id))
+                    if (playlist.id in again) accountLost()?.back(LIVE_PLAYLISTS, listOf(playlist.id))
                     Timber.d("syncSavedPlaylists: Created new playlist ${playlist.title} (${playlist.id})")
                 } else {
                     database.update(playlistEntity, playlist)
@@ -1657,14 +1657,14 @@ class SyncUtils @Inject constructor(
                     // user's favorite albums "disappear" on their own a few minutes after adding them.
 
                     val removed = removedOnDevices()
-                    val lost = if (page.continuation == null) noteLostAlbums(remoteIds) else accountLost()?.lost(LIVE_ALBUMS).orEmpty()
+                    val again = if (page.continuation == null) noteLostAlbums(remoteIds) else accountLost()?.savedAgain(LIVE_ALBUMS).orEmpty()
                     remoteAlbums.forEach { album ->
                         try {
                             // An un-save that has not landed on the account yet must not be re-saved from its
                             // stale list (AccountPush).
                             if (AccountPush.suppressesRemotePlaylistSave(album.playlistId) || AccountPush.suppressesRemotePlaylistSave(album.id)) return@forEach
                             // Row 2113: un-saved on another device; this account was never told (row 835). Saved again on YouTube: it comes back.
-                            if (removed.album(album.id) && album.id !in lost) return@forEach
+                            if (removed.album(album.id) && album.id !in again) return@forEach
                             val dbAlbum = database.album(album.id).firstOrNull()
                             if (dbAlbum == null) {
                                 // NEW album only: fetch the full page + insert. The old code called
@@ -1682,7 +1682,7 @@ class SyncUtils @Inject constructor(
                                 // Already in the DB — just mark it favorited locally, no network call.
                                 database.update(dbAlbum.album.localToggleLike())
                             }
-                            if (album.id in lost && database.album(album.id).firstOrNull()?.album?.bookmarkedAt != null) accountLost()?.back(LIVE_ALBUMS, listOf(album.id))
+                            if (album.id in again && database.album(album.id).firstOrNull()?.album?.bookmarkedAt != null) accountLost()?.back(LIVE_ALBUMS, listOf(album.id))
                         } catch (e: Exception) {
                             // Never swallow coroutine cancellation: doing so let the sync loop keep
                             // running after its job was cancelled, blasting through every song and
@@ -2500,10 +2500,10 @@ class SyncUtils @Inject constructor(
                     // Row 2113: and the songs another device took out of the list, which this account was never told about (row 835).
                     // Never one the list has here, nor one the account had lost and has again: that one was added again on YouTube.
                     val removed = removedOnDevices()
-                    val lost = accountLost()?.note(LOST_SONGS + browseId, localIds, removed.membersOf(browseId) + removed.membersOf(playlistId), fetched.map { it.id }.toSet(), sure = countAgrees).orEmpty()
+                    val again = accountLost()?.note(LOST_SONGS + browseId, localIds, removed.membersOf(browseId) + removed.membersOf(playlistId), fetched.map { it.id }.toSet(), sure = countAgrees).orEmpty()
                     val songs = fetched.filterNot {
                         PlaylistLocalRemovals.isHidden(hiddenLocally, it.id, it.setVideoId) ||
-                            (it.id !in lost && it.id !in localIds && (removed.member(browseId, it.id) || removed.member(playlistId, it.id)))
+                            (it.id !in again && it.id !in localIds && (removed.member(browseId, it.id) || removed.member(playlistId, it.id)))
                     }
                     val remoteIds = songs.map { it.id }
 
@@ -2591,7 +2591,7 @@ class SyncUtils @Inject constructor(
                             )
                         }
                     }
-                    if (lost.isNotEmpty()) accountLost()?.back(LOST_SONGS + browseId, remoteIds)
+                    if (again.isNotEmpty()) accountLost()?.back(LOST_SONGS + browseId, remoteIds)
                     if (pendingAdds.isNotEmpty()) {
                         var pushed = 0
                         pendingAdds.forEach { row ->
