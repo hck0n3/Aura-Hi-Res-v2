@@ -479,6 +479,13 @@ object YTPlayerUtils {
         synchronized(newPipeMemo) { newPipeMemo.clear() }
     }
 
+    /** Row 2210: he starts again a song Aura had given up on: every source is asked for it again. */
+    fun forgetRefusalsOf(videoId: String) {
+        ClientRefusals.forget(videoId)
+        NewPipeRefusals.forget(videoId)
+        forgetNewPipeStreams(videoId)
+    }
+
     /** The system WebView was found broken ([PoTokenGenerator]): web tokens stay off until the app is closed and opened again. */
     val webViewBrokenForProcess: Boolean get() = poTokenGenerator.webViewBroken
 
@@ -627,7 +634,8 @@ object YTPlayerUtils {
      * skipped). It still TOUCHES what any resolve touches: the extractor's memo ([newPipeMemo]) and its leftover early extraction
      * (`droppedNewPipeStillRunning`), `YouTube.visitorData` when there is none yet (`awaitVisitorDataBriefly`), the cipher decoders'
      * own state, and the logs (`RESOLVE_TIMING`, `LINK_REFUSED`, the playback log). That is why the sound analysis stops while
-     * any music plays (`AudioManager.isMusicActive`, second fresh review). Every other caller runs without it and resolves exactly
+     * any music plays (`AudioManager.isMusicActive`, second fresh review). Row 2210: the check of a song YouTube calls blocked, ahead in
+     * the queue, also runs in it; it does while music plays, like the preload, which touches the same. Every other caller runs without it and resolves exactly
      * as before.
      */
     class BackgroundResolve : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
@@ -2482,6 +2490,13 @@ object YTPlayerUtils {
             retrySkipUntil.clear()
         }
 
+        /** Row 2210: what was learnt about [videoId] alone. */
+        fun forget(videoId: String) {
+            lastRefusalAt.remove(videoId)
+            skipUntil.remove(videoId)
+            retrySkipUntil.remove(videoId)
+        }
+
         fun note(videoId: String, nowMs: Long = SystemClock.elapsedRealtime()) {
             prune(nowMs)
             if (lastRefusalAt.any { (id, at) -> id != videoId && nowMs - at < REFUSAL_WINDOW_MS }) {
@@ -2543,6 +2558,11 @@ object YTPlayerUtils {
         private val refusedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         private fun key(videoId: String, clientName: String) = "$videoId|${clientName.uppercase()}"
+
+        /** Row 2210: what was learnt about [videoId] alone. */
+        fun forget(videoId: String) {
+            refusedUntil.keys.removeAll { it.startsWith("$videoId|") }
+        }
 
         fun note(videoId: String, clientName: String, nowMs: Long = SystemClock.elapsedRealtime()) {
             if (clientName.isBlank()) return

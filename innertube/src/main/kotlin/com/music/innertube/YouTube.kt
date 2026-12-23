@@ -64,9 +64,12 @@ import com.music.innertube.pages.SearchResult
 import com.music.innertube.pages.SearchSuggestionPage
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
+import com.music.innertube.pages.readBlockedInQueue
 import com.music.innertube.pages.readMadeWithAi
 import io.ktor.client.call.body
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1598,6 +1601,29 @@ object YouTube {
             }
     }
 
+    /**
+     * Which of [videoIds] YouTube says cannot be played here (blocked, removed). One removed video makes the whole answer a 404, so
+     * then the list is asked in halves until it stands alone. A long list blocked whole ([ALL_BLOCKED_DOUBTFUL])
+     * is YouTube failing, not an answer; a few songs can all be blocked.
+     */
+    suspend fun blockedAmong(videoIds: List<String>): Result<Set<String>> = runCatching {
+        val ids = videoIds.distinct()
+        askBlocked(ids).also { check(ids.size < ALL_BLOCKED_DOUBTFUL || it.size < ids.size) { "every song blocked: not an answer" } }
+    }
+
+    private suspend fun askBlocked(videoIds: List<String>): Set<String> {
+        if (videoIds.isEmpty()) return emptySet()
+        val answer = try {
+            innerTube.blockedInQueue(videoIds).bodyAsText()
+        } catch (e: ClientRequestException) {
+            if (e.response.status != HttpStatusCode.NotFound) throw e
+            if (videoIds.size == 1) return videoIds.toSet()
+            val half = videoIds.size / 2
+            return askBlocked(videoIds.take(half)) + askBlocked(videoIds.drop(half))
+        }
+        return readBlockedInQueue(answer) ?: error("no songs in the answer")
+    }
+
     suspend fun transcript(videoId: String): Result<String> = runCatching {
         val response = innerTube.getTranscript(WEB, videoId).body<GetTranscriptResponse>()
         response.actions?.firstOrNull()?.updateEngagementPanelAction?.content?.transcriptRenderer?.body?.transcriptBodyRenderer?.cueGroups?.joinToString(separator = "\n") { group ->
@@ -1703,6 +1729,8 @@ object YouTube {
             val FILTER_PLAYLISTS_RECENTLY_SAVED = LibraryFilter("4qmFsgIrEhdGRW11c2ljX2xpa2VkX3BsYXlsaXN0cxoQZ2dNR0tnUUlBQkFCb0FZQg%3D%3D")
         }
     }
+
+    private const val ALL_BLOCKED_DOUBTFUL = 10
 
     const val MAX_GET_QUEUE_SIZE = 1000
 

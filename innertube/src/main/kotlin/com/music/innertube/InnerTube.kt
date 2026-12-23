@@ -7,6 +7,7 @@ import com.music.innertube.models.YouTubeClient
 import com.music.innertube.models.YouTubeLocale
 import com.music.innertube.models.body.*
 import com.music.innertube.models.response.NextResponse
+import com.music.innertube.pages.BLOCKED_IN_QUEUE_FIELDS
 import com.music.innertube.pages.HOW_THIS_WAS_MADE_FIELDS
 import com.music.innertube.utils.parseCookieString
 import com.music.innertube.utils.sha1
@@ -516,6 +517,22 @@ class InnerTube {
                     context = client.toContext(locale, visitorData, null),
                     videoIds = videoIds,
                     playlistId = playlistId
+                )
+            )
+        }
+    }
+
+    /** `get_queue` cut down to which of [videoIds] cannot be played ([BLOCKED_IN_QUEUE_FIELDS]). */
+    suspend fun blockedInQueue(videoIds: List<String>) = withRetry {
+        httpClient.post("music/get_queue") {
+            ytClient(YouTubeClient.WEB_REMIX)
+            header("X-Goog-FieldMask", BLOCKED_IN_QUEUE_FIELDS)
+            timeout { requestTimeoutMillis = 8_000 }
+            setBody(
+                GetQueueBody(
+                    context = YouTubeClient.WEB_REMIX.toContext(locale, visitorData, null),
+                    videoIds = videoIds,
+                    playlistId = null,
                 )
             )
         }
