@@ -500,7 +500,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
     )
-    val flavor = djMix.styles.flavorFor(style) // row 2100
+    val flavor = djMix.styles.flavorFor(style, bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) // row 2100
     djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat(), beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
@@ -558,7 +558,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
     )
-    val flavor = djMix.styles.flavorFor(style) // row 2100
+    val flavor = djMix.styles.flavorFor(style, bpm = (outFacts?.bpmZ ?: 0.0).toFloat()) // row 2100
     djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = (outFacts?.bpmZ ?: 0.0).toFloat(), beats = flavor.echoBeats) else 0
     traceCrossfade(

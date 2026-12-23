@@ -51,8 +51,13 @@ class DjFlavorTest {
     @Test
     fun `a long brake fits what is left of the fade, never shorter than before`() {
         assertEquals(DjFlavor.WIDE, DjFlavor.fit(DjFlavor.WIDE, 8_000L)) // 3.2 s left: the whole 1.62 s brake
-        assertEquals(DjMixCurves.TAPE_STOP_MS, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 2_000L)))
         assertEquals(1_400, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 3_500L)))
+        // Review: where the rest of the fade leaves no more than the standard brake, the long one would sound just like it, so it
+        // plays the short brake instead (still a different sound from the standard one).
+        for (fade in listOf(1_000L, 2_000L, 3_000L)) {
+            assertEquals("$fade", DjFlavor.tapeStopMs(DjFlavor.TIGHT), DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, fade)))
+        }
+        assertTrue(DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 3_100L)) > DjMixCurves.TAPE_STOP_MS)
         assertEquals(DjFlavor.TIGHT, DjFlavor.fit(DjFlavor.TIGHT, 1_000L))
         assertEquals(DjFlavor.STANDARD, DjFlavor.fit(DjFlavor.STANDARD, 1_000L))
     }
@@ -91,9 +96,42 @@ class DjFlavorTest {
     }
 
     @Test
+    fun `an echo never repeats the delay it had the last time, even where a slow tempo clamps it`() {
+        val picker = DjStylePicker(Random(11))
+        for (bpm in listOf(0f, 60f, 62f, 70f, 80f, 120f, 175f, 200f)) {
+            var prevMs = -1
+            repeat(40) {
+                val ms = DjMixPlanning.echoDelayMs(bpm, picker.flavorFor(DjOutStyle.ECHO, bpm).echoBeats)
+                if (prevMs > 0) assertTrue("$bpm: $prevMs then $ms", maxOf(ms, prevMs).toFloat() / minOf(ms, prevMs) >= DjFlavor.ECHO_ALIKE)
+                prevMs = ms
+            }
+        }
+    }
+
+    @Test
+    fun `the last flavour of each style survives a restart`() {
+        val before = DjStylePicker(Random(5))
+        before.next(setOf(DjOutStyle.ECHO), hardEnding = false, manual = false, nowMs = 0L, loopRollPossible = false)
+        val echo = before.flavorFor(DjOutStyle.ECHO)
+        val stop = before.flavorFor(DjOutStyle.TAPE_STOP)
+        val line = before.encode()
+        assertTrue(line, line.contains("\tflav="))
+        for (seed in 0 until 30) {
+            val after = DjStylePicker(Random(seed))
+            assertTrue(after.restore(line))
+            assertNotEquals("seed $seed", echo, after.flavorFor(DjOutStyle.ECHO))
+            assertNotEquals("seed $seed", stop, after.flavorFor(DjOutStyle.TAPE_STOP))
+        }
+        // An old line without flavours, unknown names and bad indexes are skipped.
+        assertTrue(DjStylePicker().restore("v=1\thist=echo\tago=echo:1\tshow=5"))
+        val odd = DjStylePicker()
+        assertTrue(!odd.restore("v=1\tflav=nope:1,echo:9,echo:x,lowpass:0"))
+    }
+
+    @Test
     fun `the flavour reaches the effects and is logged`() {
         val dj = main("playback/DjMixEngine.kt")
-        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style\) // row 2100""").findAll(dj).count())
+        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = \(outFacts\?\.bpmZ \?: 0\.0\)\.toFloat\(\)\) // row 2100""").findAll(dj).count())
         assertEquals(2, Regex("""DjMixPlanning\.echoDelayMs\(bpm = \(outFacts\?\.bpmZ \?: 0\.0\)\.toFloat\(\), beats = flavor\.echoBeats\)""").findAll(dj).count())
         assertTrue(dj.contains("flavor = flavor,\n    )"))
         assertTrue(dj.contains("style = style, flavor = flavor)"))

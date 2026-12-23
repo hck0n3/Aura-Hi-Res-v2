@@ -36,14 +36,22 @@ data class DjFlavor(
 
         /**
          * Fresh review: the tape stop starts at [DjMixCurves.TAPE_STOP_AT] of the outgoing fade ([fadeOutMs]); a longer brake than the
-         * rest of the fade is cut by the fade's end, so it shrinks to that rest, never below the row-1588 length. Same object when it fits.
+         * rest of the fade is cut by the fade's end, so it shrinks to that rest. Where that rest leaves it no longer than the row-1588
+         * brake (it would sound just like [STANDARD]), it plays the short brake of [TIGHT] instead. Same object when it fits.
          */
         fun fit(flavor: DjFlavor, fadeOutMs: Long): DjFlavor {
             val room = Math.round((1f - DjMixCurves.TAPE_STOP_AT) * fadeOutMs)
             val ms = tapeStopMs(flavor)
             if (ms <= DjMixCurves.TAPE_STOP_MS || ms <= room) return flavor
-            return flavor.copy(tapeStopScale = maxOf(room, DjMixCurves.TAPE_STOP_MS).toFloat() / DjMixCurves.TAPE_STOP_MS)
+            if (room <= DjMixCurves.TAPE_STOP_MS) return flavor.copy(tapeStopScale = TIGHT.tapeStopScale)
+            return flavor.copy(tapeStopScale = room.toFloat() / DjMixCurves.TAPE_STOP_MS)
         }
+
+        /**
+         * Row 2100 review: two echo delays closer than this share sound alike (a slow tempo clamps the long echo to
+         * [DjMixCurves.ECHO_MAX_MS], near the standard one). Design value, not measured.
+         */
+        const val ECHO_ALIKE = 1.15f
 
         /** The tape stop's length for [flavor]. */
         fun tapeStopMs(flavor: DjFlavor): Int = Math.round(DjMixCurves.TAPE_STOP_MS * flavor.tapeStopScale)
