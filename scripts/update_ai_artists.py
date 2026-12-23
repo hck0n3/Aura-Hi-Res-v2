@@ -7,7 +7,7 @@ Only ids, never names: many AI projects take the name of a real artist. An id go
   - mankidev's crawler lists the channel AND Spotify AI Blocker lists the same, distinctive name, or
   - mankidev's crawler read in the channel's own description that its music is made with AI, or
   - YouTube's own «How this was made» note is on most of the songs of its page, or on nearly all its videos when YouTube also shows it
-    among AI artists (--measure: the artists of what people ask Aura for, and those shown beside the AI ones). What was measured stays in scripts/ai_artists_measured.txt, since every search answers something else.
+    among AI artists (--measure: the artists of what people ask Aura for, and those shown beside the AI ones), and it released nothing before 2024. What was measured stays in scripts/ai_artists_measured.txt, since every search answers something else.
 What only the crawler's score says stays out: real artists who release many singles score high.
 
 Sources and licences: THIRD-PARTY-NOTICES.md. Usage: python3 scripts/update_ai_artists.py [--measure]
@@ -124,7 +124,7 @@ MORE = (
     "musica instrumental, piano, musica para bailar, musica romantica, baladas en español, musica de los 80, motivational songs, "
     "sad songs, chill, jazz cafe, celtic, epic music, phonk, salmos cantados, musica catolica, musica para trabajar, country en español, country cristiano en español, sierreño cristiano, rancheras de fe"
 ).split(", ")
-MAX_ARTISTS = 20_000
+MAX_ARTISTS = 15_000
 # The first services that sing a whole song (Suno v3, Udio) opened to everyone in 2024.
 FIRST_AI_YEAR = 2024
 
@@ -205,10 +205,11 @@ def page(artist):
     return [v for v, main_artist in songs(answer) if main_artist == artist], videos, similar, years
 
 
-def sings_ai(song_notes):
-    """YouTube's note is on most of the songs of its own page."""
+def sings_ai(song_notes, years):
+    """YouTube's note is on most of the songs of its own page, and it released nothing before AI could sing: whoever did is a person
+    who uses it now, and only the songs that carry the note are left out."""
     marks = sum(map(bool, song_notes))
-    return marks >= 3 and marks >= 0.6 * len(song_notes)
+    return marks >= 3 and marks >= 0.6 * len(song_notes) and min(years, default=FIRST_AI_YEAR) >= FIRST_AI_YEAR
 
 
 def shows_ai(video_notes, years):
@@ -243,7 +244,7 @@ def measure(known=frozenset()):
             ask(v for a in found for v in pages[a][0][:2] + pages[a][1][:3])
             marks = [a for a in found if any(noted(pages[a][0] + pages[a][1]))]
             ask(v for a in marks for v in pages[a][0] + pages[a][1])
-            new = {a for a in marks if sings_ai(noted(pages[a][0]))}
+            new = {a for a in marks if sings_ai(noted(pages[a][0]), pages[a][3])}
             unsure = {a for a in marks if a not in new and shows_ai(noted(pages[a][1]), pages[a][3])}
             ai |= new
             suspected |= unsure
