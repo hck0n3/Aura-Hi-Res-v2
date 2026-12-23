@@ -84,6 +84,39 @@ object RemotePlayback {
 
     private const val VOLUME_SEND_EVERY_MS = 120L
 
+    /**
+     * Row 2112: what was asked of the other device and its report cannot show yet (it answers about a second later). Until then every
+     * recalculation put the bar, the play button and the shuffle switch back to the old report, and they jumped twice.
+     */
+    private class Asked(val deviceId: String, val reportAtMs: Long, val atMs: Long, val playing: Boolean?, val positionMs: Long?, val shuffle: Boolean?)
+
+    @Volatile
+    private var asked: Asked? = null
+
+    private fun ask(t: NowState, playing: Boolean? = null, positionMs: Long? = null, shuffle: Boolean? = null) {
+        val now = System.currentTimeMillis()
+        val open = openAsk(t, now)
+        asked = Asked(
+            t.deviceId, t.atMs, now,
+            playing ?: open?.playing,
+            positionMs ?: open?.positionMs?.let { position.value },
+            shuffle ?: open?.shuffle,
+        )
+    }
+
+    private fun openAsk(state: NowState, nowMs: Long = System.currentTimeMillis()): Asked? =
+        asked?.takeIf { it.deviceId == state.deviceId && stillAsked(it.reportAtMs, state.atMs, nowMs - it.atMs) }
+
+    /** Pure: an order still waits for its answer while the report shown is the one it was given on, for [ANSWER_WAIT_MS] at most. */
+    fun stillAsked(reportAtOrder: Long, reportAt: Long, sinceOrderMs: Long): Boolean =
+        !answered(reportAtOrder, reportAt) && sinceOrderMs in 0 until ANSWER_WAIT_MS
+
+    private fun shownPosition(state: NowState, open: Asked?, serverNowMs: Long): Long {
+        val from = open?.positionMs ?: return state.estimatedPositionMs(serverNowMs).coerceIn(0L, if (state.durationMs > 0) state.durationMs else Long.MAX_VALUE)
+        val moved = if (open.playing ?: state.playing) System.currentTimeMillis() - open.atMs else 0L
+        return (from + moved).coerceIn(0L, if (state.durationMs > 0) state.durationMs else Long.MAX_VALUE)
+    }
+
     val active: Boolean get() = target.value != null
 
     fun controllingRecently(nowMs: Long = System.currentTimeMillis()): Boolean =
@@ -103,6 +136,7 @@ object RemotePlayback {
         val t = target.value ?: return false
         lastControlAt = System.currentTimeMillis()
         shuffle.value = on
+        ask(t, shuffle = on)
         DeviceSyncHub.controller?.control(t.deviceId, "shuffle", flag = on)
         return true
     }
@@ -138,6 +172,7 @@ object RemotePlayback {
         if (trackId.isBlank()) return false
         lastControlAt = System.currentTimeMillis()
         playing.value = true
+        ask(t, playing = true)
         DeviceSyncHub.controller?.control(t.deviceId, "playitem", trackId = trackId)
         return true
     }
@@ -195,6 +230,7 @@ object RemotePlayback {
         val t = target.value ?: return false
         lastControlAt = System.currentTimeMillis()
         position.value = positionMs.coerceAtLeast(0L)
+        ask(t, positionMs = position.value)
         DeviceSyncHub.controller?.control(t.deviceId, "seek", positionMs)
         return true
     }
@@ -211,7 +247,10 @@ object RemotePlayback {
         val t = target.value ?: return false
         lastControlAt = System.currentTimeMillis()
         // The button answers at once; the other device's real state arrives within a second and overwrites this.
-        if (optimisticPlaying != null) playing.value = optimisticPlaying
+        if (optimisticPlaying != null) {
+            playing.value = optimisticPlaying
+            ask(t, playing = optimisticPlaying, positionMs = position.value)
+        }
         DeviceSyncHub.controller?.control(t.deviceId, command)
         watchAnswer(t) // Row 602: next/previous too — a command nobody obeys is no longer silent.
         return true
@@ -249,24 +288,26 @@ object RemotePlayback {
     fun update(state: NowState?, serverNowMs: Long) {
         target.value = state
         if (state == null) {
+            asked = null
             playing.value = false
             position.value = 0L
             duration.value = 0L
             return
         }
-        playing.value = state.playing
+        val open = openAsk(state)
+        playing.value = open?.playing ?: state.playing
         duration.value = state.durationMs
-        state.shuffle?.let { shuffle.value = it }
+        (open?.shuffle ?: state.shuffle)?.let { shuffle.value = it }
         // Do not fight the slider while the user is moving it: the device's own report catches up a couple of seconds later.
         if (state.volume >= 0f && System.currentTimeMillis() - lastVolumeAt > 2_500L) volume.value = state.volume
-        position.value = state.estimatedPositionMs(serverNowMs).coerceIn(0L, if (state.durationMs > 0) state.durationMs else Long.MAX_VALUE)
+        position.value = shownPosition(state, open, serverNowMs)
     }
 
     /** One tick of the timeline (the engine calls it once a second, only while the remote plays). */
     fun tick(serverNowMs: Long) {
         val s = target.value ?: return
         if (!playing.value) return
-        position.value = s.estimatedPositionMs(serverNowMs).coerceIn(0L, if (s.durationMs > 0) s.durationMs else Long.MAX_VALUE)
+        position.value = shownPosition(s, openAsk(s), serverNowMs)
     }
 
     /**

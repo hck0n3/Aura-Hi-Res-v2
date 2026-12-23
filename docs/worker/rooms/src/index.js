@@ -152,6 +152,21 @@ export class Room {
   publicUsers() {
     return Object.entries(this.room.users).map(([id, u]) => ({ userId: id, username: u.name, isHost: id === this.room.hostId, isConnected: !!u.connected }));
   }
+  /** One alarm, several deadlines: always the nearest, so a host's grace never pushes back a barrier about to end (row 2110). */
+  async armAlarm(now = Date.now()) {
+    const r = this.room;
+    const nexts = [r.buffering && r.buffering.until, r.hostGraceAt, r.dieAt].filter((x) => x && x > now);
+    if (nexts.length) await this.ctx.storage.setAlarm(Math.min(...nexts));
+  }
+  /** What waits for the host's answer goes to whoever hosts now: asked while the host was away, it was never shown to anyone. */
+  tellHostWhatWaits() {
+    const host = this.socketOf(this.room.hostId);
+    if (!host) return;
+    for (const [id, p] of Object.entries(this.room.pending)) send(host, { t: "join_request", userId: id, username: p.name });
+    for (const [id, s] of Object.entries(this.room.suggestions)) {
+      send(host, { t: "suggestion_received", suggestionId: id, userId: s.by, username: s.track.suggestedBy, track: s.track });
+    }
+  }
   /** Frozen while everyone waits at a synchronized start; before that start's time it has not moved yet. */
   position(now = Date.now()) {
     const r = this.room;
@@ -219,6 +234,8 @@ export class Room {
 
   async on_join_room(ws, a, m) {
     if (a.mode !== "join" || !this.room) return send(ws, { t: "error", code: "no_such_room" });
+    // Someone already inside must not turn into a request at the door of their own room.
+    if (a.role === "member") return send(ws, { t: "error", code: "bad_state" });
     if (Object.keys(this.room.users).length + Object.keys(this.room.pending).length >= MAX_USERS) return send(ws, { t: "error", code: "room_full" });
     this.room.pending[a.id] = { name: clip(m.username || "Invitado", 40), at: Date.now() };
     ws.serializeAttachment({ ...a, role: "pending" });
@@ -260,7 +277,7 @@ export class Room {
     delete r.users[id];
     delete r.suggestions[id];
     this.broadcast({ t: "user_left", userId: id, username: name, reason: why });
-    if (wasHost) await this.passHost();
+    if (wasHost) { await this.passHost(); this.tellHostWhatWaits(); }
     if (r.buffering) { r.buffering.waiting = r.buffering.waiting.filter((u) => u !== id); await this.maybeCompleteBuffer(); }
     if (!Object.keys(r.users).length) { this.room = null; }
   }
@@ -297,10 +314,11 @@ export class Room {
   async on_transfer_host(ws, a, m) {
     if (!this.requireHost(ws, a)) return;
     const id = String(m.userId || "");
-    if (!this.room.users[id]) return send(ws, { t: "error", code: "no_such_user" });
+    if (!this.room.users[id] || !this.room.users[id].connected) return send(ws, { t: "error", code: "no_such_user" });
     this.room.hostId = id;
     await this.save();
     this.broadcast({ t: "host_changed", hostId: id, username: this.room.users[id].name });
+    this.tellHostWhatWaits();
   }
 
   async on_playback_action(ws, a, m) {
@@ -353,7 +371,7 @@ export class Room {
     if (startsTogether) {
       const waiting = Object.entries(r.users).filter(([, u]) => u.connected).map(([id]) => id);
       r.buffering = { waiting, until: now + BUFFER_TIMEOUT_MS, trackId: r.track ? r.track.id : "", all: waiting.slice(), sync: true };
-      await this.ctx.storage.setAlarm(now + BUFFER_TIMEOUT_MS);
+      await this.armAlarm(now);
     } else if (holding && (action === "change_track" || action === "seek" || action === "pause")) {
       // The host moved on without a new synchronized start: that barrier is over.
       cancelled = r.buffering.trackId;
@@ -366,7 +384,7 @@ export class Room {
       const waiting = Object.entries(r.users).filter(([id, u]) => id !== a.id && u.connected).map(([id]) => id);
       if (waiting.length) {
         r.buffering = { waiting, until: now + BUFFER_TIMEOUT_MS, trackId: r.track ? r.track.id : "", all: waiting.slice() };
-        await this.ctx.storage.setAlarm(now + BUFFER_TIMEOUT_MS);
+        await this.armAlarm(now);
         out.bufferWait = true;
       }
     }
@@ -476,9 +494,12 @@ export class Room {
     u.connected = true;
     this.room.dieAt = 0;
     if (id === this.room.hostId) this.room.hostGraceAt = 0;
+    // The host's grace ran out with nobody here to take over: the first one back does, or the room stays without a host for ever.
+    else if (!this.room.users[this.room.hostId]?.connected && !this.room.hostGraceAt) await this.passHost();
     await this.save();
     send(ws, { t: "reconnected", userId: id, state: this.publicState() });
     this.broadcast({ t: "user_reconnected", userId: id, username: u.name }, id);
+    if (id === this.room.hostId) this.tellHostWhatWaits();
   }
 
   // ── sockets going away, and timed work ────────────────────────────────────────────────────────────────────────────────────
@@ -494,9 +515,10 @@ export class Room {
     u.connected = false;
     const now = Date.now();
     this.broadcast({ t: "user_disconnected", userId: a.id, username: u.name }, a.id);
-    if (a.id === this.room.hostId) { this.room.hostGraceAt = now + HOST_GRACE_MS; await this.ctx.storage.setAlarm(now + HOST_GRACE_MS); }
-    if (!Object.values(this.room.users).some((x) => x.connected)) { this.room.dieAt = now + EMPTY_ROOM_MS; await this.ctx.storage.setAlarm(now + EMPTY_ROOM_MS); }
+    if (a.id === this.room.hostId) { this.room.hostGraceAt = now + HOST_GRACE_MS; }
+    if (!Object.values(this.room.users).some((x) => x.connected)) { this.room.dieAt = now + EMPTY_ROOM_MS; }
     if (this.room.buffering) { this.room.buffering.waiting = this.room.buffering.waiting.filter((x) => x !== a.id); await this.maybeCompleteBuffer(); }
+    await this.armAlarm(now);
     await this.save();
   }
   async webSocketClose(ws) { await this.dropped(ws); }
@@ -508,14 +530,13 @@ export class Room {
     if (!r) return;
     const now = Date.now();
     if (r.buffering && now >= r.buffering.until) { r.buffering.waiting = []; await this.maybeCompleteBuffer(); }
-    if (r.hostGraceAt && now >= r.hostGraceAt && !r.users[r.hostId]?.connected) { await this.passHost(); r.hostGraceAt = 0; await this.save(); }
+    if (r.hostGraceAt && now >= r.hostGraceAt && !r.users[r.hostId]?.connected) { await this.passHost(); this.tellHostWhatWaits(); r.hostGraceAt = 0; await this.save(); }
     if (r.dieAt && now >= r.dieAt && !Object.values(r.users).some((x) => x.connected)) {
       this.room = null;
       await this.ctx.storage.deleteAll();
       return;
     }
-    const nexts = [r.buffering && r.buffering.until, r.hostGraceAt, r.dieAt].filter((x) => x && x > now);
-    if (nexts.length) await this.ctx.storage.setAlarm(Math.min(...nexts));
+    await this.armAlarm(now);
     await this.save();
   }
 }

@@ -95,6 +95,9 @@ fun PrivacySettings(
                         showClearListenHistoryDialog = false
                         database.query {
                             clearListenHistory()
+                            // Row 2113: the other devices empty their History too.
+                            iad1tya.echo.music.devicesync.RemovedPlays.of(context.filesDir).all(java.time.LocalDateTime.now())
+                            iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("history")
                             clearPlayOutcomes()
                             // Row 720: the quick skips are listening history too (Home, radio and shuffle read them).
                             iad1tya.echo.music.reco.QuickSkipLog.clear(context)

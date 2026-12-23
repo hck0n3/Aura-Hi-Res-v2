@@ -115,7 +115,7 @@ class LibrarySync(
         // server too: «Borrados retenidos» must not say «Ninguno» while removals are still held.
         scope.launch {
             mutex.withLock {
-                runCatching { ledger(); publishHeldLocked() }
+                runCatching { ledger(); publishHeldLocked(); publishRemovedLocked() }
                     .onFailure { Timber.tag(TAG).w("LIB_SYNC held removals not read: %s", it.javaClass.simpleName) }
                 // Row 900: what the library is as this instance starts; from here a change seen being made is journaled with its time.
                 runCatching { if (isEnabled() && !sinceStore.freshStart() && baseline == null) readBaselineLocked() }
@@ -134,6 +134,7 @@ class LibrarySync(
         pulledOnce = false
         DeviceSyncHub.libraryOwnedByDevices = false
         DeviceSyncHub.heldRemovals.value = emptyMap()
+        DeviceSyncHub.removedOnDevices = null
         kickJob?.cancel()
         pullWatchdog?.cancel()
     }
@@ -226,13 +227,17 @@ class LibrarySync(
         }
         convertJournalLocked()
         val ledger = ledger()
+        val removedPlays = adapter.removedPlays() // before the read: what it lists is already gone from it (row 2113)
         val current = adapter.readLocal(LibrarySyncCore.PlaylistIds.of(ledger)) { key -> ledger.containsKey(key) }
         // Row 900: a song's FIRST position is given once the room has been heard (the diff after catching up), never offline: two
         // devices that numbered the same list on their own could mix their orders.
-        val fresh = LibrarySyncCore.localOps(current, ledger, clock()).filter { !LibrarySyncCore.isOrder(it.key) || ledger.containsKey(it.key) }
-        if (fresh.isEmpty()) return
+        val fresh = LibrarySyncCore.localOps(current, ledger, clock()).filter { !LibrarySyncCore.isOrder(it.key) || ledger.containsKey(it.key) } +
+            playRemovalsLocked(removedPlays, current, ledger)
         fresh.forEach { ledger[it.key] = it }
-        store.append(fresh)
+        if (fresh.isNotEmpty()) store.append(fresh)
+        if (removedPlays.isNotEmpty()) adapter.forgetRemovedPlays(removedPlays)
+        if (fresh.isEmpty()) return
+        publishRemovedLocked()
         Timber.tag(TAG).i("LIB_SYNC offline changes recorded=%d", fresh.size)
     }
 
@@ -439,6 +444,7 @@ class LibrarySync(
             held.map { it.copy(pending = false, parked = true) }
         stored.forEach { ledger[it.key] = it }
         store.append(stored)
+        publishRemovedLocked()
         followBaselineLocked(stored)
         store.compactIfBloated(ledger)
         since = maxOf(since, (msg["seq"] as? JsonPrimitive)?.longOrNull ?: since)
@@ -520,6 +526,21 @@ class LibrarySync(
             ledger.values.filter { LibrarySyncCore.isHeld(it) }.groupingBy { it.key.substringBefore(':') }.eachCount()
     }
 
+    /** Row 2113: [LibrarySyncCore.playRemovalOps] without the listens that are still here, only older than what [current] carries. */
+    private suspend fun playRemovalsLocked(removed: List<String>, current: Map<String, String>, ledger: Map<String, Reg>): List<Reg> {
+        val ops = LibrarySyncCore.playRemovalOps(removed, current, ledger, clock())
+        if (ops.isEmpty()) return ops
+        val here = adapter.playsHere(ops.map { it.key })
+        return ops.filter { it.key !in here }
+    }
+
+    /** Row 2113: what the devices agree is gone, for this device's own YouTube pulls ([RemovedOnDevices]). */
+    private fun publishRemovedLocked() {
+        if (stopped) return
+        val ledger = ledgerMap ?: return
+        DeviceSyncHub.removedOnDevices = if (isEnabled()) RemovedOnDevices.of(ledger) else null
+    }
+
     /**
      * Row 807 (owner 2026-11-24, H10) — the user's answer to the removals the brake held ([LibrarySyncCore.isHeld]). [apply] =
      * «Aplicar»: they are made here through the same [LibraryBackend.apply] as any change from the room. Otherwise «Descartar»: the
@@ -542,6 +563,7 @@ class LibrarySync(
         store.append(released)
         // Row 900: what «Aplicar» removed came from the room, not from the user: the journal's baseline follows it.
         if (apply) followBaselineLocked(released)
+        publishRemovedLocked()
         Timber.tag(TAG).i("LIB_SYNC held removals resolved apply=%b count=%d", apply, held.size)
         if (!apply && connected && pulledOnce && isEnabled()) pushDiffLocked()
         publishHeldLocked()
@@ -602,6 +624,7 @@ class LibrarySync(
         }
         convertJournalLocked()
         val ledger = ledger()
+        val removedPlays = adapter.removedPlays() // before the read: what it lists is already gone from it (row 2113)
         val current = adapter.readLocal(LibrarySyncCore.PlaylistIds.of(ledger)) { key -> ledger.containsKey(key) }
         val released = ledger.values.filter {
             it.parked && (if (LibrarySyncCore.isHeld(it)) it.key !in current else current[it.key] == it.value)
@@ -610,9 +633,11 @@ class LibrarySync(
         store.append(released)
         // Row 807: a held removal whose item is already gone here is no longer held; the count must not wait for the next ack.
         if (released.any { it.value == LibrarySyncCore.OFF }) publishHeldLocked()
-        val fresh = LibrarySyncCore.localOps(current, ledger, clock())
+        val fresh = LibrarySyncCore.localOps(current, ledger, clock()) + playRemovalsLocked(removedPlays, current, ledger)
         fresh.forEach { ledger[it.key] = it }
         store.append(fresh)
+        if (removedPlays.isNotEmpty()) adapter.forgetRemovedPlays(removedPlays)
+        if (fresh.any { RemovedOnDevices.concerns(it.key) }) publishRemovedLocked()
 
         // Everything not yet acknowledged, parents before children, in batches the room accepts — but what a full room turned down
         // waits (onAckLocked).
@@ -670,6 +695,13 @@ interface LibraryBackend {
     /** [playlists] = what the ledger says about the playlists, to give each one its key (row 740). */
     suspend fun readLocal(playlists: LibrarySyncCore.PlaylistIds, songMetaKnown: (String) -> Boolean): Map<String, String>
     suspend fun apply(plan: LibrarySyncCore.Plan): ApplyResult
+
+    /** Row 2113: the listens deleted here and not told yet ([RemovedPlays]), and the word that they are in the ledger now. */
+    fun removedPlays(): List<String> = emptyList()
+    fun forgetRemovedPlays(lines: List<String>) = Unit
+
+    /** Row 2113: which of these `hv:` listens the History here still has, however old. */
+    suspend fun playsHere(keys: List<String>): Set<String> = emptySet()
 }
 
 /** The ledger's storage. */

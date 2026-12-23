@@ -58,6 +58,11 @@ class DeviceSyncClient(private val scope: CoroutineScope) {
                     request,
                     object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
+                            // Stopped (or re-configured) while this one was still opening: it must not report itself as the link.
+                            if (!isActive) {
+                                webSocket.close(1000, "bye")
+                                return
+                            }
                             attempt = 0
                             webSocket.send(hello().toString())
                             state.value = DeviceSyncHub.Connection.Connected
@@ -68,11 +73,18 @@ class DeviceSyncClient(private val scope: CoroutineScope) {
                             messages.tryEmit(obj)
                         }
 
+                        // Row 2112: OkHttp calls onClosed only once BOTH sides have closed. Without this answer, a link the room closed
+                        // still read «connected» until a ping failed (up to 50 s), and every order in between was lost.
+                        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                            webSocket.close(1000, null)
+                        }
+
                         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                             // The room closes a connection with «replaced» when ANOTHER one says hello with the same device id. If it is
                             // not this device's own reconnect, two pieces of hardware share an id (a copied backup): say it, do not loop.
                             if (reason == "replaced" && socket === webSocket) {
                                 DeviceSyncHub.notice("Otro dispositivo usa el mismo identificador de sincronización. Reinicia la app en los dos.")
+                                attempt = REPLACED_ATTEMPT
                             }
                             closed.complete(true)
                         }
@@ -122,5 +134,10 @@ class DeviceSyncClient(private val scope: CoroutineScope) {
         socket?.close(1000, "bye")
         socket = null
         state.value = DeviceSyncHub.Connection.Off
+    }
+
+    private companion object {
+        /** The longest wait before going back to a room another device threw this one out of: at once, the two would take turns for ever. */
+        const val REPLACED_ATTEMPT = 5
     }
 }

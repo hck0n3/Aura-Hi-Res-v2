@@ -98,7 +98,7 @@ class RemoveFromAccountChoiceTest {
         assertTrue(hidden > 0)
         assertTrue(sync.contains("localRows.map { it.song.id to it.map.setVideoId },"))
         assertTrue(sync.contains("fetched.map { it.id to it.setVideoId },"))
-        assertTrue(sync.contains("val songs = if (hiddenLocally.isEmpty()) fetched else fetched.filterNot { PlaylistLocalRemovals.isHidden(hiddenLocally, it.id, it.setVideoId) }"))
+        assertTrue(sync.contains("PlaylistLocalRemovals.isHidden(hiddenLocally, it.id, it.setVideoId) ||"))
         // Row 1441: pruned against a COMPLETE read only (row 840), and before the comparison and the rebuild.
         assertTrue(sync.indexOf("if (page.songsContinuation != null) {") in 0 until hidden)
         assertTrue(hidden < sync.indexOf("val remoteIds = songs.map { it.id }"))

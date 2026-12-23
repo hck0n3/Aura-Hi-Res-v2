@@ -183,6 +183,8 @@ fun ListenTogetherScreen(
     val kickedFromRoomText = stringResource(R.string.listen_together_kicked_from_room)
     val connectionFailedText = stringResource(R.string.listen_together_connection_failed)
     val notAuraCodeText = stringResource(R.string.listen_together_not_aura_code)
+    val invalidRoomCodeText = stringResource(R.string.invalid_room_code)
+    val joinRequestDeniedText = stringResource(R.string.join_request_denied)
 
     LaunchedEffect(savedUsername) {
         if (usernameInput.isBlank() && savedUsername.isNotBlank()) {
@@ -198,6 +200,8 @@ fun ListenTogetherScreen(
             when {
                 raw == iad1tya.echo.music.listentogether.RoomCodes.NOT_AURA_CODE_ERROR -> notAuraCodeText
                 raw.contains("kicked", ignoreCase = true) -> kickedFromRoomText
+                raw == iad1tya.echo.music.listentogether.ROOM_GONE_ERROR -> invalidRoomCodeText
+                raw == iad1tya.echo.music.listentogether.JOIN_DECLINED_ERROR -> joinRequestDeniedText
                 else -> raw
             }
         }

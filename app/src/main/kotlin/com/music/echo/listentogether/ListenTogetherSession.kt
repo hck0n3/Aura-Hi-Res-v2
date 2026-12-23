@@ -11,8 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -24,6 +27,12 @@ private const val TAG = "ListenTogetherSession"
 
 /** What the room screen shows as the server version while Aura rooms are "ready" without a socket. */
 private const val AURA_ROOMS_VERSION = "aura-rooms"
+
+/** The host said no without a reason: the screens say it in the app's language. */
+internal const val JOIN_DECLINED_ERROR = "The host declined"
+
+/** The code leads to no room (never existed, or it ended): the screens say it in the app's language. */
+internal const val ROOM_GONE_ERROR = "The room no longer exists"
 
 /** Where the socket is, independent of whether a room has been joined. */
 sealed interface ConnectionState {
@@ -181,6 +190,17 @@ class ListenTogetherSession(
         data class Join(val roomCode: String) : QueuedRoomAction
     }
 
+    /** Row 2111: who this host blocked, by name; their requests to join are turned down without asking. */
+    var isBlocked: (String) -> Boolean = { false }
+
+    private val _approvedSuggestions = MutableSharedFlow<TrackInfo>(extraBufferCapacity = 16)
+
+    /** Host only: each suggestion the server confirmed as approved, once. The bridge puts it in the queue that really plays. */
+    val approvedSuggestions: SharedFlow<TrackInfo> = _approvedSuggestions.asSharedFlow()
+
+    /** The server names an approval twice to the host that made it. Only touched from the event pump. */
+    private var lastApprovedSuggestionId: String? = null
+
     /** Host-side conveniences from settings; both default off, matching the design's toggles. */
     var autoApproveJoins: Boolean = false
     var autoApproveSuggestions: Boolean = false
@@ -190,6 +210,8 @@ class ListenTogetherSession(
         if (pump == null) {
             pump = launch { client.events.collect(::onEvent) }
         }
+        // Row 2111: a live socket never says «connected» twice, so opening the app again in a live room stayed on «connecting».
+        if (client.isConnected) return
         if (client.isAuraRooms && client.roomTarget == null) {
             // Aura's rooms have no lobby socket: a connection only exists once there is a room to create or
             // join. Until then the screen is simply "ready", and createRoom/joinRoom open the real socket.
@@ -203,8 +225,18 @@ class ListenTogetherSession(
     fun disconnect() {
         client.disconnect()
         tokenStore?.clear()
-        sentAnchor.set(null)
+        forgetSentState()
         _state.value = ListenTogetherState()
+    }
+
+    /**
+     * Row 2111: in Aura's rooms a socket belongs to one room. Once the way into it is over (request cancelled or refused, removed from
+     * the room), keeping it open sent the next create or join to THAT room, and let its host still pull this device in.
+     */
+    private fun endAuraSocket() {
+        if (!client.isAuraRooms) return
+        client.disconnect()
+        _state.update { it.copy(connection = ConnectionState.Connected(AURA_ROOMS_VERSION)) }
     }
 
     fun createRoom(username: String) =
@@ -212,6 +244,7 @@ class ListenTogetherSession(
             pendingUsername = username.trim()
             // Row 744: a new room, not the one a stored token would resume; a stale `reconnect` first on its socket would be refused.
             if (!_state.value.inRoom) client.forgetSessionToken()
+            if (!_state.value.inRoom && client.roomTarget.let { it != null && it != ListenTogetherClient.RoomTarget.Create }) endAuraSocket()
             if (client.isAuraRooms && !client.isConnected) client.roomTarget = ListenTogetherClient.RoomTarget.Create
             val sent = client.send(MessageTypes.CREATE_ROOM, CreateRoomPayload(username = pendingUsername))
             if (!sent) {
@@ -234,7 +267,12 @@ class ListenTogetherSession(
             _state.update { it.copy(pendingJoinCode = null, error = RoomCodes.NOT_AURA_CODE_ERROR) }
             return@launch
         }
+        // Row 2111: an invite opened while in a room. The same room: nothing to do. Another one: leave this one first.
+        val current = _state.value.roomCode
+        if (current != null && current.equals(code, ignoreCase = true)) return@launch
+        if (current != null) leaveRoom().join()
         if (!_state.value.inRoom) client.forgetSessionToken()
+        if (client.roomTarget.let { it != null && it != ListenTogetherClient.RoomTarget.Join(code) }) endAuraSocket()
         _state.update { it.copy(pendingJoinCode = code, error = null) }
         if (client.isAuraRooms && !client.isConnected) client.roomTarget = ListenTogetherClient.RoomTarget.Join(code)
         val sent = client.send(MessageTypes.JOIN_ROOM, JoinRoomPayload(roomCode = code, username = pendingUsername))
@@ -275,12 +313,14 @@ class ListenTogetherSession(
         connect()
     }
 
-    /** Gives up on a join that has not been answered. Local only — the server needs no message. */
+    /** Gives up on a join that has not been answered. The server needs no message: in Aura's rooms the closed socket says it. */
     fun cancelJoin() {
         // Also drops a queued join: "Cancelar solicitud" must cancel a cold-start invite that is
         // still waiting for the socket, not just one waiting for the host.
         queuedRoomAction = null
+        val waiting = _state.value.let { it.pendingJoinCode != null && !it.inRoom }
         _state.update { it.copy(pendingJoinCode = null) }
+        if (waiting) endAuraSocket()
     }
 
     fun leaveRoom() =
@@ -296,7 +336,7 @@ class ListenTogetherSession(
             }
             // The server sends nothing back for leave_room, so the local state is cleared here —
             // waiting for a confirmation that never arrives would leave the room UI on screen.
-            sentAnchor.set(null)
+            forgetSentState()
             _state.update {
                 it.copy(
                     roomCode = null,
@@ -392,8 +432,25 @@ class ListenTogetherSession(
     private val outbox =
         OrderedOutbox<PlaybackActionPayload>(this) { payload ->
             val sent = client.send(MessageTypes.PLAYBACK_ACTION, payload)
-            if (sent) sentAnchor.updateAndGet { nextSentAnchor(it, payload.action, payload.position, payload.capturedAtServerTime) }
+            if (sent) {
+                sentAnchor.updateAndGet { nextSentAnchor(it, payload.action, payload.position, payload.capturedAtServerTime) }
+                payload.trackInfo?.takeIf { payload.action == PlaybackActions.CHANGE_TRACK }?.let { sentTrack = it }
+                if (payload.queue.isNotEmpty()) sentQueue = payload.queue
+            }
         }
+
+    /** The song and the queue this host last gave the room (no echo comes back to it): what the room holds when the role is handed over. */
+    @Volatile
+    private var sentTrack: TrackInfo? = null
+
+    @Volatile
+    private var sentQueue: List<TrackInfo> = emptyList()
+
+    private fun forgetSentState() {
+        sentAnchor.set(null)
+        sentTrack = null
+        sentQueue = emptyList()
+    }
 
     /**
      * Where the host last told the room it was. Aura's server does not echo a host's own commands back to it (`broadcast(out, a.id)`
@@ -471,6 +528,8 @@ class ListenTogetherSession(
             is ListenTogetherEvent.ClockReady -> _clockReadyCount.update { it + 1 }
 
             is ListenTogetherEvent.Disconnected -> {
+                // Row 2111: the late word of a socket this device let go of ([endAuraSocket]): no one is reconnecting it.
+                if (event.willRetry && client.isAuraRooms && client.roomTarget == null) return
                 // Row 744: a client that gave up holds no token any more; the persisted one goes too, or every app start replays it.
                 if (!event.willRetry) tokenStore?.clear()
                 _state.update {
@@ -556,16 +615,19 @@ class ListenTogetherSession(
                 }
             }
 
-            MessageTypes.JOIN_REJECTED ->
-                _state.update {
-                    it.copy(
-                        pendingJoinCode = null,
-                        error = (payload as? JoinRejectedPayload)?.reason?.ifBlank { null } ?: "The host declined",
-                    )
-                }
+            MessageTypes.JOIN_REJECTED -> {
+                // "rejected" is what Aura's server says when the host gave no reason.
+                val reason = (payload as? JoinRejectedPayload)?.reason?.takeUnless { it.isBlank() || it == "rejected" }
+                _state.update { it.copy(pendingJoinCode = null, error = reason ?: JOIN_DECLINED_ERROR) }
+                endAuraSocket()
+            }
 
             MessageTypes.JOIN_REQUEST -> {
                 val p = payload as? JoinRequestPayload ?: return
+                if (isBlocked(p.username)) {
+                    rejectJoin(p.userId)
+                    return
+                }
                 if (autoApproveJoins) {
                     approveJoin(p.userId)
                     return
@@ -608,9 +670,23 @@ class ListenTogetherSession(
             MessageTypes.HOST_CHANGED -> {
                 val p = payload as? HostChangedPayload ?: return
                 _state.update { s ->
-                    s.copy(
-                        isHost = p.newHostId == s.selfUserId,
-                        members = s.members.map { it.copy(isHost = it.userId == p.newHostId) },
+                    val next =
+                        s.copy(
+                            isHost = p.newHostId == s.selfUserId,
+                            members = s.members.map { it.copy(isHost = it.userId == p.newHostId) },
+                        )
+                    if (!s.isHost || next.isHost) return@update next
+                    // Row 2111: this device led until now, so the room is where IT put it; following the state from before it
+                    // hosted (or none) paused the music and loaded another song.
+                    val anchor = sentAnchor.get()
+                    next.copy(
+                        joinRequests = emptyList(),
+                        suggestions = emptyList(),
+                        currentTrack = sentTrack ?: s.currentTrack,
+                        queue = sentQueue.ifEmpty { s.queue },
+                        isPlaying = anchor?.playing ?: s.isPlaying,
+                        position = anchor?.position ?: s.position,
+                        lastActionServerTime = anchor?.serverTime ?: s.lastActionServerTime,
                     )
                 }
             }
@@ -622,6 +698,8 @@ class ListenTogetherSession(
                         connection = _state.value.connection,
                         error = (payload as? KickedPayload)?.reason ?: "Removed from the room",
                     )
+                forgetSentState()
+                endAuraSocket()
             }
 
             MessageTypes.BUFFER_WAIT -> {
@@ -721,6 +799,14 @@ class ListenTogetherSession(
                 }
             }
 
+            MessageTypes.SUGGESTION_APPROVED -> {
+                val p = payload as? SuggestionApprovedPayload ?: return
+                val track = p.trackInfo?.takeIf { it.id.isNotBlank() } ?: return
+                if (!_state.value.isHost || p.suggestionId == lastApprovedSuggestionId) return
+                lastApprovedSuggestionId = p.suggestionId
+                _approvedSuggestions.tryEmit(track)
+            }
+
             MessageTypes.ERROR -> {
                 val p = payload as? ErrorPayload ?: return
                 // `rate_limited` is about one message, not the session, and showing it would put an
@@ -736,6 +822,7 @@ class ListenTogetherSession(
                     _state.update {
                         it.copy(pendingJoinCode = null, error = p.message.ifBlank { p.code })
                     }
+                    if (!_state.value.inRoom) endAuraSocket()
                 }
             }
         }
@@ -747,9 +834,10 @@ class ListenTogetherSession(
      */
     private fun endRefusedResume(error: String) {
         resumePending = false
+        queuedRoomAction = null
         tokenStore?.clear()
         client.forgetSessionToken()
-        sentAnchor.set(null)
+        forgetSentState()
         val aura = client.isAuraRooms
         // Aura's rooms are one socket per room: this one leads nowhere now.
         if (aura) client.disconnect()
