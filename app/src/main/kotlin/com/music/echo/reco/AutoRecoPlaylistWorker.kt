@@ -320,7 +320,12 @@ class AutoRecoPlaylistWorker(
             resolved.clear()
             resolved += filled
         }
-        // Row 2161: only a list still below MIN_SONGS takes back songs he already knows.
+        // Row 2161: only a list still below MIN_SONGS takes back songs he already knows, those held back only by their language last.
+        if (resolved.size < MIN_SONGS) {
+            for ((meta, fit) in fitDropped.values) {
+                if (isHeard(meta) && SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) heard += meta
+            }
+        }
         if (resolved.size < MIN_SONGS) resolved += fill(resolved, heard, MIN_SONGS).drop(resolved.size)
         if (resolved.isEmpty()) return // Total failure — keep the last good playlist.
 

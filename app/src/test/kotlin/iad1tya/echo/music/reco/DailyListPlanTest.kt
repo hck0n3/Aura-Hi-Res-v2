@@ -47,6 +47,7 @@ class DailyListPlanTest {
         assertTrue(w.contains("if (isHeard(meta)) heard += meta else fresh += meta"))
         assertTrue(w.contains("resolved += fill(emptyList(), fresh, TARGET_SONGS)"))
         assertTrue(w.contains("if (resolved.size < MIN_SONGS) resolved += fill(resolved, heard, MIN_SONGS).drop(resolved.size)"))
+        assertTrue(w.contains("if (isHeard(meta) && SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) heard += meta"))
         assertTrue("«Menos de esto» goes last", w.contains("from.sortedBy { isSoft(it) }"))
     }
 

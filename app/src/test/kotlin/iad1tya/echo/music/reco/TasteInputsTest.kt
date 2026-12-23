@@ -89,7 +89,8 @@ class TasteInputsTest {
         }
         assertTrue(request.contains("it.softPenalty(m.id, m.artists.map { a -> a.id }, m.artists.map { a -> a.name })"))
         assertTrue(request.contains("ArtistTasteEdits.nameKey(it) in forgotten"))
-        assertTrue("«Conocido» keeps its rule (row 411)", request.contains("taste.isKnownArtist(it) || (focus != MusicRequestFocus.Familiar &&"))
+        assertTrue("the reason under a song stays true (row 2056)", request.contains("NoRepeatKey.normalizeArtist(it) in playedArtists &&"))
+        assertTrue("«Conocido» keeps its rule (row 411)", request.contains("taste.isKnownArtist(it) || (focus == MusicRequestFocus.Discover &&"))
         assertTrue(main("playlistimport/AiPlaylistGenerator.kt").contains("it.softPenalty(item.id, item.artists.map { a -> a.id }, names)"))
         assertTrue("a forgotten artist is not a discovery", weekly.contains("ArtistTasteEdits.nameKey(it) in forgotten"))
         for (src in listOf(weekly, main("reco/AutoRecoPlaylistWorker.kt"))) {
