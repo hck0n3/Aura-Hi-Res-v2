@@ -73,6 +73,9 @@ private const val SHEET_SUGGESTIONS = 20
 /** «Mezcla inteligente»: the most its online top-up may make the user wait (fresh review, 2026-12-04: «~4-5 s»). */
 private const val SMART_MIX_ONLINE_TIMEOUT_MS = 5_000L
 
+/** Row 2140: the most a suggestion or a mix waits for YouTube's «How this was made» notes, inside its own bound. */
+private const val AI_NOTES_WAIT_MS = 1_000L
+
 /** Row 996: the most the first open keeps the shimmer waiting for the online top-up (same bound as the smart mix's). */
 private const val FIRST_SUGGESTIONS_WAIT_MS = SMART_MIX_ONLINE_TIMEOUT_MS
 

@@ -126,6 +126,9 @@ object AiMusic {
 
     /** The songs being asked about now, so two callers never ask twice. Under its own lock. */
     private val asking = HashMap<String, Job>()
+
+    /** Answers not stored yet, shared so whoever waited for another caller's question sees its answer too. */
+    private val answered = java.util.concurrent.ConcurrentHashMap<String, Note>()
     private val mutex = Mutex()
     private val gate = Semaphore(PARALLEL)
     private var listed: Set<String>? = null
@@ -192,10 +195,9 @@ object AiMusic {
         val today = today()
         val ask = before.toAsk(tracks, today)
         if (ask.isEmpty()) return before
-        val answers = java.util.concurrent.ConcurrentHashMap<String, Note>()
         val jobs = synchronized(asking) {
             ask.map { t ->
-                asking[t.id] ?: scope.launch { ask(t, today, answers) }.also { job ->
+                asking[t.id] ?: scope.launch { ask(t, today) }.also { job ->
                     asking[t.id] = job
                     job.invokeOnCompletion { synchronized(asking) { asking.remove(t.id, job) } }
                 }
@@ -203,9 +205,9 @@ object AiMusic {
         }
         val all = scope.launch {
             jobs.joinAll()
-            store(context, answers)
+            store(context)
         }
-        if (withTimeoutOrNull(waitMs) { all.join() } == null) store(context, HashMap(answers))
+        if (withTimeoutOrNull(waitMs) { all.join() } == null) store(context)
         return knowledge(context)
     }
 
@@ -215,7 +217,7 @@ object AiMusic {
         scope.launch { runCatching { learn(app, tracks) } }
     }
 
-    private suspend fun ask(t: Track, today: Long, answers: MutableMap<String, Note>) = gate.withPermit {
+    private suspend fun ask(t: Track, today: Long) = gate.withPermit {
         if (System.currentTimeMillis() < pausedUntil) return@withPermit
         val ai = YouTube.madeWithAi(t.id).getOrNull()
         if (ai == null) {
@@ -225,15 +227,16 @@ object AiMusic {
             }
         } else {
             failures = 0
-            answers[t.id] = Note(ai, t.artists.firstOrNull()?.id, today)
+            answered[t.id] = Note(ai, t.artists.firstOrNull()?.id, today)
         }
     }
 
-    private suspend fun store(context: Context, answers: Map<String, Note>) = withContext(Dispatchers.IO) {
-        if (answers.isEmpty()) return@withContext
+    private suspend fun store(context: Context) = withContext(Dispatchers.IO) {
+        if (answered.isEmpty()) return@withContext
         mutex.withLock {
             val kept = notes ?: return@withLock
-            answers.forEach { (id, note) ->
+            answered.forEach { (id, note) ->
+                answered.remove(id, note)
                 kept.remove(id)
                 kept[id] = note
             }
