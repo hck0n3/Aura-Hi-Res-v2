@@ -146,7 +146,7 @@ fun AuraMusicRequestCard(
     val searching = state is MusicRequestUiState.Working
     // Owner 2026-12-22: the same request with another filter does not stop what is playing (the new list follows it).
     // Only while that request's list is still the queue: a song the user put on afterwards is paused as for any request.
-    // Row 2102 (owner 2026-12-23): with «Transición DJ» on, what plays goes on while it searches; the list comes in with the mix.
+    // Row 2200 (owner 2026-12-23): with «Transición DJ» on, what plays goes on while it searches; the list comes in with the mix.
     val keepCurrent = (state as? MusicRequestUiState.Working)?.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true ||
         (searching && playerConnection.service.newListMixesIn())
     LaunchedEffect(searching) {

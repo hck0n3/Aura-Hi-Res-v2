@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row 2102 (owner 2026-12-23: «cuando utilizo pedir música y la transición de DJ está activada y le doy Play en buscar me
+ * Registry row 2200 (owner 2026-12-23: «cuando utilizo pedir música y la transición de DJ está activada y le doy Play en buscar me
  * pausa la música; cuando esté la transición DJ nada la tiene que pausar hasta que haga la transición de lo que viene»). Pedir
  * música paused the song while it searched (row 471), so the list then came in over silence and the DJ mix (rows 1361, 1500)
  * had no song to mix out of. With the DJ transition on, the song goes on and the list comes in with the mix; with it off, row

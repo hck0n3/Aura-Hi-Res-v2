@@ -236,7 +236,7 @@ internal fun MusicService.playQueueManually(queue: Queue, playWhenReady: Boolean
 }
 
 /**
- * Row 2102 (owner 2026-12-23: «cuando esté la transición DJ nada la tiene que pausar hasta que haga la transición de lo que
+ * Row 2200 (owner 2026-12-23: «cuando esté la transición DJ nada la tiene que pausar hasta que haga la transición de lo que
  * viene, incluso en pedir música»): true when a new list started now would come in with the DJ transition ([playQueueManually]
  * mixes it over the song that sounds). A screen that waits for its list (Pedir música while it searches) then leaves the song
  * playing instead of pausing it. A running blend does not count against it (row 1593 ends it before the change).
