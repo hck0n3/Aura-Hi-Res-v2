@@ -159,6 +159,7 @@ import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.EnableLyricsThumbnailPlayPauseKey
+import iad1tya.echo.music.constants.ExportedFileUrisKey
 import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import iad1tya.echo.music.constants.ExportingSongIdsKey
@@ -233,8 +234,10 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.DeviceCapabilities
 import iad1tya.echo.music.utils.DeviceTier
+import iad1tya.echo.music.utils.exportedFileUriExists
 import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.isLocalMediaId
+import iad1tya.echo.music.utils.parseExportedFileUriMap
 import iad1tya.echo.music.utils.shareSong
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.needsOnlineBrowseResolution
@@ -834,17 +837,25 @@ private fun AuraPlayerShape(
     //  · closing the lyrics when video starts (Player.kt:907) — one surface at a time.
     val videoMode by playerConnection.videoMode.collectAsState()
     // Row 2120: where the song on screen comes from. Null while this player mirrors another device: its copy is not what plays.
+    // An export counts only while its file is there, the player's own rule (StreamResolution): a deleted one streams again.
+    val (exportedFileUris) = rememberPreference(ExportedFileUrisKey, "")
+    val exportedFileHere by produceState(false, mediaMetadata?.id, exportedFileUris) {
+        value = false
+        val uri = mediaMetadata?.id?.let { parseExportedFileUriMap(exportedFileUris)[it] } ?: return@produceState
+        value = withContext(Dispatchers.IO) { exportedFileUriExists(context, uri) }
+    }
     val playingSource = remember(
-        mediaMetadata?.id, remoteActive, videoMode, download?.state, videoCompanionDownload?.state, exportedSongIds, exportedVideoIds,
+        mediaMetadata?.id, remoteActive, castingReal, videoMode, download?.state, videoCompanionDownload?.state, exportedFileHere,
+        exportedVideoIds,
     ) {
         mediaMetadata?.id?.takeIf { !remoteActive }?.let { id ->
-            val exportedVideo = exportedVideoIds.split(',').any { it.trim() == id }
+            // Cast: the TV plays its own stream, not this device's copy.
             auraPlayingSource(
                 id = id,
                 videoMode = videoMode,
-                songOnDevice = download?.state == Download.STATE_COMPLETED || exportedVideo ||
-                    exportedSongIds.split(',').any { it.trim() == id },
-                videoOnDevice = videoCompanionDownload?.state == Download.STATE_COMPLETED || exportedVideo,
+                songOnDevice = !castingReal && (download?.state == Download.STATE_COMPLETED || exportedFileHere),
+                videoOnDevice = !castingReal && (videoCompanionDownload?.state == Download.STATE_COMPLETED ||
+                    exportedFileHere && exportedVideoIds.split(',').any { it.trim() == id }),
             )
         }
     }
@@ -1917,31 +1928,25 @@ private fun AuraPlayerShape(
                         RoomRole.GUEST -> "ESCUCHA COMPARTIDA"
                         else -> (if (sourceDoor != null) queueTitle else (mediaMetadata?.album?.title ?: queueTitle))?.takeIf { it.isNotBlank() }
                     }
-                    // Row 2120: the song's source on the same line, whole; the list's name gives way.
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (contextLine != null) {
-                            val openSource = {
-                                ActionLog.tap(ActionId.PLR_SOURCE_LIST)
-                                sourceDoor?.let { navController.navigateOnce(it) }
-                                state.collapseAfterNavigate()
-                            }
-                            AuraTechnicalText(
-                                text = contextLine,
-                                color = if (listenTogetherRole != RoomRole.NONE) AuraPalette.Violet
-                                else AuraPalette.OnGroundFaint,
-                                // No padding: the line keeps its size with or without the door (the header never moves under the cover).
-                                modifier = if (sourceDoor == null) Modifier.weight(1f, fill = false) else Modifier
-                                    .weight(1f, fill = false)
-                                    .tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))
-                                    .unstealableClick(openSource)
-                                    .clickable(role = Role.Button, onClick = openSource),
-                            )
+                    if (contextLine != null) {
+                        val openSource = {
+                            ActionLog.tap(ActionId.PLR_SOURCE_LIST)
+                            sourceDoor?.let { navController.navigateOnce(it) }
+                            state.collapseAfterNavigate()
                         }
-                        playingSource?.let { AuraPlayingSourceLine(it, AuraType.Technical, AuraPalette.OnGroundFaint) }
+                        AuraTechnicalText(
+                            text = contextLine,
+                            color = if (listenTogetherRole != RoomRole.NONE) AuraPalette.Violet
+                            else AuraPalette.OnGroundFaint,
+                            // No padding: the line keeps its size with or without the door (the header never moves under the cover).
+                            modifier = if (sourceDoor == null) Modifier else Modifier
+                                .tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))
+                                .unstealableClick(openSource)
+                                .clickable(role = Role.Button, onClick = openSource),
+                        )
                     }
+                    // Row 2120: the song's source, a line of its own so a list's name never loses its room (nor its tap) to it.
+                    playingSource?.let { AuraPlayingSourceLine(it, AuraType.Technical, AuraPalette.OnGroundFaint) }
                     // Row 537: above the cover — «Sonando en <dispositivo> · Continuar aquí». The timeline and the buttons below
                     // already control that device; this brings the playback to THIS one, from the same second.
                     remoteTarget?.let { remote ->
@@ -3458,9 +3463,14 @@ private fun AuraPlayerShape(
                 // three lines do not fit the strip: the caption gives way, never the name or the source.
                 val source = playingSource
                 if (fromLine != null || source != null) {
-                    val lineHeight = if (source != null) TidalPlayerMetrics.BottomTightLineHeight else TidalPlayerMetrics.BottomLineHeight
-                    val captionFits = fromLine == null || source == null ||
-                        with(LocalDensity.current) { lineHeight.toDp() } * 3 <= TidalPlayerMetrics.BottomTextRoom
+                    val density = LocalDensity.current
+                    val tightLine = with(density) { TidalPlayerMetrics.BottomTightLineHeight.toDp() }
+                    val captionFits = fromLine == null || source == null || tightLine * 3 <= TidalPlayerMetrics.BottomTextRoom
+                    // Two lines at the largest font sizes: both shrink to the strip's (or the pane header's) height, none is cut.
+                    val room = if (labelled) TidalPlayerMetrics.BottomTextRoom else TidalPlayerMetrics.Circle
+                    val fit = if (source == null) 1f else (room / (tightLine * 2)).coerceAtMost(1f)
+                    val textSize = TidalPlayerMetrics.BottomTextSize * fit
+                    val lineHeight = if (source == null) TidalPlayerMetrics.BottomLineHeight else TidalPlayerMetrics.BottomTightLineHeight * fit
                     val openFrom: () -> Unit = {
                         ActionLog.tap(ActionId.PLR_SOURCE_LIST)
                         fromDoor?.let { navController.navigateOnce(it) }
@@ -3476,7 +3486,7 @@ private fun AuraPlayerShape(
                             Text(
                                 text = stringResource(R.string.tv_playing_from),
                                 style = AuraType.RowSubtitle.copy(
-                                    fontSize = TidalPlayerMetrics.BottomTextSize,
+                                    fontSize = textSize,
                                     lineHeight = lineHeight,
                                 ),
                                 color = TidalPlayerMetrics.MutedInk,
@@ -3487,7 +3497,7 @@ private fun AuraPlayerShape(
                         if (fromLine != null) Text(
                             text = fromLine,
                             style = AuraType.RowSubtitle.copy(
-                                fontSize = TidalPlayerMetrics.BottomTextSize,
+                                fontSize = textSize,
                                 lineHeight = lineHeight,
                             ),
                             color = if (inRoom) AuraPalette.Violet else AuraPalette.OnGround,
@@ -3497,7 +3507,7 @@ private fun AuraPlayerShape(
                         if (source != null) {
                             AuraPlayingSourceLine(
                                 playing = source,
-                                style = AuraType.RowSubtitle.copy(fontSize = TidalPlayerMetrics.BottomTextSize, lineHeight = lineHeight),
+                                style = AuraType.RowSubtitle.copy(fontSize = textSize, lineHeight = lineHeight),
                                 color = TidalPlayerMetrics.MutedInk,
                             )
                         }

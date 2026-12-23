@@ -42,6 +42,8 @@ class PlayingSourceTest {
         val file = listOf("src/main/kotlin", "app/src/main/kotlin").map { File(it, "com/music/echo/ui/newui/AuraPlayer.kt") }.first { it.exists() }
         val player = file.readText()
         assertTrue(player.contains("mediaMetadata?.id?.takeIf { !remoteActive }?.let { id ->"))
+        assertTrue("an export whose file is gone streams", player.contains("exportedFileUriExists(context, uri)"))
+        assertTrue("Cast plays its own stream", player.contains("songOnDevice = !castingReal && ("))
         assertTrue("previous design and wide window", player.contains("playingSource?.let { AuraPlayingSourceLine("))
         val from = player.substringAfter("val newDesignFrom: @Composable").substringBefore("val newDesignHeader")
         assertTrue("new design, also without a list or album name", from.contains("if (fromLine != null || source != null) {"))

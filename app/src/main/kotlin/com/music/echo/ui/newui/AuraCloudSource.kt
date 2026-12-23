@@ -9,14 +9,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -86,6 +90,9 @@ internal fun AuraPlayingSourceLine(playing: AuraPlayingSource, style: TextStyle,
             BestSourcePolicy.Source.ONLINE -> R.string.source_badge_streaming
         },
     )
+    val downloaded = stringResource(R.string.filter_downloaded)
+    // Where «Descargado» does not fit whole (a narrow phone or pane), the download icon says it instead of a cut word.
+    var cut by remember(name, style, LocalConfiguration.current) { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -102,11 +109,19 @@ internal fun AuraPlayingSourceLine(playing: AuraPlayingSource, style: TextStyle,
             modifier = Modifier.size(12.dp),
         )
         Text(
-            text = if (playing.downloaded) "$name · ${stringResource(R.string.filter_downloaded)}" else name,
+            text = if (playing.downloaded && !cut) "$name · $downloaded" else name,
             style = style,
             color = color,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
+            onTextLayout = { if (playing.downloaded && it.hasVisualOverflow) cut = true },
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (playing.downloaded && cut) Icon(
+            imageVector = AuraIcons.Download,
+            contentDescription = downloaded,
+            tint = color,
+            modifier = Modifier.size(12.dp),
         )
     }
 }
