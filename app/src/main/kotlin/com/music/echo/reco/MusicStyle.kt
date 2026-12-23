@@ -285,7 +285,7 @@ object MusicStyle {
         Style("doowop", FAMILY_RNB, listOf("doo wop", "doowop"), "doo wop"),
         Style("lounge", FAMILY_CHILL, listOf("easy listening", "musica lounge", "musica de ascensor"), "lounge music",
             requestWords = listOf("lounge")),
-        // ── Row 2180 (owner 2026-12-23: «tiene que detectar todos los géneros») ──────────────────────
+        // ── Row 2190 (owner 2026-12-23: «tiene que detectar todos los géneros») ──────────────────────
         Style("turca", FAMILY_WORLD, listOf("musica turca", "turkish pop", "turkish music", "arabesk", "anatolian rock", "pop turco"),
             "turkish pop", feminine = true),
         Style("griega", FAMILY_WORLD, listOf("musica griega", "greek music", "greek pop", "rebetiko", "rembetiko"),
@@ -312,7 +312,7 @@ object MusicStyle {
     )
 
     /**
-     * Row 2180 (owner 2026-12-23: «tiene que detectar todos los géneros»): sub-genres a request may name that were still taken for a song
+     * Row 2190 (owner 2026-12-23: «tiene que detectar todos los géneros»): sub-genres a request may name that were still taken for a song
      * or an artist. Like [Style.variants]: only a request reads them, and the list that answers has to name them.
      */
     private val MORE_VARIANTS: Map<String, List<String>> = mapOf(
@@ -321,9 +321,10 @@ object MusicStyle {
         "reggaeton" to listOf("cubaton", "reparto cubano", "turreo", "malianteo"),
         "rap" to listOf("crunk", "horrorcore", "hyphy", "nerdcore", "turntablism"),
         "merengue" to listOf("merenhouse", "merenrap", "pambiche"),
-        "folklore" to listOf("nueva cancion", "musica criolla", "musica jibara", "guarania", "malambo", "carnavalito", "yaravi", "vals"),
+        "folklore" to listOf("nueva cancion latinoamericana", "nueva cancion chilena", "musica criolla", "musica jibara", "guarania", "malambo",
+            "carnavalito", "yaravi", "vals criollo", "vals peruano", "valses criollos", "valses peruanos"),
         "trova" to listOf("cancion de autor", "cancion protesta", "musica protesta"),
-        "flamenco" to listOf("sevillana", "fandangos", "buleria", "rumbas flamencas", "siguiriyas"),
+        "flamenco" to listOf("fandangos", "buleria", "rumbas flamencas", "siguiriyas"),
         "punta" to listOf("musica punta", "punta hondurena", "punta rock"),
         "blues" to listOf("boogie woogie"),
         "rock" to listOf("surf music", "skiffle", "merseybeat", "british invasion"),
@@ -337,10 +338,10 @@ object MusicStyle {
         "trance" to listOf("goa trance", "psybient"),
         "edm" to listOf("rave", "electroclash", "electropunk", "nightcore", "tribal guarachero", "guarachero", "footwork", "miami bass"),
         "dnb" to listOf("neurofunk", "breakcore", "liquid funk"),
-        "hardstyle" to listOf("jumpstyle", "speedcore", "makina"),
+        "hardstyle" to listOf("jumpstyle", "speedcore", "musica makina"),
         "ambient" to listOf("balearic", "chillstep", "drone music", "space music"),
         "disco" to listOf("hi nrg"),
-        "classical" to listOf("oratorio", "minimalismo", "neoclasica", "neoclassical", "musica de ballet", "valses", "vals vienes",
+        "classical" to listOf("oratorio", "minimalismo", "neoclasica", "neoclassical", "musica de ballet", "vals vienes", "valses vieneses",
             "cuarteto de cuerdas", "string quartet"),
         "opera" to listOf("opereta", "operetta"),
         "country" to listOf("zydeco", "cajun"),
@@ -353,7 +354,7 @@ object MusicStyle {
         "arabe" to listOf("nasheed", "nasheeds", "anasheed", "shaabi", "mahraganat"),
         "india" to listOf("bhajan", "bhajans", "kirtan", "carnatic", "hindustani", "tollywood", "kollywood", "ragas"),
         "samba" to listOf("maracatu", "lundu", "partido alto"),
-        "forro" to listOf("tecnobrega", "carimbo", "lambada"),
+        "forro" to listOf("tecnobrega", "carimbo", "musica lambada"),
     )
 
     private val REQUEST_EXTRAS: Map<String, Pair<List<String>, List<String>>> = mapOf(
@@ -693,7 +694,8 @@ object MusicStyle {
         }
         for (s in ALL) {
             val own = (s.words + s.requestWords).distinct()
-            s.variants.forEach { add(it) }
+            // Row 2190: of the ones added for «every genre», only those of one word («electro corridos» must not make «electro» one).
+            s.variants.filterNot { ' ' in it && it in MORE_VARIANTS[s.id].orEmpty() }.forEach { add(it) }
             own.filter { it in SUBSTYLE_NAMES }.forEach { add(it) }
             for (p in own) {
                 val base = own.filter { q -> q != p && wholeWordsIn(q, p) }.maxByOrNull { it.length } ?: continue
@@ -711,11 +713,15 @@ object MusicStyle {
 
     private val NOTHING = GenreInfo(null, null)
 
-    /** Row 2180: names a store also files by moment or mood, not by style. */
+    /** Row 2190: names a store also files by moment or mood, not by style. */
     private val GENRE_NAMES_TOO_BROAD = setOf("pop", "balada", "soundtrack", "musical", WORSHIP)
 
-    /** Row 2180: names whose artists the wider style's queue plays too (new wave in a rock queue): only their family is said. */
-    private val GENRE_NAMES_FAMILY_ONLY = setOf("emo", "postpunk", "shoegaze", "psych", "prog", "indie", "edm", "motown", "swing")
+    /** Row 2190: names whose artists the wider style's queue plays too (new wave in a rock queue): only their family is said. */
+    private val GENRE_NAMES_FAMILY_ONLY = setOf("emo", "postpunk", "shoegaze", "psych", "prog", "indie", "edm", "motown", "swing",
+        "grupera", "tejano", "ambient", "triphop", "doowop", "calypso", "garage", "synthwave")
+
+    /** Row 2190: names whose artists live in a queue of another family («Phonk» in a trap one), and «New Wave», which a pop one plays. */
+    private val GENRE_NAMES_BETWEEN = setOf("phonk", "hyperpop", "kizomba")
 
     fun fromGenre(genre: String?): GenreInfo {
         if (genre.isNullOrBlank()) return NOTHING
@@ -733,7 +739,7 @@ object MusicStyle {
             has("salsa") -> style("salsa")
             has("tropical") -> GenreInfo(null, FAMILY_TROPICAL)
             has("reggaeton", "regueton") -> style("reggaeton")
-            // Row 2180: before «funk», which is another music.
+            // Row 2190: before «funk», which is another music.
             has("baile funk", "funk carioca", "funk brasileiro") -> style("funkbr")
             has("trap") -> style("trap")
             has("dembow") -> style("dembow")
@@ -787,11 +793,12 @@ object MusicStyle {
             has("mpb") -> GenreInfo(null, FAMILY_BRAZIL)
             has("afrobeats", "afrobeat", "afropop", "afro pop", "amapiano") -> style("afrobeats")
             has("lofi", "lo fi") -> style("lofi")
-            // Row 2180 (owner 2026-12-23: «tiene que detectar todos los géneros»): a genre whose name is a style's own word («Tejano»,
-            // «Phonk», «Soca», «Kizomba») said nothing, and being known it could not be learned either ([learnedFromGenre]).
+            has("new wave") -> NOTHING
+            // Row 2190 (owner 2026-12-23: «tiene que detectar todos los géneros»): a genre whose name is a style's own word («Champeta»,
+            // «Turkish Pop», «Dangdut») said nothing, and being known it could not be learned either ([learnedFromGenre]).
             // "Pop", "Pop Latino", "Latin", "World", "Singer/Songwriter", "Soundtrack"…: too broad to judge.
             else -> when (val named = fromText(genre)) {
-                null, in GENRE_NAMES_TOO_BROAD -> NOTHING
+                null, in GENRE_NAMES_TOO_BROAD, in GENRE_NAMES_BETWEEN -> NOTHING
                 in GENRE_NAMES_FAMILY_ONLY -> GenreInfo(null, familyOf(named))
                 else -> style(named)
             }
