@@ -45,8 +45,9 @@ object GenreCache {
      */
     private val itunesBudget = RequestBudget(limit = MAX_BATCH, windowMs = 60_000L)
 
-    /** Row 2134: the few more iTunes takes a minute, kept for the unknown singers a Christian search brings (see [enrich]'s `reserved`). */
-    private val reservedBudget = RequestBudget(limit = 5, windowMs = 60_000L)
+    /** Row 2134: the few more iTunes takes a minute, on top of [itunesBudget] (19 in all, under iTunes' ~20), kept
+     * for the unknown singers a Christian search brings (see [enrich]'s `reserved`). */
+    private val reservedBudget = RequestBudget(limit = 4, windowMs = 60_000L)
 
     /**
      * Artists whose genre fetch FAILED this process (exception / non-2xx / garbage body). Deliberately

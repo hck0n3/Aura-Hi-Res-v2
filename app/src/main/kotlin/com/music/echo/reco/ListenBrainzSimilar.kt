@@ -122,7 +122,7 @@ object ListenBrainzSimilar {
     /**
      * Row 2134 (owner 2026-12-23, Marcos Witt → rancheras): mark of a style too few listeners named next to what the artist mostly is
      * ([isWeakStyle]); [UNCHECKED] marks one stored before that was looked at, which is asked again; [RECHECK] one of an artist
-     * nothing calls Christian, which still counts until it is asked again (when a queue starts from that artist).
+     * nothing calls Christian, which still counts until it is asked again.
      */
     private const val WEAK = "?"
     private const val UNCHECKED = "??"
@@ -272,6 +272,8 @@ object ListenBrainzSimilar {
                     DeezerRelated.key(it) !in failedThisSession
             }
             .distinctBy { DeezerRelated.key(it) }
+            // Row 2134: never asked goes before asked again.
+            .sortedBy { if (styles.contains(DeezerRelated.key(it))) 1 else 0 }
     }
 
     /** One artist search on MusicBrainz, its body when it is a result page; null when it failed. A «busy» answer gets one more try. */
