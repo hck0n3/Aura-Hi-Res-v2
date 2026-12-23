@@ -6,8 +6,8 @@ Only ids, never names: many AI projects take the name of a real artist. An id go
     name (the channel Soul Over AI writes down is often not the one YouTube Music credits), with a small audience, or
   - mankidev's crawler lists the channel AND Spotify AI Blocker lists the same, distinctive name, or
   - mankidev's crawler read in the channel's own description that its music is made with AI, or
-  - YouTube's own «How this was made» note is on most of the songs or videos of its page (--measure: the artists of what people ask
-    Aura for, and those YouTube shows beside the AI ones). What was measured stays in scripts/ai_artists_measured.txt, since every search answers something else.
+  - YouTube's own «How this was made» note is on most of the songs of its page, or on nearly all its videos when YouTube also shows it
+    among AI artists (--measure: the artists of what people ask Aura for, and those shown beside the AI ones). What was measured stays in scripts/ai_artists_measured.txt, since every search answers something else.
 What only the crawler's score says stays out: real artists who release many singles score high.
 
 Sources and licences: THIRD-PARTY-NOTICES.md. Usage: python3 scripts/update_ai_artists.py [--measure]
@@ -125,6 +125,8 @@ MORE = (
     "sad songs, chill, jazz cafe, celtic, epic music, phonk, salmos cantados, musica catolica, musica para trabajar, country en español, country cristiano en español, sierreño cristiano, rancheras de fe"
 ).split(", ")
 MAX_ARTISTS = 20_000
+# The first services that sing a whole song (Suno v3, Udio) opened to everyone in 2024.
+FIRST_AI_YEAR = 2024
 
 
 def innertube(host, endpoint, body, client=("WEB_REMIX", "1.20260213.01.00"), fields=None):
@@ -186,9 +188,9 @@ def asked(query):
 
 
 def page(artist):
-    """The songs and the videos of an artist's own page, and the artists YouTube shows beside it."""
+    """The songs and the videos of an artist's own page, the artists YouTube shows beside it, and the years of its releases."""
     answer = music("browse", browseId=artist)
-    videos, similar = [], []
+    videos, similar, years = [], [], []
     for card in rows(json.loads(answer), "musicTwoRowItemRenderer"):
         target = card.get("navigationEndpoint", {})
         browse = target.get("browseEndpoint", {}).get("browseId", "")
@@ -196,19 +198,35 @@ def page(artist):
             videos.append(target["watchEndpoint"]["videoId"])
         elif CHANNEL.fullmatch(browse):
             similar.append(browse)
-    return [v for v, _ in songs(answer)], videos, similar
+        elif browse.startswith("MPRE"):
+            subtitle = "".join(r.get("text", "") for r in card.get("subtitle", {}).get("runs", []))
+            years += [int(y) for y in re.findall(r"\b(?:19|20)\d\d\b", subtitle)]
+    # A guest singer's page opens with songs of someone else.
+    return [v for v, main_artist in songs(answer) if main_artist == artist], videos, similar, years
 
 
-def judge(song_notes, video_notes):
-    """Whether YouTube's notes on an artist's own page make it an AI artist. Measured 2026-12-23 over 1,093 artists: a human one with
-    AI clips has the note on 4 of 10 videos at most, and on none of the songs."""
-    song_marks, video_marks = sum(map(bool, song_notes)), sum(map(bool, video_notes))
-    return (song_marks >= 3 and song_marks >= 0.6 * len(song_notes)) or (video_marks >= 7 and video_marks >= 0.75 * len(video_notes))
+def sings_ai(song_notes):
+    """YouTube's note is on most of the songs of its own page."""
+    marks = sum(map(bool, song_notes))
+    return marks >= 3 and marks >= 0.6 * len(song_notes)
 
 
-def measure():
+def shows_ai(video_notes, years):
+    """The note is on nearly all its videos and it released nothing before AI could sing. A human artist with AI clips can look like
+    this (Lumipa Mc does, but for its songs of 2020), so it is only a suspicion: see [beside_ai]."""
+    marks = sum(map(bool, video_notes))
+    return marks >= 7 and marks >= 0.75 * len(video_notes) and bool(years) and min(years) >= FIRST_AI_YEAR
+
+
+def beside_ai(similar, ai):
+    """YouTube shows it among AI artists: half or more of those beside it are."""
+    return len(similar) >= 4 and 2 * sum(a in ai for a in similar) >= len(similar)
+
+
+def measure(known=frozenset()):
+    """The AI artists of what people ask for; [known]: those the public lists already name."""
     queries = STYLES + [f"{s} cristiano" for s in STYLES] + MORE
-    notes, seen, ai = {}, set(), set()
+    notes, pages, ai, suspected = {}, {}, set(), set()
     with ThreadPoolExecutor(8) as pool:
         found = list(dict.fromkeys(a for answer in pool.map(asked, queries) for _, a in answer))
     print(f"{len(queries)} searches: {len(found)} artists", flush=True)
@@ -216,18 +234,24 @@ def measure():
         def ask(videos):
             videos = [v for v in dict.fromkeys(videos) if notes.get(v) is None]
             notes.update(zip(videos, pool.map(marked, videos)))
+
+        def noted(videos):
+            return [notes.get(v) for v in videos]
         # The artists YouTube shows beside an AI artist are mostly AI too: they are looked at in the next round.
-        while found and len(seen) < MAX_ARTISTS:
-            seen.update(found)
-            pages = dict(zip(found, pool.map(page, found)))
-            ask(v for s, videos, _ in pages.values() for v in s[:2] + videos[:3])
-            suspects = [a for a, (s, videos, _) in pages.items() if any(notes.get(v) for v in s + videos)]
-            ask(v for a in suspects for v in pages[a][0] + pages[a][1])
-            new = {a for a in suspects if judge([notes.get(v) for v in pages[a][0]], [notes.get(v) for v in pages[a][1]])}
+        while found and len(pages) < MAX_ARTISTS:
+            pages.update(zip(found, pool.map(page, found)))
+            ask(v for a in found for v in pages[a][0][:2] + pages[a][1][:3])
+            marks = [a for a in found if any(noted(pages[a][0] + pages[a][1]))]
+            ask(v for a in marks for v in pages[a][0] + pages[a][1])
+            new = {a for a in marks if sings_ai(noted(pages[a][0]))}
+            unsure = {a for a in marks if a not in new and shows_ai(noted(pages[a][1]), pages[a][3])}
             ai |= new
-            print(f"{len(found)} looked at, {len(suspects)} with a mark, {len(new)} AI artists", flush=True)
-            found = [a for a in dict.fromkeys(r for a in new for r in pages[a][2]) if a not in seen]
-    return ai
+            suspected |= unsure
+            print(f"{len(found)} looked at, {len(marks)} with a mark, {len(new)} AI artists, {len(unsure)} suspected", flush=True)
+            found = [a for a in dict.fromkeys(r for a in new | unsure for r in pages[a][2]) if a not in pages]
+    proven = {a for a in suspected if beside_ai(pages[a][2], ai | known)}
+    print(f"{len(proven)} of {len(suspected)} suspected are shown among AI artists", flush=True)
+    return ai | proven
 
 
 def fetch(url):
@@ -247,7 +271,7 @@ def main():
         ids |= {i for i in pool.map(music_artist, names) if i}
     measured = set(MEASURED.read_text(encoding="utf-8").split()) if MEASURED.exists() else set()
     if "--measure" in sys.argv:
-        measured |= measure()
+        measured |= measure(frozenset(ids))
         MEASURED.write_text("\n".join(sorted(measured)) + "\n", encoding="utf-8")
     ids |= measured
     ids = sorted(ids)

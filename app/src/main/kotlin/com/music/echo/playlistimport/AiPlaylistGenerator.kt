@@ -1199,8 +1199,6 @@ object AiPlaylistGenerator {
         val aiLeftOut = ArrayList<SongItem>()
         fun absorb(items: List<SongItem>) {
             val before = pool.size
-            val judge = !aiWanted && effectiveSolo == null
-            val known = iad1tya.echo.music.reco.AiMusic.current()
             for (item in items) {
                 if (pool.size >= POOL_TARGET) break
                 val titleKey = dedupKey(item.title, item.artists.firstOrNull()?.name)
@@ -1209,10 +1207,10 @@ object AiPlaylistGenerator {
                     soloPrimaryMatch(item.artists.map { it.name }, effectiveSolo) &&
                     soloIdMatch(item.artists.map { it.name to it.id }, effectiveSolo, effectiveSoloId)
                 ) {
-                    if (judge && known.isAi(iad1tya.echo.music.reco.AiMusic.track(item))) aiLeftOut += item else pool += item
+                    pool += item
                 }
             }
-            if (context != null && judge && pool.size > before) {
+            if (context != null && !aiWanted && effectiveSolo == null && pool.size > before) {
                 iad1tya.echo.music.reco.AiMusic.prefetch(context, pool.drop(before).map { iad1tya.echo.music.reco.AiMusic.track(it) })
             }
         }
@@ -1226,6 +1224,8 @@ object AiPlaylistGenerator {
             aiLeftOut += pool.filter { it.id !in kept }
             pool.retainAll { it.id in kept }
         }
+        // Past the steps' deadline a source is only worth its time when nothing at all was found: AI songs still beat an empty answer.
+        fun nothingFound(): Boolean = pool.isEmpty() && aiLeftOut.isEmpty()
         var aiWaitLeft = AI_NOTES_STEPS_WAIT_MS
         suspend fun dropAiBetweenSteps() {
             val from = System.currentTimeMillis()
@@ -1637,7 +1637,7 @@ object AiPlaylistGenerator {
 
         dropAiBetweenSteps()
         // Peldaño 3 — canciones sueltas del buscador (siempre, si todavía no hay nada).
-        if (query.isNotBlank() && pool.size < POOL_TARGET && (inBudget() || pool.isEmpty()) && !(newestOnly && pool.isNotEmpty())) {
+        if (query.isNotBlank() && pool.size < POOL_TARGET && (inBudget() || nothingFound()) && !(newestOnly && pool.isNotEmpty())) {
             (songSearchCache ?: YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
                 ?.items?.filterIsInstance<SongItem>())?.let { absorb(christianOnly(it)) }
         }
@@ -1655,14 +1655,14 @@ object AiPlaylistGenerator {
         dropAiBetweenSteps()
         val videosAllowed = query.isNotBlank() &&
             (if (parsed.preferPlaylists || themeRequest) pool.isEmpty() else pool.size < target) &&
-            (inBudget() || pool.isEmpty()) && !(newestOnly && pool.isNotEmpty())
+            (inBudget() || nothingFound()) && !(newestOnly && pool.isNotEmpty())
         if (videosAllowed) {
             YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
                 ?.items?.filterIsInstance<SongItem>()?.let { absorb(christianOnly(it)) }
         }
         // Fila 493: pidió un subgénero o un país y nada de lo anterior lo encontró: el estilo a secas es mejor que nada.
         if (styleListsAllowed && qualifiers.isNotEmpty() && pool.size < MusicRequestStyleGate.MIN_RESULT &&
-            (inBudget() || pool.isEmpty())
+            (inBudget() || nothingFound())
         ) {
             styleLists(emptyList(), force = true)
         }
@@ -1674,7 +1674,7 @@ object AiPlaylistGenerator {
             }
         }
         // Red de seguridad: si la consulta construida no dio nada, se prueba su petición TAL CUAL.
-        if (pool.isEmpty() && query != prompt.trim().take(80) && !onlyLike) {
+        if (pool.isEmpty() && (inBudget() || nothingFound()) && query != prompt.trim().take(80) && !onlyLike) {
             YouTube.search(prompt.trim().take(80), YouTube.SearchFilter.FILTER_SONG).getOrNull()
                 ?.items?.filterIsInstance<SongItem>()?.let { absorb(christianOnly(it)) }
         }
@@ -1714,6 +1714,11 @@ object AiPlaylistGenerator {
         )
         // Row 2140: the last answers are waited for inside the same GATE_WAIT_MS as the genres below: the search has no time to spare.
         val gateAt = System.nanoTime()
+        // Only when no source brought a single song made by people. Before the checks below, which still hold for them.
+        fun onlyAiWasFound() {
+            if (pool.isEmpty() && pinned == null) pool.addAll(aiLeftOut)
+        }
+        onlyAiWasFound()
         // Row 1000: the ids kept only as filler (style or faith not confirmed); they go after the confirmed ones.
         val unconfirmed = HashSet<String>()
         // Fila 361 — LA COMPROBACIÓN POR CANCIÓN ([MusicRequestStyleGate]): estilo, idioma, exclusiones y artista
@@ -1731,8 +1736,7 @@ object AiPlaylistGenerator {
                 if (intent.checkable) GATE_WAIT_MS else GATE_WAIT_MS / 2,
             )
             dropAi((GATE_WAIT_MS - (System.nanoTime() - gateAt) / 1_000_000L).coerceIn(0L, AI_NOTES_WAIT_MS))
-            // Only when no source brought a single song made by people.
-            if (pool.isEmpty() && pinned == null) pool.addAll(aiLeftOut)
+            onlyAiWasFound()
             val outcome = MusicRequestStyleGate.judgeWithFallback(
                 intent,
                 pool.map { item ->
@@ -1824,8 +1828,8 @@ object AiPlaylistGenerator {
             pool.clear()
             pool.addAll(byYear)
         }
-        // Row 2210: a song YouTube said nothing about yet goes after those it answered for.
-        if (!aiWanted && effectiveSolo == null && !newestFirst) {
+        // Row 2210: a song YouTube said nothing about yet goes after those it answered for (where the years do not set the order).
+        if (!aiWanted && effectiveSolo == null && !newestFirst && eraRange == null) {
             val known = iad1tya.echo.music.reco.AiMusic.current()
             pool.sortBy { if (known.isAnswered(iad1tya.echo.music.reco.AiMusic.track(it))) 0 else 1 }
         }

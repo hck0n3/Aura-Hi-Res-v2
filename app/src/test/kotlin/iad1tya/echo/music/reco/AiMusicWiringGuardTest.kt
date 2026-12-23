@@ -62,7 +62,6 @@ class AiMusicWiringGuardTest {
         val search = request.substringAfter("private suspend fun searchFallbackPlaylist(").substringBefore("private data class SearchOutcome(")
         val absorb = search.substringAfter("fun absorb(items: List<SongItem>) {").substringBefore("suspend fun dropAi(")
         assertTrue(absorb.contains("AiMusic.prefetch(context, pool.drop(before)"))
-        assertTrue(absorb.contains("aiLeftOut += item else pool += item"))
         // before each source that only runs while there is room
         assertEquals(5, Regex("(?<!fun )dropAiBetweenSteps\\(\\)").findAll(search).count())
         assertTrue(search.contains("if (pool.size >= POOL_TARGET) dropAiBetweenSteps()"))
@@ -70,6 +69,12 @@ class AiMusicWiringGuardTest {
         val last = search.indexOf("dropAi((GATE_WAIT_MS")
         assertTrue(last in 0 until search.indexOf("MusicRequestStyleGate.judgeWithFallback("))
         assertTrue("AI only when nothing else was found", search.contains("if (pool.isEmpty() && pinned == null) pool.addAll(aiLeftOut)"))
+        // once before the checks, which an empty pool skips, and once after the last answers
+        val refills = Regex("(?<!fun )onlyAiWasFound\\(\\)").findAll(search).map { it.range.first }.toList()
+        assertEquals(2, refills.size)
+        assertTrue(refills[0] < search.indexOf("if (context != null && pool.isNotEmpty()) {"))
+        assertTrue(refills[1] in last until search.indexOf("MusicRequestStyleGate.judgeWithFallback("))
+        assertTrue("the years keep their order", search.contains("effectiveSolo == null && !newestFirst && eraRange == null) {"))
         val order = search.indexOf("pool.sortBy { if (known.isAnswered(")
         assertTrue(order in last until search.indexOf("MusicRequestRanking.pick("))
     }
@@ -122,7 +127,8 @@ class AiMusicWiringGuardTest {
             "UC_zVnftCD71IsO3KXIgFjrg", "UCunkbnUPDH-fv3Izv-_TBIw",
         )
         assertEquals(emptyList<String>(), withAiClips.filter { it in ids })
-        // registro37: the artist of most of «country cristiano en español», whose songs carry no note (15 of its 19 videos do)
+        assertFalse("Lumipa Mc: AI clips over his own songs, since 2020", "UCdeJDSaEOLiTwvk2YG3kpVA" in ids)
+        // registro37: the artist of most of «country cristiano en español», whose songs carry no note (15 of its 19 videos do, and YouTube shows it among AI artists)
         assertTrue("UCyxSBq4dOhqhZs-N5DDkfcQ" in ids)
         // and the known AI acts are there
         for (ai in listOf("UCi5lJ9LflY1Pn05ArHyQxEA", "UCTH2Iy0erLYQSPRILNaG2sg", "UCg7vw1Vm0kn1PHI8SXpac1A")) assertTrue(ai, ai in ids)
