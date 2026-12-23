@@ -239,6 +239,10 @@ class HomeViewModel @Inject constructor(
     // shelf by how much you'd actually like each candidate — instead of the old plain .shuffled().
     @Volatile
     private var tasteProfile: iad1tya.echo.music.reco.TasteProfile? = null
+        set(value) {
+            field = value
+            if (value != null) iad1tya.echo.music.reco.TasteProfile.home = value // Row 2182
+        }
 
     // Row 1677 (owner 2026-12-18, «Gusto según dónde escuchas»): the lean of the kind of output playing now, read with the taste.
     @Volatile
@@ -318,7 +322,7 @@ class HomeViewModel @Inject constructor(
             // buildProfile is CPU-bound (genre/lane scans over events + library) — run it on Default (not the
             // IO dispatcher this is called on) to free IO threads, matching MusicService.tasteProfile().
             tasteProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes, tasteEdits = tasteEdits)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs, softLikes = softLikes, tasteEdits = tasteEdits).forHome()
             }
             routeBias = runCatching { iad1tya.echo.music.reco.RouteTaste.biasNow(context, genres) }.getOrNull()
         }
@@ -1655,6 +1659,12 @@ class HomeViewModel @Inject constructor(
     }
 
     
+    /** Row 2181: best fit first, «Menos de esto» taken off; [this] order breaks ties, and is kept while there is no taste yet. */
+    private fun <T> List<T>.bestFitFirst(score: (iad1tya.echo.music.reco.TasteProfile, T) -> Double): List<T> {
+        val p = tasteProfile ?: return this
+        return map { it to score(p, it) }.sortedByDescending { it.second }.map { it.first }
+    }
+
     private suspend fun loadSimilarRecommendations() {
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
@@ -1671,7 +1681,12 @@ class HomeViewModel @Inject constructor(
             val pinned = pinnedBookmarkArtistIds
             val artistOrdered = (
                 artistPool.filter { it.id in pinned } +
-                    artistPool.filter { it.id !in pinned }.shuffled()
+                    iad1tya.echo.music.reco.RecoTasteSeeds.similarSeeds(
+                        artistPool.filter { it.id !in pinned }.bestFitFirst { p, a ->
+                            p.learnedArtistWeight(a.id, a.artist.name) - p.softPenalty(null, listOf(a.id), listOf(a.artist.name))
+                        },
+                        count = 6, idOf = { it.id }, artistOf = { it.id },
+                    )
                 ).take(6)
             val artistDeferreds = artistOrdered
                 .map { artist ->
@@ -1698,10 +1713,12 @@ class HomeViewModel @Inject constructor(
             // reflect the music they actually love, not just recent plays.
             val playedSongs = database.mostPlayedSongs(fromTimeStamp, limit = 15).first().filter { it.album != null }
             val likedSongs = database.likedSongsByCreateDateAsc().first()
-            val songDeferreds = (playedSongs + likedSongs)
+            val songSeeds = (playedSongs + likedSongs.shuffled())
                 .filter { it.isYouTubeSeedable() }
                 .distinctBy { it.id }
-                .shuffled().take(5)
+                .bestFitFirst { p, s -> p.score(s) - p.softPenalty(s.id, s.artists.map { it.id }, s.artists.map { it.name }) }
+            val songDeferreds = iad1tya.echo.music.reco.RecoTasteSeeds
+                .similarSeeds(songSeeds, count = 5, idOf = { it.id }, artistOf = { it.artists.firstOrNull()?.id })
                 .map { song ->
                     async(Dispatchers.IO) {
                         // Row 1205 (review 1): one read per seed and session, under the shared cap of RelatedPageCache.
@@ -1725,10 +1742,14 @@ class HomeViewModel @Inject constructor(
             // recommendations also reflect albums they explicitly saved.
             val playedAlbums = database.mostPlayedAlbums(fromTimeStamp, limit = 10).first()
             val likedAlbums = database.albumsLikedByCreateDateAsc().first()
-            val albumDeferreds = (playedAlbums + likedAlbums)
+            val albumSeeds = (playedAlbums + likedAlbums.shuffled())
                 .filter { it.album.thumbnailUrl != null && it.isYouTubeSeedable() }
                 .distinctBy { it.id }
-                .shuffled().take(3)
+                .bestFitFirst { p, a ->
+                    p.scoreNames(a.artists.map { it.name }, a.album.title) - p.softPenalty(null, a.artists.map { it.id }, a.artists.map { it.name })
+                }
+            val albumDeferreds = iad1tya.echo.music.reco.RecoTasteSeeds
+                .similarSeeds(albumSeeds, count = 3, idOf = { it.id }, artistOf = { it.artists.firstOrNull()?.id })
                 .map { album ->
                     async(Dispatchers.IO) {
                         val items = mutableListOf<YTItem>()

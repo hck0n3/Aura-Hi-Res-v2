@@ -386,7 +386,18 @@ class TasteProfile internal constructor(
      * `dislikedArtistNames` en [AffinityEngine.buildProfile].
      */
     private val dislikedArtistNames: Set<String> = emptySet(),
+    /** Row 2180: [score] and [scoreNames] read an artist with [artistShare]; only Inicio's copy ([forHome]) does. */
+    private val easeTopArtist: Boolean = false,
 ) {
+    /**
+     * Row 2180: the same taste as Inicio ranks with it, where the most-heard artist no longer hides the others. The queue, «Pedir
+     * música» and «Mi gusto» keep the plain one.
+     */
+    fun forHome(): TasteProfile = TasteProfile(
+        artistWeightById, artistWeightByName, laneWeight, genreWeight, artistGenres, disliked, maxArtistWeight, maxGenreWeight,
+        dislikedArtistNames, easeTopArtist = true,
+    )
+
     /** Score a locally-known song (best signal: we have its real artist ids). */
     fun score(song: Song): Double {
         val e = song.song
@@ -398,7 +409,7 @@ class TasteProfile internal constructor(
         val raw = song.artists.maxOfOrNull {
             artistWeightById[it.id] ?: artistWeightByName[it.name.lowercase()] ?: 0.0
         } ?: 0.0
-        var s = norm(raw)
+        var s = artistTerm(raw)
         s += genreScore(names)
         if (laneFits(e.title, names.joinToString(" "))) s += LANE_BONUS
         if (e.liked) s += LIKE_BONUS
@@ -413,7 +424,7 @@ class TasteProfile internal constructor(
             artistNames.any { it.trim().lowercase() in dislikedArtistNames }
         ) return AVOID
         val raw = artistNames.maxOfOrNull { artistWeightByName[it.lowercase()] ?: 0.0 } ?: 0.0
-        var s = norm(raw)
+        var s = artistTerm(raw)
         s += genreScore(artistNames)
         if (laneFits(title, artistNames.joinToString(" "))) s += LANE_BONUS
         return s
@@ -482,11 +493,25 @@ class TasteProfile internal constructor(
         return (laneWeight[l] ?: 0.0) > 0
     }
 
+    private fun artistTerm(w: Double): Double = norm(w).let { if (easeTopArtist) artistShare(it) else it }
+
     private fun norm(w: Double): Double =
         if (maxArtistWeight > 0) (w / maxArtistWeight).coerceIn(-1.0, 1.0) else 0.0
 
     companion object {
         const val AVOID = -1_000_000.0
+
+        /** Row 2180: the taste Inicio last built, for the mood stations of its cards; null until its first load. */
+        @Volatile
+        var home: TasteProfile? = null
+
+        /**
+         * Row 2180: what an artist with [ratio] of the top artist's weight is worth on Inicio: the diminishing weight of [genreBonus].
+         * Same order and bounds, the top artist unchanged; one with a tenth of its plays earns a third, which the jitter of the
+         * shelves (0.08) no longer drowns. A mostly skipped artist (negative) is read as before.
+         */
+        internal fun artistShare(ratio: Double): Double = if (ratio > 0.0) kotlin.math.sqrt(ratio) else ratio
+
         private const val LANE_BONUS = 0.4
         private const val LIKE_BONUS = 0.35
         private const val GENRE_BONUS = 0.55
