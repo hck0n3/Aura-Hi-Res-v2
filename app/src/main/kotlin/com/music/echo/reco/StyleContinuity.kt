@@ -264,6 +264,57 @@ object StyleContinuity {
     const val COLLECTION_STYLE_FLOOR = 0.15
 
     /**
+     * Row 2194 (owner 2026-12-23: «pedí country cristiano y está sonando una ranchera cristiana»): whether a list the search for [query]
+     * returned is one of that music. YouTube answers «vallenato cristiano» with «Himnos Rancheros» and «country cristiano» with
+     * «Música Cristiana»; every song of theirs passed as the style asked. The title must name the style of the query and no other, and
+     * the faith when the query names it. A query of no style asks only for the faith. [withOthers]: it may name other musics beside it
+     * («Drill / Trap cristiano»), for a style no list is of alone.
+     */
+    fun listAnswers(title: String, query: String, withOthers: Boolean = false): Boolean {
+        val styles = MusicStyle.stylesIn(query)
+        if (styles.isNotEmpty() && !(if (withOthers) MusicStyle.stylesIn(title).any { it in styles } else MusicStyle.namesOnly(title, styles))) return false
+        return !iad1tya.echo.music.playlistimport.MusicRequestIntent.namesFaith(query) ||
+            iad1tya.echo.music.playlistimport.MusicRequestIntent.namesFaith(title)
+    }
+
+    /** Row 2194: a list whose title says [styles] and whose songs of [known] style are mostly of others proves nothing of the rest. */
+    fun listIsMixed(known: List<String?>, styles: Set<String>): Boolean {
+        val others = known.count { it != null && it !in styles && !isParentOf(it, styles) }
+        return others >= MIN_MATCHES && others > known.count { it in styles }
+    }
+
+    /**
+     * The styles each singer's own songs and albums say, over whole lists of [asked]: [songs] = singer to its titles (song, album).
+     * Those of [asked] by the words a request is read with too: a «country» in a title is a land, but not in a list of country.
+     */
+    fun saidStyles(songs: List<Pair<String?, List<String?>>>, asked: Set<String>): Map<String, Set<String>> {
+        val out = HashMap<String, MutableSet<String>>()
+        for ((artist, texts) in songs) {
+            val key = ArtistStyleMemory.key(artist) ?: continue
+            texts.flatMap { t -> listOfNotNull(MusicStyle.fromText(t)) + MusicStyle.stylesIn(t).filter { it in asked } }
+                .forEach { out.getOrPut(key) { HashSet() }.add(it) }
+        }
+        return out
+    }
+
+    /** «Country Worship Song» in a list of country is country, not worship: [textStyle] as read there ([MusicStyle.YIELDING] gives way). */
+    fun listedTextStyle(textStyle: String?, text: String, styles: Set<String>): String? =
+        textStyle?.takeUnless { it in MusicStyle.YIELDING && it !in styles && MusicStyle.stylesIn(text).any { s -> s in styles } }
+
+    /**
+     * Row 2194 (his log: the ranchera was in a list called «country cristiano», by a singer with country songs and corridos): whether a
+     * list of [styles] proves nothing of a song whose own [text], singer and genre say nothing, because the singer's other songs
+     * ([said]) name another music: one of another family, or only others. A singer nobody knows keeps the list's word.
+     */
+    fun listDenied(styles: Set<String>, text: String, textStyle: String?, learnedStyle: String?, genre: MusicStyle.GenreInfo, said: Set<String>): Boolean {
+        if (styles.isEmpty() || textStyle != null || learnedStyle != null || genre.style != null || genre.family != null) return false
+        if (MusicStyle.stylesIn(text).any { it in styles }) return false
+        val others = said.filter { it !in styles && it !in MusicStyle.YIELDING && !isParentOf(it, styles) }
+        val families = styles.mapNotNull { MusicStyle.familyOf(it) }
+        return others.isNotEmpty() && (said.none { it in styles } || others.any { MusicStyle.familyOf(it) !in families })
+    }
+
+    /**
      * Row 503: what to ask YouTube when a CHRISTIAN context knows no concrete style but knows its language, so the
      * queue always has a source of provably Christian songs ("música cristiana"). Null without a language: asking for
      * Spanish songs to someone listening to English ones would be a guess.

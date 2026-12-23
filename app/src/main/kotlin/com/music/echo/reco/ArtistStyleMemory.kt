@@ -135,7 +135,9 @@ object ArtistStyleMemory {
     @Synchronized
     private fun ensureCurrent(context: Context) {
         val p = prefs(context)
-        if (p.getInt(SCHEMA_KEY, 0) == 2) {
+        // Row 2194: a typed request also taught the style it asked for to the singers of any list YouTube returned for it (rancheras for
+        // «country»), so version 3 goes through the same correction once more.
+        if (p.getInt(SCHEMA_KEY, 0) in 2..3) {
             val old = p.all.mapNotNull { (k, v) -> (v as? String)?.let { k to decode(it) } }.toMap()
             val genres = runCatching { GenreCache.snapshot(context) }.getOrDefault(emptyMap())
             val edit = p.edit().clear().putInt(SCHEMA_KEY, SCHEMA_VERSION).putLong(RELEARN_KEY, System.currentTimeMillis())
@@ -146,7 +148,7 @@ object ArtistStyleMemory {
         if (p.getInt(SCHEMA_KEY, 0) < SCHEMA_VERSION) p.edit().clear().putInt(SCHEMA_KEY, SCHEMA_VERSION).apply()
     }
 
-    const val SCHEMA_VERSION = 3
+    const val SCHEMA_VERSION = 4
 
     private const val RELEARN_KEY = "__relearn_since"
 

@@ -87,6 +87,7 @@ internal object MusicRequestStyleGate {
         protectedIds: Set<String>,
         k: Knowledge,
         target: Int,
+        said: Map<String, Set<String>> = emptyMap(),
     ): Outcome {
         val enough = minOf(target, MIN_RESULT).coerceAtLeast(1)
         val steps = listOf(
@@ -99,7 +100,7 @@ internal object MusicRequestStyleGate {
         var last: Outcome? = null
         var firstEnough: Outcome? = null
         for ((i, step) in steps.withIndex()) {
-            val o = judge(intent, cands, verified, protectedIds, k, step.second, step.first).copy(relaxed = i)
+            val o = judge(intent, cands, verified, protectedIds, k, step.second, step.first, said).copy(relaxed = i)
             outcomes += o
             // Owner 2026-12-23 («cuando pido un género… solo me salga ese género»): with a style asked, only songs confirmed in it.
             if (intent.styles.isNotEmpty() && o.confirmedIds.size >= enough) return o.onlyConfirmed()
@@ -150,7 +151,7 @@ internal object MusicRequestStyleGate {
     /**
      * Pure: which of [cands] stay, in their order. [verified] = ids that came from a playlist whose title proves
      * the requested style; [protectedIds] = what the user named (never judged). [minMatches]: with at least this
-     * many confirmed songs, the doubtful ones stay out.
+     * many confirmed songs, the doubtful ones stay out. [said] = the styles each singer's songs name ([StyleContinuity.saidStyles]).
      */
     fun judge(
         intent: MusicRequestIntent.Intent,
@@ -160,6 +161,7 @@ internal object MusicRequestStyleGate {
         k: Knowledge,
         minMatches: Int,
         popularity: Popularity = Popularity.STRICT,
+        said: Map<String, Set<String>> = emptyMap(),
     ): Outcome {
         val target = StyleContinuity.Target(
             styles = intent.styles.ifEmpty { null },
@@ -178,9 +180,10 @@ internal object MusicRequestStyleGate {
             }
             val primary = c.artists.firstOrNull()
             val text = listOfNotNull(c.title, c.album).joinToString(" ")
-            val textStyle = MusicStyle.fromText(text)
-            val learned = artistStyle(k, primary)
+            val textStyle = MusicStyle.fromText(text).let { if (c.id in verified) StyleContinuity.listedTextStyle(it, text, intent.styles) else it }
             val genre = MusicStyle.fromGenre(GenreLane.lookupGenre(k.genres, primary))
+            // Row 2194: an act nothing is known about may say it in its name («Corridos de Fe»).
+            val learned = artistStyle(k, primary) ?: if (genre.style == null && genre.family == null) MusicStyle.fromArtistNames(c.artists) else null
             val known = textStyle ?: learned ?: genre.style
             if ((known != null && known in intent.excludedStyles) ||
                 MusicRequestIntent.mentionsExcluded(intent, (listOf(text) + c.artists).joinToString(" ")) ||
@@ -196,6 +199,9 @@ internal object MusicRequestStyleGate {
                 unpopular++
                 continue
             }
+            val denied = c.id in verified && StyleContinuity.listDenied(
+                intent.styles, text, textStyle, learned, genre, ArtistStyleMemory.key(primary)?.let { said[it] }.orEmpty(),
+            )
             kept += c
             verdicts += StyleContinuity.verdict(
                 target,
@@ -205,7 +211,7 @@ internal object MusicRequestStyleGate {
                     genre = genre,
                     language = TitleLanguage.detect(text),
                     ownArtist = false,
-                    fromSearch = c.id in verified,
+                    fromSearch = c.id in verified && !denied,
                 ),
             )
         }
