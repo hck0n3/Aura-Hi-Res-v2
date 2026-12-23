@@ -316,4 +316,6 @@
     <string name="done">Bitti</string>
     <string name="audio_devices">Ses cihazları</string>
     <string name="license">GNU General Public License v3.0</string>
+    <string name="artist_source_phone">Telefonunda</string>
+    <string name="source_badge_cloud">Bulut</string>
 </resources>

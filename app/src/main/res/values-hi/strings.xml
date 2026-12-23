@@ -180,4 +180,6 @@
     <string name="action_logout">लॉग आउट</string>
     <string name="action_login">लॉग इन</string>
     <string name="login">लॉगिन</string>
+    <string name="artist_source_phone">आपके फ़ोन पर</string>
+    <string name="source_badge_cloud">क्लाउड</string>
 </resources>

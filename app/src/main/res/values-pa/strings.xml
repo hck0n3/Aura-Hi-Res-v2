@@ -194,4 +194,6 @@
     <string name="library_album_empty">ਲਾਇਬ੍ਰੇਰੀ ਟੇਪਾਂ ਇੱਥੇ ਦਿਖਣ ਗੀਆਂ</string>
     <string name="library_playlist_empty">ਤੁਹਾਡੀਆਂ ਚਾਲ ਸੂਚੀਆਂ ਇੱਥੇ ਦਿਖਣ ਗਿਆਂ</string>
     <string name="other_versions">ਟੇਪ ਦ੍ਰਿਸ਼</string>
+    <string name="artist_source_phone">ਤੁਹਾਡੇ ਫ਼ੋਨ ਵਿੱਚ</string>
+    <string name="source_badge_cloud">ਕਲਾਊਡ</string>
 </resources>

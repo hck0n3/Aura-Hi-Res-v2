@@ -62,4 +62,6 @@
     <string name="tertiary_color_style">Warna tertiari</string>
     <string name="home_hero_title">Bunyi anda hari ini</string>
     <string name="home_hero_lead">Bermula dengan %1$s</string>
+    <string name="artist_source_phone">Pada telefon anda</string>
+    <string name="source_badge_cloud">Awan</string>
 </resources>

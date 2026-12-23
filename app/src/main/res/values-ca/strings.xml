@@ -240,4 +240,6 @@
     <string name="disable_screenshot_desc">Quan aquesta opció és activada, les captures de pantalla i la visualització a \"recents\" són desactivades.</string>
     <string name="dismiss">Ignora</string>
     <string name="sided">Amb vores</string>
+    <string name="artist_source_phone">Al teu mòbil</string>
+    <string name="source_badge_cloud">Núvol</string>
 </resources>

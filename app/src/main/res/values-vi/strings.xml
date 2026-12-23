@@ -222,4 +222,6 @@
     <string name="search_history">Lịch sử tìm kiếm</string>
     <string name="disable_screenshot_desc">Khi tùy chọn này được bật, ảnh chụp màn hình và chế độ xem ứng dụng trong mục Gần đây sẽ bị vô hiệu hóa.</string>
     <string name="action_login">Đăng nhập</string>
+    <string name="artist_source_phone">Trên điện thoại</string>
+    <string name="source_badge_cloud">Đám mây</string>
 </resources>

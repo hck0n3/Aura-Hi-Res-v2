@@ -222,4 +222,6 @@
     <string name="action_logout">ログアウト</string>
     <string name="about">アプリについて</string>
     <string name="action_login">ログイン</string>
+    <string name="artist_source_phone">スマホ内</string>
+    <string name="source_badge_cloud">クラウド</string>
 </resources>

@@ -3,27 +3,26 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalDatabase
@@ -67,7 +66,7 @@ internal fun BoxScope.AuraSourceBadge(cloud: Boolean) {
     }
 }
 
-/** Where the player's song comes from (row 2120), and whether what plays is already on this device. */
+/** Where the player's song comes from (row 2120), and whether this device keeps a downloaded copy of it. */
 internal data class AuraPlayingSource(val source: BestSourcePolicy.Source, val downloaded: Boolean)
 
 /**
@@ -80,6 +79,9 @@ internal fun auraPlayingSource(id: String, videoMode: Boolean, songOnDevice: Boo
     return AuraPlayingSource(source, downloaded = source != BestSourcePolicy.Source.PHONE && onDevice)
 }
 
+private val SOURCE_ICON = 12.dp
+private val SOURCE_GAP = 4.dp
+
 /** The player's source line (row 2120): the source's icon and «En tu móvil», «Nube» or «Aura», plus «Descargado» for a download. */
 @Composable
 internal fun AuraPlayingSourceLine(playing: AuraPlayingSource, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
@@ -91,38 +93,43 @@ internal fun AuraPlayingSourceLine(playing: AuraPlayingSource, style: TextStyle,
         },
     )
     val downloaded = stringResource(R.string.filter_downloaded)
-    // Where «Descargado» does not fit whole (a narrow phone or pane), the download icon says it instead of a cut word.
-    var cut by remember(name, style, LocalConfiguration.current) { mutableStateOf(false) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = modifier,
-    ) {
-        Icon(
-            painter = when (playing.source) {
-                BestSourcePolicy.Source.PHONE -> rememberVectorPainter(AuraIcons.Device)
-                BestSourcePolicy.Source.CLOUD -> painterResource(R.drawable.cloud)
-                BestSourcePolicy.Source.ONLINE -> painterResource(R.drawable.aura_mark)
-            },
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(12.dp),
-        )
-        Text(
-            text = if (playing.downloaded && !cut) "$name · $downloaded" else name,
-            style = style,
-            color = color,
-            maxLines = 1,
-            overflow = AuraDefaultOverflow,
-            onTextLayout = { if (playing.downloaded && it.hasVisualOverflow) cut = true },
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (playing.downloaded && cut) Icon(
-            imageVector = AuraIcons.Download,
-            contentDescription = downloaded,
-            tint = color,
-            modifier = Modifier.size(12.dp),
-        )
+    val full = if (playing.downloaded) "$name · $downloaded" else name
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val fullWidth = with(LocalDensity.current) {
+        measurer.measure(full, style, maxLines = 1, softWrap = false).size.width.toDp()
+    } + SOURCE_ICON + SOURCE_GAP + 1.dp // 1 dp: pixel rounding
+    BoxWithConstraints(modifier) {
+        // Where «Descargado» does not fit whole (a narrow phone or pane), the download icon says it instead of a cut word.
+        val cut = playing.downloaded && fullWidth > maxWidth
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SOURCE_GAP),
+        ) {
+            Icon(
+                painter = when (playing.source) {
+                    BestSourcePolicy.Source.PHONE -> rememberVectorPainter(AuraIcons.Device)
+                    BestSourcePolicy.Source.CLOUD -> painterResource(R.drawable.cloud)
+                    BestSourcePolicy.Source.ONLINE -> painterResource(R.drawable.aura_mark)
+                },
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(SOURCE_ICON),
+            )
+            Text(
+                text = if (cut) name else full,
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (cut) Icon(
+                imageVector = AuraIcons.Download,
+                contentDescription = downloaded,
+                tint = color,
+                modifier = Modifier.size(SOURCE_ICON),
+            )
+        }
     }
 }
 

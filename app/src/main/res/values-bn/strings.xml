@@ -231,4 +231,6 @@
     <string name="dismiss">বাতিল করুন</string>
     <string name="options">বিকল্পসমূহ</string>
     <string name="preview">প্রিভিউ</string>
+    <string name="artist_source_phone">আপনার ফোনে</string>
+    <string name="source_badge_cloud">ক্লাউড</string>
 </resources>

@@ -200,4 +200,6 @@
     <string name="backup_create_success">Рэзервовная копія паспяхова створана</string>
     <string name="backup_create_failed">Немагчыма стапрыць рэзервовую копію</string>
     <string name="about">Аб праграме</string>
+    <string name="artist_source_phone">На тэлефоне</string>
+    <string name="source_badge_cloud">Воблака</string>
 </resources>

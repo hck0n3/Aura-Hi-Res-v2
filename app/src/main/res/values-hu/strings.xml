@@ -231,4 +231,6 @@
     <string name="dismiss">Elrejtés</string>
     <string name="options">Opciók</string>
     <string name="preview">Előnézet</string>
+    <string name="artist_source_phone">A telefonodon</string>
+    <string name="source_badge_cloud">Felhő</string>
 </resources>

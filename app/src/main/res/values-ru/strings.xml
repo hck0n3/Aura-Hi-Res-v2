@@ -249,4 +249,6 @@
     <string name="action_logout">Выйти</string>
     <string name="about">О приложении</string>
     <string name="action_login">Войти</string>
+    <string name="artist_source_phone">На телефоне</string>
+    <string name="source_badge_cloud">Облако</string>
 </resources>

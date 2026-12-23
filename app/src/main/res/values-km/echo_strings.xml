@@ -13,4 +13,6 @@
     <string name="continuous">បន្តជាប់គ្នា</string>
     <string name="liked">ចូលចិត្ត</string>
     <string name="offline">បានទាញយក</string>
+    <string name="artist_source_phone">ក្នុងទូរសព្ទរបស់អ្នក</string>
+    <string name="source_badge_cloud">ក្លោដ</string>
 </resources>

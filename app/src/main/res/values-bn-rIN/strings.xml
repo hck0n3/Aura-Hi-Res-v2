@@ -172,4 +172,6 @@
     <string name="backup_create_success">ব্যাকআপ সফলভাবে তৈরি করা হয়েছে</string>
     <string name="backup_create_failed">ব্যাকআপ করতে অক্ষম</string>
     <string name="about">সম্পর্কিত</string>
+    <string name="artist_source_phone">আপনার ফোনে</string>
+    <string name="source_badge_cloud">ক্লাউড</string>
 </resources>

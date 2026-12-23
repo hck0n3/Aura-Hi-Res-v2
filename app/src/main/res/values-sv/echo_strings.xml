@@ -124,4 +124,6 @@
     <string name="shuffle_playlist_first">Blanda spellistan/albumet först</string>
     <string name="home_hero_title">Ditt sound i dag</string>
     <string name="home_hero_lead">Börjar med %1$s</string>
+    <string name="artist_source_phone">På din telefon</string>
+    <string name="source_badge_cloud">Molnet</string>
 </resources>

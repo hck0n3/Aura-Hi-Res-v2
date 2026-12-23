@@ -222,4 +222,6 @@
     <string name="dismiss">Singkirkan</string>
     <string name="preview">Pratinjau</string>
     <string name="action_login">Masuk</string>
+    <string name="artist_source_phone">Di ponsel Anda</string>
+    <string name="source_badge_cloud">Cloud</string>
 </resources>

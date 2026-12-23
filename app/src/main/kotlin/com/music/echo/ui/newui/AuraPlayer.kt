@@ -839,10 +839,13 @@ private fun AuraPlayerShape(
     // Row 2120: where the song on screen comes from. Null while this player mirrors another device: its copy is not what plays.
     // An export counts only while its file is there, the player's own rule (StreamResolution): a deleted one streams again.
     val (exportedFileUris) = rememberPreference(ExportedFileUrisKey, "")
-    val exportedFileHere by produceState(false, mediaMetadata?.id, exportedFileUris) {
-        value = false
-        val uri = mediaMetadata?.id?.let { parseExportedFileUriMap(exportedFileUris)[it] } ?: return@produceState
-        value = withContext(Dispatchers.IO) { exportedFileUriExists(context, uri) }
+    // Taken as there until the disk answers, so an exported song's line does not change in front of the user.
+    val exportedUri = remember(mediaMetadata?.id, exportedFileUris) {
+        mediaMetadata?.id?.let { parseExportedFileUriMap(exportedFileUris)[it] }
+    }
+    var exportedFileHere by remember(exportedUri) { mutableStateOf(exportedUri != null) }
+    LaunchedEffect(exportedUri) {
+        if (exportedUri != null) exportedFileHere = withContext(Dispatchers.IO) { exportedFileUriExists(context, exportedUri) }
     }
     val playingSource = remember(
         mediaMetadata?.id, remoteActive, castingReal, videoMode, download?.state, videoCompanionDownload?.state, exportedFileHere,

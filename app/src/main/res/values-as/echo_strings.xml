@@ -37,4 +37,6 @@
     <string name="about_artist">বিষয়</string>
     <string name="show_more">অধিক দেখুৱাওক</string>
     <string name="show_less">কম দেখুৱাওক</string>
+    <string name="artist_source_phone">আপোনাৰ ফোনত</string>
+    <string name="source_badge_cloud">ক্লাউড</string>
 </resources>

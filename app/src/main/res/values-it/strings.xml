@@ -240,4 +240,6 @@
     <string name="action_logout">Esci</string>
     <string name="dismiss">Ignorare</string>
     <string name="action_login">Accedi</string>
+    <string name="artist_source_phone">Sul tuo telefono</string>
+    <string name="source_badge_cloud">Cloud</string>
 </resources>

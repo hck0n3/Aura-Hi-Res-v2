@@ -249,4 +249,6 @@
     <string name="action_logout">Вийти</string>
     <string name="about">Про програму</string>
     <string name="action_login">Увійти</string>
+    <string name="artist_source_phone">На телефоні</string>
+    <string name="source_badge_cloud">Хмара</string>
 </resources>

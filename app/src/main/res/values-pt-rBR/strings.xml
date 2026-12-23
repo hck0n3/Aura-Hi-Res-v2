@@ -240,4 +240,6 @@
     <string name="library_playlist_empty">Suas listas aparecerão aqui</string>
     <string name="theme">Tema</string>
     <string name="action_login">Conectar-se</string>
+    <string name="artist_source_phone">No seu celular</string>
+    <string name="source_badge_cloud">Nuvem</string>
 </resources>

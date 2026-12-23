@@ -231,4 +231,6 @@
     <string name="clear_listen_history_confirm">എല്ലാ കേട്ട ചരിത്രവും കളയണമെന്ന് നിങ്ങൾക്ക് ഉറപ്പാണോ?</string>
     <string name="enable_lrclib">LrcLib വരികൾ ഓൺ ആക്കുക</string>
     <string name="enable_kugou">KuGou വരികൾ ഓൺ ആക്കുക</string>
+    <string name="artist_source_phone">നിങ്ങളുടെ ഫോണിൽ</string>
+    <string name="source_badge_cloud">ക്ലൗഡ്</string>
 </resources>

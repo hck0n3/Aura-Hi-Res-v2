@@ -231,4 +231,6 @@
     <string name="backup_create_failed">బ్యాకప్‌ను సృష్టించలేకపోయింది</string>
     <string name="dismiss">తొలగించు</string>
     <string name="preview">పరిదృశ్యం</string>
+    <string name="artist_source_phone">మీ ఫోన్‌లో</string>
+    <string name="source_badge_cloud">క్లౌడ్</string>
 </resources>
