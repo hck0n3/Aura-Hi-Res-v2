@@ -26,7 +26,6 @@ class MusicRequestSpellingTest {
         assertEquals("cumbias viejitas", fix("cumbias biejitas"))
         assertEquals("rancheras tranquilas", fix("rancheras tranqilas"))
         assertEquals("baladas romanticas", fix("baladaz romanticaz"))
-        assertEquals("rancheras cristianas", fix("rancheras cristinas"))
         assertEquals("corridos tumbados", fix("corridoz tumbados"))
         // Two spellings of one style are one answer.
         assertTrue(fix("pon regeton de los 80").startsWith("pon reg") && MusicRequestIntent.parse(fix("pon regeton de los 80")).styles == setOf("reggaeton"))
@@ -43,6 +42,9 @@ class MusicRequestSpellingTest {
             "romeo santos", "marcos witt", "redimi2", "celia cruz", "hector lavoe", "carlos vives", "los angeles azules", "raphael",
             "juan gabriel", "rocio durcal", "musica para estudiar", "canciones de amor", "algo parecido a coldplay", "Sin Bandera",
             "bachata rosa", "ojala que llueva cafe", "besame mucho", "la llorona", "cielito lindo", "reggaeton", "rock en español",
+            // Review 2026-12-23: words one letter from the vocabulary are words of their own.
+            "cambia a salsa", "salsa en concierto", "lo que esta sonando", "canciones de cristina", "temas cortos de rock",
+            "pon el niño del tambor", "pon sirena", "cumbia rebajada", "pon mis descargas", "Kumbia Kings", "tristeza", "PROHIBIDO",
         )) {
             assertEquals(text, fix(text))
         }
@@ -68,6 +70,10 @@ class MusicRequestSpellingTest {
         assertEquals(MusicRequestIntent.Era.NEW, MusicRequestIntent.parse("salsa, sin reggaeton, nuevas").era)
         assertEquals(setOf("merengue", "salsa"), MusicRequestIntent.parse("merengue, sin Juan Luis Guerra, salsa").styles)
         assertTrue("salsa" in MusicRequestIntent.parse("rock sin reggaeton, pon salsa").styles)
+        // Without a style asked before it, what follows the comma is what is asked.
+        assertEquals(setOf("salsa", "merengue"), MusicRequestIntent.parse("para bailar sin reggaeton, salsa y merengue").styles)
+        assertEquals(setOf("reggaeton"), MusicRequestIntent.parse("sin reggaeton, cumbias viejitas").excludedStyles)
+        assertEquals(setOf("bachata"), MusicRequestIntent.parse("musica de fiesta sin reggaeton, bachata").styles)
     }
 
     private fun cand(id: String, title: String, artist: String) = MusicRequestStyleGate.Cand(id, title, null, listOf(artist))

@@ -97,12 +97,16 @@ internal object MusicRequestStyleGate {
         )
         val outcomes = ArrayList<Outcome>()
         var last: Outcome? = null
+        var firstEnough: Outcome? = null
         for ((i, step) in steps.withIndex()) {
             val o = judge(intent, cands, verified, protectedIds, k, step.second, step.first).copy(relaxed = i)
             outcomes += o
             // Owner 2026-12-23 («cuando pido un género… solo me salga ese género»): with a style asked, only songs confirmed in it.
             if (intent.styles.isNotEmpty() && o.confirmedIds.size >= enough) return o.onlyConfirmed()
-            if (intent.styles.isEmpty() && o.keptIds.size >= enough) return o
+            if (o.keptIds.size >= enough) {
+                if (intent.styles.isEmpty()) return o
+                if (firstEnough == null) firstEnough = o
+            }
             last = o
         }
         if (intent.styles.isNotEmpty()) {
@@ -112,7 +116,8 @@ internal object MusicRequestStyleGate {
                 return outcomes.first { it.confirmedIds.size == best.confirmedIds.size }.onlyConfirmed()
             }
         }
-        return last ?: Outcome(emptyList(), 0, 0, 0, 0, 0)
+        // Nothing confirmed: as before, the first step that finds enough (row 364), never further than needed.
+        return firstEnough ?: last ?: Outcome(emptyList(), 0, 0, 0, 0, 0)
     }
 
     /** Only the songs [Outcome.confirmedIds] holds, in their order. */
