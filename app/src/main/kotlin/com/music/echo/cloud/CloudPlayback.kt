@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
@@ -124,9 +125,14 @@ class CloudLoopbackDataSource(private val upstream: DataSource?, private val for
         val startedAt = System.currentTimeMillis()
         return try {
             loopback.open(dataSpec.withAdditionalHeaders(mapOf("Authorization" to authorization)))
+                .also { CloudStreams.noteAnswer(dataSpec.uri, ok = true) }
         } catch (e: Throwable) {
             opened()
             if (forPlayer) CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
+            // 404 and 416 are about this file, not about its cloud.
+            if (e is HttpDataSource.InvalidResponseCodeException && e.responseCode != 404 && e.responseCode != 416) {
+                CloudStreams.noteAnswer(dataSpec.uri, ok = false)
+            }
             throw e
         }
     }

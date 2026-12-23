@@ -1122,7 +1122,7 @@ fun MusicService.startRadioSeamlessly(
                 return unheard.chunked(ARTIST_CATALOGUE_BATCH).take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it, fill = false) }
             }
             // The files are at hand: YouTube is asked only when none of them is left to play.
-            val own = ownFilesOf(singer, radioSeedPool + currentMediaMetadata)
+            val own = ownFilesOf(singer, radioSeedPool + currentMediaMetadata) { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
             var online: List<MediaItem>? = null
             var landed = land(own)
             if (!landed) {

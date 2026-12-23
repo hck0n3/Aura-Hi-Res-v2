@@ -1701,12 +1701,12 @@ class MusicService :
     internal fun inSessionMemory(id: String?): Boolean = id != null && (id in sessionPlayedIds || id in sessionHeardIds)
     internal fun inSessionKeys(key: String?): Boolean = key != null && (key in sessionPlayedDedupKeys || key in sessionHeardDedupKeys)
     internal fun MediaItem.dedupKeyOrNull(): String? {
-        val md = metadata ?: return null
+        val md = metadata?.let { asSong(it) } ?: return null
         return NoRepeatKey.queueOf(md.title, md.artists.firstOrNull()?.name)
     }
     /** Row 1220: a live / remix version's own key ([NoRepeatKey.versionOrNull]); recorded beside [dedupKeyOrNull] in EVERY mode. */
     internal fun MediaItem.versionKeyOrNull(): String? {
-        val md = metadata ?: return null
+        val md = metadata?.let { asSong(it) } ?: return null
         return NoRepeatKey.versionOrNull(md.title, md.artists.firstOrNull()?.name)
     }
     /**
@@ -1717,7 +1717,7 @@ class MusicService :
         (if (versionsApart) versionKeyOrNull() else null) ?: dedupKeyOrNull()
     /** Row 1220: a heard live / remix version is remembered as itself too, so «Descubrir» still never repeats IT. */
     private fun rememberHeardVersion(md: iad1tya.echo.music.models.MediaMetadata?) {
-        val key = md?.let { NoRepeatKey.versionOrNull(it.title, it.artists.firstOrNull()?.name) } ?: return
+        val key = md?.let { asSong(it) }?.let { NoRepeatKey.versionOrNull(it.title, it.artists.firstOrNull()?.name) } ?: return
         sessionPlayedDedupKeys.add(key)
         sessionHeardDedupKeys.add(key)
     }
@@ -8623,6 +8623,8 @@ class MusicService :
             // song already heard (same name, different mediaId) counts as heard too.
             val dedupKey = if (versionsApart) mi.noRepeatLookupKey(versionsApart = true)
             else m?.let { NoRepeatKey.queueOf(it.title, it.artists.firstOrNull()?.name) }
+                // Row 2193: the user's own file is compared by its song, not by its file name.
+                .let { if (m?.id?.isLocalMediaId() == true) mi.dedupKeyOrNull() else it }
             val heard = m != null && (
                 inSessionMemory(m.id) || m.id in recentSnapshot || m.id in playedHistory || m.id in everPlayed ||
                     inSessionKeys(dedupKey) ||

@@ -88,19 +88,11 @@ object NoRepeatKey {
 
     private fun queueKey(title: String, primaryArtist: String?, keepLiveAndRemix: Boolean): String {
         val artist = queueArtist(primaryArtist)
-        // Row 2193: a title that is still a file's name («01 - Song», «Baby_Nory_-_Song», «Song - Artist») is the same song.
-        var t = trackNumber.replace(fold(title).replace('_', ' ').trim(), "")
+        var t = fold(title)
         val prefix = artistPrefix.find(t)
-        if (prefix != null && artist.isNotEmpty()) {
-            if (queueArtist(featuredTail.replace(prefix.groupValues[1], " ")) == artist) t = prefix.groupValues[2]
-            else if (queueArtist(prefix.groupValues[2]) == artist) t = prefix.groupValues[1]
-        }
+        if (prefix != null && artist.isNotEmpty() && queueArtist(prefix.groupValues[1]) == artist) t = prefix.groupValues[2]
         val tags = if (keepLiveAndRemix) sortedSetOf<String>() else null
-        val singer = normalizeArtist(primaryArtist.orEmpty().split('&', ',').firstOrNull { it.isNotBlank() })
-        // «Baby Nory Al Corazon», with nothing between the two.
-        val normalized = normalizeTitle(t, foldVersions = true, versionTags = tags).let { n ->
-            if (singer.isEmpty()) n else n.removePrefix("$singer ")
-        }
+        val normalized = normalizeTitle(t, foldVersions = true, versionTags = tags)
         val tagged = if (tags.isNullOrEmpty()) normalized else "$normalized ${tags.joinToString(" ")}"
         return "$tagged|$artist"
     }
@@ -151,7 +143,6 @@ object NoRepeatKey {
         return a
     }
 
-    private val trackNumber = Regex("""^\d{1,3}\s*[-.)]\s+(?=\S)""")
     private val artistPrefix = Regex("""^(.+?)\s[-–—]\s(.+)$""")
     private val sameSongVersion = Regex("""\b(live|en vivo|ao vivo|acoustic|acustic|acustico|acustica|unplugged|remix)\b""")
     private val liveMarker = Regex("""\b(live|en vivo|ao vivo)\b""")

@@ -67,6 +67,16 @@ object CloudStreams {
         withTimeoutOrNull(PLAYER_FIRST_MAX_MS) { playerOpening.first { it == 0 } }
     }
 
+    private val answering = ConcurrentHashMap<String, Boolean>()
+
+    /** Row 2193: whether [remote] opened a song the last time it was asked in this process; null when nobody asked it yet. */
+    fun answers(remote: String): Boolean? = answering[remote]
+
+    /** The serve URL [uri] opened, or its cloud refused it. */
+    internal fun noteAnswer(uri: Uri, ok: Boolean) {
+        serves.entries.firstOrNull { it.value.port == uri.port }?.let { answering[it.key] = ok }
+    }
+
     private const val PLAYER_FIRST_MAX_MS = 30_000L
 
     /** Inside [RcloneDaemon.use]: this run's serve of [remote], started when there is none yet. */
@@ -121,7 +131,9 @@ object CloudStreams {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Target.Failed(failureOf(e))
+            Target.Failed(
+                failureOf(e).also { if (it == CloudFailure.RECONNECT || it == CloudFailure.DENIED) answering[record.remote] = false },
+            )
         }
     }
 
