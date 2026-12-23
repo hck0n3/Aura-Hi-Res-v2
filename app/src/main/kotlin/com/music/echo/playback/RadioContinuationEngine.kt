@@ -269,6 +269,7 @@ fun MusicService.startRadioSeamlessly(
     // radio / related / YouTube next — that is network by definition. Rows 705/717: the queue goes on with more offline songs.
     if (dataStore.get(OfflineModeKey, false) || PlaybackOfflineSession.isActive || offlineQueueParkedNow()) {
         extendOfflineQueue(resume = resumeAfterSeed || advanceIntoRadioRequested)
+        if (resumeAfterSeed) noteQueueEndedEmpty() // Row 2136: with no offline song either, the connection's return goes on
         resumeAfterSeed = false
         advanceIntoRadioRequested = false
         return
@@ -1626,7 +1627,7 @@ fun MusicService.startRadioSeamlessly(
             resumeAfterSeed = false
             advanceIntoRadioRequested = false
             // Row 2136: never stopped for good. A one-artist request ends when that artist has nothing unheard left (row 656).
-            if (!artistLockExhausted && queueGeneration == seedGeneration) retryEndedQueue(seedGeneration)
+            if (!artistLockExhausted && queueGeneration == seedGeneration) retryEndedQueue()
         }
     }
     // Release the claim from a completion handler rather than a `finally`. invokeOnCompletion fires even

@@ -3786,7 +3786,7 @@ class MusicService :
                     teardownInstantVideoSwap("network lost or metered", keepOnDemandEntry = true)
                 }
                 // Row 2136: the queue ended while the connection was down.
-                if (isConnected && endedQueueRetry.stopped(queueGeneration)) resumeEndedQueue(queueGeneration)
+                if (isConnected) resumeEndedQueueOnReturn()
                 if (isConnected && waitingForNetworkConnection.value) {
                     triggerRetry()
                 }
@@ -5519,6 +5519,7 @@ class MusicService :
         // Same semantics as a reconnection: re-prepares a queue that was waiting, resumes only a NETWORK pause. Not after
         // "resolved": a resolve just worked, the player is already loading.
         if (how != "resolved" && waitingForNetworkConnection.value) triggerRetry()
+        resumeEndedQueueOnReturn() // row 2136
     }
 
     // ── Offline queue (owner 2.0.69-beta2, rows 705/717) — see OfflineQueuePlan ────────────────────────────────────────
@@ -6154,6 +6155,7 @@ class MusicService :
         if (offlineQueueSwap?.parked != true || dataStore.get(OfflineModeKey, false)) return
         Timber.tag(TAG).i("OFFLINE_QUEUE unparked reason=%s", how)
         finishOfflineQueue(networkProven = how != "auto_off")
+        resumeEndedQueueOnReturn() // row 2136
     }
 
     /**
@@ -7908,23 +7910,64 @@ class MusicService :
     private val endedQueueRetry = EndedQueueRetry()
     private var endedQueueRetryJob: Job? = null
 
-    /** Row 2136: the smart queue found nothing at the end of queue [generation]: it looks again after a while, or as soon as the connection is back. */
-    internal fun retryEndedQueue(generation: Int) {
-        val wait = endedQueueRetry.nextWaitMs(generation) ?: return
+    /** Row 2136: held only while a look is pending or running, always with its own limit (rule 7): with the screen off the CPU sleeps through a delay. */
+    private val endedQueueWakeLock by lazy {
+        getSystemService(android.os.PowerManager::class.java)
+            ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Aura:EndedQueueRetry")
+            ?.apply { setReferenceCounted(false) }
+    }
+
+    private fun holdEndedQueueAwake(ms: Long) {
+        runCatching { endedQueueWakeLock?.acquire(ms) }
+    }
+
+    private fun releaseEndedQueueAwake() {
+        runCatching { endedQueueWakeLock?.takeIf { it.isHeld }?.release() }
+    }
+
+    /** Row 2136: the queue playing ended with nothing to go on with. */
+    internal fun noteQueueEndedEmpty() = endedQueueRetry.noteStopped(queueGeneration, android.os.SystemClock.elapsedRealtime())
+
+    /** Row 2136: the smart queue found nothing at the end of the queue: it looks again after a while, or as soon as the connection is back. */
+    internal fun retryEndedQueue() {
+        noteQueueEndedEmpty()
+        val generation = queueGeneration
         endedQueueRetryJob?.cancel()
+        val wait = endedQueueRetry.nextWaitMs()
+        if (wait == null || !player.playWhenReady) {
+            releaseEndedQueueAwake()
+            return
+        }
+        holdEndedQueueAwake(wait + ENDED_QUEUE_LOOK_MS)
         endedQueueRetryJob = scope.launch {
             delay(wait)
             // Without a connection nothing is spent: its return looks at once.
-            if (isNetworkConnected.value && resumeEndedQueue(generation)) endedQueueRetry.spend()
+            if (isNetworkConnected.value && resumeEndedQueue(generation)) endedQueueRetry.spend() else releaseEndedQueueAwake()
         }
     }
 
-    /** Only while the player still stands at the end of that same queue and the user did not pause. True when a new look started. */
+    /** Row 2136: the connection is back (or its offline session ended) with the queue stopped at its end. */
+    private fun resumeEndedQueueOnReturn() {
+        if (endedQueueRetry.resumesOnReturn(queueGeneration, android.os.SystemClock.elapsedRealtime(), STALE_RESUME_WINDOW_MS)) {
+            resumeEndedQueue(queueGeneration)
+        }
+    }
+
+    /** Only while the player still stands at the end of that same queue and the user did not pause. True when the music goes on or a look started. */
     private fun resumeEndedQueue(generation: Int): Boolean {
         if (queueGeneration != generation || !player.playWhenReady || player.playbackState != Player.STATE_ENDED ||
-            player.mediaItemCount == 0 || player.hasNextMediaItem() || radioSeedInFlight
+            player.mediaItemCount == 0 || offlineQueueModeNow() ||
+            runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)
         ) return false
-        Timber.tag(TAG).i("RADIO_END_RETRY looking again for songs")
+        Timber.tag(TAG).i("RADIO_END_RETRY next=%b in_flight=%b", player.hasNextMediaItem(), radioSeedInFlight)
+        holdEndedQueueAwake(ENDED_QUEUE_LOOK_MS)
+        if (player.hasNextMediaItem()) {
+            // The offline session gave the queue its songs back without starting them.
+            player.seekToNextMediaItem()
+            player.play()
+            return true
+        }
+        // A seed already on its way plays when it lands; otherwise one starts now.
         resumeAfterSeed = true
         startRadioSeamlessly()
         return true
@@ -11902,6 +11945,7 @@ class MusicService :
             radioResumeWatchdogJob?.cancel()
             endedQueueRetryJob?.cancel()
             endedQueueRetry.reset()
+            releaseEndedQueueAwake()
 
             player.currentMediaItem?.mediaId?.let { mediaId ->
                 resetRetryCount(mediaId)
@@ -12083,6 +12127,8 @@ class MusicService :
             expectingOwnStopPause = false
             pausedByNoisy = false
             deliberatePause = false
+            // Row 2136: Play on a queue stopped at its end looks for songs again.
+            if (endedQueueRetry.stopped(queueGeneration)) scope.launch { resumeEndedQueue(queueGeneration) }
             pausedByPlaybackFailure = false
             pausedByForegroundRefusal = false
         }
@@ -15880,6 +15926,7 @@ class MusicService :
         musicRequestFillJob?.cancel()
         musicRequestFillJob = null
         playbackKeepAlive.release()
+        releaseEndedQueueAwake()
         lyricsSessionPlayer?.detach() // owner 2026-12-21: its line timer and listeners must not outlive the player
         lyricsSessionPlayer = null
         // Identity-guarded inside the bridge: a service that has already been replaced must not
@@ -16506,6 +16553,8 @@ class MusicService :
         // Auto-resume after a network dead-end only if reconnection happens within this window, so a
         // reconnection later re-buffers but never surprise-plays. Row 800 (owner decision H12, 2026-11-24): 5 min (was 30).
         private const val STALE_RESUME_WINDOW_MS = 5 * 60 * 1000L
+        // Row 2136: how long one look for songs at the end of a queue may keep the CPU awake.
+        private const val ENDED_QUEUE_LOOK_MS = 45_000L
         // One-shot delay before the dead-end safety re-check (covers a stable network that never re-emits).
         private const val DEAD_END_RECHECK_MS = 45_000L
         // How early (ms before the fade) to build + buffer the incoming player so the crossfade has no gap.
