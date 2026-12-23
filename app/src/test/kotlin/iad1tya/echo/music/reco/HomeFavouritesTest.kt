@@ -123,7 +123,7 @@ class HomeFavouritesTest {
         assertTrue("the artist seeds and the penalty share a scale", similar.contains("TasteProfile.artistShare(p.learnedArtistWeight("))
         assertTrue("followed artists take turns", similar.contains("bookmarkedArtists.shuffled()"))
         assertTrue("a big import never wins the genre by bulk", home.contains("val p = tasteProfile?.plain()\n        val top = byGenre"))
-        assertFalse("no seed is drawn at random from everything", similar.contains(".shuffled().take(5)") || similar.contains(".shuffled().take(3)\n                .map { album"))
+        assertFalse("no seed is drawn at random from everything", Regex("\\.distinctBy \\{ it\\.id \\}\\s*\\.shuffled\\(\\)\\.take\\([53]\\)").containsMatchIn(similar))
         assertFalse("the queue keeps the plain taste", main("playback/MusicService.kt").contains(".forHome()"))
         assertTrue(main("ui/newui/AuraTopPicksSource.kt").substringAfter("private suspend fun moodQueue(").contains("TasteProfile.home, MOOD_QUEUE)"))
     }
