@@ -96,7 +96,7 @@ internal fun AuraPlayingSourceLine(playing: AuraPlayingSource, style: TextStyle,
     val full = if (playing.downloaded) "$name · $downloaded" else name
     val measurer = rememberTextMeasurer(cacheSize = 1)
     val fullWidth = with(LocalDensity.current) {
-        measurer.measure(full, style, maxLines = 1, softWrap = false).size.width.toDp()
+        measurer.measure(full, style, softWrap = false).size.width.toDp()
     } + SOURCE_ICON + SOURCE_GAP + 1.dp // 1 dp: pixel rounding
     BoxWithConstraints(modifier) {
         // Where «Descargado» does not fit whole (a narrow phone or pane), the download icon says it instead of a cut word.
