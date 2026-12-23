@@ -7,6 +7,7 @@ import com.music.innertube.models.YouTubeClient
 import com.music.innertube.models.YouTubeLocale
 import com.music.innertube.models.body.*
 import com.music.innertube.models.response.NextResponse
+import com.music.innertube.pages.HOW_THIS_WAS_MADE_FIELDS
 import com.music.innertube.utils.parseCookieString
 import com.music.innertube.utils.sha1
 import com.music.innertube.models.IpVersion
@@ -22,6 +23,7 @@ import io.ktor.client.plugins.*
 import io.ktor.client.plugins.compression.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
@@ -420,6 +422,28 @@ class InnerTube {
             )
         }
     }
+
+    /**
+     * The «How this was made» note of a video's description, and nothing else of the page (the field mask leaves about 1 KB of 350).
+     * Only the WEB client's answer carries it. Anonymous, one try.
+     */
+    suspend fun howThisWasMade(videoId: String) =
+        httpClient.post(YouTubeClient.API_URL_YOUTUBE_WWW + "next") {
+            ytClient(YouTubeClient.WEB.copy(useWwwHost = true))
+            header("X-Goog-FieldMask", HOW_THIS_WAS_MADE_FIELDS)
+            timeout { requestTimeoutMillis = 8_000 }
+            setBody(
+                NextBody(
+                    context = YouTubeClient.WEB.toContext(locale, visitorData, null),
+                    videoId = videoId,
+                    playlistId = null,
+                    playlistSetVideoId = null,
+                    index = null,
+                    params = null,
+                    continuation = null,
+                )
+            )
+        }
 
     suspend fun next(
         client: YouTubeClient,

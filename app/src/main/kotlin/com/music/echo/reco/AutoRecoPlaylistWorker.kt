@@ -290,7 +290,8 @@ class AutoRecoPlaylistWorker(
                 chosen, from.sortedBy { isSoft(it) }, limit, ::keyOf,
                 artistOf = { NoRepeatKey.normalizeArtist(it.artists.firstOrNull()?.name).ifEmpty { "#" + it.id } }, maxPerArtist = maxPerArtist,
             )
-        val (heard, fresh) = candidates.partition(::isHeard).let { (h, f) -> ArrayList(h) to ArrayList(f) }
+        // Row 2140: a recommendation is never AI-generated music.
+        val (heard, fresh) = AiMusic.without(context, candidates, "daily", WORKER_AI_WAIT_MS) { AiMusic.track(it) }.partition(::isHeard).let { (h, f) -> ArrayList(h) to ArrayList(f) }
         val resolved = ArrayList<MediaMetadata>(TARGET_SONGS)
 
         // 4. NON-AI FALLBACK — AI timeout / empty resolve used to `return` and leave the SAME playlist
@@ -308,11 +309,14 @@ class AutoRecoPlaylistWorker(
             }
         }
         resolved += fill(emptyList(), fresh, TARGET_SONGS)
+        val languageHeld: List<Pair<MediaMetadata, SuggestionFit.Profile>> = if (resolved.size >= MIN_SONGS) emptyList() else {
+            AiMusic.without(context, fitDropped.values.toList(), "daily", WORKER_AI_WAIT_MS) { AiMusic.track(it.first) }
+        }
         // Row 1437 (owner 2026-12-16: nothing comes out thin because of the filter): below MIN_SONGS, the songs held back only by
         // their LANGUAGE come back (never a known other style or faith), as in the weekly list (row 1430).
         if (resolved.size < MIN_SONGS) {
             val own = resolved.toList()
-            for ((meta, fit) in fitDropped.values) {
+            for ((meta, fit) in languageHeld) {
                 if (isHeard(meta)) continue
                 if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) resolved += meta
             }
@@ -322,7 +326,7 @@ class AutoRecoPlaylistWorker(
         }
         // Row 2161: only a list still below MIN_SONGS takes back songs he already knows, those held back only by their language last.
         if (resolved.size < MIN_SONGS) {
-            for ((meta, fit) in fitDropped.values) {
+            for ((meta, fit) in languageHeld) {
                 if (isHeard(meta) && SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) heard += meta
             }
         }
@@ -388,7 +392,7 @@ class AutoRecoPlaylistWorker(
         val perSeed = tasteSongs.map { seed ->
             fitOf(seed) to runCatching {
                 YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.items
-            }.getOrNull().orEmpty()
+            }.getOrNull().orEmpty().let { items -> AiMusic.without(context, items, "daily", WORKER_AI_WAIT_MS) { AiMusic.track(it) } }
         }
         for (j in 0 until (perSeed.maxOfOrNull { it.second.size } ?: 0)) {
             for ((fit, items) in perSeed) {
@@ -431,6 +435,9 @@ class AutoRecoPlaylistWorker(
 
         /** Display name (the entity's name is re-asserted on every refresh). */
         const val PLAYLIST_NAME = "Recomendado para ti (IA)"
+
+        /** Nobody waits for this worker: YouTube's notes of a whole answer have time to come. */
+        private const val WORKER_AI_WAIT_MS = 20_000L
 
         /** Size of the rebuilt playlist. */
         private const val TARGET_SONGS = 20

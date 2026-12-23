@@ -150,6 +150,9 @@ object AiPlaylistGenerator {
      */
     internal const val GATE_WAIT_MS = 2_500L
 
+    /** Row 2140: with the artists already known, the most the search waits for the AI notes; always inside [GATE_WAIT_MS]. */
+    private const val AI_NOTES_WAIT_MS = 1_000L
+
     /**
      * Fila 364 — the network steps of the search stop here (well inside [MUSIC_REQUEST_SEARCH_BUDGET_MS]), so
      * the per-song check and the ranking always run on what was found instead of a timeout discarding it all.
@@ -318,25 +321,36 @@ object AiPlaylistGenerator {
             context, intent,
         )
         // Fila 361: the AI's songs are checked like the search's (the search checks its own inside).
-        val raced = if (racedRaw != null && racedRaw.fromAi && context != null) {
+        val racedClean = if (racedRaw != null && racedRaw.fromAi && context != null && soloArtist == null &&
+            !iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)
+        ) {
+            racedRaw.copy(
+                songs = iad1tya.echo.music.reco.AiMusic.without(context, racedRaw.songs, "request_ai", keepIfNothingLeft = true) {
+                    iad1tya.echo.music.reco.AiMusic.track(it)
+                },
+            )
+        } else {
+            racedRaw
+        }
+        val raced = if (racedClean != null && racedClean.fromAi && context != null) {
             val k = MusicRequestStyleGate.learn(
-                context, racedRaw.songs.mapNotNull { it.artists.firstOrNull()?.name }, GATE_WAIT_MS,
+                context, racedClean.songs.mapNotNull { it.artists.firstOrNull()?.name }, GATE_WAIT_MS,
             )
             val o = MusicRequestStyleGate.judgeWithFallback(
                 intent,
-                racedRaw.songs.map { mm ->
+                racedClean.songs.map { mm ->
                     MusicRequestStyleGate.Cand(mm.id, mm.title, mm.album?.title, mm.artists.map { it.name })
                 },
                 verified = emptySet(),
-                protectedIds = if (soloArtist != null) racedRaw.songs.map { it.id }.toSet() else emptySet(),
+                protectedIds = if (soloArtist != null) racedClean.songs.map { it.id }.toSet() else emptySet(),
                 k = k,
                 target = count,
             )
             MusicRequestStyleGate.log("ai", intent, o)
             val keep = o.keptIds.toHashSet()
-            racedRaw.copy(songs = racedRaw.songs.filter { it.id in keep })
+            racedClean.copy(songs = racedClean.songs.filter { it.id in keep })
         } else {
-            racedRaw
+            racedClean
         }
         // Fila 359 (dueño 2026-10-08): no instrumentals or karaoke tracks unless the request asks for them.
         // Here, on the way out, so the AI path, the search path and the background top-up all pass it.
@@ -417,7 +431,10 @@ object AiPlaylistGenerator {
                     .forEach { found += it.toMediaMetadata() }
             }
         }
-        val radio = found.distinctBy { it.id }
+        val radio = found.distinctBy { it.id }.let { all ->
+            if (context == null || iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)) all
+            else iad1tya.echo.music.reco.AiMusic.without(context, all, "request_radio") { iad1tya.echo.music.reco.AiMusic.track(it) }
+        }
         if (radio.isEmpty()) return emptyList()
         val checked = if (!intent.checkable) {
             radio
@@ -1660,6 +1677,13 @@ object AiPlaylistGenerator {
             "MUSIC_REQUEST specific=%b artist=%b theme=%b qualifiers=%d versionsDropped=%d pool=%d",
             pinned != null, artistLocked, themeRequest, qualifiers.size, versionsDropped, pool.size,
         )
+        // Row 2140: a request for a style or a moment brings no AI-generated music, unless it asks for it or nothing else was found.
+        // YouTube is asked while the genres below are looked up, inside the same GATE_WAIT_MS: the search has no time to spare.
+        val aiNotesAskedAt = System.nanoTime()
+        val leaveAiOut = context != null && !artistLocked && soloArtist == null && !iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)
+        if (context != null && leaveAiOut) {
+            iad1tya.echo.music.reco.AiMusic.prefetch(context, pool.map { iad1tya.echo.music.reco.AiMusic.track(it) })
+        }
         // Row 1000: the ids kept only as filler (style or faith not confirmed); they go after the confirmed ones.
         val unconfirmed = HashSet<String>()
         // Fila 361 — LA COMPROBACIÓN POR CANCIÓN ([MusicRequestStyleGate]): estilo, idioma, exclusiones y artista
@@ -1676,6 +1700,14 @@ object AiPlaylistGenerator {
                 MusicRequestRanking.lookupOrder(pool, pending = { it.id in faithPending }).mapNotNull { it.artists.firstOrNull()?.name },
                 if (intent.checkable) GATE_WAIT_MS else GATE_WAIT_MS / 2,
             )
+            if (leaveAiOut) {
+                val human = iad1tya.echo.music.reco.AiMusic.without(
+                    context, pool.toList(), "request", (GATE_WAIT_MS - (System.nanoTime() - aiNotesAskedAt) / 1_000_000L).coerceIn(0L, AI_NOTES_WAIT_MS),
+                    keepIfNothingLeft = true, spare = { it.id == specificMatchId },
+                ) { iad1tya.echo.music.reco.AiMusic.track(it) }
+                pool.clear()
+                pool.addAll(human)
+            }
             val outcome = MusicRequestStyleGate.judgeWithFallback(
                 intent,
                 pool.map { item ->

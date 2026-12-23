@@ -23,6 +23,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.Queue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.reco.AiMusic
 import iad1tya.echo.music.reco.SuggestionFit
 import iad1tya.echo.music.reco.SuggestionTaste
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
@@ -440,7 +441,7 @@ internal object AuraTopPicksSource {
     }
 
     private suspend fun discoveryQueue(pick: AuraTopPickExtra.Discovery, title: String, database: MusicDatabase): Queue? {
-        val songs = withoutDisliked(runCatching { YouTube.next(pick.endpoint).getOrNull()?.items }.getOrNull().orEmpty())
+        val songs = withoutAiMusic(withoutDisliked(runCatching { YouTube.next(pick.endpoint).getOrNull()?.items }.getOrNull().orEmpty()))
         if (songs.isEmpty()) return null
         val heard = runCatching { database.getSongsByIds(songs.map { it.id }) }.getOrNull().orEmpty()
             .filter { it.song.totalPlayTime > 0 }.mapTo(HashSet()) { it.id }
@@ -450,6 +451,12 @@ internal object AuraTopPicksSource {
         }
         val station = if (kept.size >= MIN_FILTERED_QUEUE) kept.shuffled() else songs.shuffled()
         return ListQueue(title = title, items = station.distinctBy { it.id }.map { it.toMediaItem() })
+    }
+
+    /** Row 2140: a station Aura builds has no AI-generated music. */
+    private suspend fun withoutAiMusic(songs: List<SongItem>): List<SongItem> {
+        val context = appContext ?: return songs
+        return AiMusic.without(context, songs, "station", AiMusic.SILENT_WAIT_MS, keepIfNothingLeft = true) { AiMusic.track(it) }
     }
 
     private suspend fun moodQueue(pick: AuraTopPickExtra.Mood, title: String, database: MusicDatabase): Queue? = coroutineScope {
@@ -469,7 +476,7 @@ internal object AuraTopPicksSource {
             async {
                 runCatching { YouTube.next(WatchEndpoint(playlistId = item.id.removePrefix("VL"))).getOrNull()?.items }.getOrNull().orEmpty()
             }
-        }.awaitAll().flatten().distinctBy { it.id }.let { withoutDisliked(it) }
+        }.awaitAll().flatten().distinctBy { it.id }.let { withoutAiMusic(withoutDisliked(it)) }
         val fitting = tasteFitting(found, database)
         val songs = (if (fitting.size >= MIN_FILTERED_QUEUE) fitting else found).shuffled().take(MOOD_QUEUE)
         if (songs.isEmpty()) null else ListQueue(title = title, items = songs.map { it.toMediaItem() })
