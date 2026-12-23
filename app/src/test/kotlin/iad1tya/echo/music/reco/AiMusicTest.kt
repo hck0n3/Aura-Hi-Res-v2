@@ -101,6 +101,7 @@ class AiMusicTest {
     @Test
     fun `a request that names AI music gets it, and no ordinary word is read as one`() {
         for (p in listOf("música hecha con IA", "canciones de Suno", "AI covers", "inteligencia artificial")) assertTrue(p, AiMusic.asksForAi(p))
+        for (p in listOf("reggaeton sin IA", "nada de IA", "que no sea hecha con IA", "without AI music")) assertFalse(p, AiMusic.asksForAi(p))
         for (p in listOf("reggaeton cristiano", "alegría", "Maria", "bailar", "salsa para la tía")) assertFalse(p, AiMusic.asksForAi(p))
     }
 }

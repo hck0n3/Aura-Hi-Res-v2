@@ -1657,13 +1657,20 @@ interface DatabaseDao {
     )
     suspend fun weeklyKnownSongIds(): List<String>
 
-    /** Row 2140: the artists the user follows, or has a liked or library song of ([iad1tya.echo.music.reco.AiMusic]). */
+    /** Row 2140: the artists the user follows or has saved music of: liked, library, downloaded, in a list or an album of theirs (never Aura's own lists) ([iad1tya.echo.music.reco.AiMusic]). */
     @Query(
         """
         SELECT id, name FROM artist WHERE followedByUserAt IS NOT NULL
         UNION
         SELECT a.id, a.name FROM artist a JOIN song_artist_map m ON m.artistId = a.id JOIN song s ON s.id = m.songId
-        WHERE s.liked = 1 OR s.inLibrary IS NOT NULL
+        WHERE s.liked = 1 OR s.inLibrary IS NOT NULL OR s.isDownloaded = 1 OR s.dateDownload IS NOT NULL
+        UNION
+        SELECT a.id, a.name FROM artist a JOIN song_artist_map m ON m.artistId = a.id
+        JOIN playlist_song_map pm ON pm.songId = m.songId JOIN playlist p ON p.id = pm.playlistId
+        WHERE (p.isEditable = 1 OR p.bookmarkedAt IS NOT NULL) AND p.id NOT IN ('AURA_AI_RECS', 'AURA_WEEKLY', 'AURA_RADAR')
+        UNION
+        SELECT a.id, a.name FROM artist a JOIN album_artist_map am ON am.artistId = a.id JOIN album al ON al.id = am.albumId
+        WHERE al.bookmarkedAt IS NOT NULL OR al.likedDate IS NOT NULL OR al.inLibrary IS NOT NULL
         """,
     )
     suspend fun ownArtists(): List<OwnArtist>

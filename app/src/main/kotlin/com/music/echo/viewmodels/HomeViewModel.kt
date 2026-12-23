@@ -362,6 +362,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Row 2140: only for what Home suggests, never for the user's own songs («Seguir escuchando», the forgotten favourites). */
+    private fun List<Song>.withoutKnownAi(): List<Song> {
+        val aiMusic = iad1tya.echo.music.reco.AiMusic.current()
+        return filterNot { aiMusic.isAi(iad1tya.echo.music.reco.AiMusic.track(it)) }
+    }
+
     /** Rank songs by taste, with a little jitter so refreshes vary instead of being identical. */
     private fun List<Song>.rankedByTaste(): List<Song> {
         val p = tasteProfile ?: return shuffled()
@@ -816,7 +822,8 @@ class HomeViewModel @Inject constructor(
                 // Row 1205 (review 1): «No me gusta» is dropped here too, as in «forgotten» below; the related songs of the user's
                 // plays fill this pool for the first time since the Related tab is found again.
                 val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
-                    .rested("quickPicks") { it.id }
+                    .rested("quickPicks") { it.id }.withoutKnownAi()
+                iad1tya.echo.music.reco.AiMusic.prefetch(context, relatedSongs.map { iad1tya.echo.music.reco.AiMusic.track(it) })
                 val forgottenAll = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked()
                     .rested("quickPicksForgotten") { it.id }
                 val daySeed = LocalDate.now().toEpochDay()
@@ -910,6 +917,10 @@ class HomeViewModel @Inject constructor(
                             }
                             if (ytSimilarSongs.size >= 18) break
                         }
+                        // Row 2140: asked before they are offered; the local list asked about above is read again too.
+                        iad1tya.echo.music.reco.AiMusic.learn(context, ytSimilarSongs.map { iad1tya.echo.music.reco.AiMusic.track(it) })
+                        ytSimilarSongs.retainAll(ytSimilarSongs.withoutKnownAi().toSet())
+                        heldOut += relatedSongs.map { it.id } - relatedSongs.withoutKnownAi().map { it.id }.toSet()
                         val ytSimilar = ytSimilarSongs.withoutDisliked().rested("quickPicksSimilar") { it.id }
                         if (ytSimilar.isEmpty()) return@launch
                         val combinedPool = (relatedSongs + forgotten + ytSimilar)
@@ -933,6 +944,7 @@ class HomeViewModel @Inject constructor(
                         .withoutDisliked()
                         .rested("quickPicksLastListen") { it.id }
                         .shuffled(Random(daySeed))
+                        .withoutKnownAi()
                     // Row 1431: the last song's related keep that song's profile (else the taste's language and faith); never blank.
                     // Row 1434: the taste is read only when the last song says nothing itself.
                     val fitBase = homeFitBase()
@@ -1817,7 +1829,7 @@ class HomeViewModel @Inject constructor(
         ytmShelves.value = ytmShelves.value?.let { y ->
             y.copy(
                 forYou = y.forYou.filterNot { it.dislikedIn(d) },
-                listenAgain = y.listenAgain.filterDisliked(d),
+                listenAgain = y.listenAgain.filterDisliked(d, judgeAi = false),
                 mixes = y.mixes.filterDisliked(d),
                 discover = y.discover.map { it.filterDisliked(d) },
             )
@@ -1835,9 +1847,11 @@ class HomeViewModel @Inject constructor(
     /** Drop anything the user marked "No me gusta" (the song, its artist, its album, or the item id). */
     private fun List<com.music.innertube.models.YTItem>.filterDisliked(
         d: iad1tya.echo.music.dislike.DislikeStore.Disliked,
+        judgeAi: Boolean = true,
     ): List<com.music.innertube.models.YTItem> {
-        // Row 2140: Home offers no artist, album or song already known to be AI-generated (no request here).
-        val aiMusic = iad1tya.echo.music.reco.AiMusic.current()
+        // Row 2140: Home offers no artist, album or song already known to be AI-generated (no request here), except in what the
+        // user already listened to ([judgeAi] = false).
+        val aiMusic = if (judgeAi) iad1tya.echo.music.reco.AiMusic.current() else iad1tya.echo.music.reco.AiMusic.Knowledge.EMPTY
         return filterNot { item ->
             aiMusic.isAi(item) || when (item) {
                 is com.music.innertube.models.SongItem ->
@@ -1898,7 +1912,7 @@ class HomeViewModel @Inject constructor(
                     .filterExplicit(hideExplicit)
                     .filterVideoSongs(hideVideoSongs)
                     .filterYoutubeShorts(hideYoutubeShorts)
-                    .filterDisliked(dislikedNow)
+                    .filterDisliked(dislikedNow, judgeAi = false)
                 if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
             }
         )
@@ -1906,8 +1920,10 @@ class HomeViewModel @Inject constructor(
         // with the indexes of the old one. A chip that is open OR still loading keeps the feed in [previousHomePage] (the
         // page it goes back to), so the feed never lands under a mood's title or gets overwritten by the chip page.
         val shelves = if (YouTube.cookie != null) buildYtmShelves(filtered) else null
+        // Row 2140: after the shelves, so «Volver a escuchar» keeps what the user played; the sections keep their places.
+        val offered = filtered.copy(sections = filtered.sections.map { it.copy(items = it.items.filterDisliked(dislikedNow)) })
         ytmShelves.value = shelves
-        if (selectedChip.value != null || isChipLoading.value) previousHomePage.value = filtered else homePage.value = filtered
+        if (selectedChip.value != null || isChipLoading.value) previousHomePage.value = offered else homePage.value = offered
     }
 
     private fun YTItem.ytmKind(): YtmItemKind = when (this) {
@@ -1925,11 +1941,12 @@ class HomeViewModel @Inject constructor(
         val excluded = discoverExclusions(
             plan.discover.flatMap { sections[it].items }.filterIsInstance<SongItem>().map { it.id },
         )
+        val nothing = iad1tya.echo.music.dislike.DislikeStore.Disliked()
         return YtmHomeShelves(
-            forYou = forYou,
+            forYou = forYou.withoutKnownAi(),
             listenAgain = plan.listenAgain?.let { sections[it].items }.orEmpty(),
             mixes = plan.mixes?.let { sections[it].items }.orEmpty(),
-            discover = plan.discover.map { i -> sections[i].items.filterNot { it is SongItem && it.id in excluded } },
+            discover = plan.discover.map { i -> sections[i].items.filterNot { it is SongItem && it.id in excluded }.filterDisliked(nothing) },
             usedSections = plan.used,
         )
     }

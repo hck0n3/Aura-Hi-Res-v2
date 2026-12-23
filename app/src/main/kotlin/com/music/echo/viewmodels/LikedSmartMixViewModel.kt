@@ -96,7 +96,7 @@ constructor(
                 } else {
                     try {
                         val found = suggestions(songs, k, hideVideos, hideExplicit)
-                        AiMusic.without(context, found, "liked_mix") { mi -> mi.metadata?.let { AiMusic.track(it) } }
+                        AiMusic.without(context, found, "liked_mix", AI_NOTES_WAIT_MS) { mi -> mi.metadata?.let { AiMusic.track(it) } }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -144,7 +144,7 @@ constructor(
         val takenKeys = liked.mapTo(HashSet()) { NoRepeatKey.queueOf(it.song.title, it.artists.firstOrNull()?.name) }
         val picked = ArrayList<MediaItem>()
         // Row 2140: a mix brings no AI-generated music.
-        val aiMusic = AiMusic.knowledge(context)
+        var aiMusic = AiMusic.knowledge(context)
 
         fun <T> pick(
             bySeed: Map<String, List<T>>,
@@ -228,6 +228,7 @@ constructor(
                 }.awaitAll()
             }
         }
+        aiMusic = AiMusic.learn(context, fetched.values.flatten().map { AiMusic.track(it) }, AI_NOTES_WAIT_MS)
         pickOnline(fetched.toMap())
         return picked
     }
@@ -237,9 +238,8 @@ constructor(
         val next = YouTube.next(WatchEndpoint(videoId = seedId)).getOrNull()
         val endpoint = next?.relatedEndpoint
         val related = endpoint?.let { YouTube.related(it).getOrNull() }
-        val items = AiMusic.without(context, (next?.items.orEmpty() + related?.songs.orEmpty()).distinctBy { it.id }, "liked_mix", RELATED_AI_WAIT_MS) {
-            AiMusic.track(it)
-        }
+        val items = (next?.items.orEmpty() + related?.songs.orEmpty()).distinctBy { it.id }
+        AiMusic.prefetch(context, items.map { AiMusic.track(it) })
         if (next != null && (endpoint == null || related != null)) RelatedSeedMemo.put(seedId, items)
         return items
     }
@@ -247,7 +247,7 @@ constructor(
     private companion object {
         const val LOCAL_SEEDS = 12
         const val ONLINE_SEEDS = 3
-        const val RELATED_AI_WAIT_MS = 1_500L
+        const val AI_NOTES_WAIT_MS = 1_000L
         const val ONLINE_TIMEOUT_MS = 5_000L
     }
 }

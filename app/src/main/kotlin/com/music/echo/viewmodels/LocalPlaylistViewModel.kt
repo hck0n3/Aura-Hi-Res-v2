@@ -769,7 +769,7 @@ constructor(
         val excluded = songIds.toHashSet() + sessionAddedIds + dismissedSuggestions.value + rejectedBefore
         // «No me gusta»: one snapshot per computation; a disliked song, artist or album is never suggested (any layer).
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        // Row 2140: what is already known to be AI-generated is never suggested; the songs of the network are asked about as they come.
+        // Row 2140: what is already known to be AI-generated is never suggested; the songs of the network are asked about as they come (AI_NOTES_WAIT_MS at most).
         var aiMusic = iad1tya.echo.music.reco.AiMusic.knowledge(context)
         fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song) ||
             aiMusic.isAi(iad1tya.echo.music.reco.AiMusic.track(song))
@@ -801,7 +801,7 @@ constructor(
         if (allowNetwork) {
             val rows = localBySeed.maxOfOrNull { it.second.size } ?: 0
             val inTurn = (0 until rows).flatMap { j -> localBySeed.mapNotNull { it.second.getOrNull(j) } }.filter { it.id !in excluded }
-            aiMusic = iad1tya.echo.music.reco.AiMusic.learn(context, inTurn.map { iad1tya.echo.music.reco.AiMusic.track(it) })
+            iad1tya.echo.music.reco.AiMusic.prefetch(context, inTurn.map { iad1tya.echo.music.reco.AiMusic.track(it) })
         }
         val onlineSeeds = seedSongs.take(3)
         // HARD per-tap network bound: at most 3 related-fetch attempts per compute, SHARED between
@@ -837,6 +837,13 @@ constructor(
                     sid to items
                 }
             }.awaitAll()
+        }
+
+        // Asked while the related songs came; the rest of the wait is short.
+        if (allowNetwork) {
+            val rows = onlineBySeed.maxOfOrNull { it.second.size } ?: 0
+            val inTurn = (0 until rows).flatMap { j -> onlineBySeed.mapNotNull { it.second.getOrNull(j) } }
+            aiMusic = iad1tya.echo.music.reco.AiMusic.learn(context, inTurn.map { iad1tya.echo.music.reco.AiMusic.track(it) }, AI_NOTES_WAIT_MS)
         }
 
         // 4. Accumulate candidates round-robin (position j of every seed list, then j+1, …); count
@@ -942,6 +949,9 @@ constructor(
                             }
                         }.awaitAll()
                     }
+                    aiMusic = iad1tya.echo.music.reco.AiMusic.learn(
+                        context, fetched.flatMap { it.second }.map { iad1tya.echo.music.reco.AiMusic.track(it) }, AI_NOTES_WAIT_MS,
+                    )
                     // Round-robin offer so no single expansion seed dominates the tiebreak order.
                     val maxRow = fetched.maxOfOrNull { it.second.size } ?: 0
                     for (j in 0 until maxRow) {
@@ -1214,7 +1224,7 @@ constructor(
                 }
                 val suggestions = if (k > 0) {
                     runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k, hideVideos) }.getOrDefault(emptyList())
-                        .let { found -> iad1tya.echo.music.reco.AiMusic.without(context, found, "smart_mix") { mi -> mi.metadata?.let { iad1tya.echo.music.reco.AiMusic.track(it) } } }
+                        .let { found -> iad1tya.echo.music.reco.AiMusic.without(context, found, "smart_mix", AI_NOTES_WAIT_MS) { mi -> mi.metadata?.let { iad1tya.echo.music.reco.AiMusic.track(it) } } }
                 } else {
                     emptyList()
                 }
@@ -1265,18 +1275,17 @@ constructor(
             withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) { runCatching { job.await() }.getOrNull() }
         }
         // Row 2140: a mix brings no AI-generated music.
-        val suggested = iad1tya.echo.music.reco.AiMusic.without(context, waited ?: sheetSuggestedSongs.value, "smart_mix") {
-            iad1tya.echo.music.reco.AiMusic.track(it)
-        }
-        val aiMusic = iad1tya.echo.music.reco.AiMusic.knowledge(context)
+        var aiMusic = iad1tya.echo.music.reco.AiMusic.knowledge(context)
         val local = iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions(
-            candidates = suggested,
+            candidates = waited ?: sheetSuggestedSongs.value,
             limit = limit,
             id = { it.id },
             excludedIds = excluded,
             // Owner 2026-12-21 («sin repetir nada»): a song already heard (any play) is not suggested again either.
             isOwned = { it.song.liked || it.song.inLibrary != null || it.song.totalPlayTime > 0 },
-            isDisliked = { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) },
+            isDisliked = {
+                aiMusic.isAi(iad1tya.echo.music.reco.AiMusic.track(it)) || iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it)
+            },
             isUnavailable = unavailable,
             isHidden = { hideVideos && it.song.isVideo },
         )
@@ -1363,6 +1372,9 @@ constructor(
                 }.awaitAll()
             }
         }.orEmpty()
+        aiMusic = iad1tya.echo.music.reco.AiMusic.learn(
+            context, fetched.flatMap { it.second }.map { iad1tya.echo.music.reco.AiMusic.track(it) }, AI_NOTES_WAIT_MS,
+        )
         pickOnline(fetched.toMap())
         return picked
     }
@@ -1377,9 +1389,8 @@ constructor(
         val endpoint = next?.relatedEndpoint
         val related = endpoint?.let { YouTube.related(it).getOrNull() }
         val fromRelated = related?.songs.orEmpty()
-        val items = iad1tya.echo.music.reco.AiMusic.without(context, (fromNext + fromRelated).distinctBy { it.id }, "suggestions", waitMs = 1_500L) {
-            iad1tya.echo.music.reco.AiMusic.track(it)
-        }
+        val items = (fromNext + fromRelated).distinctBy { it.id }
+        iad1tya.echo.music.reco.AiMusic.prefetch(context, items.map { iad1tya.echo.music.reco.AiMusic.track(it) })
         // Only a complete answer is kept: a failed call (offline) must be retried later, not remembered as empty.
         if (next != null && (endpoint == null || related != null)) RelatedSeedMemo.put(seedId, items)
         return items

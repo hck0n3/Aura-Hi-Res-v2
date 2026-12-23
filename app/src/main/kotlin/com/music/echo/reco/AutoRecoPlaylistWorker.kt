@@ -306,7 +306,7 @@ class AutoRecoPlaylistWorker(
         // Row 1437 (owner 2026-12-16: nothing comes out thin because of the filter): below MIN_SONGS, the songs held back only by
         // their LANGUAGE come back (never a known other style or faith), as in the weekly list (row 1430).
         if (resolved.size < MIN_SONGS) {
-            for ((meta, fit) in fitDropped.values) {
+            for ((meta, fit) in AiMusic.without(context, fitDropped.values.toList(), "daily", WORKER_AI_WAIT_MS) { AiMusic.track(it.first) }) {
                 if (resolved.size >= TARGET_SONGS) break
                 if (resolved.any { it.id == meta.id }) continue
                 if (SuggestionFit.fits(SuggestionFit.withoutLanguage(fit), metaEntry(meta))) resolved += meta
@@ -415,10 +415,10 @@ class AutoRecoPlaylistWorker(
         const val PLAYLIST_ID = "AURA_AI_RECS"
 
         /** Display name (the entity's name is re-asserted on every refresh). */
+        const val PLAYLIST_NAME = "Recomendado para ti (IA)"
+
         /** Nobody waits for this worker: YouTube's notes of a whole answer have time to come. */
         private const val WORKER_AI_WAIT_MS = 20_000L
-
-        const val PLAYLIST_NAME = "Recomendado para ti (IA)"
 
         /** Size of the rebuilt playlist. */
         private const val TARGET_SONGS = 20

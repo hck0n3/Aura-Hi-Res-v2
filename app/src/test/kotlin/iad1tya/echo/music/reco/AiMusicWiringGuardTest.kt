@@ -17,7 +17,8 @@ class AiMusicWiringGuardTest {
     fun `the smart queue leaves it out of its own batches only`() {
         val service = main("playback/MusicService.kt")
         assertTrue(service.contains("if (strictNoRepeat && artistLock == null) withoutAiMusic(kept, \"queue\") else kept"))
-        assertTrue(service.contains(".let { radio -> withoutAiMusic(radio, \"tap\", TAP_AI_WAIT_MS) }"))
+        assertTrue(service.contains(".let { radio -> withoutAiMusic(radio, \"tap\", TAP_AI_WAIT_MS, laneStatus.items[split - 1].metadata) }"))
+        assertTrue(service.contains("withoutAiMusic(tail, \"radio\", TAP_AI_WAIT_MS"))
         assertTrue(service.contains("val pool = withoutAiMusic("))
         // an AI artist the user plays himself goes on, and the music never stops for it
         assertTrue(service.contains("keepIfNothingLeft = playsAi,"))
@@ -26,14 +27,14 @@ class AiMusicWiringGuardTest {
     @Test
     fun `requests, mixes, lists and Home leave it out`() {
         val request = main("playlistimport/AiPlaylistGenerator.kt")
-        assertTrue(request.contains("if (context != null && !artistLocked && soloArtist == null && !iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)) {"))
+        assertTrue(request.contains("val leaveAiOut = context != null && !artistLocked && soloArtist == null && !iad1tya.echo.music.reco.AiMusic.asksForAi(prompt)"))
         assertTrue(request.contains("keepIfNothingLeft = true, spare = { it.id == specificMatchId },"))
         for (site in listOf("request_ai", "request_radio")) assertTrue(site, request.contains("\"$site\""))
         val uses = mapOf(
-            "viewmodels/LocalPlaylistViewModel.kt" to 3,
-            "viewmodels/LikedSmartMixViewModel.kt" to 2,
+            "viewmodels/LocalPlaylistViewModel.kt" to 1,
+            "viewmodels/LikedSmartMixViewModel.kt" to 1,
             "reco/WeeklyDiscoveryWorker.kt" to 2,
-            "reco/AutoRecoPlaylistWorker.kt" to 2,
+            "reco/AutoRecoPlaylistWorker.kt" to 3,
             "viewmodels/DiscoveryViewModel.kt" to 1,
             "ui/newui/AuraTopPicksSource.kt" to 1,
         )
@@ -41,6 +42,23 @@ class AiMusicWiringGuardTest {
         val home = main("viewmodels/HomeViewModel.kt")
         assertTrue(home.contains("aiMusic.isAi(item) || when (item) {"))
         assertTrue(home.contains("AiMusic.knowledge(context)"))
+        // «Para ti»: the local list, YouTube's similar songs and the last song's related
+        assertTrue(home.contains(".rested(\"quickPicks\") { it.id }.withoutKnownAi()"))
+        assertTrue(home.contains("ytSimilarSongs.retainAll(ytSimilarSongs.withoutKnownAi().toSet())"))
+        assertTrue(home.contains(".shuffled(Random(daySeed))\n                        .withoutKnownAi()"))
+        // what the user already played stays
+        assertTrue(home.contains("listenAgain = y.listenAgain.filterDisliked(d, judgeAi = false),"))
+    }
+
+    @Test
+    fun `the artists of everything the user saved are his, those of Aura's own lists are not`() {
+        val dao = main("db/DatabaseDao.kt").substringBefore("suspend fun ownArtists").takeLast(1_400)
+        for (part in listOf("followedByUserAt IS NOT NULL", "s.liked = 1", "s.inLibrary IS NOT NULL", "s.isDownloaded = 1", "playlist_song_map", "album_artist_map")) {
+            assertTrue(part, dao.contains(part))
+        }
+        val workers = listOf("reco/AutoRecoPlaylistWorker.kt", "reco/WeeklyDiscoveryWorker.kt", "releaseradar/RadarPlaylist.kt")
+            .map { Regex("PLAYLIST_ID = \"(\\w+)\"").find(main(it))!!.groupValues[1] }
+        for (id in workers) assertTrue(id, dao.contains("'$id'"))
     }
 
     @Test

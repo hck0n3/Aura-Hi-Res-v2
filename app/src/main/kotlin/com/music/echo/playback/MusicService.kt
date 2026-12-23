@@ -7186,8 +7186,14 @@ class MusicService :
                             if (c.size != radio.size) Timber.tag(TAG).i("QUEUE_ARTIST_CAP playQueue dropped=%d of %d", radio.size - c.size, radio.size)
                         }
                     }
-                    .let { radio -> withoutAiMusic(radio, "tap", TAP_AI_WAIT_MS) }
+                    .let { radio -> withoutAiMusic(radio, "tap", TAP_AI_WAIT_MS, laneStatus.items[split - 1].metadata) }
                 if (kept.isEmpty() && tail.isNotEmpty()) heardFilterEmptiedGeneration = myGeneration
+                if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
+            } else if (queue is YouTubeQueue && queue.automaticRadio && laneStatus.items.size > 1) {
+                // Row 2140: the first page of a radio Aura offers (an artist's «y similares»); the song it opens with says whose it is.
+                val split = laneStatus.mediaItemIndex.coerceIn(0, laneStatus.items.size - 1) + 1
+                val tail = laneStatus.items.subList(split, laneStatus.items.size)
+                val kept = withoutAiMusic(tail, "radio", TAP_AI_WAIT_MS, laneStatus.items[split - 1].metadata)
                 if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
             } else {
                 laneStatus
@@ -8937,8 +8943,9 @@ class MusicService :
         items: List<MediaItem>,
         site: String,
         waitMs: Long = iad1tya.echo.music.reco.AiMusic.WAIT_MS,
+        started: iad1tya.echo.music.models.MediaMetadata? = null,
     ): List<MediaItem> {
-        val chosen = listOfNotNull(radioAnchorMetadata, currentMediaMetadata.value)
+        val chosen = if (started != null) listOf(started) else listOfNotNull(radioAnchorMetadata, currentMediaMetadata.value)
         val known = iad1tya.echo.music.reco.AiMusic.knowledge(this)
         val playsAi = chosen.any { known.isAi(iad1tya.echo.music.reco.AiMusic.track(it)) }
         val chosenArtists = if (playsAi) chosen.flatMap { it.artists }.mapNotNullTo(HashSet()) { it.id } else emptySet<String>()

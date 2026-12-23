@@ -17,6 +17,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -122,6 +123,9 @@ object AiMusic {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The songs being asked about now, so two callers never ask twice. Under its own lock. */
+    private val asking = HashMap<String, Job>()
     private val mutex = Mutex()
     private val gate = Semaphore(PARALLEL)
     private var listed: Set<String>? = null
@@ -189,20 +193,11 @@ object AiMusic {
         val ask = before.toAsk(tracks, today)
         if (ask.isEmpty()) return before
         val answers = java.util.concurrent.ConcurrentHashMap<String, Note>()
-        val jobs = ask.map { t ->
-            scope.launch {
-                gate.withPermit {
-                    if (System.currentTimeMillis() < pausedUntil) return@withPermit
-                    val ai = YouTube.madeWithAi(t.id).getOrNull()
-                    if (ai == null) {
-                        if (++failures >= FAILURES_TO_PAUSE) {
-                            failures = 0
-                            pausedUntil = System.currentTimeMillis() + PAUSE_AFTER_FAILURES_MS
-                        }
-                    } else {
-                        failures = 0
-                        answers[t.id] = Note(ai, t.artists.firstOrNull()?.id, today)
-                    }
+        val jobs = synchronized(asking) {
+            ask.map { t ->
+                asking[t.id] ?: scope.launch { ask(t, today, answers) }.also { job ->
+                    asking[t.id] = job
+                    job.invokeOnCompletion { synchronized(asking) { asking.remove(t.id, job) } }
                 }
             }
         }
@@ -212,6 +207,26 @@ object AiMusic {
         }
         if (withTimeoutOrNull(waitMs) { all.join() } == null) store(context, HashMap(answers))
         return knowledge(context)
+    }
+
+    /** [learn] without waiting: the answers are there for whoever reads [knowledge] or waits with [learn] later. */
+    fun prefetch(context: Context, tracks: Collection<Track>) {
+        val app = context.applicationContext
+        scope.launch { runCatching { learn(app, tracks) } }
+    }
+
+    private suspend fun ask(t: Track, today: Long, answers: MutableMap<String, Note>) = gate.withPermit {
+        if (System.currentTimeMillis() < pausedUntil) return@withPermit
+        val ai = YouTube.madeWithAi(t.id).getOrNull()
+        if (ai == null) {
+            if (++failures >= FAILURES_TO_PAUSE) {
+                failures = 0
+                pausedUntil = System.currentTimeMillis() + PAUSE_AFTER_FAILURES_MS
+            }
+        } else {
+            failures = 0
+            answers[t.id] = Note(ai, t.artists.firstOrNull()?.id, today)
+        }
     }
 
     private suspend fun store(context: Context, answers: Map<String, Note>) = withContext(Dispatchers.IO) {
@@ -263,10 +278,14 @@ object AiMusic {
         }
     }
 
-    private val ASKS_FOR_AI = Regex("""(?iu)(?<![\p{L}\p{N}])(ia|ai|suno|udio|inteligencia artificial|artificial intelligence)(?![\p{L}\p{N}])""")
+    private const val AI_WORDS = """(ia|ai|suno|udio|inteligencia artificial|artificial intelligence)(?![\p{L}\p{N}])"""
+    private val ASKS_FOR_AI = Regex("(?i)(?<![\\p{L}\\p{N}])$AI_WORDS")
+    private val REFUSES_AI = Regex(
+        "(?i)(?<![\\p{L}\\p{N}])(sin|nada|no|ni|excepto|menos|without|not|except)\\s+(\\p{L}+\\s+){0,4}$AI_WORDS",
+    )
 
-    /** «Pedir música» with the words «IA», «AI», Suno…: he wants exactly that music. */
-    fun asksForAi(prompt: String): Boolean = ASKS_FOR_AI.containsMatchIn(prompt)
+    /** «Pedir música» with the words «IA», «AI», Suno…: he wants exactly that music. «Sin IA» is the opposite. */
+    fun asksForAi(prompt: String): Boolean = ASKS_FOR_AI.containsMatchIn(prompt) && !REFUSES_AI.containsMatchIn(prompt)
 
     private fun today(): Long = System.currentTimeMillis() / 86_400_000L
 

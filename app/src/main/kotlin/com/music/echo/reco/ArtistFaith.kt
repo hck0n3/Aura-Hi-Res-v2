@@ -66,6 +66,22 @@ object ArtistFaith {
     /** Row 1720 review: only hints (medium sources) or nothing speak for the artist, so a strong source is worth asking. Pure. */
     fun onlyHints(e: FaithEvidence): Boolean = e.user == null && e.strong.all { it == null }
 
+    /**
+     * Row 2131 (owner 2026-12-22, «estoy escuchando Marcos Witt y la cola va a cambiar a Pepe Aguilar»): a Christian lane's fill
+     * search («ranchera cristiana», «salsa cristiana») also brings secular singers, and row 503 took all it brought as Christian.
+     * The search stops vouching when the artist is voted secular — by a strong source or the user, or by the iTunes hint alone
+     * except where iTunes files Christian artists under an ordinary genre (rap and urban, row 1720). Unknown never revokes. Pure.
+     */
+    fun searchVouchRevoked(e: FaithEvidence, itunesGenre: String?): Boolean {
+        if (vote(e) != false) return false
+        if (!onlyHints(e)) return true
+        val genre = itunesGenre?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+        return URBAN_GENRE_WORDS.none { it in genre }
+    }
+
+    /** Row 1720: the iTunes genres where Christian rap and urban music are filed as if secular. */
+    private val URBAN_GENRE_WORDS = listOf("hip-hop", "hip hop", "rap", "urban", "urbano", "reggaeton", "reggaetón", "trap")
+
     /** Pure: two strong sources disagree ([vote] is then null). For the counts in the log only. */
     fun strongConflict(e: FaithEvidence): Boolean = e.strong.any { it == true } && e.strong.any { it == false }
 
