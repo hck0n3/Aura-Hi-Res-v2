@@ -140,7 +140,9 @@ class WeeklyDiscoveryWorker(
         val last7Days = mostPlayedSince(now.minusDays(7))
         val last30Days = mostPlayedSince(now.minusDays(30))
         val allTime = mostPlayedSince(null)
-        val seeds = RecoTasteSeeds.select(last2Days, last7Days, last30Days, allTime, liked) { it.id }
+        // Row 2160: «Olvidar» and «Menos de esto» count for what leads the week.
+        val marks = TasteInputs.marks(context, database, disliked)
+        val seeds = TasteInputs.seeds(last2Days, last7Days, last30Days, allTime, liked, now, disliked, marks.edits)
         if (seeds.isEmpty()) return // Nothing to learn from yet: no network.
 
         // 2. What the user already knows — read ONCE per run: the whole history by id and by song identity, liked, library and
@@ -162,10 +164,16 @@ class WeeklyDiscoveryWorker(
                 librarySongs = runCatching { database.librarySongsForTaste(AffinityEngine.MAX_LIBRARY).first() }.getOrDefault(emptyList()),
                 followedArtists = runCatching { database.artistsBookmarkedByCreateDateAsc().first().map { it.artist } }
                     .getOrDefault(emptyList()),
+                quickSkips = marks.quickSkips,
+                dislikedSongs = marks.dislikedSongs,
+                softLikes = marks.softLikes,
+                tasteEdits = marks.edits,
             )
         }.getOrNull()
+        // A forgotten artist is no longer in the profile, but is not a discovery either.
+        val forgotten = TasteInputs.forgottenNames(marks.edits)
         val isKnownArtist: (String) -> Boolean = { name ->
-            taste != null && MusicRequestFocusFilter.artistVariants(name).any { taste.hasHeardArtist(it) }
+            MusicRequestFocusFilter.artistVariants(name).any { taste?.hasHeardArtist(it) == true || ArtistTasteEdits.nameKey(it) in forgotten }
         }
 
         // Row 1412 (owner 2026-12-16: «todas las funciones que tengan que ver con música actúen inteligente así mismo»): what a seed

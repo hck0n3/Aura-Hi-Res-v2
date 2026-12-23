@@ -158,6 +158,35 @@ class RadarPlaylistPlanTest {
     }
 
     @Test
+    fun `a short week is topped up to 30 in turn, never a used song, at most three per artist`() {
+        // Owner 2026-12-23: two releases this week gave two songs; Spotify's list holds about 30.
+        val a = row("a", artist = "A")
+        val b = row("b", artist = "B")
+        val old = row("old", artist = "C")
+        val week = listOf(a to S("a1"), b to S("b1"))
+        val pool = listOf(
+            a to listOf(S("a1"), S("a2"), S("a3"), S("a4"), S("a5")),
+            b to listOf(S("b1"), S("bad"), S("b2", key = "a2")),
+            old to listOf(S("c1"), S("c2")),
+        )
+        val out = RadarPlaylistPlan.topUp(week, pool, used = setOf("c1"), songId = { it.id }, songKey = { it.key }, isDisliked = { it.id == "bad" })
+        assertEquals("one more song of each release a round, the week's first", listOf("a1", "b1", "a2", "c2", "a3"), out.map { it.second.id })
+        assertEquals(RadarPlaylistPlan.PER_ARTIST_SONGS, out.count { it.first.artist == "A" })
+        assertEquals("a full week is left as it is", week, RadarPlaylistPlan.topUp(week, pool, emptySet(), { it.id }, { it.key }, { false }, target = 2))
+        assertTrue("no song this week: last week's list stays", RadarPlaylistPlan.topUp(emptyList(), pool, emptySet(), { it.id }, { it.key }, { false }).isEmpty())
+    }
+
+    @Test
+    fun `the earlier weeks' releases still held may top it up, only with the songs at hand`() {
+        val rows = listOf(row("new"), row("held"), row("gone", date = today.minusDays(ReleaseRadarRetention.MAX_AGE_DAYS.toLong() + 5)))
+        assertEquals(listOf("held"), RadarPlaylistPlan.earlier(rows, setOf("held", "gone"), { false }, today).map { it.playId })
+        val src = kt("releaseradar/RadarPlaylist.kt")
+        val stored = src.substringAfter("suspend fun storedTracks(release: ReleaseRadarItem)").substringBefore("suspend fun tracks(")
+        assertFalse("no request for them (rule 7)", stored.contains("YouTube."))
+        assertTrue(src.contains("RadarPlaylistPlan.topUp(week, pool, used, { it.id }, songKey, { DislikeMatch.isDisliked(disliked, it) })"))
+    }
+
+    @Test
     fun `cached answers expire`() {
         val day = 24L * 60 * 60 * 1000
         assertTrue(RadarPlaylistPlan.fresh(1_000L, 1_000L + day - 1, day))

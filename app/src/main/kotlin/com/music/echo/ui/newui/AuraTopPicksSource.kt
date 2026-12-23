@@ -432,8 +432,16 @@ internal object AuraTopPicksSource {
         }
     }
 
+    /** «No me gusta» / «No recomendar» (the song, its artists, its album) never plays from a mood or «Descubrimiento». */
+    private suspend fun withoutDisliked(songs: List<SongItem>): List<SongItem> {
+        val disliked = appContext?.let { runCatching { DislikeStoreEntryPoint.get(it).snapshot() }.getOrNull() } ?: return songs
+        return songs.filterNot { song ->
+            DislikeMatch.isDisliked(disliked, song.id, song.artists.map { it.id }, song.album?.id, song.title, song.artists.firstOrNull()?.name)
+        }
+    }
+
     private suspend fun discoveryQueue(pick: AuraTopPickExtra.Discovery, title: String, database: MusicDatabase): Queue? {
-        val songs = withoutAiMusic(runCatching { YouTube.next(pick.endpoint).getOrNull()?.items }.getOrNull().orEmpty())
+        val songs = withoutAiMusic(withoutDisliked(runCatching { YouTube.next(pick.endpoint).getOrNull()?.items }.getOrNull().orEmpty()))
         if (songs.isEmpty()) return null
         val heard = runCatching { database.getSongsByIds(songs.map { it.id }) }.getOrNull().orEmpty()
             .filter { it.song.totalPlayTime > 0 }.mapTo(HashSet()) { it.id }
@@ -468,16 +476,9 @@ internal object AuraTopPicksSource {
             async {
                 runCatching { YouTube.next(WatchEndpoint(playlistId = item.id.removePrefix("VL"))).getOrNull()?.items }.getOrNull().orEmpty()
             }
-        }.awaitAll().flatten().distinctBy { it.id }.let { songs ->
-            // «No me gusta» / «No recomendar» (the song, its artists, its album) never plays from a mood either.
-            val disliked = appContext?.let { runCatching { DislikeStoreEntryPoint.get(it).snapshot() }.getOrNull() } ?: return@let songs
-            songs.filterNot { song ->
-                DislikeMatch.isDisliked(disliked, song.id, song.artists.map { it.id }, song.album?.id, song.title, song.artists.firstOrNull()?.name)
-            }
-        }
-        val human = withoutAiMusic(found)
-        val fitting = tasteFitting(human, database)
-        val songs = (if (fitting.size >= MIN_FILTERED_QUEUE) fitting else human).shuffled().take(MOOD_QUEUE)
+        }.awaitAll().flatten().distinctBy { it.id }.let { withoutAiMusic(withoutDisliked(it)) }
+        val fitting = tasteFitting(found, database)
+        val songs = (if (fitting.size >= MIN_FILTERED_QUEUE) fitting else found).shuffled().take(MOOD_QUEUE)
         if (songs.isEmpty()) null else ListQueue(title = title, items = songs.map { it.toMediaItem() })
     }
 
