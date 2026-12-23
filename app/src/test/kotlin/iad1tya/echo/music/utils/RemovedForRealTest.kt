@@ -33,20 +33,44 @@ class RemovedForRealTest {
     }
 
     @Test
-    fun `an empty or halved list is believed only when it keeps saying the same`() {
+    fun `an empty or halved list is not believed, however often it repeats`() {
         val seen = (1..10).map { "s$it" }.toSet()
         for (left in listOf(emptySet(), setOf("s1", "s2"))) {
-            var r = AccountLiveSync.removals(seen, emptySet(), left)
-            assertTrue("one read is not proof", r.gone.isEmpty() && r.seen == seen)
-            r = AccountLiveSync.removals(r.seen, r.waiting, left, r.short, r.shortReads)
-            assertTrue(r.gone.isEmpty() && r.seen == seen)
-            r = AccountLiveSync.removals(r.seen, r.waiting, left, r.short, r.shortReads)
-            assertEquals(seen - left, r.gone)
-            assertEquals(left, r.seen)
+            var r = AccountLiveSync.Removals(emptySet(), seen, emptySet())
+            repeat(20) {
+                r = AccountLiveSync.removals(r.seen, r.waiting, left)
+                assertTrue("$left", r.gone.isEmpty() && r.seen == seen)
+            }
+            assertTrue("a cut read is not the first of the two looks", AccountLiveSync.removals(r.seen, r.waiting, seen - "s3").gone.isEmpty())
         }
-        val once = AccountLiveSync.removals(seen, emptySet(), emptySet())
-        val other = AccountLiveSync.removals(once.seen, once.waiting, setOf("s1"), once.short, once.shortReads)
-        assertEquals("a different answer starts again", 1, other.shortReads)
+        assertTrue(AccountLiveSync.removals(seen, seen, emptySet()).gone.isEmpty())
+        assertTrue(AccountLiveSync.removals(seen, seen, setOf("s1", "s2")).gone.isEmpty())
+        assertTrue(AccountLiveSync.removals(null, emptySet(), emptySet()).gone.isEmpty())
+    }
+
+    @Test
+    fun `albums, lists and their songs leave only where the library download is on`() {
+        val sync = src("utils/SyncUtils.kt")
+        val pass = sync.substringAfter("private suspend fun executeAccountRefresh()").substringBefore("\n    }\n")
+        val gate = pass.indexOf("if (!isLibraryPullOn()) return@withContext")
+        assertTrue(gate > pass.indexOf("refreshLikes()"))
+        assertTrue(gate in 0 until pass.indexOf("dropAlbumsRemovedOnAccount()") && gate < pass.indexOf("dropPlaylistsRemovedOnAccount()"))
+        assertTrue(sync.substringAfter("private suspend fun dropSongsRemovedOnAccount(").substringBefore("val stampBefore").contains("!isLibraryPullOn()"))
+        assertTrue(sync.substringAfter("private suspend fun isLibraryPullOn()").take(200).contains("isSyncEnabled() && context.dataStore.get(YtmAutoSyncFreqDaysKey"))
+    }
+
+    @Test
+    fun `an album leaves by its own column`() {
+        val body = src("utils/SyncUtils.kt").substringAfter("private suspend fun dropAlbumsRemovedOnAccount()").substringBefore("\n    }\n")
+        assertTrue(body.contains("database.syncSetAlbumSaved(it.id, null)") && !body.contains(".copy("))
+    }
+
+    @Test
+    fun `the refresh on screen spares mobile data`() {
+        assertEquals(AccountLiveSync.EVERY_MS, AccountLiveSync.nextLookMs(metered = false, dataSaver = false))
+        assertEquals(AccountLiveSync.EVERY_METERED_MS, AccountLiveSync.nextLookMs(metered = true, dataSaver = false))
+        assertEquals(null, AccountLiveSync.nextLookMs(metered = true, dataSaver = true))
+        assertTrue(src("MainActivity.kt").contains("AccountLiveSync.nextLookMs("))
     }
 
     @Test
