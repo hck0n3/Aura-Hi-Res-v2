@@ -22,8 +22,9 @@ class ChristianSearchKnownSecularGuardTest {
         // Row 503 and the faith rebuild keep their own rule, word for word.
         assertTrue(line.contains("(lane.christian && (ownArtist || faithSource)) && !(startFaithRebuilt && !faithSource)"))
         // The search's proof stops at an artist the stored sources call secular; the context's own artists are untouched.
-        assertTrue(line.contains("!(faithSource && !ownArtist && knownSecular(t))"))
-        // «Known secular» is the stored vote, never a guess from a name.
-        assertTrue(gate.contains("return !christianEvidence(t) && iad1tya.echo.music.reco.ArtistFaith.of(faithSources, christianTags, t.primary) == false"))
+        assertTrue(line.contains("!(faithSource && !ownArtist && !christianEvidence(t) && iad1tya.echo.music.reco.ArtistFaith.searchVouchRevoked("))
+        // The rule itself is pure and tested in SearchFaithVouchTest (rap/urban iTunes hints keep row 1720).
+        assertTrue(line.contains("iad1tya.echo.music.reco.ArtistFaith.evidence(faithSources, christianTags, t.primary),"))
+        assertTrue(line.contains("GenreLane.lookupGenre(genres, t.primary),"))
     }
 }
