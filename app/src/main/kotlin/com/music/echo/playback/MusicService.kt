@@ -5140,8 +5140,16 @@ class MusicService :
             focusLossFading = false
             if (player.playWhenReady) pauseForFocus() // unless the user paused it meanwhile
             delay(AudioFocusPolicy.DUCK_DOWN_MS) // the pause reaches the sink first: the level never comes back audibly
-            focusDuckLevel = 1f
+            endFocusFade()
         }
+    }
+
+    /** Row 2240: ends a fade-out (or its tail) at once: the next play is never silent, nor paused by a fade left behind. */
+    private fun endFocusFade() {
+        focusLossFading = false
+        focusDuckLevel = focusDuckGain
+        player.createMessage { _, _ -> }.send() // see [glideFocusDuck]
+        focusDuckJob?.cancel()
     }
 
     private fun pauseForFocus() {
@@ -5212,6 +5220,7 @@ class MusicService :
             val result = audioManager.requestAudioFocus(request)
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             setFocusDuck(AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain)) // rows 1516, 1714
+            if (hasAudioFocus && focusDuckLevel < 1f) endFocusFade()
             // Registry row 864: with targetSdk 37, Android 17 refuses focus AND silences playback started in the background
             // without a while-in-use foreground service (mode 0 = not in a call). Logged so a silent «playing» shows in app.log.
             if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED && Build.VERSION.SDK_INT >= 37) {
@@ -12290,6 +12299,7 @@ class MusicService :
                 expectingOwnFocusPause = false
             } else {
                 wasPlayingBeforeAudioFocusLoss = false
+                if (focusLossFading) endFocusFade()
             }
         } else {
             expectingOwnStopPause = false

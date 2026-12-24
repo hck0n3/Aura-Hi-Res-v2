@@ -54,9 +54,11 @@ class FocusDuckRestoreGuardTest {
         val fade = service.substringAfter("private fun fadeOutThenPauseForFocus() {").substringBefore("\n    }\n")
         val pause = fade.indexOf("if (player.playWhenReady) pauseForFocus()")
         assertTrue(fade.indexOf("glideFocusDuck(0f)") in 0 until pause)
-        assertTrue("the level comes back after the pause", fade.indexOf("focusDuckLevel = 1f") > pause)
+        assertTrue("the level comes back after the pause", fade.indexOf("endFocusFade()") > pause)
         assertTrue("a returning focus cancels it", service.contains("if (gain == focusDuckGain && !focusLossFading) return"))
         assertTrue(service.contains("if (focusLossFading) return false // row 2240"))
+        assertTrue("a user pause ends the fade", service.contains("wasPlayingBeforeAudioFocusLoss = false\n                if (focusLossFading) endFocusFade()"))
+        assertTrue("a play never starts silent", service.contains("if (hasAudioFocus && focusDuckLevel < 1f) endFocusFade()"))
     }
 
     @Test
