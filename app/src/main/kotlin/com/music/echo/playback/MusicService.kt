@@ -8024,6 +8024,35 @@ class MusicService :
         runCatching { endedQueueWakeLock?.takeIf { it.isHeld }?.release() }
     }
 
+    /**
+     * Row 2270: a failed player is IDLE, where ExoPlayer drops its own wake lock, and [playbackKeepAlive] ends 12 s after the sound:
+     * with the screen off the CPU slept through the wait before the next try, and the music stayed stopped until he unlocked.
+     * Always with its own limit (rule 7).
+     */
+    private val errorRecoveryWakeLock by lazy {
+        getSystemService(android.os.PowerManager::class.java)
+            ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Aura:ErrorRecovery")
+            ?.apply { setReferenceCounted(false) }
+    }
+
+    private fun holdErrorRecoveryAwake() {
+        runCatching { errorRecoveryWakeLock?.acquire(ERROR_RECOVERY_AWAKE_MS) }
+    }
+
+    private fun releaseErrorRecoveryAwake() {
+        runCatching { errorRecoveryWakeLock?.takeIf { it.isHeld }?.release() }
+    }
+
+    /**
+     * Row 2270: the song whose AudioTrack recovery paused the player itself ([handleAudioRendererError]) and has not resumed it yet.
+     * A second failure in that window read our own pause as his, and the music never came back. Main thread.
+     */
+    internal var rendererRecoveryPausedId: String? = null
+
+    /** Row 2270: he wants the current song to sound, also while our own AudioTrack recovery holds it paused. */
+    internal fun meansToPlay(): Boolean = player.playWhenReady ||
+        (rendererRecoveryPausedId != null && rendererRecoveryPausedId == player.currentMediaItem?.mediaId)
+
     /** Row 2136: the queue playing ended with nothing to go on with. */
     internal fun noteQueueEndedEmpty() {
         // A Next with nothing ahead asks for songs too, with the music still playing: that is no stop.
@@ -11798,6 +11827,7 @@ class MusicService :
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         heardSoFarMs() // Row 2250: a pause stops the learners' clock, playing starts it
+        if (isPlaying) releaseErrorRecoveryAwake() // row 2270
         updateBitPerfectPlayback() // row 902
         if (isPlaying) ageGatePrompt.value = null // owner 2026-12-21: the age-gated song plays after all, nothing to ask
         // A rebuilt video→audio exit has finished the moment audio is audible again (soft exits log themselves).
@@ -12328,6 +12358,7 @@ class MusicService :
             deliberatePause = false
             pausedByPlaybackFailure = false
             pausedByForegroundRefusal = false
+            rendererRecoveryPausedId = null // row 2270
             // Row 2136: Play on a queue stopped at its end looks for songs again.
             if (endedQueueRetry.stopped(queueGeneration)) scope.launch { resumeEndedQueue(queueGeneration) }
         }
@@ -13297,6 +13328,7 @@ class MusicService :
         offlineFromLoadedState.value = false
         // Registry 763: the user's play intent, read before any handling below can pause or re-prepare.
         val wasPlayWhenReady = player.playWhenReady
+        if (meansToPlay()) holdErrorRecoveryAwake() // row 2270
         val mediaId = player.currentMediaItem?.mediaId
         Timber.tag(TAG).w(error, "Player error occurred for ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)}: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
@@ -16153,6 +16185,7 @@ class MusicService :
         musicRequestFillJob = null
         playbackKeepAlive.release()
         releaseEndedQueueAwake()
+        releaseErrorRecoveryAwake()
         lyricsSessionPlayer?.detach() // owner 2026-12-21: its line timer and listeners must not outlive the player
         lyricsSessionPlayer = null
         // Identity-guarded inside the bridge: a service that has already been replaced must not
@@ -16789,6 +16822,9 @@ class MusicService :
         private const val ENDED_QUEUE_LOOK_MS = 45_000L
         // One-shot delay before the dead-end safety re-check (covers a stable network that never re-emits).
         private const val DEAD_END_RECHECK_MS = 45_000L
+
+        /** Row 2270: covers the longest wait before a retry (30 s; 45 s at the dead end) and the start of the try after it. */
+        private const val ERROR_RECOVERY_AWAKE_MS = 60_000L
         // How early (ms before the fade) to build + buffer the incoming player so the crossfade has no gap.
         // 15s gives slow Lossless/resolve paths enough runway to reach READY before the fade window.
         internal const val CROSSFADE_PRELOAD_LEAD_MS = 15000L

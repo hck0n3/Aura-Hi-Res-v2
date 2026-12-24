@@ -338,8 +338,9 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
     retryJob = scope.launch {
         try {
             
-            val wasPlaying = player.playWhenReady
+            val wasPlaying = meansToPlay() // row 2270: our own pause of a recovery cut by this failure is not his
             player.pause()
+            rendererRecoveryPausedId = mediaId.takeIf { wasPlaying }
             Timber.tag(TAG).d("Paused playback due to AudioTrack error")
 
             
@@ -369,6 +370,7 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
                             player.play()
                         }
                     }
+                    rendererRecoveryPausedId = null
                 }
             } else {
                 Timber.tag(TAG).w("Invalid media item index during AudioTrack recovery")
@@ -529,7 +531,7 @@ internal fun MusicService.handleFinalFailure() {
     // Owner 2026-12-15: every attempt spent → the next song (on unless the user turned it off).
     if (dataStore.get(AutoSkipNextOnErrorKey, true)) {
         Timber.tag(TAG).d("All recovery attempts exhausted, auto-skipping to next track")
-        skipOnError()
+        skipOnError(meansToPlay()) // row 2270
     } else {
         Timber.tag(TAG).d("All recovery attempts exhausted, stopping playback")
         stopOnError()
