@@ -8,6 +8,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 2. **«Me gusta» se respeta:** si marcas «Me gusta» y pasas a la siguiente, Aura no lo toma como un rechazo.
 - 3. **«Anterior» funciona siempre en la radio:** la canción a la que vuelves ya no se salta sola.
 - 4. **Botón «Siguiente» del coche:** tras una mezcla de DJ, si lo pulsas otra vez pasados 3 segundos, cambia la canción.
+- 5. **Imprescindibles vuelve:** los álbumes imprescindibles salen otra vez, como en Apple Music, y ya no se repiten en Álbumes.
 
 ## Beta 1
 

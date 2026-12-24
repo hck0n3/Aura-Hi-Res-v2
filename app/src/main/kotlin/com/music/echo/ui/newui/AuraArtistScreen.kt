@@ -620,12 +620,8 @@ fun AuraArtistScreen(
             if (artistApple != null) auraArtistAppleSectionOrder(onlineArtistSections.map { it.title }) else onlineArtistSections.indices.toList()
         }
         val appleEssentials = remember(onlineArtistSections, artistExtras) {
-            // Row 1786 (owner 2026-12-24, «Solo el álbum, una vez»): nothing the Albums shelf already shows.
-            ArtistExtraSources.essentialsNotInAlbums(
-                ArtistExtraSources.essentialItems(
-                    artistExtras?.essentials.orEmpty(), onlineArtistSections, artistExtras?.appleIds.orEmpty(),
-                ),
-                onlineArtistSections,
+            ArtistExtraSources.essentialItems(
+                artistExtras?.essentials.orEmpty(), onlineArtistSections, artistExtras?.appleIds.orEmpty(),
             )
         }
         val appleEssentialsIndex = remember(appleSectionOrder, onlineArtistSections) {
@@ -1538,7 +1534,15 @@ fun AuraArtistScreen(
                             libraryPreviewAdded = true
                         }
                         val sectionAll = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe(section.items, editionRank)
-                        val sectionItems = onlineShelfItems[sectionIndex]
+                        // Row 1786 (owner 2026-12-24): in Apple Music's order «Álbumes imprescindibles» comes first, so what it shows
+                        // leaves the Albums shelf (its «Ver todos» still lists the whole discography).
+                        val sectionItems = onlineShelfItems[sectionIndex].let { drawn ->
+                            if (ArtistExtraSources.isAlbumsShelf(section.title)) {
+                                ArtistExtraSources.withoutEssentials(drawn, appleEssentials, shelfReachable = section.moreEndpoint != null)
+                            } else {
+                                drawn
+                            }
+                        }
                         if (sectionItems.isEmpty()) return@forEachIndexed
                         if (sectionIndex == topReleaseIndex) return@forEachIndexed
                         val sectionKey = "aura_artist_section_${onlineSectionKeys[sectionIndex]}"

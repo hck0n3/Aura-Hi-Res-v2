@@ -1222,16 +1222,22 @@ object ArtistExtraSources {
         }
     }
 
-    /** Row 1786: Apple's «Álbumes imprescindibles» ([essentialItems]) without those the page's Albums shelves already show. */
-    internal fun essentialsNotInAlbums(
+    /**
+     * Row 1786 (owner 2026-12-24, second message: «si un álbum está en imprescindibles no tiene que estar en el apartado de álbumes»):
+     * Apple Music's order puts «Álbumes imprescindibles» before «Álbumes», so an album shown there leaves the Albums shelf — the same id
+     * or the same release ([ArtistDiscography.keyOf]). A shelf left with nothing is not drawn ([shelfReachable] false), unless its «Ver
+     * todos» lists more: then it keeps its items, so the rest of the discography stays reachable. Pure.
+     */
+    internal fun withoutEssentials(
+        items: List<YTItem>,
         essentials: List<Pair<YTItem, AppleMusicArtistPage.Essential>>,
-        sections: List<ArtistSection>,
-    ): List<Pair<YTItem, AppleMusicArtistPage.Essential>> {
-        if (essentials.isEmpty()) return essentials
-        val albums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }
-        val ids = albums.mapTo(HashSet()) { it.id }
-        val keys = albums.filterIsInstance<AlbumItem>().mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
-        return essentials.filterNot { (item, _) -> item.id in ids || (item is AlbumItem && ArtistDiscography.keyOf(item) in keys) }
+        shelfReachable: Boolean,
+    ): List<YTItem> {
+        if (essentials.isEmpty()) return items
+        val ids = essentials.mapTo(HashSet()) { it.first.id }
+        val keys = essentials.mapNotNullTo(HashSet()) { (it.first as? AlbumItem)?.let(ArtistDiscography::keyOf) }
+        val kept = items.filterNot { it.id in ids || (it is AlbumItem && ArtistDiscography.keyOf(it) in keys) }
+        return if (kept.isEmpty() && shelfReachable) items else kept
     }
 
     private fun hasWords(text: String, words: String): Boolean = words.isNotEmpty() && " $text ".contains(" $words ")

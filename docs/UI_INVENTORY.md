@@ -7981,5 +7981,5 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
 
 Dueño: «no debe de haber nada repetido», y eligió en la tarjeta «Solo el álbum, una vez». Cambia, a sabiendas del dueño, lo que se ve:
 - **Sencillos y EP** (página, TV y su «Ver todos»): ya no muestra un EP o sencillo que se llama exactamente igual que uno de sus álbumes (sin el « - EP»/« - Single» de la tienda) y es de la misma época (un año de diferencia como mucho). Una versión distinta en el nombre (con invitado, acústica, en vivo, remix) o un sencillo años después sigue. Si el estante se queda vacío desaparece, salvo que tenga «Ver todos».
-- **«Álbumes imprescindibles»**: ya no muestra los discos que ya están en Álbumes. Como Apple elige casi siempre álbumes de ese estante, en la mayoría de artistas la sección deja de verse (el dueño lo eligió sabiéndolo).
+- **«Álbumes imprescindibles»** (corregido el mismo día, segundo mensaje del dueño: en la beta1 había desaparecido): se ve siempre que Apple lo tenga, antes de Álbumes como en Apple Music, y lo que muestra sale del estante de **Álbumes** (no al revés). Si Álbumes se queda vacío no se dibuja, salvo que tenga «Ver todos» con más; el «Ver todos» de Álbumes sigue listando la discografía entera.
 
