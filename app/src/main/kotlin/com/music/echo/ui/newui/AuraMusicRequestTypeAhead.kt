@@ -90,9 +90,10 @@ internal fun AuraMusicRequestTypeAhead(
     var shown by remember { mutableStateOf<Pair<MusicRequestTypeAhead.Fragment, List<YTItem>>?>(null) }
     // A space or a lone letter after a name keeps the rows shown ([MusicRequestTypeAhead.held]).
     val held = if (active && candidates.isEmpty()) MusicRequestTypeAhead.held(text, pickedEnd) else emptyList()
-    val songTyped = if (active) MusicRequestTypeAhead.songTyped(text, pickedEnd, pickedArtist) else null
     val ideaTexts = musicRequestIdeaTexts()
-    val ideas = if (active) MusicRequestTypeAhead.ideaMatches(text, ideaTexts) else null
+    val ideas = if (active) MusicRequestTypeAhead.ideaMatches(text, ideaTexts, pickedEnd) else null
+    // One lookup at a time: not while a name is being typed or the words start an idea.
+    val songTyped = if (active && candidates.isEmpty() && ideas == null) MusicRequestTypeAhead.songTyped(text, pickedEnd, pickedArtist) else null
     var songs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
     LaunchedEffect(candidates, hideExplicit, hideVideoSongs, hidden) {
         val (disliked, names) = hidden ?: return@LaunchedEffect
@@ -159,48 +160,19 @@ internal fun AuraMusicRequestTypeAhead(
         nameRows?.let { (f, items) -> items.forEach { item ->
             val artistNames = (item as? SongItem)?.artists.orEmpty().map { it.name }.filter { it.isNotBlank() }
             val pickName = if (item is SongItem && artistNames.isNotEmpty()) "${item.title} de ${artistNames.first()}" else item.title
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = AuraSpacing.MinTouchTarget)
-                    .auraClickableInternal(onClick = {
-                        ActionLog.tap(ActionId.REQ_TYPE_AHEAD)
-                        onPick(f, pickName)
-                        onPickArtist((item as? ArtistItem)?.title)
-                    }, contentDescription = pickName)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                AuraStableCoverImage(
-                    url = item.thumbnail,
-                    contentScale = ContentScale.Crop,
-                    decodeTo = 128,
-                    seed = item.id,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(if (item is ArtistItem) CircleShape else RoundedCornerShape(6.dp))
-                        .background(AuraPalette.OnGroundFaint),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = item.title,
-                        style = AuraType.RowSubtitle,
-                        color = AuraPalette.OnGround,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (artistNames.isNotEmpty()) {
-                        Text(
-                            text = artistNames.joinToString(", "),
-                            style = AuraType.MiniArtist,
-                            color = AuraPalette.OnGroundMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            AuraTypeAheadRow(
+                title = item.title,
+                subtitle = artistNames.joinToString(", "),
+                thumbnail = item.thumbnail,
+                seed = item.id,
+                round = item is ArtistItem,
+                label = pickName,
+                onClick = {
+                    ActionLog.tap(ActionId.REQ_TYPE_AHEAD)
+                    onPick(f, pickName)
+                    onPickArtist((item as? ArtistItem)?.title)
+                },
+            )
         } }
         songRows.forEach { song ->
             val artist = pickedArtist ?: return@forEach
@@ -254,7 +226,7 @@ internal fun AuraMusicRequestTypeAhead(
     }
 }
 
-/** A song row after a picked artist, drawn like the name rows. */
+/** A name or song row: its cover (round for an artist), title and artists. */
 @Composable
 private fun AuraTypeAheadRow(
     title: String,

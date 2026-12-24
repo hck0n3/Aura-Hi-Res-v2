@@ -101,6 +101,12 @@ object MusicRequestTypeAhead {
     fun songTyped(text: String, pickedEnd: Int, artist: String?): String? {
         if (artist.isNullOrBlank() || pickedEnd <= 0 || pickedEnd > text.length) return null
         if (text.isEmpty() || text.last().isWhitespace() || text.last() in ",;.!?") return null
+        // Only after a lone artist: after a second one («Manny Montes y Alex Zurdo») a song would replace half the names.
+        val tail = artist.trim() + " "
+        val picked = text.substring(0, pickedEnd)
+        if (!picked.endsWith(tail)) return null
+        val before = WORD.findAll(picked.dropLast(tail.length)).lastOrNull()?.value?.let(::fold)
+        if (before != null && before in ADD_NAME) return null
         val typed = text.substring(pickedEnd).trim()
         if (fold(typed).length < MIN_CHARS || WORD.findAll(typed).count() > MAX_WHOLE_WORDS) return null
         return typed
@@ -126,13 +132,15 @@ object MusicRequestTypeAhead {
      * Owner 2026-12-24 («para describir la canción o momento»): the end of [text] that starts one of [ideas] («para dor» →
      * «para dormir»), longest first, with up to [IDEA_ROWS] ideas it may become. Only whole words count, from three letters on.
      */
-    fun ideaMatches(text: String, ideas: List<String>): Pair<Fragment, List<String>>? {
+    fun ideaMatches(text: String, ideas: List<String>, pickedEnd: Int = 0): Pair<Fragment, List<String>>? {
         if (text.isEmpty() || text.last().isWhitespace() || text.last() in ",;.!?") return null
         val words = WORD.findAll(text).toList()
         if (words.isEmpty()) return null
         val folded = ideas.map { it to fold(it).trim() }
         for (k in maxOf(0, words.size - MAX_WHOLE_WORDS) until words.size) {
             val start = words[k].range.first
+            // Never inside a picked name.
+            if (start < pickedEnd) continue
             val typed = fold(text.substring(start)).split(Regex("""\s+""")).filter { it.isNotEmpty() }.joinToString(" ")
             if (typed.length < 3) continue
             val hits = folded.filter { (_, f) -> f.startsWith(typed) && f != typed }.map { it.first }.distinct().take(IDEA_ROWS)
@@ -142,8 +150,12 @@ object MusicRequestTypeAhead {
     }
 
     /** [text] with the typed start of an idea replaced by [idea], and a space for what follows. */
-    fun insertIdea(text: String, fragment: Fragment, idea: String): String =
-        text.substring(0, fragment.start.coerceIn(0, text.length)) + idea.trim() + " "
+    fun insertIdea(text: String, fragment: Fragment, idea: String): String {
+        val start = fragment.start.coerceIn(0, text.length)
+        // At the start of the text the idea keeps its capital, as on its card.
+        val put = if (text.substring(0, start).isBlank()) idea.trim().replaceFirstChar { it.uppercase() } else idea.trim()
+        return text.substring(0, start) + put + " "
+    }
 
     const val IDEA_ROWS = 3
 

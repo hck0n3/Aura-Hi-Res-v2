@@ -88,6 +88,9 @@ class MusicRequestTypeAheadTest {
         assertEquals(null, MusicRequestTypeAhead.songTyped(picked, picked.length, "Manny Montes"))
         assertEquals(null, MusicRequestTypeAhead.songTyped(picked + "e", picked.length, "Manny Montes"))
         assertEquals(null, MusicRequestTypeAhead.songTyped("el inm", 0, "Manny Montes"))
+        // After a second name, a song would replace only the last one: nothing.
+        val two = "Manny Montes y Alex Zurdo "
+        assertEquals(null, MusicRequestTypeAhead.songTyped(two + "el inm", two.length, "Alex Zurdo"))
 
         assertTrue(MusicRequestTypeAhead.songFits("El Inmortal", listOf("Manny Montes"), "Manny Montes", "el inm"))
         assertTrue(MusicRequestTypeAhead.songFits("Amor Platónico (con Alex y Yenza)", listOf("Manny Montes"), "manny montes", "amor plato"))
@@ -110,6 +113,11 @@ class MusicRequestTypeAheadTest {
         assertEquals(listOf("para dormir", "para el gimnasio", "para un día de lluvia"), MusicRequestTypeAhead.ideaMatches("salsa para", ideas)!!.second)
         assertEquals(listOf("para un día de lluvia"), MusicRequestTypeAhead.ideaMatches("bachata para un dia", ideas)!!.second)
         assertEquals(listOf("éxitos de los 2000"), MusicRequestTypeAhead.ideaMatches("exitos", ideas)!!.second)
+        val (f0, h0) = MusicRequestTypeAhead.ideaMatches("exitos", ideas)!!
+        assertEquals("Éxitos de los 2000 ", MusicRequestTypeAhead.insertIdea("exitos", f0, h0.first()))
+        // Never inside a picked name: «Bailando Para» picked, then «el gi».
+        val song = "Bailando Para "
+        assertEquals(null, MusicRequestTypeAhead.ideaMatches(song + "el gi", ideas, song.length))
         // Too short, a closed word, a finished idea or nothing that starts one: nothing.
         assertEquals(null, MusicRequestTypeAhead.ideaMatches("pa", ideas))
         assertEquals(null, MusicRequestTypeAhead.ideaMatches("salsa para ", ideas))
