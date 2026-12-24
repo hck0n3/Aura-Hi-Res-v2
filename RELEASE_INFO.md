@@ -1,24 +1,13 @@
-# Aura Hi-Res v2.0.79 — Una cola que no se desvía, tu nube y menos música hecha con IA
+# Aura Hi-Res v2.0.80-beta1 — Pedir música más ágil, podcasts de tu país y tu nube sin silencios
 
-Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
+Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## La cola y lo que pides
+## Beta 1 — lo nuevo
 
-- 1. **Una cola que no se desvía:** sigue con el cantante que pusiste y después con lo más parecido en fe, género y época; nunca mezcla cristiana con secular y no se queda parada.
-- 2. **Aprende mejor de ti:** distingue cuando solo estás probando, aprende de tus me gusta, listas y descargas, y respeta lo que fijas, olvidas o marcas con «Menos de esto».
-- 3. **Pedir música más lista:** entiende faltas como «voleros», trae solo el género que pides y, con la transición DJ, entra mezclando sin pausar, también por voz y en el coche.
-- 4. **Mucha menos música hecha con IA:** la cola, «Pedir música», las mezclas y las recomendaciones dejan fuera la que YouTube marca y miles de artistas de IA conocidos.
-- 5. **Aleatorio y Mezcla inteligente:** el aleatorio no repite lo ya escuchado, y la Mezcla inteligente dice por qué sale cada canción.
-
-## Tu nube y tu biblioteca
-
-- 6. **Tu nube, como un reproductor:** álbumes, artistas, carpetas y buscador, con portadas de internet; se importa en segundo plano y la cola sigue sola tras tus canciones.
-- 7. **De dónde suena cada canción:** el reproductor dice si es de tu móvil, de tu nube o de Aura, y si está descargada.
-- 8. **Sincronizado de verdad:** suscripciones y me gusta se igualan al momento con YouTube, lo que borras no vuelve, y Escuchar juntos funciona sin trabarse.
-
-## Todo lo demás
-
-- 9. **Menos canciones saltadas:** si YouTube bloquea una canción, Aura pone otra versión antes de llegar a ella o la quita de la cola.
-- 10. **Inicio y búsqueda que te conocen:** Inicio más variado con «Similares a…» y estaciones por estado de ánimo, un Radar de novedades más completo y una búsqueda que aprende de ti.
-- 11. **Plegables y tabletas:** portadas a su tamaño, el reproductor de la derecha con el diseño nuevo y una barra para repartir la pantalla.
-- 12. **Más detalles:** efectos DJ más variados, letras traducidas desde más idiomas y en la pantalla de bloqueo, reconocer canciones más rápido y guardar tu registro en el teléfono.
+- 1. **Búsqueda que aprende de ti:** recuerda la canción, el álbum o la lista que abres, y con una sola vez ya sale primero.
+- 2. **Ver en el reproductor:** en Pedir música, un botón flotante de cristal te lleva al reproductor cuando empieza a sonar tu lista.
+- 3. **Sugerencias mientras escribes:** Pedir música sugiere en cada palabra: el artista, después sus canciones, e ideas para completar el momento (por ejemplo «para dormir»).
+- 4. **Podcasts de tu país:** las listas y la búsqueda salen del país donde estás, y en la región puedes elegir «Según tu ubicación».
+- 5. **Nube sin silencios:** con la transición DJ, la siguiente canción de tu nube se prepara antes y entra mezclando.
+- 6. **Portadas en tu nube:** las canciones sin portada buscan la suya en YouTube Music y, si no está, la foto del artista.
+- 7. **Aura se aparta para los avisos:** cuando suena un audio de otra app o el GPS, la música baja mucho más y vuelve suave.
