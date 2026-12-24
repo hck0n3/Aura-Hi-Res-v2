@@ -1150,6 +1150,7 @@
     <string name="music_request_reason_known_artist">An artist you play</string>
     <string name="music_request_reason_new">New to you</string>
     <string name="music_request_open_player">See in the player</string>
+    <string name="music_request_history_removed">Request removed</string>
     <string name="music_request_suggestion_morning">To start the morning</string>
     <string name="music_request_suggestion_afternoon">For the afternoon</string>
     <string name="music_request_suggestion_night">For tonight</string>
