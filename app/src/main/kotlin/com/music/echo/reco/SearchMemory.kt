@@ -184,6 +184,9 @@ object SearchMemory {
             words.any { w -> title.any { it.startsWith(w) } && names.none { it.startsWith(w) } }
     }
 
+    /** The score from which [e] is suggested. */
+    private fun suggestedFrom(e: Entry): Double = if (e.artist) ARTIST_MIN else ONCE
+
     /** What a suggestion for [e] says, and searches: an opened song or album with its artist, a title alone finds thousands. */
     private fun phrase(e: Entry): String = e.opened?.let { phrase(it) } ?: e.text
 
@@ -198,7 +201,7 @@ object SearchMemory {
         if (query.scoreAt(now) > QUERY_MIN || query.key.length < 4) return false
         val allowed = if (query.key.length >= 8) 2 else 1
         return entries.any { other ->
-            other.key != query.key && (!other.isQuery || other.scoreAt(now) > QUERY_MIN) &&
+            other.key != query.key && (if (other.isQuery) other.scoreAt(now) > QUERY_MIN else other.scoreAt(now) >= suggestedFrom(other)) &&
                 distance(query.key, other.key, allowed) <= allowed
         }
     }
@@ -224,7 +227,7 @@ object SearchMemory {
         if (q.isEmpty()) return emptyList()
         return learned.entries.asSequence()
             .filter { completesOpened(it, q) }
-            .filter { it.scoreAt(learned.now) >= if (it.artist) ARTIST_MIN else ONCE }
+            .filter { it.scoreAt(learned.now) >= suggestedFrom(it) }
             .filterNot { it.isQuery && typo(it, learned.entries, learned.now) }
             .map { if (it.opened == null) it else it.copy(text = phrase(it), key = LiveSearchRules.key(phrase(it))) }
             .filter { it.key != q }
@@ -386,7 +389,11 @@ object SearchMemory {
                 musicVideoType = item.musicVideoType, thumbnail = item.thumbnail, explicit = item.explicit,
             )
             is AlbumItem -> item.copy(description = null)
-            is PlaylistItem -> PlaylistItem(item.id, item.title, item.author, item.songCountText, item.thumbnail, WatchEndpoint(playlistId = item.id), null, null)
+            is PlaylistItem -> PlaylistItem(
+                item.id, item.title, item.author, item.songCountText, item.thumbnail,
+                // A podcast show has none: it opens, it does not play as a list.
+                playEndpoint = item.playEndpoint?.let { WatchEndpoint(playlistId = item.id) }, shuffleEndpoint = null, radioEndpoint = null,
+            )
             is ArtistItem -> return null
         }
         val key = LiveSearchRules.key(item.title)

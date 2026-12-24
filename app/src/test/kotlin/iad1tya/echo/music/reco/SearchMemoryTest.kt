@@ -5,6 +5,7 @@ import com.music.innertube.models.Artist
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
+import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
@@ -75,6 +76,9 @@ class SearchMemoryTest {
             SearchMemory.predictions("bad", learned(searched("bad buny", 2), opened("Bad Bunny", "UCb", 1))).size)
         assertEquals("two searches that look alike, once each, are two searches", listOf("salsa 90s", "salsa 80s"),
             SearchMemory.predictions("sal", learned(searched("salsa 80s", 1, at = now - 5 * day), searched("salsa 90s", 1))).map { it.text })
+        val old = now - 300 * day
+        assertEquals("what has faded hides nothing", listOf("salsa 90s"),
+            SearchMemory.predictions("sal", learned(searched("salsa 90s", 1), opened("Salsa 80s", "UCs", 1, at = old), openedItem(song("s", "Salsa 80s", "X"), at = old))).map { it.text })
         assertTrue("once, long ago, it is gone", SearchMemory.predictions("mus", learned(searched("musica para orar", 1, at = now - 100 * day))).isEmpty())
     }
 
@@ -120,7 +124,7 @@ class SearchMemoryTest {
         assertEquals(e, SearchMemory.decode("i:ven00000001", SearchMemory.encode(e)))
         val album = openedItem(AlbumItem(browseId = "MPREb", playlistId = "OLAK", title = "Venid", artists = listOf(Artist("Q", "UCq")), thumbnail = "t"))
         assertEquals(album, SearchMemory.decode("i:MPREb", SearchMemory.encode(album)))
-        val list = openedItem(PlaylistItem("PL1", "Ventanas", null, null, "t", null, null, null))
+        val list = openedItem(PlaylistItem("PL1", "Ventanas", null, null, "t", WatchEndpoint(playlistId = "PL1", params = "x"), null, null))
         assertEquals(list, SearchMemory.decode("i:PL1", SearchMemory.encode(list)))
         assertNull(SearchMemory.decode("i:x", "nope"))
         assertNull("an artist has its own entry", SearchMemory.usedItem(null, artist("UC", "Ven"), now))
@@ -131,6 +135,9 @@ class SearchMemoryTest {
         assertEquals(listOf("Ven", "Ventanas"), left(DislikeStore.Disliked(albums = setOf("MPREb"))))
         assertEquals(listOf("Ven", "Venid"), left(DislikeStore.Disliked(playlists = setOf("PL1"))))
         assertEquals("the list still plays from its card", "PL1", (list.opened as PlaylistItem).playEndpoint?.playlistId)
+        val podcast = openedItem(PlaylistItem("MPSP1", "Ventana al mundo", null, null, "t", null, null, null))
+        assertNull("a podcast show has no play button", (podcast.opened as PlaylistItem).playEndpoint)
+        assertEquals(podcast, SearchMemory.decode("i:MPSP1", SearchMemory.encode(podcast)))
         val video = openedItem(full.copy(musicVideoType = "MUSIC_VIDEO_TYPE_OMV"))
         assertTrue("«Ocultar vídeos»", learned(video).withoutVideos().entries.isEmpty())
         assertEquals(l, l.withoutVideos())
