@@ -9,5 +9,6 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 3. **Sugerencias mientras escribes:** Pedir música sugiere en cada palabra: el artista, después sus canciones, e ideas para completar el momento (por ejemplo «para dormir»).
 - 4. **Podcasts de tu país:** las listas y la búsqueda salen del país donde estás, y en la región puedes elegir «Según tu ubicación».
 - 5. **Nube sin silencios:** con la transición DJ, la siguiente canción de tu nube se prepara antes y entra mezclando.
-- 6. **Portadas en tu nube:** las canciones sin portada buscan la suya en YouTube Music y, si no está, la foto del artista.
-- 7. **Aura se aparta para los avisos:** cuando suena un audio de otra app o el GPS, la música baja mucho más y vuelve suave.
+- 6. **Portadas en tu nube:** las canciones sin portada buscan la suya en YouTube Music, y también al darles a reproducir; si no está, sale la foto del artista.
+- 7. **Tu nube suena antes:** las canciones empiezan a sonar más rápido, y la importación sigue donde se quedó aunque se corte varias veces.
+- 8. **Aura se aparta para los avisos:** cuando suena un audio de otra app o el GPS, la música baja mucho más y vuelve suave.
