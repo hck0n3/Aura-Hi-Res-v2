@@ -130,4 +130,14 @@ class CloudBackgroundSyncTest {
         assertTrue("never stepping back", indexer.contains("if (shown != null && shown.step == Step.READING && shown.read >= read) shown"))
         assertFalse(indexer.contains("Progress(Step.READING, songs = seenAll.size, read = tagReads"))
     }
+
+    @Test
+    fun `an import cut short again and again resumes while it keeps saving`() {
+        // Owner 2026-12-24: «si las cargas de la nube quedan por la mitad, que sea capaz de reanudarlas, de toda la biblioteca y de
+        // sus portadas, para que no tenga que iniciar cada vez».
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        assertTrue(indexer.contains("if ((CloudIndexKeepAlive.resumes(context) ?: 0) > 0) CloudIndexKeepAlive.resumed(context, 0)"))
+        assertEquals("after the songs' batch write and the covers' write", 2, indexer.split("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                    madeProgress()").size +
+            indexer.split("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                madeProgress()").size - 2)
+    }
 }

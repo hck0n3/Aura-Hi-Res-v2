@@ -496,6 +496,7 @@ class CloudLibraryIndexer @Inject constructor(
                     unwrittenBase = records
                     val snapshot = records
                     CloudLibraryStore.update(context) { it.copy(files = snapshot) }
+                    madeProgress()
                 }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
             }
@@ -523,6 +524,7 @@ class CloudLibraryIndexer @Inject constructor(
                 apply(answered, records, before, settled = emptySet(), mayDelete = false)
                 val snapshot = records
                 CloudLibraryStore.update(context) { it.copy(files = snapshot) }
+                madeProgress()
             }
             val asked = lookOnline(
                 seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) },
@@ -618,6 +620,15 @@ class CloudLibraryIndexer @Inject constructor(
     }
 
     /** Whether the active network is metered now (unknown counts as metered: no data spent on a guess). */
+    /**
+     * Owner 2026-12-24 («si las cargas de la nube quedan por la mitad, que sea capaz de reanudarlas, de toda la biblioteca y
+     * de sus portadas, para que no tenga que iniciar cada vez»): a run that saved songs or covers was not a crash loop, so
+     * its resumes count from 0 again; only one cut [MAX_RESUMES] times in a row without saving anything stops resuming.
+     */
+    private fun madeProgress() {
+        if ((CloudIndexKeepAlive.resumes(context) ?: 0) > 0) CloudIndexKeepAlive.resumed(context, 0)
+    }
+
     private fun isMetered(): Boolean =
         runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
 
