@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -347,17 +348,20 @@ internal fun TvTopBar(
                         .focusGroup(),
                 ) {
                     shownTabs.forEach { screen ->
-                        val selected = tvTabSelected(currentRoute, screen.route)
-                        TvTopBarTab(
-                            icon = tvTabIcon(screen),
-                            label = stringResource(if (screen == Screens.Library) R.string.your_library else screen.titleId),
-                            selected = selected,
-                            modifier = if (selected) Modifier.focusRequester(selectedTab) else Modifier,
-                            onClick = {
-                                auraNavTap(screen)
-                                onTabClick(screen, selected)
-                            },
-                        )
+                        // By destination, not by position: Novedades coming or going never moves the remote or another tab's state.
+                        key(screen.route) {
+                            val selected = tvTabSelected(currentRoute, screen.route)
+                            TvTopBarTab(
+                                icon = tvTabIcon(screen),
+                                label = stringResource(if (screen == Screens.Library) R.string.your_library else screen.titleId),
+                                selected = selected,
+                                modifier = if (selected) Modifier.focusRequester(selectedTab) else Modifier,
+                                onClick = {
+                                    auraNavTap(screen)
+                                    onTabClick(screen, selected)
+                                },
+                            )
+                        }
                     }
                 }
                 Row(

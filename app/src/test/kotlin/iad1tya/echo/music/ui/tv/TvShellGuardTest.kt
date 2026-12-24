@@ -255,6 +255,7 @@ class TvShellGuardTest {
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("val shownTabs = remember(signedIn) { tvTopBarTabs(signedIn) }") && shell.contains("shownTabs.forEach { screen ->"))
         assertFalse(shell.contains("TvTopBarTabs.forEach"))
+        assertTrue("a tab keeps its focus and state when Novedades comes or goes", shell.substringAfter("shownTabs.forEach { screen ->").substringBefore("TvTopBarTab(").contains("key(screen.route) {"))
         // A notice's tap, or signing out with it open, never leaves the remote on a screen without its tab.
         val nav = main("ui/screens/NavigationBuilder.kt").substringAfter("composable(Screens.Novedades.route) {").substringBefore("composable(Screens.Search.route)")
         assertTrue(nav.contains("if (rememberTvSignedIn()) {\n                TvScaled { TvNovedadesScreen(navController) }"))
