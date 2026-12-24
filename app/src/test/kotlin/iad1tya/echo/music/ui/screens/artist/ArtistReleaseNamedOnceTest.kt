@@ -13,8 +13,9 @@ import org.junit.Test
 /**
  * Row 1786 (owner 2026-12-24: «algunos que están en álbumes también están en imprescindibles, en la discografía o en EP… no debe de haber
  * nada repetido», his choice on the card: «Solo el álbum, una vez»). An EP or single named exactly as one of the artist's albums shows
- * once, as the album — on the page and in its Singles & EP «Ver todos» —, and «Álbumes imprescindibles» shows nothing the Albums shelf
- * already shows. Another version (a guest, acoustic, live, remix in its name) is another name: it stays. Real data (YouTube Music,
+ * once, as the album — on the page and in its Singles & EP «Ver todos». Second message («si un álbum está en imprescindibles no tiene
+ * que estar en el apartado de álbumes… tal cual lo de Apple Music»): «Álbumes imprescindibles» shows again, first as on Apple Music, and
+ * what it shows leaves the Albums shelf. Another version (a guest, acoustic, live, remix in its name) is another name: it stays. Real data (YouTube Music,
  * 2026-12-24): Lauren Daigle's «How Can It Be» EP (2014, 5 songs), single (2014) and album (2015, 12 songs).
  */
 class ArtistReleaseNamedOnceTest {
@@ -89,15 +90,18 @@ class ArtistReleaseNamedOnceTest {
     }
 
     @Test
-    fun `the essentials show nothing the Albums shelf shows`() {
+    fun `second message - Imprescindibles shows again and what it shows leaves the Albums shelf`() {
         val essential = AppleMusicArtistPage.Essential("1", "How Can It Be", null, 2015)
-        val other = AppleMusicArtistPage.Essential("2", "Compilación", null, 2020)
-        val elsewhere = album("COMP", "Compilación", 2020)
-        val shown = listOf<Pair<YTItem, AppleMusicArtistPage.Essential>>(album("LP", "How Can It Be", 2015) to essential, elsewhere to other)
-        assertEquals(listOf("COMP"), ArtistExtraSources.essentialsNotInAlbums(shown, listOf(albums)).map { it.first.id })
+        val shown = listOf<Pair<YTItem, AppleMusicArtistPage.Essential>>(album("LP", "How Can It Be", 2015) to essential)
+        assertEquals(listOf("LP2"), ids(ArtistExtraSources.withoutEssentials(albums.items, shown, shelfReachable = false)))
         // The same album under another id (the same title, year and artist) counts as shown too.
         val sameAlbum = listOf<Pair<YTItem, AppleMusicArtistPage.Essential>>(album("LPX", "How Can It Be", 2015) to essential)
-        assertTrue(ArtistExtraSources.essentialsNotInAlbums(sameAlbum, listOf(albums)).isEmpty())
+        assertEquals(listOf("LP2"), ids(ArtistExtraSources.withoutEssentials(albums.items, sameAlbum, shelfReachable = false)))
+        // Every album in Imprescindibles: the shelf goes, unless its «Ver todos» lists more (then it stays reachable).
+        val both = shown + (album("LP2", "Look Up Child", 2018) to AppleMusicArtistPage.Essential("2", "Look Up Child", null, 2018))
+        assertTrue(ArtistExtraSources.withoutEssentials(albums.items, both, shelfReachable = false).isEmpty())
+        assertEquals(albums.items, ArtistExtraSources.withoutEssentials(albums.items, both, shelfReachable = true))
+        assertEquals(albums.items, ArtistExtraSources.withoutEssentials(albums.items, emptyList(), shelfReachable = false))
     }
 
     @Test
@@ -105,7 +109,8 @@ class ArtistReleaseNamedOnceTest {
         val screen = main("ui/newui/AuraArtistScreen.kt")
         val online = screen.substringAfter("internal fun auraArtistOnlineSections(").substringBefore("return pinLatestArtistRelease(")
         assertTrue(online.contains(".let { ArtistExtraSources.withoutSinglesNamedAsAlbums(it) }"))
-        assertTrue(screen.contains("ArtistExtraSources.essentialsNotInAlbums(\n                ArtistExtraSources.essentialItems("))
+        assertTrue(screen.contains("ArtistExtraSources.withoutEssentials(drawn, appleEssentials, shelfReachable = section.moreEndpoint != null)"))
+        assertTrue(screen.contains("val appleEssentials = remember(onlineArtistSections, artistExtras) {\n            ArtistExtraSources.essentialItems("))
         assertTrue(screen.contains("if (ownShelf && ArtistExtraSources.isSinglesShelf(section.title)) ArtistExtraSources.albumNames(pageSections) else emptyMap()"))
         val vm = main("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(vm.contains("private fun distinctReleases(") && vm.contains("    val title = MutableStateFlow"))
