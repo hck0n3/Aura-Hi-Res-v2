@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import android.content.Context
 import android.util.LruCache
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -75,8 +76,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import coil3.request.crossfade
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraBloomEntry
@@ -671,7 +674,10 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) 
         label = "tvCoverWash",
         modifier = Modifier.fillMaxSize(),
     ) { shown ->
-        if (shown != null) {
+        if (shown == null) {
+            // Row 2262: no artwork read yet, or none at all: Aura's own colours, never the flat ground.
+            Box(Modifier.fillMaxSize().tvDefaultWash())
+        } else {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -683,6 +689,51 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) 
             )
         }
     }
+}
+
+/** Inicio's ground with no artwork to take the colours from: two soft lights in Aura's accent, standing still. */
+private fun Modifier.tvDefaultWash(): Modifier = this.drawWithCache {
+    val accent = AuraPalette.Teal
+    val clear = accent.copy(alpha = 0f)
+    val right = Brush.radialGradient(
+        *tvEasedStops(0f, 1f, accent.copy(alpha = 0.42f), clear).toTypedArray(),
+        center = Offset(size.width * 0.88f, size.height * 0.18f),
+        radius = size.width * 0.6f,
+    )
+    val left = Brush.radialGradient(
+        *tvEasedStops(0f, 1f, accent.copy(alpha = 0.22f), clear).toTypedArray(),
+        center = Offset(size.width * 0.05f, size.height),
+        radius = size.width * 0.55f,
+    )
+    onDrawBehind {
+        drawRect(right)
+        drawRect(left)
+    }
+}
+
+/** An artwork of the backdrop: its address and whether it is a list's own picture ([TvTile.listArt]). */
+internal data class TvBackdropArt(val url: String, val listArt: Boolean = false)
+
+/** What [TvBackdrop] can draw of this card, or null without artwork. */
+internal fun TvTile.backdropArt(): TvBackdropArt? = artworkUrl?.takeIf { it.isNotBlank() }?.let { TvBackdropArt(it, listArt) }
+
+/**
+ * The artworks Inicio's backdrop tries, in order: the focused card's; with nothing painted yet, the [fallbacks] too. Once one is
+ * painted it stays until the focused card's own has loaded, so the backdrop never empties. Pure, for test.
+ */
+internal fun tvBackdropCandidates(focused: TvBackdropArt?, painted: TvBackdropArt?, fallbacks: List<TvBackdropArt>): List<TvBackdropArt> =
+    if (painted != null) listOfNotNull(focused) else (listOfNotNull(focused) + fallbacks).distinct()
+
+/** Loads [art] as [TvBackdrop] asks for it. False when it cannot be shown (no network, a dead address). */
+internal suspend fun tvBackdropLoads(context: Context, art: TvBackdropArt): Boolean {
+    val sized = art.url.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+    suspend fun loads(listArt: Boolean): Boolean = SingletonImageLoader.get(context).execute(
+        ImageRequest.Builder(context)
+            .apply { if (listArt) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }
+            .size(TV_BACKDROP_DECODE_PX)
+            .build(),
+    ) is SuccessResult
+    return loads(art.listArt) || art.listArt && auraListArtStored(sized) != null && loads(false)
 }
 
 /**

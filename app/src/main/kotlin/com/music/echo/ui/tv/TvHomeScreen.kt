@@ -1,6 +1,12 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableIntStateOf
+import android.content.Context
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -254,10 +260,29 @@ internal fun TvHomeScreen(
         )
     }
 
+    // Row 2262: the first cards with artwork, whatever their shelf, for a hero shelf that is empty or still loading.
+    val spareTiles = remember(feed, kinds) {
+        sequence<TvTile> {
+            feed.hero?.forEach { yield(it.toTvTile(kinds)) }
+            feed.keepListeningYt?.forEach { yield(it.toTvTile(kinds)) }
+            feed.keepListeningLocal?.forEach { yield(it.toTvTile(kinds)) }
+            feed.mixesYt?.forEach { yield(it.toTvTile(kinds)) }
+            feed.newFromArtists?.forEach { yield(it.toTvTile(kinds)) }
+            feed.discoverYt.forEach { shelf -> shelf.forEach { yield(it.toTvTile(kinds)) } }
+            feed.rawSections.values.forEach { shelf -> shelf.forEach { yield(it.toTvTile(kinds)) } }
+            feed.pins.forEach { yield(it.toTvTile(kinds)) }
+        }.filter { !it.artworkUrl.isNullOrBlank() }.take(TV_BACKDROP_SPARES).toList()
+    }
+    val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()
+
     if (offlineState.offline) {
         // The downloaded-only Inicio, exactly as the Aura Inicio shows it (UI_INVENTORY §10.1), with the remote's ring.
-        AuraTvFocusScope {
-            DownloadedOnlyView(navController = navController, automatic = offlineState.automatic)
+        Box(Modifier.fillMaxSize().tvGround()) {
+            // Fainter than online: this Inicio's list runs over the picture.
+            TvHomeBackdrop(rememberUpdatedState(heroSeed), spareTiles, Modifier.graphicsLayer { alpha = 0.45f })
+            AuraTvFocusScope {
+                DownloadedOnlyView(navController = navController, automatic = offlineState.automatic)
+            }
         }
         return
     }
@@ -287,7 +312,6 @@ internal fun TvHomeScreen(
     // Inicio is never bare (owner 2026-12-05: «el Inicio está sin fondo hasta que paso por la sección de Para ti»): until the
     // remote rests on a card, the first card of the hero shelf, whatever its kind — and a newer feed's first card, while the
     // remote still has not chosen one. Both kept across navigation: back on Inicio, the card the remote left, from the first frame.
-    val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)
     val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }
     var chosen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(heroSeed) {
@@ -436,7 +460,7 @@ internal fun TvHomeScreen(
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvHomeBackdrop(focus)
+        TvHomeBackdrop(focus, spareTiles)
         // Away from the first row the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
         // Shown while the remote is on «Tu año en Aura» or on the first row ([topKey]).
         val heroHeight = animateDpAsState(if (heroOpen) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
@@ -729,23 +753,55 @@ internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
 
 /**
  * The backdrop of Inicio: the focused card's artwork once the focus rests ([rememberTvDebounced]), over its colours; reads the
- * focus HERE.
+ * focus HERE. Row 2262 (owner 2026-12-24: «el Inicio nunca se tiene que quedar sin ningún fondo»): an artwork is painted only once
+ * it has loaded, the one before stays until then, and with none painted yet the [fallbacks], what is playing and the last visit's
+ * artwork are tried in turn; under them, Aura's own colours ([TvBackdrop]'s wash).
  */
 @Composable
-private fun TvHomeBackdrop(focus: State<TvTile?>) {
-    val focusedTile = focus.value
-    val heroTile = rememberTvDebounced(focusedTile)
-    // A card with no artwork of its own (a podcast or a local song without one) keeps the artwork behind it: the backdrop
-    // never empties by itself (owner 2026-12-05: «los fondos del Inicio de la nada desaparecen»).
-    var lastArt by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }
-    // Row 1236 fourth review: a list card's own picture ([TvTile.listArt]) is its first cover here too, as on the card; the artwork
-    // kept behind a card without one keeps its own flag.
-    var lastListArt by remember { mutableStateOf(false) }
-    LaunchedEffect(heroTile?.artworkUrl, heroTile?.listArt) { if (heroTile?.artworkUrl != null) lastListArt = heroTile.listArt }
-    val backdropListArt = if (heroTile?.artworkUrl != null) heroTile.listArt else lastListArt
-    TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true, listArt = backdropListArt)
+private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val focused = rememberTvDebounced(focus.value)?.backdropArt()
+    val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value?.thumbnailUrl
+    var painted by remember { mutableStateOf(TvHomeArt.painted) }
+    // Back online: what could not be loaded is asked again.
+    var attempt by remember { mutableIntStateOf(0) }
+    NetworkReload(onReload = { attempt++ })
+    val spare = remember(fallbacks, playing) {
+        fallbacks.mapNotNull { it.backdropArt() } + listOfNotNull(playing?.takeIf { it.isNotBlank() }?.let { TvBackdropArt(it) })
+    }
+    // The spare ones only count while nothing is painted: a feed growing afterwards never restarts the focused card's load.
+    LaunchedEffect(focused, attempt, if (painted == null) spare else null) {
+        val last = if (painted == null) withContext(Dispatchers.IO) { TvHomeArt.saved(context) } else null
+        for (art in tvBackdropCandidates(focused, painted, spare + listOfNotNull(last))) {
+            if (art == painted) break
+            if (tvBackdropLoads(context, art)) {
+                painted = art
+                TvHomeArt.keep(context, art)
+                break
+            }
+        }
+    }
+    TvBackdrop(url = painted?.url, modifier = modifier.tvBleedUnderTopBar(), wash = true, listArt = painted?.listArt == true)
 }
+
+/** The artwork Inicio last painted: for its first frame when the remote comes back, and (saved) for the next cold start. */
+private object TvHomeArt {
+    var painted: TvBackdropArt? = null
+        private set
+
+    fun keep(context: Context, art: TvBackdropArt) {
+        painted = art
+        prefs(context).edit().putString("url", art.url).putBoolean("listArt", art.listArt).apply()
+    }
+
+    fun saved(context: Context): TvBackdropArt? =
+        prefs(context).getString("url", null)?.let { TvBackdropArt(it, prefs(context).getBoolean("listArt", false)) }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tv_home_backdrop", Context.MODE_PRIVATE)
+}
+
+/** Artworks of the feed kept at hand for a backdrop whose own card has none. */
+private const val TV_BACKDROP_SPARES = 6
 
 /** The hero text of Inicio, following the same rested focus; reads the focus HERE. */
 @Composable
