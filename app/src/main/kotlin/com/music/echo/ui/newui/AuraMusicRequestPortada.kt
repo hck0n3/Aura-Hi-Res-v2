@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -472,14 +473,13 @@ internal fun AuraMusicRequestPortadaPage(
                                 )
                             }
                         }
-                        Row(
+                        // Lazy: up to 30 cards, only those on screen load their covers.
+                        androidx.compose.foundation.lazy.LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = AURA_BITCHORD_GUTTER),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            recentPrompts.forEach { text ->
+                            items(recentPrompts, key = { it.trim().lowercase() }) { text ->
                                 AuraRequestHistoryCard(
                                     text = text,
                                     covers = recentCovers[text.trim().lowercase()].orEmpty(),

@@ -9,12 +9,8 @@ import kotlinx.coroutines.launch
  * tanda" (con canciones distintas, gracias al TTL de [MusicRequestRecents]); repetir una ANTERIOR es el
  * historial.
  *
- * Fila 2225: ahora se guarda en el teléfono ([attach]) a petición del dueño. Antes era memoria de sesión, como
- * [MusicRequestRecents]: se perdía al reiniciar la app a propósito — es un
- * atajo de comodidad, no un dato que el dueño necesite conservar entre sesiones, y guardarlo en disco
- * sería una superficie nueva (¿se puede borrar?, ¿cuenta como "dato del usuario" para AGENTS.md regla
- * 4?) para un beneficio marginal frente a la sesión actual, que es donde de verdad se repite una
- * petición.
+ * Fila 2225 (dueño 2026-12-24, «el historial es acumulativo»): se guarda en el teléfono ([attach]); se borra con la ✕ de
+ * cada petición o «Borrar historial», y nunca va al log (AGENTS.md regla 4). Antes era solo de la sesión.
  */
 object MusicRequestHistory {
     /**
@@ -26,6 +22,7 @@ object MusicRequestHistory {
     private const val FILE_NAME = "music_request_history.txt"
     @Volatile private var file: java.io.File? = null
     @Volatile private var pending: String? = null
+    private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
     private val recent = ArrayDeque<String>()
 
@@ -102,6 +99,8 @@ object MusicRequestHistory {
             _prompts.value = recent.toList()
             _covers.value = covers
             file = f
+            // What was asked before it loaded is saved now, not only at the next change.
+            save()
         }
     }
 
@@ -111,9 +110,18 @@ object MusicRequestHistory {
             (listOf(prompt.replace(Regex("""[\t\r\n]+"""), " ")) + _covers.value[key(prompt)].orEmpty()).joinToString("\t")
         }
         pending = text
-        // Each write takes the newest text, so an older one that runs late never wins.
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            synchronized(f) { pending?.let { runCatching { f.writeText(it) } } }
+        // Each write takes the newest text, so an older one that runs late never wins; a temporary file renamed over the old
+        // one, so a write cut short never empties the history.
+        ioScope.launch {
+            synchronized(f) {
+                pending?.let { text ->
+                    runCatching {
+                        val tmp = java.io.File(f.parentFile, f.name + ".tmp")
+                        tmp.writeText(text)
+                        if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
+                    }
+                }
+            }
         }
     }
 

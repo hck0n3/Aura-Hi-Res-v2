@@ -115,16 +115,17 @@ class MusicRequestPortadaPageGuardTest {
             assertTrue(part, page.contains(part))
         }
         // Source order: the result, the pills, then the ideas and the history (each its own block).
+        // Row 2225 (owner 2026-12-24): «Pedir de nuevo» became a lazy row of cards, one per request.
         val body = page.substringAfter("internal fun AuraMusicRequestPortadaPage(").substringBefore("\n}\n")
-        val order = listOf("last != null -> AuraRequestPortadaResult(", "AuraHomeMoodChip(text = stringResource(label)", "AuraRequestIdeaCard(", "recentPrompts.forEach { text ->")
+        val order = listOf("last != null -> AuraRequestPortadaResult(", "AuraHomeMoodChip(text = stringResource(label)", "AuraRequestIdeaCard(", "items(recentPrompts, key = { it.trim().lowercase() }) { text ->")
             .map { body.indexOf(it) }
         assertTrue("$order", order.all { it >= 0 } && order == order.sorted())
         // Row 1294 review, the approved text: under a result, going down, «las píldoras, el historial y las ideas»; the opening
         // screen keeps the mockup's ideas-then-history.
         val ideas = body.substringAfter("val ideas: @Composable () -> Unit = {").substringBefore("val history: @Composable () -> Unit = {")
-        assertTrue(ideas.contains("AuraRequestIdeaCard(") && !ideas.contains("recentPrompts.forEach { text ->"))
+        assertTrue(ideas.contains("AuraRequestIdeaCard(") && !ideas.contains("items(recentPrompts, key = { it.trim().lowercase() }) { text ->"))
         val history = body.substringAfter("val history: @Composable () -> Unit = {").substringBefore("if (docked) {\n                    history()")
-        assertTrue(history.contains("recentPrompts.forEach { text ->") && !history.contains("AuraRequestIdeaCard("))
+        assertTrue(history.contains("items(recentPrompts, key = { it.trim().lowercase() }) { text ->") && !history.contains("AuraRequestIdeaCard("))
         val placed = body.indexOf(
             "if (docked) {\n                    history()\n                    ideas()\n                } else {\n                    ideas()\n                    history()\n                }",
         )
