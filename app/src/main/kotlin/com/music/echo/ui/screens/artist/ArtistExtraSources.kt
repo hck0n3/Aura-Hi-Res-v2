@@ -1170,6 +1170,70 @@ object ArtistExtraSources {
         }.distinctBy { it.first.id }
     }
 
+    /**
+     * Row 1786 (owner 2026-12-24, «no debe haber nada repetido», his choice «Solo el álbum, una vez»): the name a release is told by —
+     * its title without the store's « - Single» / « - EP» tail, accents, case and punctuation aside. «How Can It Be» the EP and the
+     * single are the album «How Can It Be»; «Púrpura (con Manuel Voz)» or «X (Acoustic)» is another name, another version: it stays.
+     */
+    internal fun releaseName(title: String): String = ArtistDiscography.fold(title.replace(RELEASE_TYPE_TAIL, ""))
+
+    // Review: every way a store writes the release type at the end («X - EP», «X – Single», «X (EP)»), as [isEpOrSingle] reads it.
+    private val RELEASE_TYPE_TAIL = Regex("""(?i)\s*(?:[-–—]\s*(?:ep|single)|\((?:ep|single)\))\s*$""")
+
+    /**
+     * Row 1786: the albums the page's own Albums shelves show (an EP or single filed there is no album), by [releaseName]: each with its
+     * years (null: one without a year).
+     */
+    internal fun albumNames(sections: List<ArtistSection>): Map<String, Set<Int?>> =
+        sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
+            .filterNot { iad1tya.echo.music.viewmodels.isEpOrSingle(it.title) }
+            .groupBy { releaseName(it.title) }.filterKeys { it.isNotEmpty() }
+            .mapValues { (_, albums) -> albums.mapTo(HashSet()) { it.year } }
+
+    /**
+     * Row 1786: [items] without the releases (EPs, singles) named exactly as one of [albumNames] and of its time — a year apart at most,
+     * or a year unknown (review: a new single «X» years after the album «X» is another song, and it stays): the album shows them once.
+     */
+    internal fun withoutAlbumNamesakes(items: List<YTItem>, albumNames: Map<String, Set<Int?>>): List<YTItem> {
+        if (albumNames.isEmpty()) return items
+        return items.filterNot { item ->
+            item is AlbumItem && albumNames[releaseName(item.title)].orEmpty().any { year ->
+                year == null || item.year?.let { abs(it - year) <= 1 } ?: true
+            }
+        }
+    }
+
+    /**
+     * Row 1786: the page's Singles & EP shelves without the EPs and singles named as one of its albums ([withoutAlbumNamesakes]); a shelf
+     * left with nothing goes, unless its «Ver todos» lists more (then it is left as it was).
+     */
+    fun withoutSinglesNamedAsAlbums(sections: List<ArtistSection>): List<ArtistSection> {
+        val names = albumNames(sections)
+        if (names.isEmpty()) return sections
+        return sections.mapNotNull { section ->
+            if (!isSinglesShelf(section.title)) return@mapNotNull section
+            val kept = withoutAlbumNamesakes(section.items, names)
+            when {
+                kept.size == section.items.size -> section
+                // Review: a shelf whose «Ver todos» lists more stays reachable (as [ArtistDiscography.shelves] keeps a shelf left empty).
+                kept.isEmpty() -> section.takeIf { it.moreEndpoint != null }
+                else -> section.copy(items = kept)
+            }
+        }
+    }
+
+    /** Row 1786: Apple's «Álbumes imprescindibles» ([essentialItems]) without those the page's Albums shelves already show. */
+    internal fun essentialsNotInAlbums(
+        essentials: List<Pair<YTItem, AppleMusicArtistPage.Essential>>,
+        sections: List<ArtistSection>,
+    ): List<Pair<YTItem, AppleMusicArtistPage.Essential>> {
+        if (essentials.isEmpty()) return essentials
+        val albums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }
+        val ids = albums.mapTo(HashSet()) { it.id }
+        val keys = albums.filterIsInstance<AlbumItem>().mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
+        return essentials.filterNot { (item, _) -> item.id in ids || (item is AlbumItem && ArtistDiscography.keyOf(item) in keys) }
+    }
+
     private fun hasWords(text: String, words: String): Boolean = words.isNotEmpty() && " $text ".contains(" $words ")
 
     /** Another version of the songs, not the record (es / en / pt): karaoke, backing tracks, instrumental, cover, tribute, 8D, slowed… */

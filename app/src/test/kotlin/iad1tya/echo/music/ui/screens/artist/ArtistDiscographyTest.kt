@@ -70,7 +70,8 @@ class ArtistDiscographyTest {
         val bundleScore: (AlbumItem) -> Int = { if (it.browseId == "XBUNDLE") 8 else 2_014 }
         assertEquals(listOf(listOf("CLEAN"), listOf("LUC")), ids(ArtistDiscography.shelves(listOf(listOf(bundle), listOf(bundle, other, clean)), bundleScore)))
         // The same album only: Billie Eilish's single «Happier Than Ever» (2021) and her album of that title and year — on the artist page
-        // neither names an artist — stay two discs, each on its shelf.
+        // neither names an artist — stay two discs here, each on its shelf. Row 1786 (owner 2026-12-24, «Solo el álbum, una vez»): the page
+        // takes the single away before this ([ArtistExtraSources.withoutSinglesNamedAsAlbums], ArtistReleaseNamedOnceTest).
         val single = AlbumItem(browseId = "SINGLE", playlistId = "OLAK_S", title = "Happier Than Ever", artists = null, year = 2021, thumbnail = "")
         val lp = AlbumItem(browseId = "LP", playlistId = "OLAK_L", title = "Happier Than Ever", artists = null, year = 2021, thumbnail = "", explicit = true)
         val scored: (AlbumItem) -> Int = { if (it.browseId == "LP") 2_016 else 1_000 }

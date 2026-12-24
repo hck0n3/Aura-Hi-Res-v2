@@ -7976,3 +7976,10 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
 ### Anexo 2026-12-24 (fila 2224)
 
 - **Pedir música ▸ sugerencias al escribir:** además de artistas y canciones del nombre que se escribe, siguen tras el espacio, tras elegir un artista sugieren sus canciones, y al describir un momento ofrecen hasta 3 ideas para completar la frase (icono ✨). No se quita nada.
+
+## Anexo 2026-12-24 (fila 1786): cada disco una sola vez en la página del artista
+
+Dueño: «no debe de haber nada repetido», y eligió en la tarjeta «Solo el álbum, una vez». Cambia, a sabiendas del dueño, lo que se ve:
+- **Sencillos y EP** (página, TV y su «Ver todos»): ya no muestra un EP o sencillo que se llama exactamente igual que uno de sus álbumes (sin el « - EP»/« - Single» de la tienda) y es de la misma época (un año de diferencia como mucho). Una versión distinta en el nombre (con invitado, acústica, en vivo, remix) o un sencillo años después sigue. Si el estante se queda vacío desaparece, salvo que tenga «Ver todos».
+- **«Álbumes imprescindibles»**: ya no muestra los discos que ya están en Álbumes. Como Apple elige casi siempre álbumes de ese estante, en la mayoría de artistas la sección deja de verse (el dueño lo eligió sabiéndolo).
+
