@@ -29,7 +29,8 @@ class CloudPreloadLeadGuardTest {
     fun `the automatic blend picks the lead from the next item, a cloud song not complete in either cache`() {
         val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         val schedule = engine.substringAfter("internal fun MusicService.scheduleCrossfade() {").substringBefore("\n}\n")
-        val pick = schedule.substringAfter("val nextUncachedCloud = ").substringBefore("val preloadDelay = ")
+        assertTrue(schedule.contains("val nextUncachedCloud = nextIsUncachedCloud()"))
+        val pick = engine.substringAfter("internal fun MusicService.nextIsUncachedCloud(): Boolean = ").substringBefore("\n\n")
         assertTrue(pick.contains("player.nextMediaItemIndex"))
         assertTrue(pick.contains("iad1tya.echo.music.cloud.CloudSongIds.isCloud(it)"))
         assertTrue(pick.contains("!iad1tya.echo.music.cloud.CloudPlayback.isComplete(downloadCache, it)"))
@@ -42,5 +43,13 @@ class CloudPreloadLeadGuardTest {
         )
         // The preload job still waits for that delay.
         assertTrue(schedule.substringAfter("crossfadePreloadJob = scope.launch {").trimStart().startsWith("delay(preloadDelay)"))
+        // The instant-video pre-player stops at the same lead, so it is not built only to be torn down by the cloud preload.
+        val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        assertTrue(
+            service.contains(
+                "val preloadAt = dur - crossfadeDuration.toLong() -\n" +
+                    "                    CrossfadePlanning.preloadLeadMs(nextIsUncachedCloud(), CROSSFADE_PRELOAD_LEAD_MS)"
+            )
+        )
     }
 }

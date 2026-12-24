@@ -14192,7 +14192,9 @@ class MusicService :
         if (crossfadeEnabled && !highPerformanceModeHint) {
             val dur = player.duration
             if (dur != C.TIME_UNSET && dur > crossfadeDuration) {
-                val preloadAt = dur - crossfadeDuration.toLong() - CROSSFADE_PRELOAD_LEAD_MS
+                // Row 2230: the same lead the blend's preload uses (longer before a cloud song still to be fetched).
+                val preloadAt = dur - crossfadeDuration.toLong() -
+                    CrossfadePlanning.preloadLeadMs(nextIsUncachedCloud(), CROSSFADE_PRELOAD_LEAD_MS)
                 if (player.currentPosition >= preloadAt - INSTANT_VIDEO_CROSSFADE_MARGIN_MS) return
             }
         }
