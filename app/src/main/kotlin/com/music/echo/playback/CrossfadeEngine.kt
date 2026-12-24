@@ -500,7 +500,22 @@ internal fun MusicService.scheduleCrossfade() {
     // Preload (build + buffer) the incoming player a few seconds BEFORE the fade so it's already
     // playing the instant the fade starts. This removes the occasional cut/gap on slow networks,
     // where the incoming player used to begin buffering only when the fade had already started.
-    val preloadDelay = CrossfadePlanning.preloadDelayMs(delayMs, CROSSFADE_PRELOAD_LEAD_MS)
+    // Row 2230 (owner 2026-12-24, silence between cloud songs): the next cloud song still to be fetched loads earlier.
+    val nextUncachedCloud = CrossfadePlanning.crossfadeTargetIndex(
+        player.repeatMode == REPEAT_MODE_ONE,
+        player.currentMediaItemIndex,
+        player.nextMediaItemIndex
+    ).takeIf { it != C.INDEX_UNSET && it < player.mediaItemCount }
+        ?.let { runCatching { player.getMediaItemAt(it).mediaId }.getOrNull() }
+        ?.let {
+            iad1tya.echo.music.cloud.CloudSongIds.isCloud(it) &&
+                !iad1tya.echo.music.cloud.CloudPlayback.isComplete(downloadCache, it) &&
+                !iad1tya.echo.music.cloud.CloudPlayback.isComplete(playerCache, it)
+        } == true
+    val preloadDelay = CrossfadePlanning.preloadDelayMs(
+        delayMs,
+        CrossfadePlanning.preloadLeadMs(nextUncachedCloud, CROSSFADE_PRELOAD_LEAD_MS)
+    )
     crossfadePreloadJob = scope.launch {
         delay(preloadDelay)
         if (isActive && !isCrossfading && player.isPlaying &&
