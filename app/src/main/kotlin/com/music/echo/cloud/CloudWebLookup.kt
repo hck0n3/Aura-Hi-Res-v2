@@ -29,6 +29,9 @@ internal interface CloudYtmSearch {
     suspend fun songs(query: String): List<YtmSong>?
 
     suspend fun artists(query: String): List<YtmArtist>?
+
+    /** A search may go now (the app's shared YouTube search budget, row 1702). */
+    fun mayAsk(): Boolean = true
 }
 
 /** `(url, params)` -> (HTTP status, body of a 2xx) or null when the request itself failed. */
@@ -135,7 +138,7 @@ internal object CloudWebLookup {
      */
     suspend fun songOnYouTubeMusic(ytm: CloudYtmSearch, artist: String, title: String, album: String?): CloudWebInfo? {
         if (isVarious(artist) || title.isBlank()) return null
-        val rows = ytmPaced { ytm.songs("$title ${primaryArtist(artist)}") } ?: return null
+        val rows = ytmPaced(ytm) { ytm.songs("$title ${primaryArtist(artist)}") } ?: return null
         val hit = rows.firstOrNull { row ->
             sameTitle(row.title, title) && row.artists.any { sameArtist(it, artist) } && bigYouTubeImage(row.thumbnail) != null &&
                 (album == null || sameTitle(row.album, album))
@@ -146,7 +149,7 @@ internal object CloudWebLookup {
     /** The picture of the ONE YouTube Music artist named [artist] (the full name first), at its largest; null when none or two are. */
     suspend fun artistOnYouTubeMusic(ytm: CloudYtmSearch, artist: String): String? {
         if (isVarious(artist)) return null
-        val rows = ytmPaced { ytm.artists(primaryArtist(artist)) } ?: return null
+        val rows = ytmPaced(ytm) { ytm.artists(primaryArtist(artist)) } ?: return null
         val same = rows.filter { fold(it.name) == fold(artist) }.ifEmpty { rows.filter { sameArtist(it.name, artist) } }
         return same.singleOrNull()?.thumbnail?.let(::bigYouTubeImage)
     }
@@ -167,14 +170,16 @@ internal object CloudWebLookup {
     private var lastYtmAtMs = 0L
 
     /**
-     * One YouTube Music search at most every [YTM_PACE_MS]: 12 a minute, the budget of the app's own YouTube searches (row 1702).
-     * A large library is a trickle from the user's IP, never a burst.
+     * One YouTube Music search at most every [YTM_PACE_MS], and only within the app's shared budget of YouTube searches
+     * ([CloudYtmSearch.mayAsk], row 1702). A large library is a trickle from the user's IP, never a burst. Callers are one
+     * index run at a time (its lock).
      */
     private const val YTM_PACE_MS = 5_000L
 
-    private suspend fun <T> ytmPaced(search: suspend () -> T): T {
+    private suspend fun <T> ytmPaced(ytm: CloudYtmSearch, search: suspend () -> T): T {
         val wait = lastYtmAtMs + YTM_PACE_MS - System.currentTimeMillis()
         if (wait > 0) delay(wait)
+        while (!ytm.mayAsk()) delay(YTM_PACE_MS)
         lastYtmAtMs = System.currentTimeMillis()
         return search()
     }

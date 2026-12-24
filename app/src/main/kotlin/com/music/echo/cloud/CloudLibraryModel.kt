@@ -191,6 +191,20 @@ object CloudIndexPolicy {
     /** Asked, no cover found, with the sources of [WEB_RULES]: not asked again until they change. */
     fun webNoneKey(size: Long, modTimeMs: Long?): String = fingerprint(size, modTimeMs) + "#w" + WEB_RULES
 
+    /** What the internet said of THIS version of the file (asked, or tried and still to be asked again: [webTries]). */
+    fun webCurrent(record: CloudFileRecord): Boolean {
+        val fingerprint = fingerprint(record.size, record.modTimeMs)
+        return record.webFor == fingerprint || record.webFor?.startsWith("$fingerprint#") == true
+    }
+
+    /** The runs YouTube Music did not answer for this version of the file ([webTryKey]); after [WEB_TRIES] what was found is kept. */
+    fun webTries(record: CloudFileRecord): Int =
+        record.webFor?.removePrefix(fingerprint(record.size, record.modTimeMs) + "#t")?.toIntOrNull()?.takeIf { webCurrent(record) } ?: 0
+
+    fun webTryKey(size: Long, modTimeMs: Long?, tries: Int): String = fingerprint(size, modTimeMs) + "#t" + tries
+
+    const val WEB_TRIES = 3
+
     /** 2: YouTube Music (the song's cover, the artist's picture) before Deezer. */
     const val WEB_RULES = 2
 

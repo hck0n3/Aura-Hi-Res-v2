@@ -40,6 +40,11 @@ class CloudWebInfoAndShareTest {
         assertFalse("asked already with YouTube Music, nothing found", CloudIndexPolicy.needsWebLook(looked.copy(webFor = CloudIndexPolicy.webNoneKey(looked.size, looked.modTimeMs))))
         // Owner 2026-12-24 (YouTube Music): a song asked before it, with no cover found, is asked once more.
         assertTrue("asked before YouTube Music, no cover", CloudIndexPolicy.needsWebLook(looked.copy(webFor = fp)))
+        val tried = looked.copy(webFor = CloudIndexPolicy.webTryKey(looked.size, looked.modTimeMs, 2))
+        assertTrue("YouTube Music did not answer: asked again", CloudIndexPolicy.needsWebLook(tried))
+        assertEquals(2, CloudIndexPolicy.webTries(tried))
+        assertTrue(CloudIndexPolicy.webCurrent(tried))
+        assertEquals("another version of the file starts over", 0, CloudIndexPolicy.webTries(tried.copy(size = 11)))
         assertTrue("the file changed", CloudIndexPolicy.needsWebLook(looked.copy(webFor = "old")))
         assertEquals(Int.MAX_VALUE, CloudIndexPolicy.webLookupLimit(userAsked = true))
         assertEquals(CloudIndexPolicy.MAX_WEB_LOOKUPS_PER_RUN, CloudIndexPolicy.webLookupLimit(userAsked = false))
@@ -139,7 +144,7 @@ class CloudWebInfoAndShareTest {
     @Test
     fun `the index asks the internet after reading the tags, on Wi-Fi, and a song keeps it`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        val online = indexer.indexOf("if (!metered && !webStopped && !isMetered()) {\n            val asked = lookOnline(")
+        val online = indexer.indexOf("if (!metered && !webStopped && !isMetered()) {\n            // Written every [STORE_EVERY_MS] too")
         assertTrue("after the tags are read", online > indexer.indexOf("readOne(record, serves.getValue(record.remote)"))
         assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
         assertTrue(indexer.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) }"))
@@ -174,7 +179,7 @@ class CloudWebInfoAndShareTest {
         assertTrue("each batch, on Wi-Fi, within the run's budget", reads.contains("if (!metered && !webStopped && webBudget > 0 && !isMetered()) {"))
         assertTrue("this batch first, then earlier runs' songs",
             reads.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }\n                        .sortedBy { if (it.id in fresh) 0 else 1 }"))
-        assertTrue("one batch's worth at a time", reads.contains("minOf(webBudget, CloudIndexPolicy.TAG_BATCH)"))
+        assertTrue("a few groups per batch (YouTube Music is paced), the rest after the tags", reads.contains("minOf(webBudget, WEB_GROUPS_PER_BATCH)"))
         assertTrue("counted against the budget", reads.contains("webBudget -= asked.asked"))
         assertTrue("a refusal or no answer stops it for the run", reads.contains("webStopped = asked.stopped"))
         assertTrue("an album with files still to read waits for them", reads.contains("val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH)"))
@@ -228,8 +233,11 @@ class CloudWebInfoAndShareTest {
         }
         val indexer = main("cloud/CloudLibraryIndexer.kt")
         assertTrue("the song on YouTube Music first", indexer.contains("val onYtm = CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album)"))
-        assertTrue("Deezer still fills the album and the year", indexer.contains("if (onYtm != null) onYtm.copy(album = deezer?.album, year = deezer?.year) else deezer"))
-        assertTrue("YouTube Music not answering keeps nothing as final", indexer.contains("if (info == null || ytmUnanswered) {"))
+        assertTrue("Deezer still fills the album and the year", indexer.contains("else -> onYtm.copy(album = deezer?.album, year = deezer?.year)"))
+        assertTrue("Deezer not answering keeps nothing as final", indexer.contains("deezerAsked && deezer == null -> null"))
+        assertTrue("YouTube Music not answering keeps nothing as final, for a few runs", indexer.contains("if (ytmUnanswered && tries < CloudIndexPolicy.WEB_TRIES) {"))
+        assertTrue("within the app's shared budget (row 1702)", indexer.contains("AuraOwnState.budget.tryTake(reserve = YTM_RESERVE)"))
+        assertTrue("a long run keeps what it was told", indexer.contains("storeSome = store,"))
         assertTrue("a swallowed cancellation is checked", indexer.contains("currentCoroutineContext().ensureActive()\n                    if (it == null) ytmUnanswered = true"))
         assertTrue("12 searches a minute (row 1702)", main("cloud/CloudWebLookup.kt").contains("private const val YTM_PACE_MS = 5_000L"))
         assertTrue("never with the user's account", indexer.contains("YouTube.SearchFilter.FILTER_SONG, anonymous = true") && indexer.contains("YouTube.SearchFilter.FILTER_ARTIST, anonymous = true"))
