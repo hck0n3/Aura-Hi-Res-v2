@@ -136,7 +136,9 @@ class CloudLibraryIndexer @Inject constructor(
         val before = CloudLibraryStore.read(context).files
         val record = before.firstOrNull { it.id == songId } ?: return true
         var now = record
-        if (CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) || CloudIndexPolicy.needsArtLook(record)) {
+        var failed = false
+        // On mobile data a song whose tags were read is not read again only for its cover (as in the index, step 2).
+        if (CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) || (!isMetered() && CloudIndexPolicy.needsArtLook(record))) {
             now = RcloneDaemon.use(context) { client ->
                 // The player first: its own open goes ahead of this listing and read.
                 CloudStreams.awaitPlayerOpened()
@@ -150,19 +152,20 @@ class CloudLibraryIndexer @Inject constructor(
                     ).folderArt
                 }.getOrDefault(emptyMap())
                 readOne(record, serve, folderArt, java.util.concurrent.ConcurrentHashMap())
-            } ?: record
+            } ?: record.also { failed = true }
         }
         val rules = splitRules()
         val known = CloudTagFallback.knownArtists(before) { splitArtistNames(it, rules) }
         if (!isMetered() && CloudIndexPolicy.needsWebLook(now, known)) {
-            lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
-                .updated.firstOrNull()?.let { now = it }
+            val asked = lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
+            asked.updated.firstOrNull()?.let { now = it }
+            if (asked.pending > 0 && CloudIndexPolicy.needsWebLook(now, known)) failed = true
         }
-        if (now == record) return true
+        if (now == record) return !failed
         val found = now
         val after = CloudLibraryStore.update(context) { state -> state.copy(files = state.files.map { if (it.id == songId) found else it }) }
         apply(listOf(found), after.files, before, settled = emptySet(), mayDelete = false)
-        return true
+        return !failed
     }
 
     enum class Trigger { USER, FOLDERS_CHOSEN, APP_START }
@@ -262,13 +265,16 @@ class CloudLibraryIndexer @Inject constructor(
             // Stopped for mobile data: not done, so the next opening on Wi-Fi goes on with it (the mark stays).
             // Its resumes are for runs the app did not live through: one that ended on mobile data starts them again.
             return withContext(Dispatchers.IO) { runRestarting(trigger) }.also {
-                if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)
+                // Owner 2026-12-24 («que sea capaz de reanudar las cargas»): files the network did not let it read are
+                // not a finished import either: the mark stays as it is, so the next opening goes on (resumes counted).
+                if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else if (!readsFailed) CloudIndexKeepAlive.clear(context)
             }
         } catch (e: CancellationException) {
             // The app's process is going away: the mark stays and the next app start resumes this index.
             throw e
         } catch (e: Throwable) {
-            CloudIndexKeepAlive.clear(context)
+            // The daemon lost more times than it is started again: the next opening goes on (resumes counted).
+            if (e !is DaemonLostException && !(underUse && daemonLost())) CloudIndexKeepAlive.clear(context)
             throw e
         } finally {
             _progress.value = null
@@ -309,6 +315,7 @@ class CloudLibraryIndexer @Inject constructor(
     private suspend fun run(trigger: Trigger): Summary {
         underUse = false
         stoppedForData = false
+        readsFailed = false
         val ctx = currentCoroutineContext()
         val state = CloudLibraryStore.read(context)
         val stored = state.files
@@ -477,6 +484,7 @@ class CloudLibraryIndexer @Inject constructor(
                 tagReads += batch.size
                 val updated = read.filterNotNull()
                 pending += read.count { it == null }
+                if (read.any { it == null }) readsFailed = true
                 if (updated.isNotEmpty()) {
                     val byId = updated.associateBy(CloudFileRecord::id)
                     records = records.map { byId[it.id] ?: it }
@@ -490,8 +498,12 @@ class CloudLibraryIndexer @Inject constructor(
                     val known = CloudTagFallback.knownArtists(records) { splitArtistNames(it, webRules) }
                     val fresh = updated.mapTo(HashSet(), CloudFileRecord::id)
                     // An album folder with files still to read waits for them: its lookup is made once, with all of them.
-                    val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).mapTo(HashSet()) { it.remote to it.folder }
-                    val wanting = seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }
+                    val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).filter { it.id !in readEarly }
+                        .mapTo(HashSet()) { it.remote to it.folder }
+                    // A song playing does not wait for its album's other files.
+                    val wanting = seenAll.filter {
+                        CloudIndexPolicy.needsWebLook(it, known) && (it.id in played || (it.remote to it.folder) !in unreadFolders)
+                    }
                         .sortedBy { if (it.id in played) 0 else if (it.id in fresh) 1 else 2 }
                     // Deezer only here (fast): YouTube Music, paced (row 1702), is asked in step 2b, with tag reading done.
                     val asked = lookOnline(wanting, known, minOf(webBudget, CloudIndexPolicy.TAG_BATCH), ytmLimit = 0, stillUnmetered = { !isMetered() }) { done, total ->
@@ -641,7 +653,6 @@ class CloudLibraryIndexer @Inject constructor(
         return (if (byAlbum) albumArtist else null) ?: CloudTagFallback.named(record, knownArtists).artist.orEmpty()
     }
 
-    /** Whether the active network is metered now (unknown counts as metered: no data spent on a guess). */
     /**
      * Owner 2026-12-24 («si las cargas de la nube quedan por la mitad, que sea capaz de reanudarlas, de toda la biblioteca y
      * de sus portadas, para que no tenga que iniciar cada vez»): a run that saved songs or covers was not a crash loop, so
@@ -651,6 +662,7 @@ class CloudLibraryIndexer @Inject constructor(
         if ((CloudIndexKeepAlive.resumes(context) ?: 0) > 0) CloudIndexKeepAlive.resumed(context, 0)
     }
 
+    /** Whether the active network is metered now (unknown counts as metered: no data spent on a guess). */
     private fun isMetered(): Boolean =
         runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
 
@@ -1027,6 +1039,10 @@ class CloudLibraryIndexer @Inject constructor(
 
     @Volatile
     private var resuming = false
+
+    /** This run could not read some files (the network, the cloud): [indexLocked] keeps its mark to go on next time. */
+    @Volatile
+    private var readsFailed = false
 
     /** This run left tags unread because the phone moved to mobile data (an automatic run reads on Wi-Fi only). */
     @Volatile

@@ -60,7 +60,8 @@ import timber.log.Timber
 /**
  * Registry row 1212 — Biblioteca ▸ «Nube». The songs come from the library itself (the rows the cloud index wrote, row 891),
  * so the page follows every index, wherever it was started. «Sincronizar» runs the SAME index as «Actualizar música de la
- * nube» in Ajustes ▸ Nube, only when the user asks (no timer, no polling, nothing on opening: battery rule 7); it belongs
+ * nube» in Ajustes ▸ Nube, only when the user asks (no timer, no polling, no sync on opening: battery rule 7; opening only starts the cloud's
+ * engine so a tap plays sooner, owner 2026-12-24, and it stops by itself a minute later); it belongs
  * to the app, so leaving the page never stops it half-way.
  *
  * Owner 2026-12-21 («como otro reproductor, por álbumes, carpetas y canciones»): the same songs as albums, artists, folders,

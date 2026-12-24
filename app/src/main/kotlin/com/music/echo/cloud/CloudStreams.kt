@@ -146,7 +146,10 @@ object CloudStreams {
      * is a few small requests, like opening the page of a streaming app.
      */
     suspend fun prewarm(context: Context) {
-        val remotes = CloudLibraryStore.current(context).files.mapTo(LinkedHashSet()) { it.remote }
+        // Already up (a song played, an index): nothing to do. A cloud that refused last time is not waited on (a tap would
+        // wait behind its serve start).
+        if (RcloneDaemon.isAlive()) return
+        val remotes = CloudLibraryStore.current(context).files.mapTo(LinkedHashSet()) { it.remote }.filter { answers(it) != false }
         if (remotes.isEmpty()) return
         try {
             // A cloud that does not answer (disconnected) does not keep the others cold.
