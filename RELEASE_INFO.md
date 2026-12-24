@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.80-beta2 — Aura aprende mejor de lo que escuchas
+# Aura Hi-Res v2.0.80-beta2.1 — Estados de ánimo que suenan y el último lanzamiento correcto
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 2 — lo nuevo
+## Beta 2.1 — lo nuevo
+
+- 1. **Estados de ánimo:** las tarjetas de amor, melancolía y desamor vuelven a sonar al tocarlas.
+- 2. **Último lanzamiento:** en la página del artista ya cuentan también sus álbumes, no solo los sencillos.
+
+## Beta 2
 
 - 1. **Aprende mejor de lo que escuchas:** las pausas ya no cuentan como tiempo escuchado, y abrir la app no cuenta como saltar una canción.
 - 2. **«Me gusta» se respeta:** si marcas «Me gusta» y pasas a la siguiente, Aura no lo toma como un rechazo.
