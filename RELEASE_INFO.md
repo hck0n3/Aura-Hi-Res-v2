@@ -6,6 +6,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 - 1. **Música con el móvil bloqueado:** si falla la conexión o la salida de audio con la pantalla apagada, Aura vuelve a sonar sola en más casos, sin tener que desbloquear y dar play.
 - 2. **Agregar un dispositivo con QR:** al escanearlo se abre la ventana para agregarlo, aunque tengas el reproductor abierto.
+- 3. **Novedades en la TV:** la pestaña solo aparece si iniciaste sesión.
 
 ## Beta 2
 
