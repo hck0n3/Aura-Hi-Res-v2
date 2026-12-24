@@ -295,8 +295,8 @@ internal fun TvTopBar(
 ) {
     // The tab of the screen on show: entering the tabs from anywhere lands on it (Android TV's tab row).
     val selectedTab = remember { FocusRequester() }
-    // Owner 2026-12-08: over a playing video the tabs and the right zone fade out with the player's chrome (TvVideoChrome); the
-    // chip stays, in its closed look. Only drawn transparent: the focus and the layout never move.
+    // Owner 2026-12-08: over a playing video the bar fades out with the player's chrome (TvVideoChrome). Owner 2026-12-24: the chip
+    // too, the title is then at the bottom left ([TvVideoTitleCard]). Only drawn transparent: the focus and the layout never move.
     val chromeHidden = TvVideoChrome.hidden
     val chromeAlpha = animateFloatAsState(if (chromeHidden) 0f else 1f, tween(TV_TOP_BAR_CHROME_FADE_MS), label = "tvBarChrome")
     Box(
@@ -320,12 +320,12 @@ internal fun TvTopBar(
     ) {
         // Three zones that never overlap (a 960 dp TV is the design target): the tabs keep their full width, the right zone
         // («Suscripción Pro» in demo mode and the avatar) its own, and the chip gets what is left (up to [TvNowPlayingChipMaxWidth];
-        // its title ellipsizes). Owner 2026-12-08: the chip sits at the top RIGHT, just before the right zone. The tabs sit centred on
-        // the screen when that leaves room, else between the left edge and the chip.
+        // its title ellipsizes). Owner 2026-12-24 («del mismo lado que lo tiene Spotify»): the chip sits at the top LEFT, as in Spotify
+        // on TV. The tabs sit centred on the screen when that leaves room, else between the chip and the right zone.
         Layout(
             modifier = Modifier.fillMaxSize(),
             content = {
-                Box(contentAlignment = Alignment.CenterEnd) {
+                Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value }) {
                     TvNowPlayingChip(onClick = onNowPlayingClick)
                 }
                 Row(
@@ -382,10 +382,9 @@ internal fun TvTopBar(
             val chipMax = tvTopBarChipMaxWidth(width, tabs.width, right.width, gap, TvNowPlayingChipMaxWidth.roundToPx())
             // Owner 2026-12-17: one fixed size, so the chip never moves or resizes with the title or an open player.
             val chip = measurables[0].measure(loose.copy(minWidth = chipMax, maxWidth = chipMax))
-            val chipX = width - right.width - gap - chip.width
-            val tabsX = tvTopBarTabsX(width, tabs.width, -gap, chipX, gap)
+            val tabsX = tvTopBarTabsX(width, tabs.width, chip.width, width - right.width, gap)
             layout(width, height) {
-                chip.placeRelative(chipX, (height - chip.height) / 2)
+                chip.placeRelative(0, (height - chip.height) / 2)
                 tabs.placeRelative(tabsX, (height - tabs.height) / 2)
                 right.placeRelative(width - right.width, (height - right.height) / 2)
             }
@@ -450,7 +449,7 @@ private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onC
 }
 
 /**
- * Top-right chip (row 1008): what is playing (cover, title, artist, a small level glyph) and the way into the full-screen
+ * Top-left chip (row 2260): what is playing (cover, title, artist, a small level glyph) and the way into the full-screen
  * player — on the TV there is no mini player at the bottom. Owner 2026-12-17 («siempre lo quiero allí y que solo cambie
  * cuando uno cambie a vídeo»): it always reads the same, player open or not, at one fixed size; its tap still closes an
  * open player and opens the list the queue was started from (row 995). Hidden while nothing is loaded.
@@ -524,7 +523,7 @@ private fun TvNowPlayingChip(onClick: () -> Unit) {
  * never a recomposition or a re-layout), and the loop ends as soon as the music stops or the app leaves the screen.
  */
 @Composable
-private fun TvLevelGlyph(color: Color, animate: Boolean) {
+internal fun TvLevelGlyph(color: Color, animate: Boolean, modifier: Modifier = Modifier) {
     // One step every TV_LEVEL_BAR_TICK_MS while playing (about six redraws a second of this small box, nothing else).
     val phase = remember { mutableIntStateOf(0) }
     LaunchedEffect(animate) {
@@ -535,7 +534,7 @@ private fun TvLevelGlyph(color: Color, animate: Boolean) {
         }
     }
     Box(
-        Modifier
+        modifier
             .width(TV_LEVEL_BAR_WIDTH * TV_LEVEL_BAR_COUNT + TV_LEVEL_BAR_GAP * (TV_LEVEL_BAR_COUNT - 1))
             .height(14.dp)
             .drawBehind {

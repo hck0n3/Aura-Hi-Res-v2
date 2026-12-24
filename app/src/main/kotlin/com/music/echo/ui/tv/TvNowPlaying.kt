@@ -10,6 +10,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import iad1tya.echo.music.models.MediaMetadata
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -691,6 +695,17 @@ private fun TvNowPlaying(
             }
         }
 
+        if (showVideo && meta != null) {
+            TvVideoTitleCard(
+                meta = meta,
+                animate = TvVideoChrome.hidden && effectiveIsPlaying && appInForeground,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .graphicsLayer { alpha = 1f - chromeAlpha.value }
+                    .padding(start = TvSpacing.Edge, bottom = TvSpacing.Edge),
+            )
+        }
+
         if (infoOpen && meta != null) {
             TvArtistInfoPanel(
                 meta = meta,
@@ -811,6 +826,50 @@ private fun TvPlayerScrims() {
             .background(Brush.horizontalGradient(*tvEasedStops(0f, 0.6f, shade.copy(alpha = 0.5f), TvGroundClear).toTypedArray())),
     )
 }
+
+/**
+ * What plays, at the bottom left of a video once its controls have faded out (owner 2026-12-24, with a photo: «a donde quiero que
+ * salga el título solo cuando uno esté reproduciendo video»): cover, title, artist and the level bars. Only drawn: it never takes
+ * the remote, and the screen reader has the player's own title.
+ */
+@Composable
+private fun TvVideoTitleCard(meta: MediaMetadata, animate: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clearAndSetSemantics { }
+            .width(TvVideoTitleCardWidth)
+            .clip(shape)
+            .background(TvColors.Ground.copy(alpha = 0.72f))
+            .border(1.dp, TvColors.OnGround.copy(alpha = 0.14f), shape)
+            .padding(8.dp),
+    ) {
+        AuraCover(
+            thumbnailUrl = meta.thumbnailUrl,
+            size = 56.dp,
+            seed = meta.id,
+            shape = RoundedCornerShape(10.dp),
+            decodeTo = TV_CARD_DECODE_PX,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(meta.title, style = TvType.TrackTitle, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = meta.artists.joinToString { it.name },
+                style = TvType.TrackSubtitle,
+                color = TvColors.OnGroundMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        TvLevelGlyph(color = AuraPalette.Teal, animate = animate, modifier = Modifier.padding(end = 10.dp).scale(1.4f))
+    }
+}
+
+/** The video's title card (the owner's photo of 2026-12-24: a third of the screen wide). */
+private val TvVideoTitleCardWidth = 310.dp
 
 /** How long the video's chrome takes to fade out or back in (TvVideoChrome). */
 private const val TV_VIDEO_CHROME_FADE_MS = 400

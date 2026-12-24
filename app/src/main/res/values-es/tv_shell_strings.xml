@@ -17,4 +17,6 @@
     <string name="tv_related">Relacionado</string>
     <string name="tv_about_the_artist">Acerca del artista</string>
     <string name="tv_song_details">Detalles de la canción</string>
+    <string name="tv_request_question">¿Qué quieres escuchar?</string>
+    <string name="tv_request_ideas">Ideas para ahora</string>
 </resources>

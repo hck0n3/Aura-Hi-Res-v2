@@ -59,13 +59,25 @@ class TvCoversGuardTest {
     }
 
     @Test
-    fun `Inicio opens on Spotify's quick tiles, right under the chips`() {
+    fun `Inicio opens on its poster cards, right under the chips`() {
         val home = main("ui/tv/TvHomeScreen.kt")
         val quick = home.indexOf("item(key = \"tv_home_quick\")")
         val forYou = home.indexOf("songShelf(\"tv_home_hero\", forYouTitle, hero, null)")
         assertTrue("quick tiles before «Para ti»", quick in 0 until forYou)
-        assertTrue(home.contains("quick.chunked(TV_QUICK_COLUMNS).forEach { row ->"))
-        assertTrue(home.contains("TvQuickTile("))
+        // Row 2263 (owner 2026-12-24, design A): one row of poster cards. It is not a lazy row, because «Pedir música»'s card runs
+        // the request and must stay composed while the remote is at the other end.
+        val row = home.substring(quick, forYou)
+        assertTrue(row.contains(".horizontalScroll(rememberScrollState())") && !row.contains("LazyRow("))
+        assertTrue(row.contains("quick.forEach { entry ->\n                            TvQuickTile("))
+        // The hero and the backdrop follow every one of them, «Pedir música» too.
+        assertTrue(row.contains("onFocused = { focus.value = entry.heroTile; chosen = true },"))
+        assertTrue(row.contains("if (it.isFocused) { focus.value = requestTile; chosen = true }"))
+        // Each place in its own colours, with one of the listener's covers.
+        for (look in listOf("Liked", "Downloaded", "Top", "Shuffle")) assertTrue(look, row.contains("TvPosters.$look.copy(coverUrl = "))
+        // The scroll is the restorer's focus group: another one between them loses the card the remote left (fresh review).
+        assertTrue(row.contains(".focusRestorer()") && !row.contains(".focusGroup()"))
+        assertEquals(listOf("a", "b", "c", null), tvQuickCovers(listOf(listOf("a"), listOf("a", "b"), listOf("", null, "b", "c"), emptyList())))
+        assertEquals("one cover only: repeated rather than bare", listOf("a", "a"), tvQuickCovers(listOf(listOf("a"), listOf("a"))))
         // Every place of the Aura Inicio's quick access is still there, with its own route and tap.
         for (route in listOf("auto_playlist/liked", "auto_playlist/downloaded", "top_playlist/\$topSize")) {
             assertTrue(route, home.contains("navController.navigate(\"$route\")"))

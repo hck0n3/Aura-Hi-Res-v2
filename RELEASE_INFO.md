@@ -9,6 +9,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 3. **«Anterior» funciona siempre en la radio:** la canción a la que vuelves ya no se salta sola.
 - 4. **Botón «Siguiente» del coche:** tras una mezcla de DJ, si lo pulsas otra vez pasados 3 segundos, cambia la canción.
 - 5. **Imprescindibles vuelve:** los álbumes imprescindibles salen otra vez, como en Apple Music, y ya no se repiten en Álbumes.
+- 6. **Modo TV renovado:** lo que suena arriba a la izquierda, Inicio siempre con fondo y accesos en tarjetas de color con tus portadas, y Pedir música rediseñada.
 
 ## Beta 1
 

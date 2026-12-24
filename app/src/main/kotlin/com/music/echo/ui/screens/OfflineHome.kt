@@ -160,6 +160,8 @@ fun DownloadedOnlyView(
     automatic: Boolean = false,
     /** Row 1151 (review): the offline Inicio keeps the account pill, the only phone door to Ajustes and Historial. */
     accountPill: Boolean = false,
+    /** Row 2262: false on the TV, whose Inicio draws its own ground and backdrop behind this view. */
+    ownGround: Boolean = true,
 ) {
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -251,7 +253,7 @@ fun DownloadedOnlyView(
     ScrollStateBusReporter { listState.isScrollInProgress }
     OfflineHideKeyboardOnScroll(listState)
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 1f)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().then(if (ownGround) Modifier.auraScreenBackground(bloom, intensity = 1f) else Modifier)) {
         // Wide (unfolded): two columns of song rows and bigger cover cards. The phone keeps the single column it had.
         val twoColumns = maxWidth >= OFFLINE_TWO_COLUMNS_MIN_WIDTH
         val columns = if (twoColumns) 2 else 1

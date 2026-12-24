@@ -132,17 +132,18 @@ class MusicRequestCardGuardTest {
         val row = ui.substringAfter("private fun AuraRequestSongRow(").substringBefore("private fun Modifier.auraRequestOptionSurface()")
         assertTrue(row.contains("it.tvMenuRowPlate(tvMenuFocus, RoundedCornerShape(10.dp)) else it.auraTvRing(RoundedCornerShape(10.dp))"))
 
-        // The tile: Inicio's quick tile, its title and line, the spinner while it searches; its own tap code.
+        // The tile (row 2263, owner 2026-12-24, design A): the wide poster card, the spinner while it searches; its own tap code.
         val tile = main("ui/tv/TvMusicRequest.kt")
-        for (part in listOf(".height(TvQuickTileHeight)", ".background(TvColors.GroundRaised)", "TvColors.FocusOutline", "ActionLog.tap(ActionId.TV_HOME_REQUEST)", "if (loading) {")) {
+        for (part in listOf(".size(width = TvPosterRequestWidth, height = TvPosterSize)", ".tvRequestAurora()", "TvColors.FocusOutline", "ActionLog.tap(ActionId.TV_HOME_REQUEST)", "if (loading) {")) {
             assertTrue(part, tile.contains(part))
         }
         assertFalse("no glass or blur on a TV GPU", tile.contains("haze") || tile.contains("blur("))
 
-        // TV Inicio: right above the quick tiles, no longer under the last shelf; the phone's Inicio unchanged.
+        // TV Inicio: the first card of the quick row, no longer under the last shelf; the phone's Inicio unchanged.
         val tvHome = main("ui/tv/TvHomeScreen.kt")
-        val request = tvHome.indexOf("AuraMusicRequestCard(modifier = Modifier.fillMaxWidth(), tv = true)")
-        assertTrue(request > tvHome.indexOf("item(key = \"tv_home_quick\")") && request < tvHome.indexOf("quick.chunked(TV_QUICK_COLUMNS)"))
+        val request = tvHome.indexOf("AuraMusicRequestCard(\n")
+        assertTrue(request > tvHome.indexOf("item(key = \"tv_home_quick\")") && request < tvHome.indexOf("quick.forEach { entry ->"))
+        assertTrue(tvHome.substring(request).substringBefore("quick.forEach { entry ->").contains("tv = true,"))
         assertFalse(tvHome.contains("tv_home_request"))
         assertFalse(main("ui/newui/AuraHomeScreen.kt").substringAfter("AuraMusicRequestCard(").substringBefore("\n                    }").contains("tv ="))
 
@@ -176,22 +177,27 @@ class MusicRequestCardGuardTest {
         }
 
         val content = tv.substringAfter("private fun TvMusicRequestContent(").substringBefore("private fun TvMusicRequestField(")
-        // A TV page: its ground and the colour of what plays, the controls in the album page's left column, the result in a
-        // TV list on the right.
-        for (part in listOf(".tvGround()", ".tvCoverWash(wash)", ".fillMaxWidth(TV_PAGE_LEFT_FRACTION)", "style = TvType.Title", "LazyColumn(", ".focusRestorer()", "TvRequestSongRow(")) {
+        // A TV page: its ground and the colour of what plays. Row 2264 (owner 2026-12-24, design A): one centred column, the
+        // question and the controls always on top (so the microphone can always take the remote back), all the rest in one list.
+        for (part in listOf(".tvGround()", ".tvCoverWash(wash)", "R.string.tv_request_question", "R.string.tv_request_ideas", "TvIdeaCard(", "LazyColumn(", ".focusRestorer()", "TvRequestSongRow(")) {
             assertTrue(part, content.contains(part))
         }
+        assertTrue(content.indexOf("focusRequester(micFocus)") < content.indexOf("LazyColumn("))
         // The remote starts on the field and the keyboard waits for OK on it; sending lands on the microphone; a control that
         // goes away under the remote hands it back to the microphone (row 960's rules).
         assertTrue(content.contains("if (tvRequestFocus(if (working) micFocus else fieldFocus)) return@LaunchedEffect"))
         assertFalse(content.contains("fieldFocus.requestFocus()"))
         val field = tv.substringAfter("private fun TvMusicRequestField(").substringBefore("private fun TvRequestSongRow(")
         assertTrue(field.contains("readOnly = !editing,") && field.contains("modifier = modifier.tvKeyboardOnOk(editing, onEdit),"))
+        // The buttons live inside the field's pill: until it is being edited, the arrows leave it.
+        assertTrue(field.contains("!editing && direction != null && event.type == KeyEventType.KeyDown && focusManager.moveFocus(direction)"))
+        // What was asked and what came back are read from the first line.
+        assertTrue(content.contains("LaunchedEffect(working, contextId, state is MusicRequestUiState.Empty) { listState.scrollToItem(0) }"))
         assertEquals(2, Regex("""toMic\(\); send\(prompt\)""").findAll(content).count())
         assertTrue(content.contains("if (pageFocused && !it.hasFocus) focusLost++"))
         assertTrue(content.contains("LaunchedEffect(focusLost) { if (focusLost > 0) toMic() }"))
         // Mode and suggestions are TV chips; the suggestions wrap instead of being cut.
-        assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = {\n                            if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option\n                            refocusAfter = true\n                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)"))
+        assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = {\n                    if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option\n                    refocusAfter = true\n                    iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)"))
         assertTrue(content.contains("FlowRow(") && !content.contains("horizontalScroll("))
         // The other option, one OK away, asked for only once it is shown (row 436); the same dictation (rows 423, 611).
         assertTrue(content.contains("LaunchedEffect(page, contextId) { if (page == 1 && contextId != null) onNeedAlternate() }"))
@@ -214,9 +220,8 @@ class MusicRequestCardGuardTest {
         for (part in listOf("AuraGlassSlab", "AuraChip(", "AuraGlassSegmented(", "HorizontalPager(", "ModalBottomSheet", "OutlinedTextField(", "AuraRequestSongRow(", "TvMenuPanel(")) {
             assertFalse(part, tv.contains(part))
         }
-        // «Pedir de nuevo» rows never share a list key with their header: a request for exactly «title» crashed the page.
-        assertTrue(content.contains("item(key = \"tv_request_recent_title\")"))
-        assertTrue(content.contains("items(recentPrompts, key = { \"tv_request_recent_entry_\$it\" })"))
-        assertFalse(content.contains("key = { \"tv_request_recent_\$it\" }"))
+        // What was typed is never a list key: a request for exactly «title» shared its header's and crashed the page.
+        assertTrue(content.contains("item(key = \"tv_request_recent_title\")") && content.contains("item(key = \"tv_request_recent\")"))
+        assertFalse(content.contains("tv_request_recent_\$") || content.contains("items(recentPrompts"))
     }
 }

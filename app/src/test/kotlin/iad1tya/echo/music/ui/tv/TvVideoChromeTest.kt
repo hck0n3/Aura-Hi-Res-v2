@@ -72,4 +72,20 @@ class TvVideoChromeTest {
         assertTrue(shell.contains("TvNowPlayingChip(onClick = onNowPlayingClick)"))
         assertTrue("«Suscripción Pro» over the player keeps it", shell.contains("TvVideoChrome.shellOverlayOpen = showSubscribe || showMenu"))
     }
+
+    @Test
+    fun `row 2261, the title card shows at the bottom left only over a video with its controls hidden`() {
+        val player = main("ui/tv/TvNowPlaying.kt")
+        val call = player.substringAfter("if (showVideo && meta != null) {").substringBefore("if (infoOpen && meta != null) {")
+        assertTrue(call.contains("TvVideoTitleCard("))
+        assertTrue(call.contains(".align(Alignment.BottomStart)"))
+        assertTrue("it fades in as the controls fade out", call.contains(".graphicsLayer { alpha = 1f - chromeAlpha.value }"))
+        assertTrue("its bars rest while it is not seen", call.contains("animate = TvVideoChrome.hidden && effectiveIsPlaying && appInForeground,"))
+        assertEquals("drawn in one place, under showVideo", 2, Regex("""TvVideoTitleCard\(""").findAll(player).count())
+        // It never takes the remote.
+        val card = player.substringAfter("private fun TvVideoTitleCard(").substringBefore("private val TvVideoTitleCardWidth")
+        assertFalse(card.contains("clickable") || card.contains("focusable") || card.contains("focusRequester"))
+        // The top chip leaves with the bar: the title is never on screen twice.
+        assertTrue(main("ui/tv/TvShell.kt").contains("Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value }) {"))
+    }
 }
