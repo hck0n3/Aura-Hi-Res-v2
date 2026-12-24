@@ -364,7 +364,9 @@ private fun TvMusicRequestContent(
         },
     )
 
-    val recentPrompts by MusicRequestHistory.prompts.collectAsState()
+    val allPrompts by MusicRequestHistory.prompts.collectAsState()
+    // The latest ones only, however many the history keeps: they are under the ideas, and each one asked hides its idea.
+    val recentPrompts = remember(allPrompts) { allPrompts.take(TV_RECENT_PROMPTS) }
     val currentArtist = remember {
         playerConnection?.mediaMetadata?.value?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
     }
@@ -1057,3 +1059,6 @@ private val TvRequestButtonSize: Dp = 42.dp
 
 /** Covers asked for the ideas: one for each of the eight, and one more in case the playing one is among them. */
 private const val TV_IDEA_COVERS = 9
+
+/** «Pedir de nuevo» on the TV. */
+private const val TV_RECENT_PROMPTS = 6
