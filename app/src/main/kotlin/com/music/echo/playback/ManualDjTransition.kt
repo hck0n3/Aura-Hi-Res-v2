@@ -166,8 +166,8 @@ object ManualDjTransition {
      */
     fun previousRevertsHeldSkip(newQueue: Boolean, previousIsPlaying: Boolean): Boolean = !newQueue && previousIsPlaying
 
-    /** Row 1509: the held old song's level: the user's volume (0 when muted) times the focus duck in force. */
-    fun heldOutgoingVolume(userVolume: Float, muted: Boolean, duckGain: Float): Float = if (muted) 0f else userVolume * duckGain
+    /** Row 1509: the held old song's level: the user's volume (0 when muted). The focus duck is in its sink (row 2240). */
+    fun heldOutgoingVolume(userVolume: Float, muted: Boolean): Float = if (muted) 0f else userVolume
 
     /** Row 1507: how close to its end a paused outgoing player counts as parked there (`pauseAtEndOfMediaItems`). */
     const val PARKED_AT_END_MS = 500L

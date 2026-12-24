@@ -1617,7 +1617,7 @@ internal fun MusicService.performCrossfadeSwap() {
         // digamos, 0.3, y la canción ENTRANTE sonaba a un tercio durante toda la mezcla — el "empieza
         // cortada" pegándose de una canción a la siguiente. El volumen del usuario es lo que ese
         // `fadingPlayer.volume` pretendía leer siempre; ahora se lee de donde vive de verdad.
-        // Row 1509: a var only so a held manual change follows the user's volume and the focus duck (see the loop).
+        // Row 1509: a var only so a held manual change follows the user's volume (see the loop).
         var startVolume = try {
             if (playerVolumeInitialized) {
                 if (isMuted.value) 0f else playerVolume.value
@@ -1670,20 +1670,19 @@ internal fun MusicService.performCrossfadeSwap() {
                 // a manual hold: the new song then fades in alone instead of waiting ~40 s at half headroom.
                 val outDone = fp == null || fp.playbackState == Player.STATE_ENDED ||
                     ManualDjTransition.outgoingParkedAtEnd(fp.playWhenReady, fp.currentPosition, fp.duration.takeIf { it != C.TIME_UNSET })
-                // Row 1509: while held, the old song is what sounds: it follows the user's volume (and mute) and the focus
-                // duck that the session's player (the silent new one) receives.
+                // Row 1509: while held, the old song is what sounds: it follows the user's volume (and mute). The focus
+                // duck reaches it through its own sink (row 2240).
                 if (outHeld) {
                     startVolume = ManualDjTransition.heldOutgoingVolume(
                         userVolume = if (playerVolumeInitialized) playerVolume.value else startVolume,
                         muted = isMuted.value,
-                        duckGain = focusDuckGain,
                     )
                 }
                 // Row 1500: a manual change starts its blend once the new song sounds; until then the old one plays as it was.
                 if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed))) {
                     outHeld = false
                     heldMs = safety
-                    // Row 1509: the blend runs at the user's volume (a duck still in force ends with its focus gain).
+                    // Row 1509: the blend runs at the user's volume (a duck still in force is in both sinks, row 2240).
                     if (playerVolumeInitialized) startVolume = if (isMuted.value) 0f else playerVolume.value
                     manualHold?.takeIf { it.incoming === djInPlayer }?.blending = true // row 1508: undoable by «Anterior» while it blends
                     // Row 1504: the old song's fade is planned now, on what is left of it now (it played on while held).
