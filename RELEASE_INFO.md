@@ -10,6 +10,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 4. **Botón «Siguiente» del coche:** tras una mezcla de DJ, si lo pulsas otra vez pasados 3 segundos, cambia la canción.
 - 5. **Imprescindibles vuelve:** los álbumes imprescindibles salen otra vez, como en Apple Music, y ya no se repiten en Álbumes.
 - 6. **Modo TV renovado:** lo que suena arriba a la izquierda, Inicio siempre con fondo y accesos en tarjetas de color con tus portadas, y Pedir música rediseñada.
+- 7. **Historial con portadas:** en Pedir música, tus peticiones se guardan en tarjetas con las portadas de lo que sonó; tócala para repetir o quítala con la ✕ (con «Deshacer»), y ya no se borran al cerrar la app.
 
 ## Beta 1
 

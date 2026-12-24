@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -186,6 +187,11 @@ internal fun AuraMusicRequestPortadaPage(
         },
     )
     val recentPrompts by MusicRequestHistory.prompts.collectAsState()
+    // Row 2225: each request's covers, and the one just removed while «Deshacer» shows.
+    val recentCovers by MusicRequestHistory.covers.collectAsState()
+    var historyRemoved by remember { mutableStateOf<MusicRequestHistory.Entry?>(null) }
+    val historyContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MusicRequestHistory.attach(historyContext) } }
     // What plays when the page opens: «Algo parecido a …» and its card's cover (read once, as the sheet's suggestions).
     val playerConnection = LocalPlayerConnection.current
     val playing = remember { playerConnection?.mediaMetadata?.value }
@@ -434,9 +440,10 @@ internal fun AuraMusicRequestPortadaPage(
                     }
                 }
 
-                // «Pedir de nuevo»: a row per finished request on the ground — a tap asks it again, its ✕ removes only it.
+                // «Pedir de nuevo»: a card per finished request with the covers of what played (row 2225), sliding sideways as
+                // they add up — a tap asks it again, its ✕ removes only it («Deshacer» brings it back).
                 val history: @Composable () -> Unit = {
-                    if (recentPrompts.isNotEmpty()) {
+                    if (recentPrompts.isNotEmpty() || historyRemoved != null) Column {
                         Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Text(
@@ -459,24 +466,42 @@ internal fun AuraMusicRequestPortadaPage(
                                         .heightIn(min = AuraSpacing.MinTouchTarget)
                                         .clip(AuraShapes.Pill)
                                         .auraClickableInternal(
-                                            onClick = { ActionLog.tap(ActionId.REQ_HISTORY_CLEAR); MusicRequestHistory.clear() },
+                                            onClick = { ActionLog.tap(ActionId.REQ_HISTORY_CLEAR); historyRemoved = null; MusicRequestHistory.clear() },
                                             contentDescription = stringResource(R.string.music_request_clear_history),
                                         )
                                         .padding(horizontal = 10.dp, vertical = 14.dp),
                                 )
                             }
-                            recentPrompts.forEach { text ->
-                                AuraDivider()
-                                AuraRequestHistoryRow(
+                        }
+                        // Lazy: up to 30 cards, only those on screen load their covers.
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = AURA_BITCHORD_GUTTER),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            items(recentPrompts, key = { it.trim().lowercase() }) { text ->
+                                AuraRequestHistoryCard(
                                     text = text,
+                                    covers = recentCovers[text.trim().lowercase()].orEmpty(),
                                     onClick = {
                                         ActionLog.tap(ActionId.REQ_HISTORY)
                                         if (!working) prompt = text
                                         send(text)
                                     },
-                                    onRemove = { ActionLog.tap(ActionId.REQ_HISTORY_REMOVE); MusicRequestHistory.remove(text) },
+                                    onRemove = {
+                                        ActionLog.tap(ActionId.REQ_HISTORY_REMOVE)
+                                        historyRemoved = MusicRequestHistory.entry(text)
+                                        MusicRequestHistory.remove(text)
+                                    },
                                 )
                             }
+                        }
+                        historyRemoved?.let { entry ->
+                            AuraRequestHistoryUndo(
+                                entry = entry,
+                                onGone = { if (historyRemoved == entry) historyRemoved = null },
+                                modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 12.dp),
+                            )
                         }
                     }
                 }
@@ -728,56 +753,52 @@ private fun AuraRequestIdeaCard(text: String, cover: MediaMetadata?, artUrl: Str
     }
 }
 
-/** A finished request on the ground: the history mark, the words (a tap asks again) and its ✕ (removes only it). */
+/** Row 2225: a finished request as a card — its covers (a tap asks it again), its ✕ (removes only it) and its words under them. */
 @Composable
-private fun AuraRequestHistoryRow(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .auraClickableInternal(onClick = onClick, contentDescription = text)
-            .padding(vertical = 6.dp),
-    ) {
+private fun AuraRequestHistoryCard(text: String, covers: List<String>, onClick: () -> Unit, onRemove: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.width(AURA_REQUEST_IDEA_WIDTH)) {
         Box(
-            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f)),
+                .size(AURA_REQUEST_IDEA_WIDTH)
+                .clip(shape)
+                .auraClickableInternal(onClick = onClick, contentDescription = text),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.history),
-                contentDescription = null,
-                tint = AuraPalette.OnGroundMuted,
-                modifier = Modifier.size(18.dp),
-            )
+            AuraRequestHistoryCovers(text = text, covers = covers, size = AURA_REQUEST_IDEA_WIDTH)
+            val removeLabel = stringResource(R.string.music_request_remove_entry)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(AuraSpacing.MinTouchTarget)
+                    .clip(CircleShape)
+                    .auraClickableInternal(onClick = onRemove, contentDescription = removeLabel)
+                    .auraButtonName(removeLabel),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.close),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
-        Spacer(Modifier.width(12.dp))
         Text(
             text = text,
-            style = AuraType.RowTitle.copy(fontWeight = FontWeight.SemiBold),
+            style = AuraType.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
             color = AuraPalette.OnGround,
             maxLines = 2,
             overflow = AuraDefaultOverflow,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp),
         )
-        val removeLabel = stringResource(R.string.music_request_remove_entry)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(AuraSpacing.MinTouchTarget)
-                .clip(CircleShape)
-                .auraClickableInternal(onClick = onRemove, contentDescription = removeLabel)
-                .auraButtonName(removeLabel),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.close),
-                contentDescription = null,
-                tint = AuraPalette.OnGroundFaint,
-                modifier = Modifier.size(18.dp),
-            )
-        }
     }
 }
 

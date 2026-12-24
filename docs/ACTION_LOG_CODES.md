@@ -190,6 +190,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.REQ.HISTORY` | Pedir música: repetir una petición del historial |
 | `UI.REQ.HISTORY_REMOVE` | Pedir música: quitar una entrada del historial |
 | `UI.REQ.HISTORY_CLEAR` | Pedir música: borrar el historial |
+| `UI.REQ.HISTORY_UNDO` | Pedir música: deshacer quitar una petición del historial |
 | `UI.REQ.SIZE` | Pedir música: listas grandes/pequeñas |
 | `UI.REQ.DISMISS` | Pedir música: cerrar el resultado |
 | `UI.REQ.SONG` | Pedir música: tocar una canción del resultado |

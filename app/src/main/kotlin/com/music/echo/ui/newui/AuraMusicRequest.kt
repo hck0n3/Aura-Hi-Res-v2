@@ -691,6 +691,8 @@ private fun AuraMusicRequestSheetBody(
         // chip) o todas a la vez ("Borrar todo"). La lista es observable: antes se leía una sola vez al
         // abrir la hoja y una entrada quitada se habría quedado en pantalla.
         val recentPrompts by MusicRequestHistory.prompts.collectAsState()
+        // Row 2225: each row shows the covers of what played with it.
+        val recentCovers by MusicRequestHistory.covers.collectAsState()
         if (recentPrompts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
@@ -720,11 +722,23 @@ private fun AuraMusicRequestSheetBody(
                 // Una losa con una fila por petición ya completada (como las filas del menú ⋯): tocar la repite, la ✕ quita SOLO esa.
                 AuraGlassSlab(animateSize = true) {
                     recentPrompts.forEachIndexed { index, text ->
+                        // Row 2225: the history now keeps up to 30; the sheet shows the newest 6, as before.
+                        if (index >= 6) return@forEachIndexed
                         if (index > 0) AuraGlassDivider(inset = 56.dp)
                         AuraGlassRow(
                             title = text,
                             icon = R.drawable.history,
                             iconTint = AuraPalette.OnGroundMuted,
+                            leading = recentCovers[text.trim().lowercase()]?.takeIf { it.isNotEmpty() }?.let { covers ->
+                                @Composable {
+                                    AuraRequestHistoryCovers(
+                                        text = text,
+                                        covers = covers,
+                                        size = 40.dp,
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)),
+                                    )
+                                }
+                            },
                             onClick = {
                                 ActionLog.tap(ActionId.REQ_HISTORY)
                                 prompt = text
