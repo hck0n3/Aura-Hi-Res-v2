@@ -246,6 +246,22 @@ class TvShellGuardTest {
         assertFalse(File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraScreenMode.kt").exists())
     }
 
+    /** Row 2281 (owner 2026-12-24, on the card «¿cuándo debe aparecer Novedades?»): «Solo con sesión iniciada». */
+    @Test
+    fun `Novedades is on the TV only with the account signed in`() {
+        val all = listOf(Screens.Home, Screens.Search, Screens.Novedades, Screens.Library)
+        assertEquals(all, tvTopBarTabs(signedIn = true))
+        assertEquals(all - Screens.Novedades, tvTopBarTabs(signedIn = false))
+        val shell = main("ui/tv/TvShell.kt")
+        assertTrue(shell.contains("val shownTabs = remember(signedIn) { tvTopBarTabs(signedIn) }") && shell.contains("shownTabs.forEach { screen ->"))
+        assertFalse(shell.contains("TvTopBarTabs.forEach"))
+        // A notice's tap, or signing out with it open, never leaves the remote on a screen without its tab.
+        val nav = main("ui/screens/NavigationBuilder.kt").substringAfter("composable(Screens.Novedades.route) {").substringBefore("composable(Screens.Search.route)")
+        assertTrue(nav.contains("if (rememberTvSignedIn()) {\n                TvScaled { TvNovedadesScreen(navController) }"))
+        assertTrue(nav.contains("navController.goHomeAlways()"))
+        assertTrue("the phone keeps its tab whoever is signed in", nav.contains("NovedadesScreenHost(navController)"))
+    }
+
     @Test
     fun `the avatar menu keeps what the rail and the header actions offered`() {
         val shell = main("ui/tv/TvShell.kt")

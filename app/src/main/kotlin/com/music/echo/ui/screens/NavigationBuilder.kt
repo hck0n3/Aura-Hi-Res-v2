@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
@@ -108,7 +109,9 @@ import iad1tya.echo.music.ui.tv.TvLibraryScreen
 import iad1tya.echo.music.ui.tv.TvLocalPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvLocalSongsScreen
 import iad1tya.echo.music.ui.tv.TvMoodAndGenresScreen
+import iad1tya.echo.music.goHomeAlways
 import iad1tya.echo.music.ui.tv.TvNovedadesScreen
+import iad1tya.echo.music.ui.tv.rememberTvSignedIn
 import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvPodcastScreen
 import iad1tya.echo.music.ui.tv.TvRecognitionHistoryScreen
@@ -165,7 +168,14 @@ fun NavGraphBuilder.navigationBuilder(
     composable(Screens.Novedades.route) {
         // Row 1298: Novedades, Biblioteca, an artist and the two list pages take part in the cover's flight (rich motion only).
         if (rememberIsTvShell()) {
-            TvScaled { TvNovedadesScreen(navController) }
+            // Row 2281: on the TV, Novedades only with the account signed in; a notice's tap or a sign-out with it open go to Inicio.
+            if (rememberTvSignedIn()) {
+                TvScaled { TvNovedadesScreen(navController) }
+            } else {
+                LaunchedEffect(Unit) {
+                    if (navController.currentDestination?.route == Screens.Novedades.route) navController.goHomeAlways()
+                }
+            }
         } else {
             ProvideNavSharedTransition(sharedTransitionScope, this, enabled = iad1tya.echo.music.ui.newui.LocalAuraRichMotion.current) { NovedadesScreenHost(navController) }
         }

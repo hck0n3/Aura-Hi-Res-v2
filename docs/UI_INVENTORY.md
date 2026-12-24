@@ -7993,3 +7993,7 @@ Dueño: «no debe de haber nada repetido», y eligió en la tarjeta «Solo el á
 ### Anexo 2026-12-24 (fila 2225)
 
 - **Pedir música ▸ Pedir de nuevo:** en la página, tarjetas con portadas que se deslizan de lado (antes filas); se guardan al cerrar la app (hasta 30). Siguen tocar para repetir, ✕ por petición y «Borrar historial»; nuevo «Deshacer» tras quitar una. En la hoja, las mismas filas con el mosaico de portadas.
+
+### Anexo 2026-12-24 (fila 2281)
+
+- **Modo TV ▸ barra de arriba ▸ Novedades:** solo sale con la sesión de YouTube Music iniciada (orden del dueño: «Solo con sesión iniciada»). Sin sesión, la barra es Inicio · Buscar · Tu biblioteca, y un aviso de estrenos abre Inicio. Móvil y tableta, igual que antes.

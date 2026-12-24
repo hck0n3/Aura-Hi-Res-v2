@@ -36,13 +36,17 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.license.LicenseLogic
 import iad1tya.echo.music.ui.newui.AuraBloomCache
 import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.utils.listCoverUrl
+import iad1tya.echo.music.utils.GuestProfile
+import iad1tya.echo.music.utils.rememberPreference
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // The TV shell, rebuilt in the style of Spotify on Google TV (owner 2026-12-03: «la que está ahorita en modo TV elimínala y
@@ -328,6 +332,20 @@ internal val TvTopBarTabs: List<Screens> = listOf(
     Screens.Novedades,
     Screens.Library,
 )
+
+/**
+ * The top bar's destinations for this session: Novedades only with the account signed in (row 2281, owner 2026-12-24: «Solo con
+ * sesión iniciada»). Pure, for test.
+ */
+internal fun tvTopBarTabs(signedIn: Boolean): List<Screens> =
+    if (signedIn) TvTopBarTabs else TvTopBarTabs.filter { it != Screens.Novedades }
+
+/** Whether the account is signed in, read as Ajustes reads it (a guest is not), and followed while it changes. */
+@Composable
+internal fun rememberTvSignedIn(): Boolean {
+    val (cookie) = rememberPreference(InnerTubeCookieKey, "")
+    return remember(cookie) { !GuestProfile.active && "SAPISID" in parseCookieString(cookie) }
+}
 
 /**
  * The tab order the screen transitions read their direction from (`MainActivity`'s NavHost): the TV top bar's own order in

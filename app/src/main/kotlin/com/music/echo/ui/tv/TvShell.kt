@@ -295,6 +295,8 @@ internal fun TvTopBar(
 ) {
     // The tab of the screen on show: entering the tabs from anywhere lands on it (Android TV's tab row).
     val selectedTab = remember { FocusRequester() }
+    val signedIn = rememberTvSignedIn()
+    val shownTabs = remember(signedIn) { tvTopBarTabs(signedIn) }
     // Owner 2026-12-08: over a playing video the bar fades out with the player's chrome (TvVideoChrome). Owner 2026-12-24: the chip
     // too, the title is then at the bottom left ([TvVideoTitleCard]). Only drawn transparent: the focus and the layout never move.
     val chromeHidden = TvVideoChrome.hidden
@@ -337,14 +339,14 @@ internal fun TvTopBar(
                         .focusRequester(focus.topBar)
                         .focusProperties {
                             onEnter = {
-                                if (TvTopBarTabs.any { tvTabSelected(currentRoute, it.route) }) {
+                                if (shownTabs.any { tvTabSelected(currentRoute, it.route) }) {
                                     runCatching { selectedTab.requestFocus() }
                                 }
                             }
                         }
                         .focusGroup(),
                 ) {
-                    TvTopBarTabs.forEach { screen ->
+                    shownTabs.forEach { screen ->
                         val selected = tvTabSelected(currentRoute, screen.route)
                         TvTopBarTab(
                             icon = tvTabIcon(screen),
