@@ -58,6 +58,11 @@ constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
+    init {
+        // Row 2225: «Pedir de nuevo» kept on the phone (loaded once, off the main thread).
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { MusicRequestHistory.attach(context) }
+    }
+
     private val _state = MutableStateFlow<MusicRequestUiState>(MusicRequestUiState.Idle)
     val state: StateFlow<MusicRequestUiState> = _state.asStateFlow()
 
@@ -465,6 +470,8 @@ constructor(
             // The artist's catalogue is not marked by the search: the next filter or the second option starts after these.
             if (oneArtist) iad1tya.echo.music.playlistimport.MusicRequestRecents.markServed(firstSongs.map { it.id })
             MusicRequestHistory.record(asked)
+            // Row 2225: the covers of what plays, for its card in «Pedir de nuevo».
+            MusicRequestHistory.recordCovers(asked, firstSongs.mapNotNull { it.thumbnailUrl })
             // Un id propio de ESTE pedido: la cola no lleva contextId todavía (nunca lo necesitó,
             // era una lista suelta), y ahora hace falta para que el relleno de abajo sepa que sigue
             // siendo la MISMA cola antes de sumarle canciones — si mientras tanto puso otra cosa a

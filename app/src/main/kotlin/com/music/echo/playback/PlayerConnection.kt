@@ -152,6 +152,21 @@ class PlayerConnection(
         mediaMetadata.flatMapLatest {
             database.song(it?.id)
         }
+
+    init {
+        // Owner 2026-12-24 (cloud songs with no cover): the cover a cloud song gets while it plays shows on the player.
+        scope.launch {
+            currentSong.collect { song ->
+                val meta = mediaMetadata.value ?: return@collect
+                val cover = song?.song?.thumbnailUrl
+                if (song?.id == meta.id && cover != null && cover != meta.thumbnailUrl &&
+                    iad1tya.echo.music.cloud.CloudSongIds.isCloud(meta.id)
+                ) {
+                    mediaMetadata.value = meta.copy(thumbnailUrl = cover)
+                }
+            }
+        }
+    }
     /**
      * Lyrics must follow the AUDIBLE song during a crossfade (outgoing pin), not the already-published
      * incoming [mediaMetadata]. Otherwise the panel shows the next track's lyrics while the previous

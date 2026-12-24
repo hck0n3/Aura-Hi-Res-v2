@@ -17,7 +17,7 @@ import org.junit.Test
  * paused forever — the owner report); every loss branch captures the resume intent from
  * playWhenReady (NOT isPlaying, which reads false while buffering and silently dropped the intent);
  * the flag is OR-sticky across interruption bursts (a second loss while already paused keeps it);
- * CAN_DUCK lowers the volume to 20% only while actually playing and never pauses; GAIN_TRANSIENT_
+ * CAN_DUCK never pauses and never touches the player's volume (row 2240: the duck is in the sinks); GAIN_TRANSIENT_
  * MAY_DUCK restores volume without resuming; an unknown focus change is a full no-op.
  */
 class AudioFocusPolicyTest {
@@ -181,23 +181,14 @@ class AudioFocusPolicyTest {
     // ------------------------------------------------------------------ DUCK
 
     @Test
-    fun duckLowersVolumeToTwentyPercentWhilePlaying() {
+    fun duckKeepsPlayingAndTheFocus() {
         val decision = AudioFocusPolicy.decide(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, snapshot())
-        assertEquals(0.16f, decision.volume!!, 0.0001f)
+        assertNull("row 2240: the sinks duck, not the player's volume", decision.volume)
         assertFalse(decision.pause)
         assertTrue(decision.wasPlayingBeforeLoss)
         // Row 1714 (owner 2026-12-20): a duck keeps the focus, so a play-state change never asks for it again and leaves the
         // volume at 20 % (Android does not report our own request's grant).
         assertTrue(decision.hasAudioFocus)
-    }
-
-    @Test
-    fun duckWhileMutedSetsZeroVolume() {
-        val decision = AudioFocusPolicy.decide(
-            AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK,
-            snapshot(isMuted = true),
-        )
-        assertEquals(0f, decision.volume!!, 0.0001f)
     }
 
     @Test

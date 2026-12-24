@@ -92,6 +92,9 @@ object RcRequests {
             .put("vfs_cache_mode", "off")
             .put("disable_zip", true)
             .put("disable_dir_list", true)
+            // Owner 2026-12-24 («le cuesta en empezar»): each folder of a song's path is listed before it opens; kept an hour
+            // instead of 5 minutes (rclone polls the cloud for changes meanwhile, poll_interval's default).
+            .put("dir_cache_time", "1h")
             .put("_config", JSONObject().put("BufferSize", "0")),
     )
 

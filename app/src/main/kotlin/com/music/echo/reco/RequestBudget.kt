@@ -12,11 +12,11 @@ internal class RequestBudget(
 ) {
     private val times = ArrayDeque<Long>()
 
-    /** True and counted when a request may go now. */
-    fun tryTake(): Boolean = synchronized(times) {
+    /** True and counted when a request may go now, leaving [reserve] of the window to the others. */
+    fun tryTake(reserve: Int = 0): Boolean = synchronized(times) {
         val now = clock()
         while (times.isNotEmpty() && now - times.first() >= windowMs) times.removeFirst()
-        if (times.size >= limit) return false
+        if (times.size + reserve >= limit) return false
         times.addLast(now)
         true
     }

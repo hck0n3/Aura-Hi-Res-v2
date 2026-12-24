@@ -40,6 +40,9 @@ internal class ListenLearningState {
     var currentShuffled = false
     var startedAt = 0L
 
+    /** Row 2250: [heardSoFarMs] when the song playing now started. */
+    var startedHeardMs = 0L
+
     /** Row 1677: the kind of output when the song playing now started. */
     var currentRoute: RouteTaste.Route? = null
 
@@ -61,6 +64,12 @@ internal class ListenLearningState {
 
     /** Row 1906: the strong signs already taught for the song playing now (true: a like, a list…; false: «No me gusta»). */
     val strongTaught = HashSet<Boolean>()
+
+    /**
+     * Row 2251: the song he liked, added to a list or downloaded while it played: leaving it is no rejection. Kept one song longer, for
+     * a change that is undone.
+     */
+    var favouredId: String? = null
 }
 
 /**
@@ -72,8 +81,9 @@ internal class ListenLearningState {
 internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allowed: Boolean, appMovedOn: Boolean) {
     val s = listenLearning
     val now = SystemClock.elapsedRealtime()
+    val heardSoFar = heardSoFarMs()
     val ended = s.current
-    val heardMs = now - s.startedAt
+    val heardMs = heardSoFar - s.startedHeardMs
     val endedSmart = s.currentSmart
     val endedRequest = s.currentRequest
     val endedRoute = s.currentRoute
@@ -94,10 +104,12 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     s.currentShuffled = player.shuffleModeEnabled
     shuffleOnNow = s.currentShuffled
     s.startedAt = now
+    s.startedHeardMs = heardSoFar
     // Row 1906: a song he chose (the queue did not add it), not in shuffle: what the model reads of it, read once off the main
     // thread; learned from when it ends, like the queue's songs (and from a like or a «No me gusta» while it plays).
     s.currentUserFeatures = null
     s.strongTaught.clear()
+    if (s.favouredId != ended?.id && s.favouredId != newId) s.favouredId = null
     val started = newItem?.metadata
     if (started != null && !s.currentSmart && !s.currentShuffled && !s.currentRequest && allowed && !started.id.isLocalMediaId()) {
         scope.launch {
@@ -196,10 +208,21 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
  */
 internal fun MusicService.learnStrongSign(mediaId: String?, liked: Boolean, allowed: Boolean) {
     val s = listenLearning
+    if (mediaId != null && s.current?.id == mediaId) s.favouredId = if (liked) mediaId else null
     if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled || s.currentRequest) return
     val x = s.currentLift?.features ?: s.currentUserFeatures ?: return
     if (!s.strongTaught.add(liked)) return
     scope.launch(Dispatchers.IO) { runCatching { QueueModel.learn(this@learnStrongSign, x, liked, STRONG_SIGN_WEIGHT, measured = false) } }
+}
+
+/**
+ * Rows 2251/2252: leaving [endedId] is no judgement on it — he liked it while it played, or it never sounded (the queue restored when
+ * the app opens starts on its first song and moves to the saved one; a paused song he passes over). Player thread, field reads only.
+ */
+internal fun MusicService.skipIsNoJudgement(endedId: String?): Boolean {
+    val s = listenLearning
+    if (endedId == null || s.current?.id != endedId) return false
+    return s.favouredId == endedId || (!player.playWhenReady && heardSoFarMs() - s.startedHeardMs <= 0L)
 }
 
 /** Row 1906: the owner's number — a strong sign teaches as two songs. */

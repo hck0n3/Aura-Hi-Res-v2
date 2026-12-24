@@ -42,14 +42,46 @@ class TvHomeBackdropGuardTest {
         // seed and then a jump to the restored card.
         assertTrue(home.contains("val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }"))
         assertTrue(home.contains("var chosen by rememberSaveable { mutableStateOf(false) }"))
-        // A card without artwork keeps the one behind it.
-        assertTrue(home.contains("LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }"))
-        assertTrue(home.contains("TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true, listArt = backdropListArt)"))
-        // Row 1236 fourth review: a list card's own picture is its first cover on the backdrop and in the wash, as on the card.
-        assertTrue(home.contains("val backdropListArt = if (heroTile?.artworkUrl != null) heroTile.listArt else lastListArt"))
-        assertTrue(home.contains("LaunchedEffect(heroTile?.artworkUrl, heroTile?.listArt) { if (heroTile?.artworkUrl != null) lastListArt = heroTile.listArt }"))
+        // A card without artwork keeps the one behind it; row 1236 fourth review: each artwork travels with its own list flag.
+        assertTrue(home.contains("TvBackdrop(url = painted?.url, modifier = place, wash = true, listArt = painted?.listArt == true)"))
         // The hero still reads the same focus (the fold, row of TvHomeHeroFoldGuardTest, is untouched).
         assertTrue(home.contains("TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })"))
+    }
+
+    /** Row 2262 (owner 2026-12-24): «el fondo nunca se tiene que quedar sin ningún fondo el inicio». */
+    @Test
+    fun `an artwork replaces the painted one only once it has loaded, and an empty Inicio tries every spare one`() {
+        val card = TvBackdropArt("card")
+        val list = TvBackdropArt("list", listArt = true)
+        val spare = listOf(list, card, TvBackdropArt("playing"))
+        assertEquals("nothing painted: the card, then every spare one once", listOf(card, list, TvBackdropArt("playing")), tvBackdropCandidates(card, null, spare))
+        assertEquals("no card chosen yet", spare, tvBackdropCandidates(null, null, spare))
+        assertEquals("painted: only the card's own may replace it", listOf(card), tvBackdropCandidates(card, list, spare))
+        assertEquals("a card without artwork leaves it", emptyList<TvBackdropArt>(), tvBackdropCandidates(null, list, spare))
+        assertNull(TvTile("k", "t", null, artworkUrl = null).backdropArt())
+        assertNull(TvTile("k", "t", null, artworkUrl = " ").backdropArt())
+        assertEquals(list, TvTile("k", "t", null, artworkUrl = "list", listArt = true).backdropArt())
+
+        val home = main("ui/tv/TvHomeScreen.kt")
+        val backdrop = home.substringAfter("private fun TvHomeBackdrop(").substringBefore("private object TvHomeArt")
+        assertTrue(backdrop.contains("if (tvBackdropLoads(context, art)) {\n                if (broken && art == painted) redraw++\n                broken = false\n                painted = art"))
+        assertEquals("painted is written nowhere else", 1, Regex("""\bpainted = """).findAll(backdrop).count())
+        assertTrue("asked again when the network is back", backdrop.contains("NetworkReload(onReload = { attempt++ })"))
+        assertTrue("the last visit's, first frame included", backdrop.contains("mutableStateOf(TvHomeArt.painted)") && backdrop.contains("TvHomeArt.saved(context)"))
+        // The hero too, whatever shelf has the first card; and the offline Inicio has its backdrop.
+        assertTrue(home.contains("val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()"))
+        assertTrue(home.substringAfter("if (offlineState.offline) {").substringBefore("return").contains("TvHomeBackdrop(rememberUpdatedState(heroSeed), spareTiles"))
+        // Its page paints an opaque ground of its own (phone, tablet): off here, or the backdrop would never be seen.
+        assertTrue(home.contains("ownGround = false)"))
+        val offline = main("ui/screens/OfflineHome.kt")
+        assertTrue(offline.contains("ownGround: Boolean = true,") && offline.contains("if (ownGround) Modifier.auraScreenBackground("))
+        // The visit before's artwork may have left the cache: it is loaded again before it counts, else the spare ones are tried.
+        assertTrue(backdrop.contains("painted.takeIf { verified }"))
+        // Dimmed inside the bleed, never outside it (a cut at the top bar's edge).
+        assertTrue(backdrop.contains("Modifier.tvBleedUnderTopBar().then("))
+        // No colours read: Aura's own, never the flat ground.
+        val wash = main("ui/tv/TvComponents.kt").substringAfter("private fun TvCoverWash(")
+        assertTrue(wash.contains("if (shown == null) {") && wash.contains("Box(Modifier.fillMaxSize().tvDefaultWash())"))
     }
 
     @Test

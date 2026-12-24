@@ -96,6 +96,17 @@ internal object TvSpacing {
     val CardGap: Dp = 20.dp
 }
 
+/** Inicio's poster cards (row 2263): the four places, whose lightest colour still reads under white text, and «Pedir música»'s. */
+internal object TvPosters {
+    val Liked = TvPosterLook(Color(0xFFE23A5C), Color(0xFF5B1038))
+    val Downloaded = TvPosterLook(Color(0xFF0F8F82), Color(0xFF073B4C))
+    val Top = TvPosterLook(Color(0xFFC2680A), Color(0xFF6B2107))
+    val Shuffle = TvPosterLook(Color(0xFF8B5CF6), Color(0xFF221A5C))
+    val RequestGround = Color(0xFFA5326B)
+    val RequestWarm = Color(0xFFFF9A6B)
+    val RequestCool = Color(0xFF5B3DF5)
+}
+
 internal object TvShapes {
     val Card = RoundedCornerShape(6.dp)
     val Pill = RoundedCornerShape(50)
@@ -192,9 +203,8 @@ internal val TvGenreTileHeight: Dp = 72.dp
 /** «Tu año en Aura» on the TV Inicio: centred, never wider than this (the 960 dp design less ~120 dp each side). */
 internal val TvWrappedMaxWidth: Dp = 720.dp
 
-/** Inicio's quick tiles (2e18bbf8: 195 × 49 dp, four columns, 12 dp apart, 11 dp between rows; the art square on the left). */
+/** A compact tile and its gap («Tu año en Aura»'s; Inicio's own quick tiles are poster cards since row 2263). */
 internal val TvQuickTileHeight: Dp = 50.dp
-internal const val TV_QUICK_COLUMNS = 4
 internal val TvQuickTileGap: Dp = 12.dp
 
 /**

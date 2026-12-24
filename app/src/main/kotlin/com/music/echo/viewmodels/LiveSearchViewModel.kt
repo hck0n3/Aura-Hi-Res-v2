@@ -105,7 +105,9 @@ constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, DislikeStore.Disliked() to emptySet())
 
     private suspend fun learned(): SearchMemory.Learned =
-        hiddenArtists.value.let { (disliked, names) -> SearchMemory.learned(context).without(disliked, names) }
+        hiddenArtists.value.let { (disliked, names) ->
+            SearchMemory.learned(context, disliked, names, hideVideos = context.dataStore.getNonBlocking(HideVideoSongsKey, false))
+        }
 
     init {
         viewModelScope.launch { SearchMemory.seedOnce(context, database) }

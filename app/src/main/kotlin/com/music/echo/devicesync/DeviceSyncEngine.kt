@@ -110,6 +110,9 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
     @Volatile private var everPlayed = false
     /** The local player holds the other device's queue only as a mirror, and has not played it here since. */
     @Volatile private var mirrorHeld = false
+
+    /** Row 2255: «held back» is written once per hold, not on every report (303 equal lines in one shared log). */
+    private var heldBackLogged = false
     private var lastSignature = ""
     private var lastPublishedAt = 0L
     private var lastPublishedPosition = 0L
@@ -467,7 +470,9 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             sinceLocalPlayedMs = nowMs - lastLocalPlayingAt,
             graceMs = LOCAL_PAUSE_GRACE_MS,
         )
-        if (heldBack && remote != null) Timber.tag(TAG).i("DEVICE_SYNC remote control held back: stale paused remote, paused here a moment ago")
+        val holding = heldBack && remote != null
+        if (holding && !heldBackLogged) Timber.tag(TAG).i("DEVICE_SYNC remote control held back: stale paused remote, paused here a moment ago")
+        heldBackLogged = holding
         val active = !heldBack && RemotePlayback.shouldBeActive(
             remote = remote,
             thisDeviceId = deviceId,

@@ -1,24 +1,26 @@
-# Aura Hi-Res v2.0.79 — Una cola que no se desvía, tu nube y menos música hecha con IA
+# Aura Hi-Res v2.0.80-beta2 — Aura aprende mejor de lo que escuchas
 
-Sobre la 2.0.78. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
+Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## La cola y lo que pides
+## Beta 2 — lo nuevo
 
-- 1. **Una cola que no se desvía:** sigue con el cantante que pusiste y después con lo más parecido en fe, género y época; nunca mezcla cristiana con secular y no se queda parada.
-- 2. **Aprende mejor de ti:** distingue cuando solo estás probando, aprende de tus me gusta, listas y descargas, y respeta lo que fijas, olvidas o marcas con «Menos de esto».
-- 3. **Pedir música más lista:** entiende faltas como «voleros», trae solo el género que pides y, con la transición DJ, entra mezclando sin pausar, también por voz y en el coche.
-- 4. **Mucha menos música hecha con IA:** la cola, «Pedir música», las mezclas y las recomendaciones dejan fuera la que YouTube marca y miles de artistas de IA conocidos.
-- 5. **Aleatorio y Mezcla inteligente:** el aleatorio no repite lo ya escuchado, y la Mezcla inteligente dice por qué sale cada canción.
+- 1. **Aprende mejor de lo que escuchas:** las pausas ya no cuentan como tiempo escuchado, y abrir la app no cuenta como saltar una canción.
+- 2. **«Me gusta» se respeta:** si marcas «Me gusta» y pasas a la siguiente, Aura no lo toma como un rechazo.
+- 3. **«Anterior» funciona siempre en la radio:** la canción a la que vuelves ya no se salta sola.
+- 4. **Botón «Siguiente» del coche:** tras una mezcla de DJ, si lo pulsas otra vez pasados 3 segundos, cambia la canción.
+- 5. **Imprescindibles vuelve:** los álbumes imprescindibles salen otra vez, como en Apple Music, y ya no se repiten en Álbumes.
+- 6. **Modo TV renovado:** lo que suena arriba a la izquierda, Inicio siempre con fondo y accesos en tarjetas de color con tus portadas, y Pedir música rediseñada.
+- 7. **Historial con portadas:** en Pedir música, tus peticiones se guardan en tarjetas con las portadas de lo que sonó; tócala para repetir o quítala con la ✕ (con «Deshacer»), y ya no se borran al cerrar la app.
 
-## Tu nube y tu biblioteca
+## Beta 1
 
-- 6. **Tu nube, como un reproductor:** álbumes, artistas, carpetas y buscador, con portadas de internet; se importa en segundo plano y la cola sigue sola tras tus canciones.
-- 7. **De dónde suena cada canción:** el reproductor dice si es de tu móvil, de tu nube o de Aura, y si está descargada.
-- 8. **Sincronizado de verdad:** suscripciones y me gusta se igualan al momento con YouTube, lo que borras no vuelve, y Escuchar juntos funciona sin trabarse.
-
-## Todo lo demás
-
-- 9. **Menos canciones saltadas:** si YouTube bloquea una canción, Aura pone otra versión antes de llegar a ella o la quita de la cola.
-- 10. **Inicio y búsqueda que te conocen:** Inicio más variado con «Similares a…» y estaciones por estado de ánimo, un Radar de novedades más completo y una búsqueda que aprende de ti.
-- 11. **Plegables y tabletas:** portadas a su tamaño, el reproductor de la derecha con el diseño nuevo y una barra para repartir la pantalla.
-- 12. **Más detalles:** efectos DJ más variados, letras traducidas desde más idiomas y en la pantalla de bloqueo, reconocer canciones más rápido y guardar tu registro en el teléfono.
+- 1. **Búsqueda que aprende de ti:** recuerda la canción, el álbum o la lista que abres, y con una sola vez ya sale primero.
+- 2. **Ver en el reproductor:** en Pedir música, un botón flotante de cristal te lleva al reproductor cuando empieza a sonar tu lista.
+- 3. **Sugerencias mientras escribes:** Pedir música sugiere en cada palabra: el artista, después sus canciones, e ideas para completar el momento (por ejemplo «para dormir»).
+- 4. **Podcasts de tu país:** las listas y la búsqueda salen del país donde estás, y en la región puedes elegir «Según tu ubicación».
+- 5. **Nube sin silencios:** con la transición DJ, la siguiente canción de tu nube se prepara antes y entra mezclando.
+- 6. **Portadas en tu nube:** las canciones sin portada buscan la suya en YouTube Music, y también al darles a reproducir; si no está, sale la foto del artista.
+- 7. **Tu nube suena antes:** las canciones empiezan a sonar más rápido, y la importación sigue donde se quedó aunque se corte varias veces.
+- 8. **Sin discos repetidos:** en la página del artista, un EP o sencillo que se llama igual que un álbum ya no sale aparte, e Imprescindibles no repite lo que ya está en Álbumes.
+- 9. **Efectos DJ que se notan:** cada cambio de canción con la transición DJ lleva un efecto que se oye (filtro, eco, reverberación o frenada), sin repetirse.
+- 10. **Aura se aparta para los avisos:** cuando suena un audio de otra app o el GPS, la música baja mucho más y vuelve suave.

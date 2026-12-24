@@ -500,7 +500,12 @@ internal fun MusicService.scheduleCrossfade() {
     // Preload (build + buffer) the incoming player a few seconds BEFORE the fade so it's already
     // playing the instant the fade starts. This removes the occasional cut/gap on slow networks,
     // where the incoming player used to begin buffering only when the fade had already started.
-    val preloadDelay = CrossfadePlanning.preloadDelayMs(delayMs, CROSSFADE_PRELOAD_LEAD_MS)
+    // Row 2230 (owner 2026-12-24, silence between cloud songs): the next cloud song still to be fetched loads earlier.
+    val nextUncachedCloud = nextIsUncachedCloud()
+    val preloadDelay = CrossfadePlanning.preloadDelayMs(
+        delayMs,
+        CrossfadePlanning.preloadLeadMs(nextUncachedCloud, CROSSFADE_PRELOAD_LEAD_MS)
+    )
     crossfadePreloadJob = scope.launch {
         delay(preloadDelay)
         if (isActive && !isCrossfading && player.isPlaying &&
@@ -576,6 +581,19 @@ internal fun MusicService.scheduleCrossfade() {
  * pair, i.e. per track — never per frame); a `true` verdict re-runs [scheduleCrossfade], which then drops the
  * preload and skips the fade. Unknown positions (an album that was never saved) keep the crossfade as it is.
  */
+/** Row 2230: the song the automatic blend goes into is a cloud song not yet whole in either cache. */
+internal fun MusicService.nextIsUncachedCloud(): Boolean = CrossfadePlanning.crossfadeTargetIndex(
+    player.repeatMode == REPEAT_MODE_ONE,
+    player.currentMediaItemIndex,
+    player.nextMediaItemIndex
+).takeIf { it != C.INDEX_UNSET && it < player.mediaItemCount }
+    ?.let { runCatching { player.getMediaItemAt(it).mediaId }.getOrNull() }
+    ?.let {
+        iad1tya.echo.music.cloud.CloudSongIds.isCloud(it) &&
+            !iad1tya.echo.music.cloud.CloudPlayback.isComplete(downloadCache, it) &&
+            !iad1tya.echo.music.cloud.CloudPlayback.isComplete(playerCache, it)
+    } == true
+
 internal fun MusicService.isAlbumInOrderPair(): Boolean {
     if (player.shuffleModeEnabled || player.repeatMode == REPEAT_MODE_ONE) return false
     val nextIndex = player.nextMediaItemIndex
@@ -1599,7 +1617,7 @@ internal fun MusicService.performCrossfadeSwap() {
         // digamos, 0.3, y la canción ENTRANTE sonaba a un tercio durante toda la mezcla — el "empieza
         // cortada" pegándose de una canción a la siguiente. El volumen del usuario es lo que ese
         // `fadingPlayer.volume` pretendía leer siempre; ahora se lee de donde vive de verdad.
-        // Row 1509: a var only so a held manual change follows the user's volume and the focus duck (see the loop).
+        // Row 1509: a var only so a held manual change follows the user's volume (see the loop).
         var startVolume = try {
             if (playerVolumeInitialized) {
                 if (isMuted.value) 0f else playerVolume.value
@@ -1652,20 +1670,19 @@ internal fun MusicService.performCrossfadeSwap() {
                 // a manual hold: the new song then fades in alone instead of waiting ~40 s at half headroom.
                 val outDone = fp == null || fp.playbackState == Player.STATE_ENDED ||
                     ManualDjTransition.outgoingParkedAtEnd(fp.playWhenReady, fp.currentPosition, fp.duration.takeIf { it != C.TIME_UNSET })
-                // Row 1509: while held, the old song is what sounds: it follows the user's volume (and mute) and the focus
-                // duck that the session's player (the silent new one) receives.
+                // Row 1509: while held, the old song is what sounds: it follows the user's volume (and mute). The focus
+                // duck reaches it through its own sink (row 2240).
                 if (outHeld) {
                     startVolume = ManualDjTransition.heldOutgoingVolume(
                         userVolume = if (playerVolumeInitialized) playerVolume.value else startVolume,
                         muted = isMuted.value,
-                        duckGain = focusDuckGain,
                     )
                 }
                 // Row 1500: a manual change starts its blend once the new song sounds; until then the old one plays as it was.
                 if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed))) {
                     outHeld = false
                     heldMs = safety
-                    // Row 1509: the blend runs at the user's volume (a duck still in force ends with its focus gain).
+                    // Row 1509: the blend runs at the user's volume (a duck still in force is in both sinks, row 2240).
                     if (playerVolumeInitialized) startVolume = if (isMuted.value) 0f else playerVolume.value
                     manualHold?.takeIf { it.incoming === djInPlayer }?.blending = true // row 1508: undoable by «Anterior» while it blends
                     // Row 1504: the old song's fade is planned now, on what is left of it now (it played on while held).

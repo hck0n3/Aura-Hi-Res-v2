@@ -55,7 +55,9 @@ class AuraBarsAlwaysGlassGuardTest {
         val callers = File(root, "app/src/main/kotlin/com/music/echo").walkTopDown()
             .filter { it.isFile && it.extension == "kt" && it.name != "AuraFixedGlass.kt" && it.readText().contains(".auraBarsGlass()") }
             .map { it.name }.sorted().toList()
-        assertEquals(listOf("AuraNewDesignBars.kt", "AuraShell.kt"), callers)
+        // Row 2223 (owner 2026-12-24, «que el flotante siempre sea de liquid glass como la barra del reproductor»): Pedir música's
+        // «Ver en el reproductor» pill takes the mini player's glass, so it ignores the switches as the mini does.
+        assertEquals(listOf("AuraMusicRequestOpenPlayer.kt", "AuraNewDesignBars.kt", "AuraShell.kt"), callers)
     }
 
     @Test

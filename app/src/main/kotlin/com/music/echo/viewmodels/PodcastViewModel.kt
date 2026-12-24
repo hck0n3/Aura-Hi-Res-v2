@@ -13,7 +13,10 @@ import iad1tya.echo.music.podcast.PodcastEpisode
 import iad1tya.echo.music.podcast.PodcastProgressStore
 import iad1tya.echo.music.podcast.PodcastRepository
 import iad1tya.echo.music.podcast.PodcastShow
-import kotlinx.coroutines.Dispatchers
+import iad1tya.echo.music.utils.discovery.CountryDetection
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,15 +64,21 @@ class PodcastViewModel @Inject constructor(
 
     val pinned = repository.pinnedShows.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Region (2-letter, lowercase) used for the trending charts. Defaults to the app's content country. */
-    val region = MutableStateFlow("us")
+    /** Country (2-letter, lowercase) of the charts on screen; [REGION_UNKNOWN] until it is known. */
+    val region = MutableStateFlow(REGION_UNKNOWN)
+
+    /** What the region list ticks: the country picked by hand, or blank = «Según tu ubicación». */
+    val pickedRegion = MutableStateFlow("")
+
+    private companion object {
+        /** What the page's «Lo más escuchado en: …» reads while the country is being found out. */
+        const val REGION_UNKNOWN = "…"
+    }
+
+    private var trendingJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            // Use the user's saved podcast region if any, else the app's content country.
-            region.value = repository.savedRegion() ?: repository.configuredCountry()
-            loadTrending()
-        }
+        loadTrending()
         // Deep-link: open the requested show directly (matching a pinned show for full metadata).
         openFeedUrl?.let { feed ->
             viewModelScope.launch {
@@ -80,30 +89,44 @@ class PodcastViewModel @Inject constructor(
         }
     }
 
+    /** Blank = follow the device's location again. */
     fun setRegion(code: String) {
         val c = code.lowercase()
-        if (c == region.value) return
-        region.value = c
+        if (c == pickedRegion.value && trending.value.isNotEmpty()) return
+        pickedRegion.value = c
+        region.value = c.ifBlank { REGION_UNKNOWN }
         trending.value = emptyMap()
-        viewModelScope.launch { repository.saveRegion(c) }
-        loadTrending()
+        loadTrending { repository.saveRegion(c) }
     }
 
-    fun loadTrending() {
-        if (trending.value.isNotEmpty()) return
-        viewModelScope.launch {
+    /** One load at a time: a new region cancels the one in flight, whose late answers must not land under the new country. */
+    private fun loadTrending(before: suspend () -> Unit = {}) {
+        trendingJob?.cancel()
+        trendingJob = viewModelScope.launch {
             loadingTrending = true
-            val country = region.value.ifBlank { "us" }
-            coroutineScope {
-                repository.categories.forEach { cat ->
-                    launch(Dispatchers.IO) {
-                        val result = runCatching { repository.top(cat, country) }.getOrDefault(emptyList())
-                        if (result.isNotEmpty()) trending.update { it + (cat to result) }
-                    }
-                }
+            before()
+            pickedRegion.value = repository.savedRegion().orEmpty()
+            region.value = repository.region()
+            val noStore = !loadCharts(region.value)
+            // Apple has no store in some countries: there, with nothing picked by hand, the US charts, named as such.
+            // Not when it could not be asked: a cut in the connection must not bring the United States back.
+            if (noStore && pickedRegion.value.isBlank() && region.value != CountryDetection.FALLBACK) {
+                loadCharts(CountryDetection.FALLBACK)
+                if (trending.value.isNotEmpty()) region.value = CountryDetection.FALLBACK
             }
             loadingTrending = false
         }
+    }
+
+    /** False only when Apple answered every category and had nothing for [country]. */
+    private suspend fun loadCharts(country: String): Boolean = coroutineScope {
+        repository.categories.map { cat ->
+            async {
+                val result = repository.top(cat, country)
+                if (!result.isNullOrEmpty()) trending.update { it + (cat to result) }
+                result == null || result.isNotEmpty()
+            }
+        }.awaitAll().any { it }
     }
 
     fun search() {

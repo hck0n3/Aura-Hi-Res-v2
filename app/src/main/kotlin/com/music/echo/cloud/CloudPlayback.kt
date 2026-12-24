@@ -51,12 +51,14 @@ object CloudPlayback {
     }.getOrDefault(false)
 
     /** Loader thread (it already blocks on resolves): the serve URL of [songId], starting the daemon if needed. */
-    fun resolve(context: Context, dataSpec: DataSpec, songId: String): DataSpec =
-        when (val target = CloudStreams.whilePlayerOpens { runBlocking(Dispatchers.IO) { CloudStreams.target(context, songId) } }) {
-            is CloudStreams.Target.Ready -> dataSpec.withUri(Uri.parse(target.url))
+    fun resolve(context: Context, dataSpec: DataSpec, songId: String): DataSpec {
+        val startedAt = System.currentTimeMillis()
+        return when (val target = CloudStreams.whilePlayerOpens { runBlocking(Dispatchers.IO) { CloudStreams.target(context, songId) } }) {
+            is CloudStreams.Target.Ready -> dataSpec.withUri(Uri.parse(target.url)).also { CloudPlayLog.resolved(System.currentTimeMillis() - startedAt) }
             CloudStreams.Target.NotIndexed -> throw CloudPlaybackException(null)
             is CloudStreams.Target.Failed -> throw CloudPlaybackException(target.failure)
         }
+    }
 
     /** The cloud songs' cache chain (see the file comment, step 2). */
     fun cacheChain(downloadCache: Cache, playerCache: Cache): DataSource.Factory =
@@ -125,7 +127,10 @@ class CloudLoopbackDataSource(private val upstream: DataSource?, private val for
         val startedAt = System.currentTimeMillis()
         return try {
             loopback.open(dataSpec.withAdditionalHeaders(mapOf("Authorization" to authorization)))
-                .also { CloudStreams.noteAnswer(dataSpec.uri, ok = true) }
+                .also {
+                    CloudStreams.noteAnswer(dataSpec.uri, ok = true)
+                    if (forPlayer) CloudPlayLog.opened(System.currentTimeMillis() - startedAt)
+                }
         } catch (e: Throwable) {
             opened()
             if (forPlayer) CloudPlayLog.openFailed(e, System.currentTimeMillis() - startedAt)
@@ -188,6 +193,8 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         if (target === cloud && CloudStreams.authorizationFor(dataSpec.uri) != null) retained = RcloneDaemon.retainForStream()
         current = target
         if (target !== cloud) return target.open(dataSpec)
+        // Owner 2026-12-24: the song playing gets its cover looked for now, if the index has none for it yet.
+        dataSpec.key?.let(CloudNowPlaying::opened)
         // The index's cloud requests wait from here to the song's first bytes (or its close): the player goes first.
         CloudStreams.beginPlayerOpen()
         opening = true

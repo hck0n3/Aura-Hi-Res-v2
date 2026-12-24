@@ -100,6 +100,8 @@ class AutoRecoPlaylistWorker(
 
             refresh(database, prefs, disliked)
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // Row 2255: stopped by the system or replaced by a newer run: no failure
         } catch (e: Exception) {
             // Best-effort refresh: a failure must never crash, retry-storm, or wipe the last good
             // playlist (the daily run retries by itself tomorrow).

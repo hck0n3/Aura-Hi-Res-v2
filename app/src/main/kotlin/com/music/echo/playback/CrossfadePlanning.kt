@@ -35,6 +35,12 @@ object CrossfadePlanning {
     /** Preload lead: the incoming player starts building this long before the fade trigger. */
     const val PRELOAD_LEAD_MS = 15_000L
 
+    /** Row 2230: a cloud song not yet whole on disk took 21–25 s to be ready (beta12 log), so it starts loading earlier. */
+    const val CLOUD_PRELOAD_LEAD_MS = 45_000L
+
+    fun preloadLeadMs(nextIsUncachedCloud: Boolean, defaultLeadMs: Long = PRELOAD_LEAD_MS): Long =
+        if (nextIsUncachedCloud) maxOf(CLOUD_PRELOAD_LEAD_MS, defaultLeadMs) else defaultLeadMs
+
     /** READY-wait floor: never swap with less than this much outgoing life left to land on. */
     const val READY_WAIT_FLOOR_MS = 800L
 

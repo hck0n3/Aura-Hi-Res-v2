@@ -4,10 +4,10 @@ import android.content.Context
 import android.util.Xml
 import androidx.datastore.preferences.core.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
-import iad1tya.echo.music.constants.ContentCountryKey
 import iad1tya.echo.music.constants.PinnedPodcastsKey
 import iad1tya.echo.music.constants.PodcastRegionKey
 import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.utils.get
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,34 +45,36 @@ class PodcastRepository @Inject constructor(
         PodcastCategory(1487, "Música"),
     )
 
-    /** Region used for the podcast charts: the country configured in the app (Settings -> Content ->
-     *  "País de contenido"); falls back to the device country, then "us". Lowercase 2-letter for iTunes. */
-    suspend fun configuredCountry(): String {
-        val configured = context.dataStore.get(ContentCountryKey, "system")
-        val code = if (configured.isNullOrBlank() || configured == "system") Locale.getDefault().country else configured
-        return code.lowercase(Locale.ROOT).takeIf { it.length == 2 } ?: "us"
-    }
+    /**
+     * The country of the charts and the search (lowercase, 2 letters): the one picked on the Podcasts page, else where the device
+     * is, as the discovery shelves ([DiscoveryRepository.contentCountry]: Ajustes ▸ Contenido, mobile network, SIM, internet, system
+     * region). Never `Locale.getDefault()`: the app forces its own language, which has no country, and that read «us» everywhere.
+     */
+    suspend fun region(): String = savedRegion() ?: DiscoveryRepository.contentCountry(context)
 
-    /** The region the user explicitly picked for podcasts (persisted), or null to use [configuredCountry]. */
+    /** The region the user explicitly picked for podcasts (persisted), or null to follow the device's location. */
     suspend fun savedRegion(): String? =
         context.dataStore.get(PodcastRegionKey, "").takeIf { it.length == 2 }
 
+    /** Blank = follow the device's location again. */
     suspend fun saveRegion(code: String) {
-        context.dataStore.edit { it[PodcastRegionKey] = code.lowercase(Locale.ROOT) }
+        context.dataStore.edit { prefs ->
+            if (code.isBlank()) prefs.remove(PodcastRegionKey) else prefs[PodcastRegionKey] = code.lowercase(Locale.ROOT)
+        }
     }
 
     suspend fun search(query: String): List<PodcastShow> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         val url = "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=25&term=" +
             URLEncoder.encode(query, "UTF-8")
-        val json = httpGet(url) ?: return@withContext emptyList()
-        showsFromResults(json).distinctBy { it.id }
+        showsInCountry(url, region())
     }
 
-    /** Trending shows in a category for a region (Apple top-podcasts chart -> lookup for feed URLs). */
-    suspend fun top(category: PodcastCategory, country: String, limit: Int = 12): List<PodcastShow> = withContext(Dispatchers.IO) {
+    /** Trending shows in a category for a region (Apple top-podcasts chart -> lookup for feed URLs). Empty =
+     *  Apple has none for that country; null = it could not be asked (no connection, a server error). */
+    suspend fun top(category: PodcastCategory, country: String, limit: Int = 12): List<PodcastShow>? = withContext(Dispatchers.IO) {
         val rss = httpGet("https://itunes.apple.com/$country/rss/toppodcasts/limit=$limit/genre=${category.genreId}/json")
-            ?: return@withContext emptyList()
+            ?: return@withContext null
         val ids = runCatching {
             val feed = JSONObject(rss).optJSONObject("feed") ?: return@runCatching emptyList<String>()
             val entries = feed.optJSONArray("entry") ?: return@runCatching emptyList<String>()
@@ -82,9 +84,17 @@ class PodcastRepository @Inject constructor(
             }
         }.getOrDefault(emptyList())
         if (ids.isEmpty()) return@withContext emptyList()
-        val lookup = httpGet("https://itunes.apple.com/lookup?id=" + ids.joinToString(",")) ?: return@withContext emptyList()
-        showsFromResults(lookup).distinctBy { it.id }
+        showsInCountry("https://itunes.apple.com/lookup?id=" + ids.joinToString(","), country).ifEmpty { null }
     }
+
+    /**
+     * Without `country` iTunes answers from the US store: a show that is not sold there goes missing. A country with no store of
+     * its own answers nothing, and there the US one is asked.
+     */
+    private fun showsInCountry(url: String, country: String): List<PodcastShow> =
+        httpGet("$url&country=$country")?.let { local ->
+            showsFromResults(local).ifEmpty { httpGet(url)?.let(::showsFromResults) }
+        }.orEmpty().distinctBy { it.id }
 
     private fun showsFromResults(json: String): List<PodcastShow> {
         val results = runCatching { JSONObject(json).optJSONArray("results") }.getOrNull() ?: return emptyList()
@@ -128,6 +138,7 @@ class PodcastRepository @Inject constructor(
 
     // ---- HTTP + RSS -----------------------------------------------------------------------------
 
+    /** Null = no answer. A 400 is one (iTunes: «no store in that country»), given as an empty body. */
     private fun httpGet(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
@@ -135,7 +146,8 @@ class PodcastRepository @Inject constructor(
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "AuraHiRes/1.0 (podcast)")
         }
-        conn.inputStream.bufferedReader().use { it.readText() }
+        if (conn.responseCode == HttpURLConnection.HTTP_BAD_REQUEST) ""
+        else conn.inputStream.bufferedReader().use { it.readText() }
     }.getOrNull()
 
     private fun parseRss(xml: String, show: PodcastShow, limit: Int): List<PodcastEpisode> {

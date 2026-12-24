@@ -2,10 +2,14 @@ package iad1tya.echo.music.cloud
 
 import android.content.Context
 import android.net.ConnectivityManager
+import com.music.innertube.YouTube
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.SongItem
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LocalArtistNameExceptionsKey
 import iad1tya.echo.music.constants.LocalArtistSeparatorsKey
+import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.AlbumArtistMap
 import iad1tya.echo.music.db.entities.AlbumEntity
@@ -15,11 +19,13 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.SongAlbumMap
 import iad1tya.echo.music.db.entities.SongArtistMap
 import iad1tya.echo.music.db.entities.SongEntity
+import iad1tya.echo.music.di.ApplicationScope
 import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.localmedia.LocalArtistSplitRules
 import iad1tya.echo.music.localmedia.localArtistId
 import iad1tya.echo.music.localmedia.matchMovedLocalSongs
 import iad1tya.echo.music.localmedia.splitArtistNames
+import iad1tya.echo.music.playback.AuraOwnState
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
 import iad1tya.echo.music.utils.dataStore
 import java.io.IOException
@@ -32,6 +38,7 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,7 +80,97 @@ import timber.log.Timber
 class CloudLibraryIndexer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) {
+    /**
+     * Songs played still to be looked at ([lookNow]): one at a time, between indexes; an index running reads them first, in
+     * its next batch ([run]), and they are looked at once it ends.
+     */
+    private val played = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** The last song looked at: a seek opens it again. */
+    @Volatile
+    private var lastLooked: String? = null
+
+    /**
+     * Owner 2026-12-24 («desde que le dé reproducir tiene que leer la portada de lo que tenga si no la ha cargado; y si no
+     * buscarla en la carpeta, y si no, identificar de qué álbum es y, si no, la del artista desde YouTube»): the song played
+     * gets now what the index would give it later: its own cover and tags, its folder's cover, then the internet's (Wi-Fi
+     * only, like every lookup). Once per song played (a seek opens it again).
+     */
+    private fun onPlayed(songId: String) {
+        if (songId == lastLooked) return
+        played += songId
+        lookPlayed()
+    }
+
+    /** Looks at the songs played, if no index (nor another look) holds the lock; whoever holds it calls this when done. */
+    private fun lookPlayed() {
+        if (played.isEmpty() || !mutex.tryLock()) return
+        appScope.launch(Dispatchers.IO) {
+            try {
+                var next = played.firstOrNull()
+                while (next != null) {
+                    val songId: String = next
+                    played.remove(songId)
+                    try {
+                        if (lookNow(songId)) lastLooked = songId
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Timber.tag(TAG).w("cloud: cover on play not found (%s)", CloudLogLabel.of(e))
+                    }
+                    next = played.firstOrNull()
+                }
+            } finally {
+                mutex.unlock()
+            }
+            // Played while the lock was let go.
+            lookPlayed()
+        }
+    }
+
+    /** False: not looked at now (offline, no network), so played again it is tried again. */
+    private suspend fun lookNow(songId: String): Boolean {
+        if (context.dataStore.data.first()[OfflineModeKey] == true || !context.isInternetConnected()) return false
+        val before = CloudLibraryStore.read(context).files
+        val record = before.firstOrNull { it.id == songId } ?: return true
+        var now = record
+        var failed = false
+        // On mobile data a song whose tags were read is not read again only for its cover (as in the index, step 2): played
+        // again on Wi-Fi it is.
+        val artOnly = !CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) && CloudIndexPolicy.needsArtLook(record)
+        if (artOnly && isMetered()) failed = true
+        if (CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) || (artOnly && !failed)) {
+            now = RcloneDaemon.use(context) { client ->
+                // The player first: its own open goes ahead of this listing and read.
+                CloudStreams.awaitPlayerOpened()
+                val serve = CloudStreams.ensureServe(client, record.remote)
+                // Its folder's cover: that one folder listed (the index lists them all only when it runs).
+                val folderArt = runCatching {
+                    CloudFolderWalk.walk(
+                        listOf(record.folder),
+                        list = { dir -> RcResponses.entries(client.call(RcRequests.list(record.remote, dir))) },
+                        maxDepth = 0,
+                    ).folderArt
+                }.getOrDefault(emptyMap())
+                readOne(record, serve, folderArt, java.util.concurrent.ConcurrentHashMap())
+            } ?: record.also { failed = true }
+        }
+        val rules = splitRules()
+        val known = CloudTagFallback.knownArtists(before) { splitArtistNames(it, rules) }
+        if (!isMetered() && CloudIndexPolicy.needsWebLook(now, known)) {
+            // Not answered: the index asks again (not each seek of the song).
+            lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
+                .updated.firstOrNull()?.let { now = it }
+        }
+        if (now == record) return !failed
+        val found = now
+        val after = CloudLibraryStore.update(context) { state -> state.copy(files = state.files.map { if (it.id == songId) found else it }) }
+        apply(listOf(found), after.files, before, settled = emptySet(), mayDelete = false)
+        return !failed
+    }
+
     enum class Trigger { USER, FOLDERS_CHOSEN, APP_START }
 
     data class Summary(
@@ -91,6 +189,10 @@ class CloudLibraryIndexer @Inject constructor(
     data class Progress(val step: Step, val folders: Int = 0, val songs: Int = 0, val read: Int = 0, val toRead: Int = 0)
 
     private val mutex = Mutex()
+
+    init {
+        appScope.launch { CloudNowPlaying.opened.collect { onPlayed(it) } }
+    }
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
@@ -150,6 +252,8 @@ class CloudLibraryIndexer @Inject constructor(
             return mutex.withLock { indexLocked(trigger) }
         } finally {
             _wanted.update { it - 1 }
+            // The songs played during it that it did not finish (the internet's covers, those past its batches).
+            lookPlayed()
         }
     }
 
@@ -164,13 +268,16 @@ class CloudLibraryIndexer @Inject constructor(
             // Stopped for mobile data: not done, so the next opening on Wi-Fi goes on with it (the mark stays).
             // Its resumes are for runs the app did not live through: one that ended on mobile data starts them again.
             return withContext(Dispatchers.IO) { runRestarting(trigger) }.also {
-                if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)
+                // Owner 2026-12-24 («que sea capaz de reanudar las cargas»): files the network did not let it read are
+                // not a finished import either: the mark stays as it is, so the next opening goes on (resumes counted).
+                if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else if (!readsFailed) CloudIndexKeepAlive.clear(context)
             }
         } catch (e: CancellationException) {
             // The app's process is going away: the mark stays and the next app start resumes this index.
             throw e
         } catch (e: Throwable) {
-            CloudIndexKeepAlive.clear(context)
+            // The daemon lost more times than it is started again: the next opening goes on (resumes counted).
+            if (e !is DaemonLostException && !(underUse && daemonLost())) CloudIndexKeepAlive.clear(context)
             throw e
         } finally {
             _progress.value = null
@@ -211,6 +318,7 @@ class CloudLibraryIndexer @Inject constructor(
     private suspend fun run(trigger: Trigger): Summary {
         underUse = false
         stoppedForData = false
+        readsFailed = false
         val ctx = currentCoroutineContext()
         val state = CloudLibraryStore.read(context)
         val stored = state.files
@@ -337,12 +445,20 @@ class CloudLibraryIndexer @Inject constructor(
             // STORE_EVERY_MS (each write goes over the whole index, so not once per batch).
             val unwritten = LinkedHashMap<String, CloudFileRecord>()
             var unwrittenBase = records
-            for ((batchIndex, batch) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
+            // Songs played meanwhile, read ahead of their turn (and not again in it).
+            val readEarly = HashSet<String>()
+            for ((batchIndex, planned) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
                 ctx.ensureActive()
+                // Of this run's reads only (its cap, its Wi-Fi rule): the rest of them is looked at once it ends.
+                val playedNow = played.toSet()
+                val due = planned.filter { it.id !in readEarly }
+                val first = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).filter { it.id in playedNow && it.id !in readEarly }
+                first.mapTo(readEarly) { it.id }
+                val batch = first + due
                 // Rows 891/1986 (HALLAZGO-037): a run nobody asked for now reads on Wi-Fi only, also when the phone moves
                 // to mobile data mid-run; what is left waits for the next one.
                 if (trigger == Trigger.APP_START && isMetered()) {
-                    pending += toRead.size - batchIndex * CloudIndexPolicy.TAG_BATCH
+                    pending += toRead.drop(batchIndex * CloudIndexPolicy.TAG_BATCH).count { it.id !in readEarly || it.id in first.map(CloudFileRecord::id) }
                     stoppedForData = true
                     break
                 }
@@ -371,6 +487,7 @@ class CloudLibraryIndexer @Inject constructor(
                 tagReads += batch.size
                 val updated = read.filterNotNull()
                 pending += read.count { it == null }
+                if (read.any { it == null }) readsFailed = true
                 if (updated.isNotEmpty()) {
                     val byId = updated.associateBy(CloudFileRecord::id)
                     records = records.map { byId[it.id] ?: it }
@@ -384,10 +501,15 @@ class CloudLibraryIndexer @Inject constructor(
                     val known = CloudTagFallback.knownArtists(records) { splitArtistNames(it, webRules) }
                     val fresh = updated.mapTo(HashSet(), CloudFileRecord::id)
                     // An album folder with files still to read waits for them: its lookup is made once, with all of them.
-                    val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).mapTo(HashSet()) { it.remote to it.folder }
-                    val wanting = seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }
-                        .sortedBy { if (it.id in fresh) 0 else 1 }
-                    val asked = lookOnline(wanting, known, minOf(webBudget, CloudIndexPolicy.TAG_BATCH), stillUnmetered = { !isMetered() }) { done, total ->
+                    val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).filter { it.id !in readEarly }
+                        .mapTo(HashSet()) { it.remote to it.folder }
+                    // A song playing does not wait for its album's other files.
+                    val wanting = seenAll.filter {
+                        CloudIndexPolicy.needsWebLook(it, known) && (it.id in played || (it.remote to it.folder) !in unreadFolders)
+                    }
+                        .sortedBy { if (it.id in played) 0 else if (it.id in fresh) 1 else 2 }
+                    // Deezer only here (fast): YouTube Music, paced (row 1702), is asked in step 2b, with tag reading done.
+                    val asked = lookOnline(wanting, known, minOf(webBudget, CloudIndexPolicy.TAG_BATCH), ytmLimit = 0, stillUnmetered = { !isMetered() }) { done, total ->
                         _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
                     }
                     webBudget -= asked.asked
@@ -403,11 +525,15 @@ class CloudLibraryIndexer @Inject constructor(
                 val last = (batchIndex + 1) * CloudIndexPolicy.TAG_BATCH >= toRead.size
                 if (unwritten.isNotEmpty() && (last || now - lastWriteAt >= STORE_EVERY_MS)) {
                     lastWriteAt = now
+                    // Something new saved (not a read that found what was known): see [madeProgress].
+                    val base = unwrittenBase.associateBy(CloudFileRecord::id)
+                    val changed = unwritten.values.any { it != base[it.id] }
                     apply(unwritten.values.toList(), records, unwrittenBase, settled = emptySet(), mayDelete = false)
                     unwritten.clear()
                     unwrittenBase = records
                     val snapshot = records
                     CloudLibraryStore.update(context) { it.copy(files = snapshot) }
+                    if (changed) madeProgress()
                 }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
             }
@@ -426,24 +552,29 @@ class CloudLibraryIndexer @Inject constructor(
         val rules = splitRules()
         val knownArtists = CloudTagFallback.knownArtists(records) { splitArtistNames(it, rules) }
         if (!metered && !webStopped && !isMetered()) {
+            // Written every [STORE_EVERY_MS] too: a long run cut short keeps what it was told.
+            val store: suspend (List<CloudFileRecord>) -> Unit = { answered ->
+                val byId = answered.associateBy(CloudFileRecord::id)
+                val before = records
+                records = records.map { byId[it.id] ?: it }
+                for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
+                apply(answered, records, before, settled = emptySet(), mayDelete = false)
+                val snapshot = records
+                CloudLibraryStore.update(context) { it.copy(files = snapshot) }
+                madeProgress()
+            }
             val asked = lookOnline(
                 seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) },
                 knownArtists,
                 webBudget,
+                ytmLimit = YTM_GROUPS_PER_RUN,
                 stillUnmetered = { !isMetered() },
+                storeSome = store,
             ) { done, total ->
                 _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
             }
             pending += asked.pending
-            if (asked.updated.isNotEmpty()) {
-                val byId = asked.updated.associateBy(CloudFileRecord::id)
-                val before = records
-                records = records.map { byId[it.id] ?: it }
-                for (i in seenAll.indices) byId[seenAll[i].id]?.let { seenAll[i] = it }
-                apply(asked.updated, records, before, settled = emptySet(), mayDelete = false)
-                val snapshot = records
-                CloudLibraryStore.update(context) { it.copy(files = snapshot) }
-            }
+            if (asked.updated.isNotEmpty()) store(asked.updated)
         }
 
         // Step 3: the files that went away, only for the clouds listed completely (rows 881-882).
@@ -525,6 +656,15 @@ class CloudLibraryIndexer @Inject constructor(
         return (if (byAlbum) albumArtist else null) ?: CloudTagFallback.named(record, knownArtists).artist.orEmpty()
     }
 
+    /**
+     * Owner 2026-12-24 («si las cargas de la nube quedan por la mitad, que sea capaz de reanudarlas, de toda la biblioteca y
+     * de sus portadas, para que no tenga que iniciar cada vez»): a run that saved songs or covers was not a crash loop, so
+     * its resumes count from 0 again; only one cut [MAX_RESUMES] times in a row without saving anything stops resuming.
+     */
+    private fun madeProgress() {
+        if ((CloudIndexKeepAlive.resumes(context) ?: 0) > 0) CloudIndexKeepAlive.resumed(context, 0)
+    }
+
     /** Whether the active network is metered now (unknown counts as metered: no data spent on a guess). */
     private fun isMetered(): Boolean =
         runCatching { context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() != false
@@ -541,7 +681,11 @@ class CloudLibraryIndexer @Inject constructor(
         wanting: List<CloudFileRecord>,
         knownArtists: Map<String, String>,
         limit: Int,
+        /** Groups that ask YouTube Music too (the rest, Deezer only; one Deezer already answered is then left as it is). */
+        ytmLimit: Int,
         stillUnmetered: () -> Boolean,
+        /** Given what was answered so far (then not in [Asked.updated]) every [STORE_EVERY_MS]; null = all at the end. */
+        storeSome: (suspend (List<CloudFileRecord>) -> Unit)? = null,
         onProgress: (Int, Int) -> Unit,
     ): Asked {
         if (wanting.isEmpty()) return Asked(emptyList(), 0)
@@ -551,15 +695,45 @@ class CloudLibraryIndexer @Inject constructor(
             val artist = CloudWebLookup.fold(CloudWebLookup.primaryArtist(lookupArtist(r, album != null, knownArtists)))
             if (album != null) "A|$artist|${CloudWebLookup.fold(album)}" else "S|$artist|${CloudWebLookup.fold(CloudTagFallback.named(r, knownArtists).title)}"
         }.values.toList()
-        val asking = groups.take(limit)
+        val asking = ArrayList<Pair<List<CloudFileRecord>, Boolean>>()
+        var ytmLeft = ytmLimit
+        for (group in groups) {
+            if (asking.size >= limit) break
+            val withYtm = ytmLeft > 0
+            if (!withYtm && CloudIndexPolicy.webDeezerOnly(group.first())) continue
+            if (withYtm) ytmLeft--
+            asking += group to withYtm
+        }
         val updated = ArrayList<CloudFileRecord>()
         val fetch: CloudWebFetch = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) }
+        // YouTube Music did not answer a search of the group being asked (a refusal, no network). innertube's runCatching
+        // swallows a cancellation, so it is checked after every answer.
+        var ytmUnanswered = false
+        val ytm = object : CloudYtmSearch {
+            override suspend fun songs(query: String): List<YtmSong>? =
+                YouTube.search(query, YouTube.SearchFilter.FILTER_SONG, anonymous = true).getOrNull().also {
+                    currentCoroutineContext().ensureActive()
+                    if (it == null) ytmUnanswered = true
+                }?.items?.filterIsInstance<SongItem>()?.map { YtmSong(it.title, it.artists.map { a -> a.name }, it.album?.name, it.thumbnail) }
+
+            override suspend fun artists(query: String): List<YtmArtist>? =
+                YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST, anonymous = true).getOrNull().also {
+                    currentCoroutineContext().ensureActive()
+                    if (it == null) ytmUnanswered = true
+                }?.items?.filterIsInstance<ArtistItem>()?.map { YtmArtist(it.title, it.thumbnail) }
+
+            // Half of the app's 12 searches a minute is left to the smart queue (row 1702).
+            override fun mayAsk(): Boolean = synchronized(AuraOwnState) { AuraOwnState.budget.tryTake(reserve = YTM_RESERVE) }
+        }
         var done = 0
-        var unanswered = 0
         var failedInARow = 0
+        var settled = 0
+        // Three groups in a row YouTube Music did not answer: Deezer alone for the rest of the run.
+        var ytmFailedInARow = 0
+        var storedAt = System.currentTimeMillis()
         var stopped = false
         onProgress(0, asking.size)
-        for (group in asking) {
+        for ((group, withYtm) in asking) {
             currentCoroutineContext().ensureActive()
             // The phone moved to mobile data, or the internet / Deezer is down: the rest waits for the next run.
             if (done % CHECK_NETWORK_EVERY == 0 && done > 0 && !stillUnmetered()) break
@@ -568,15 +742,34 @@ class CloudLibraryIndexer @Inject constructor(
                 break
             }
             val first = group.first()
+            // YouTube Music is off for this run: what Deezer already answered is not asked again.
+            if (ytmFailedInARow >= MAX_FAILED_IN_A_ROW && CloudIndexPolicy.webDeezerOnly(first)) continue
             val tags = first.tags!!
             val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
             val artist = lookupArtist(first, album != null, knownArtists)
             val needYear = group.any { it.tags?.year == null }
+            val title = CloudTagFallback.named(first, knownArtists).title
+            // Owner 2026-12-24: YouTube Music's cover of the song first; then Deezer's album or song, then the artist's picture
+            // (YouTube Music's first). Deezer still fills the album and the year (row 1982). Nothing of the song is downloaded.
+            ytmUnanswered = false
+            val asksYtm = withYtm && ytmFailedInARow < MAX_FAILED_IN_A_ROW
             val info = try {
-                if (album != null) {
-                    CloudWebLookup.forAlbum(fetch, artist, album, needYear)
+                val onYtm = if (asksYtm) CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album) else null
+                val deezerAsked = onYtm == null || album == null || needYear
+                val deezer = if (!deezerAsked) {
+                    null
+                } else if (album != null) {
+                    CloudWebLookup.forAlbum(fetch, artist, album, needYear, ytm.takeIf { asksYtm && onYtm == null && !ytmUnanswered })
                 } else {
-                    CloudWebLookup.forSong(fetch, artist, CloudTagFallback.named(first, knownArtists).title, needYear)
+                    CloudWebLookup.forSong(fetch, artist, title, needYear, ytm.takeIf { asksYtm && onYtm == null && !ytmUnanswered })
+                }
+                when {
+                    onYtm == null -> deezer
+                    // Deezer did not answer: the album and year it fills wait for a run it answers.
+                    deezerAsked && deezer == null -> null
+                    // A song filed under Deezer's album shows that album's cover, like the album's other songs.
+                    deezer?.album != null && deezer.cover != null -> deezer
+                    else -> onYtm.copy(album = deezer?.album, year = deezer?.year)
                 }
             } catch (e: CloudWebLookup.Limited) {
                 stopped = true
@@ -585,14 +778,32 @@ class CloudLibraryIndexer @Inject constructor(
             done++
             onProgress(done, asking.size)
             if (info == null) {
-                unanswered += group.size
                 failedInARow++
                 continue
             }
             failedInARow = 0
-            group.forEach { r -> updated += r.copy(web = info, webFor = CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)) }
+            if (asksYtm) ytmFailedInARow = if (ytmUnanswered) ytmFailedInARow + 1 else 0
+            // Deezer's answer is shown at once. Final once YouTube Music answered, or after [CloudIndexPolicy.WEB_TRIES] runs it
+            // did not (one search it can never answer must not keep a song asking forever); until then asked again next run.
+            val tries = CloudIndexPolicy.webTries(first) + if (asksYtm) 1 else 0
+            val final = (asksYtm && !ytmUnanswered) || tries >= CloudIndexPolicy.WEB_TRIES
+            if (final) settled += group.size
+            group.forEach { r ->
+                val key = when {
+                    !final -> CloudIndexPolicy.webDeezerKey(r.size, r.modTimeMs, tries)
+                    info.cover != null -> CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)
+                    else -> CloudIndexPolicy.webNoneKey(r.size, r.modTimeMs)
+                }
+                updated += r.copy(web = info, webFor = key)
+            }
+            val now = System.currentTimeMillis()
+            if (storeSome != null && updated.isNotEmpty() && now - storedAt >= STORE_EVERY_MS) {
+                storedAt = now
+                storeSome(updated.toList())
+                updated.clear()
+            }
         }
-        return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done, stopped = stopped)
+        return Asked(updated, wanting.size - settled, asked = done, stopped = stopped)
     }
 
     /** The one place the index builds a serve URL (a file, or a folder's cover image). In memory only, never logged. */
@@ -832,6 +1043,10 @@ class CloudLibraryIndexer @Inject constructor(
     @Volatile
     private var resuming = false
 
+    /** This run could not read some files (the network, the cloud): [indexLocked] keeps its mark to go on next time. */
+    @Volatile
+    private var readsFailed = false
+
     /** This run left tags unread because the phone moved to mobile data (an automatic run reads on Wi-Fi only). */
     @Volatile
     private var stoppedForData = false
@@ -854,6 +1069,15 @@ class CloudLibraryIndexer @Inject constructor(
 
         /** While tags are read, the index on disk is rewritten at most this often (it is written whole). */
         const val STORE_EVERY_MS = 20_000L
+
+        /**
+         * Groups that ask YouTube Music in one run: 6 searches a minute at most (row 1702), so 5–10 minutes. The rest show
+         * Deezer's answer meanwhile and ask in the next runs.
+         */
+        const val YTM_GROUPS_PER_RUN = 30
+
+        /** YouTube searches a minute the index leaves to the smart queue's budget (row 1702). */
+        const val YTM_RESERVE = 6
 
         /** Internet lookups in a row with no answer (no network, Deezer down) that end the pass until the next run. */
         const val MAX_FAILED_IN_A_ROW = 3
