@@ -181,6 +181,12 @@ The app is developed with the help of AI tools under the developer's direction. 
 
 Aura's own source code is licensed under **[GPL-3.0](LICENSE)**.
 
+**Based on Echo Music.** Aura is a modified version of **[Echo Music](https://github.com/EchoMusicApp/Echo-Music)**,
+by `iad1tya` and its contributors, published under GPL-3.0. Aura has been modified since then and has been developed in this
+repository since August 2026. Aura is an independent project and is not affiliated with Echo Music or endorsed by it.
+*Aura es una versión modificada de Echo Music, de `iad1tya` y sus colaboradores, publicada bajo GPL-3.0. Desde entonces
+se ha modificado y desde agosto de 2026 se desarrolla en este repositorio. Es un proyecto independiente, sin afiliación con Echo Music ni respaldo suyo.*
+
 **This does not cover everything in this repository.** The real-time equalizer and Safe Volume stages
 are built on the **Superpowered Audio SDK**, whose proprietary static libraries and headers are **not**
 stored in this repository: the build downloads them into `app/src/main/cpp/superpowered/` from
