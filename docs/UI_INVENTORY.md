@@ -7966,3 +7966,7 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   un resultado y suena música, encima del campo de escribir (página) o al pie de la hoja. Es una píldora con el cristal líquido de la barra
   del reproductor; al tocarla se cierra la página o la hoja y se abre el reproductor. Se oculta mientras se escribe en el campo.
 - Sigue igual: tocar la portada grande de la página también abre el reproductor.
+
+### Anexo 2026-12-24 (fila 2224)
+
+- **Pedir música ▸ sugerencias al escribir:** además de artistas y canciones del nombre que se escribe, siguen tras el espacio, tras elegir un artista sugieren sus canciones, y al describir un momento ofrecen hasta 3 ideas para completar la frase (icono ✨). No se quita nada.

@@ -145,6 +145,8 @@ internal fun AuraMusicRequestPortadaPage(
         ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
     // The text up to the last picked name: the context typed after it is not searched as a name ([MusicRequestTypeAhead]).
     var typeAheadPicked by rememberSaveable { mutableStateOf("") }
+    // Row 2224: the artist of that pick, whose songs may follow (null after a song or an idea).
+    var typeAheadArtist by rememberSaveable { mutableStateOf<String?>(null) }
     var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
     // A filter changed while it searches is asked once the search ends (the sheet's rule).
@@ -208,19 +210,27 @@ internal fun AuraMusicRequestPortadaPage(
     val field: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
-            val typeAheadCandidates = if (working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length) {
+            val typeAheadActive = !(working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length)
+            val typeAheadPickedEnd = if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0
+            val typeAheadCandidates = if (!typeAheadActive) {
                 emptyList()
             } else {
-                iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(
-                    prompt,
-                    if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
-                )
+                iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(prompt, typeAheadPickedEnd)
             }
             val typeAhead: @Composable () -> Unit = {
                 AuraMusicRequestTypeAhead(
                     candidates = typeAheadCandidates,
                     onPick = { fragment, name ->
                         val text = iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.insert(prompt, fragment, name)
+                        prompt = text
+                        typeAheadPicked = text
+                    },
+                    text = prompt,
+                    pickedEnd = typeAheadPickedEnd,
+                    pickedArtist = typeAheadArtist.takeIf { typeAheadPickedEnd > 0 },
+                    active = typeAheadActive,
+                    onPickArtist = { typeAheadArtist = it },
+                    onReplace = { text ->
                         prompt = text
                         typeAheadPicked = text
                     },

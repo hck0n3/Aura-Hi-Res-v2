@@ -409,6 +409,8 @@ private fun AuraMusicRequestSheetBody(
     val promptValue = promptTyped.takeIf { it.text == prompt }
         ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
     var typeAheadPicked by rememberSaveable { mutableStateOf("") }
+    // Row 2224: the artist of that pick, whose songs may follow (null after a song or an idea).
+    var typeAheadArtist by rememberSaveable { mutableStateOf<String?>(null) }
     // «Todo / Conocido / Descubrir» — se recuerda mientras la hoja vive.
     var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
@@ -624,18 +626,26 @@ private fun AuraMusicRequestSheetBody(
         }
         }
         if (!tv) {
+            // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
+            val typeAheadActive = !(working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length)
+            val typeAheadPickedEnd = if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0
             AuraMusicRequestTypeAhead(
-                // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
-                candidates = if (working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length) {
+                candidates = if (!typeAheadActive) {
                     emptyList()
                 } else {
-                    iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(
-                        prompt,
-                        if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
-                    )
+                    iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(prompt, typeAheadPickedEnd)
                 },
                 onPick = { fragment, name ->
                     val text = iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.insert(prompt, fragment, name)
+                    prompt = text
+                    typeAheadPicked = text
+                },
+                text = prompt,
+                pickedEnd = typeAheadPickedEnd,
+                pickedArtist = typeAheadArtist.takeIf { typeAheadPickedEnd > 0 },
+                active = typeAheadActive,
+                onPickArtist = { typeAheadArtist = it },
+                onReplace = { text ->
                     prompt = text
                     typeAheadPicked = text
                 },
