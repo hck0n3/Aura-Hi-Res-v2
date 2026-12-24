@@ -97,4 +97,17 @@ class CarKeyChangeTest {
             .substringBefore("applyAutoAdvanceSideEffects()")
         assertTrue(swap.contains("if (crossfadeDjHint && !fidelityModeHint) {\n        lastAutoDjMixAtMs = android.os.SystemClock.elapsedRealtime()\n        lastAutoDjMixId = player.currentMediaItem?.mediaId"))
     }
+
+    @Test
+    fun `a second press in those 45 s changes the song (row 2254)`() {
+        val mix = 100_000L
+        assertFalse("none ignored yet", CarKeyChange.pressedAgain(0L, mix, mix + 19_000L))
+        assertFalse("the car repeats the same key", CarKeyChange.pressedAgain(mix + 19_000L, mix, mix + 19_300L))
+        assertTrue("registro 24: 19 s and 36 s after the mix", CarKeyChange.pressedAgain(mix + 19_000L, mix, mix + 36_000L))
+        assertFalse("one ignored after an earlier mix", CarKeyChange.pressedAgain(mix - 60_000L, mix, mix + 19_000L))
+
+        val ignore = main("playback/MediaLibrarySessionCallback.kt").substringAfter("override fun onMediaButtonEvent(").substringBefore("return true")
+        assertTrue(ignore.contains("!CarKeyChange.pressedAgain(service.carKeyIgnoredAtMs, service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())"))
+        assertTrue("only the first is kept", ignore.contains("if (service.carKeyIgnoredAtMs < service.lastAutoDjMixAtMs) service.carKeyIgnoredAtMs ="))
+    }
 }

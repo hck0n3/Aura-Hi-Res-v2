@@ -243,9 +243,12 @@ constructor(
         // Row 1951 (owner's choice): the car's NEXT key early in the song an automatic DJ transition brought in changes nothing.
         if (key != null && this::service.isInitialized && CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode) &&
             service.lastAutoDjMixId != null && service.player.currentMediaItem?.mediaId == service.lastAutoDjMixId &&
-            CarKeyChange.ignoredAfterDjMix(service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())
+            CarKeyChange.ignoredAfterDjMix(service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime()) &&
+            !CarKeyChange.pressedAgain(service.carKeyIgnoredAtMs, service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())
         ) {
             if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                // Row 2254: the first one of this window; a second press later changes the song.
+                if (service.carKeyIgnoredAtMs < service.lastAutoDjMixAtMs) service.carKeyIgnoredAtMs = android.os.SystemClock.elapsedRealtime()
                 timber.log.Timber.tag("PLAYBACK").i("CAR_KEY_IGNORED %s after DJ transition", android.view.KeyEvent.keyCodeToString(key.keyCode))
             }
             return true

@@ -490,6 +490,11 @@ class SyncUtils @Inject constructor(
         return Result.failure(Exception("Max retries exceeded"))
     }
 
+    /** Row 2255: a fetch cancelled because its sync was (a newer one, the app closing) is no error in the shared log. */
+    private fun logFetchFailure(e: Throwable, message: String) {
+        if (e is CancellationException) Timber.d("%s: cancelled", message) else Timber.e(e, message)
+    }
+
     private fun updateState(update: SyncState.() -> SyncState) {
         _syncState.value = _syncState.value.update()
     }
@@ -1350,7 +1355,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch liked songs from YouTube")
+                logFetchFailure(e, "Failed to fetch liked songs from YouTube")
                 updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1448,7 +1453,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch liked songs from YouTube (mirror)")
+                logFetchFailure(e, "Failed to fetch liked songs from YouTube (mirror)")
                 updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1544,7 +1549,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(librarySongs = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch library songs from YouTube")
+                logFetchFailure(e, "Failed to fetch library songs from YouTube")
                 updateState { copy(librarySongs = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1706,7 +1711,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(likedAlbums = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch liked albums from YouTube")
+                logFetchFailure(e, "Failed to fetch liked albums from YouTube")
                 updateState { copy(likedAlbums = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1885,7 +1890,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(artists = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch artist subscriptions from YouTube")
+                logFetchFailure(e, "Failed to fetch artist subscriptions from YouTube")
                 updateState { copy(artists = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -2393,7 +2398,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(playlists = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "syncSavedPlaylists: Failed to fetch playlists from YouTube")
+                logFetchFailure(e, "syncSavedPlaylists: Failed to fetch playlists from YouTube")
                 updateState { copy(playlists = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -2610,7 +2615,7 @@ class SyncUtils @Inject constructor(
                     Timber.e(e, "Error processing playlist sync")
                 }
             }.onFailure { e ->
-                Timber.e(e, "syncPlaylist: Failed to fetch playlist from YouTube")
+                logFetchFailure(e, "syncPlaylist: Failed to fetch playlist from YouTube")
             }
         }.onFailure { e ->
             Timber.e(e, "syncPlaylist: Failed after retries")

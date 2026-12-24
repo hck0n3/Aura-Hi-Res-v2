@@ -1481,6 +1481,7 @@ class MusicService :
     internal val exactStyle = ExactStyleState { queueGeneration }
     // Row 1676: what ListenLearning.kt remembers between song changes (the chains the user makes).
     internal val listenLearning = ListenLearningState()
+    internal val heardClock = HeardClock() // Row 2250
     private var musicRequestFillJob: Job? = null
 
     /**
@@ -9911,6 +9912,8 @@ class MusicService :
                 val before = last
                 last = id?.let { it to liked }
                 if (id != null && liked && before?.first == id && !before.second) learnStrongSign(id, true, strongSignAllowed())
+                // Row 2251: the like taken back while it plays: leaving it counts again.
+                if (id != null && !liked && before?.first == id && before.second && listenLearning.current?.id == id) listenLearning.favoured = false
             }
         }
         scope.launch { iad1tya.echo.music.reco.SoftLikeLog.strong.collect { id -> learnStrongSign(id, true, strongSignAllowed()) } }
@@ -10703,6 +10706,10 @@ class MusicService :
     @Volatile
     internal var lastAutoDjMixAtMs: Long = 0L
 
+    /** Row 2254: when the first NEXT key of the car was ignored in that window; main thread, 0 = none yet. */
+    @Volatile
+    internal var carKeyIgnoredAtMs: Long = 0L
+
     /** Row 1950 (fresh review): the song that transition brought in; the window holds only while it is still the one playing. */
     @Volatile
     internal var lastAutoDjMixId: String? = null
@@ -10720,6 +10727,12 @@ class MusicService :
         fun idAt(index: Int): String? =
             if (index == C.INDEX_UNSET || index !in 0 until player.mediaItemCount) null else player.getMediaItemAt(index).mediaId
         return idAt(player.nextMediaItemIndex) == endedId && idAt(player.previousMediaItemIndex) != endedId
+    }
+
+    /** Row 2253: the song change just made went to the song right after [endedId] in play order (shuffle-aware). */
+    private fun movedOnFrom(endedId: String?): Boolean {
+        val before = player.previousMediaItemIndex
+        return endedId != null && before in 0 until player.mediaItemCount && player.getMediaItemAt(before).mediaId == endedId
     }
 
     private fun noteLiveListen(item: MediaItem) {
@@ -10823,6 +10836,8 @@ class MusicService :
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
         } else if (carKeyChange) {
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+        } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && skipIsNoJudgement(previousMediaId)) { // Rows 2251/2252
+            Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
         } else reason
         // Row 1904 (the learning watchdog's review): the gate's 30-day skip memory learned from the app's own moves (a song that failed
         // to load, a «No me gusta» skip) and with the history paused, as a guest or casting; the same rule as every other learner now.
@@ -10900,6 +10915,8 @@ class MusicService :
         run {
             val autoMeta = player.currentMetadata
             val autoRadio = (currentQueue as? YouTubeQueue)?.automaticRadio == true
+            // Row 2253: «Anterior» or a tap on a song of the queue asked for this one; only a song the queue moved on to is skipped.
+            val askedForByUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !movedOnFrom(previousMediaId)
             // SKIP-STORM GUARD (owner crash report 2026-09-10 18:10, OutOfMemoryError): a radio batch
             // hydrated without musicVideoType made this rule skip 50+ tracks in ~4 s — every skip is a
             // transition that fires preload, video prefetch, lyrics and loudness work, and the pile of
@@ -10907,6 +10924,7 @@ class MusicService :
             // proof of a non-music upload: after MAX_CONSECUTIVE_NO_MUSIC_SKIPS in a row, play the track.
             if (
                 autoRadio &&
+                !askedForByUser &&
                 autoMeta != null &&
                 autoMeta.musicVideoType == null &&
                 !autoMeta.id.isLocalMediaId() &&
@@ -11777,6 +11795,7 @@ class MusicService :
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        heardSoFarMs() // Row 2250: a pause stops the learners' clock, playing starts it
         updateBitPerfectPlayback() // row 902
         if (isPlaying) ageGatePrompt.value = null // owner 2026-12-21: the age-gated song plays after all, nothing to ask
         // A rebuilt video→audio exit has finished the moment audio is audible again (soft exits log themselves).
@@ -16576,7 +16595,8 @@ class MusicService :
                 old.mediaId in recentlyFailedSongs || old.mediaId in dislikeHandledHere || PlaybackOfflineSession.isActive ||
                 old.mediaId in notRecommendedSkipped ||
                 // Row 1950: the car's NEXT key (media3 reports this seek before the song change that reads the mark).
-                (carKeysPending > 0 && CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())),
+                (carKeysPending > 0 && CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())) ||
+                skipIsNoJudgement(old.mediaId), // Rows 2251/2252
             historyPaused = pauseListenHistoryHint,
             listenTogetherGuest = ::listenTogetherManager.isInitialized &&
                 listenTogetherManager.isInRoom && !listenTogetherManager.isHost,
@@ -16585,12 +16605,12 @@ class MusicService :
         )
         if (!iad1tya.echo.music.reco.QuickSkipLog.isUserQuickSkip(facts)) return
         // Row 1905: a try while browsing counts at half weight in this long-term log (every second one).
-        // The same kind learnListening gives it (its clock, not the position: a pause or a slow start would differ).
+        // The same kind learnListening gives it (its clock, not the position: a seek inside the song would differ).
         val burst = listenLearning.burst
         val burstBefore = burst.streakBefore(old.mediaId)
         val burstKind = burst.countedKind(old.mediaId) ?: if (listenLearning.current?.id == old.mediaId) {
             iad1tya.echo.music.reco.BrowseBurst.kindOf(
-                burstBefore, userSkip = true, natural = false, heardMs = android.os.SystemClock.elapsedRealtime() - listenLearning.startedAt,
+                burstBefore, userSkip = true, natural = false, heardMs = heardSoFarMs() - listenLearning.startedHeardMs,
             )
         } else null
         if (burstKind == iad1tya.echo.music.reco.BrowseBurst.Kind.BURST_SKIP && !iad1tya.echo.music.reco.BrowseBurst.keepsHalf(burstBefore)) return
