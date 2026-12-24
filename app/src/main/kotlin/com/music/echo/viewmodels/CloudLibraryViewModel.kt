@@ -19,6 +19,7 @@ import iad1tya.echo.music.cloud.CloudLogLabel
 import iad1tya.echo.music.cloud.CloudRepository
 import iad1tya.echo.music.cloud.CloudSongFilter
 import iad1tya.echo.music.cloud.CloudSongSort
+import iad1tya.echo.music.cloud.CloudStreams
 import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
@@ -28,7 +29,9 @@ import iad1tya.echo.music.constants.CloudArtistSortDescendingKey
 import iad1tya.echo.music.constants.CloudArtistSortKey
 import iad1tya.echo.music.constants.CloudSongSortDescendingKey
 import iad1tya.echo.music.constants.CloudSongSortKey
+import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.di.ApplicationScope
+import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.utils.dataStore
 import javax.inject.Inject
@@ -39,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,7 +60,8 @@ import timber.log.Timber
 /**
  * Registry row 1212 — Biblioteca ▸ «Nube». The songs come from the library itself (the rows the cloud index wrote, row 891),
  * so the page follows every index, wherever it was started. «Sincronizar» runs the SAME index as «Actualizar música de la
- * nube» in Ajustes ▸ Nube, only when the user asks (no timer, no polling, nothing on opening: battery rule 7); it belongs
+ * nube» in Ajustes ▸ Nube, only when the user asks (no timer, no polling, no sync on opening: battery rule 7; opening only starts the cloud's
+ * engine so a tap plays sooner, owner 2026-12-24, and it stops by itself a minute later); it belongs
  * to the app, so leaving the page never stops it half-way.
  *
  * Owner 2026-12-21 («como otro reproductor, por álbumes, carpetas y canciones»): the same songs as albums, artists, folders,
@@ -194,6 +199,12 @@ class CloudLibraryViewModel @Inject constructor(
 
     /** Called when the page shows: the folders may have been chosen in Ajustes ▸ Nube meanwhile. A file read, no network. */
     fun loadFolders() {
+        // Owner 2026-12-24 («le cuesta bastante en empezar a reproducir»): the cloud gets ready while the page shows.
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!context.dataStore.data.first()[OfflineModeKey].let { it == true } && context.isInternetConnected()) {
+                CloudStreams.prewarm(context)
+            }
+        }
         viewModelScope.launch {
             val hasFolders = CloudLibraryPage.hasFolders(repository.chosenFolders())
             _ui.update { it.copy(hasFolders = hasFolders) }

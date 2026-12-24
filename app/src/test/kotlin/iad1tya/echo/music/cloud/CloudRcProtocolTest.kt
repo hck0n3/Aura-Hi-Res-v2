@@ -77,7 +77,9 @@ class CloudRcProtocolTest {
         // Owner 2026-12-21: no read-ahead buffer, so a tag read never pulls 16 MiB of a song from the cloud.
         assertEquals("0", body.getJSONObject("_config").getString("BufferSize"))
         assertEquals(setOf("BufferSize"), body.getJSONObject("_config").keys().asSequence().toSet())
-        assertEquals(setOf("type", "fs", "addr", "user", "pass", "read_only", "vfs_cache_mode", "disable_zip", "disable_dir_list", "_config"), body.keys().asSequence().toSet())
+        // Owner 2026-12-24 («le cuesta en empezar»): the folders of a song's path stay listed an hour (rclone polls for changes).
+        assertEquals("1h", body.getString("dir_cache_time"))
+        assertEquals(setOf("type", "fs", "addr", "user", "pass", "read_only", "vfs_cache_mode", "disable_zip", "disable_dir_list", "dir_cache_time", "_config"), body.keys().asSequence().toSet())
         // The only place a serve is started: random port and credentials per serve, never logged.
         val streams = File(root(), "app/src/main/kotlin/com/music/echo/cloud/CloudStreams.kt").readText()
         assertTrue(streams.contains("val port = RcloneDaemon.freeLoopbackPort()"))

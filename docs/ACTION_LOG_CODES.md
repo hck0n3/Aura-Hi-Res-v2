@@ -2474,6 +2474,8 @@ el texto de rclone (regla 4).
 | `cloud: <nube> disconnect failed (<etiqueta>)` | «Desconectar» no pudo borrar la cuenta |
 | `CLOUD_PLAY_FAIL reason=<motivo>` | Una canción de la nube no empezó a sonar (`NOT_INDEXED` = ya no está en el índice) |
 | `CLOUD_OPEN_FAIL <etiqueta> http=N ms=N` | La nube no entregó la canción: el error de debajo, el código HTTP del servidor local (`-1` = sin respuesta) y cuánto esperó (p. ej. `SocketTimeoutException http=-1 ms=30000` = 30 s sin respuesta). Saltar o buscar dentro de la canción no se anota |
+| `CLOUD_RESOLVE ms=N` | Una canción de la nube tardó N ms en tener su dirección local (arrancar el motor y el servidor de esa nube; casi 0 si ya estaban). |
+| `CLOUD_OPEN_OK ms=N` | La nube respondió a la canción en N ms (listar sus carpetas y abrir el archivo). Junto con `CLOUD_RESOLVE` dice dónde se va el tiempo hasta que suena. |
 | `CLOUD_OPEN_FAIL daemon_gone` / `CLOUD_OPEN_FAIL not_resolved` | La canción de la nube no se pudo ni pedir: el motor de la nube ya no estaba (`daemon_gone`) o Aura no tenía su dirección local (`not_resolved`). |
 
 ### Lo que sigue sin código, a propósito (fila 824)

@@ -24,9 +24,9 @@ class CloudBackgroundSyncTest {
         assertTrue("always counted down", index.contains("} finally {\n            _wanted.update { it - 1 }"))
         val locked = indexer.substringAfter("private suspend fun indexLocked(trigger: Trigger): Summary {").substringBefore("\n    }\n")
         assertTrue(locked.contains("CloudIndexKeepAlive.mark(context, userAsked = trigger != Trigger.APP_START)"))
-        assertTrue("done: no resume", locked.contains("if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)"))
+        assertTrue("done: no resume", locked.contains("if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else if (!readsFailed) CloudIndexKeepAlive.clear(context)"))
         assertTrue("the process going away keeps the mark", locked.contains("} catch (e: CancellationException) {\n            // The app's process is going away: the mark stays and the next app start resumes this index.\n            throw e"))
-        assertTrue("any other end clears it, errors too", locked.contains("} catch (e: Throwable) {\n            CloudIndexKeepAlive.clear(context)"))
+        assertTrue("any other end clears it, errors too (but a daemon lost too often)", locked.contains("} catch (e: Throwable) {\n            // The daemon lost more times than it is started again: the next opening goes on (resumes counted).\n            if (e !is DaemonLostException && !(underUse && daemonLost())) CloudIndexKeepAlive.clear(context)"))
 
         val keepAlive = main("cloud/CloudIndexKeepAlive.kt")
         assertTrue("a running job is never cut by the next index", keepAlive.contains("ExistingWorkPolicy.APPEND_OR_REPLACE"))
@@ -114,12 +114,12 @@ class CloudBackgroundSyncTest {
         assertTrue("reads all it has left", indexer.contains("tagReadLimit(userAsked = trigger != Trigger.APP_START || resuming)"))
         assertTrue("and asks the internet like one", indexer.contains("webLookupLimit(userAsked = trigger != Trigger.APP_START || resuming)"))
         assertTrue("rows 891/1986: a run nobody asked for stops reading on mobile data",
-            indexer.contains("if (trigger == Trigger.APP_START && isMetered()) {\n                    pending += toRead.size - batchIndex * CloudIndexPolicy.TAG_BATCH\n                    stoppedForData = true\n                    break"))
+            indexer.contains("if (trigger == Trigger.APP_START && isMetered()) {\n                    pending += toRead.drop(batchIndex * CloudIndexPolicy.TAG_BATCH).count { it.id !in readEarly || it.id in first.map(CloudFileRecord::id) }\n                    stoppedForData = true\n                    break"))
         assertTrue("what it read is written", indexer.contains("// Stopped early (mobile data): what was read is written now"))
-        assertTrue("stopped for data is not done: the mark stays", indexer.contains("if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)"))
+        assertTrue("stopped for data is not done: the mark stays", indexer.contains("if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else if (!readsFailed) CloudIndexKeepAlive.clear(context)"))
         assertTrue("nor is its date moved", indexer.contains("lastIndexAtMs = if (stoppedForData) it.lastIndexAtMs else System.currentTimeMillis()"))
         assertTrue(indexer.contains("stoppedForData = true\n                    break"))
-        assertTrue("each run starts clean", indexer.contains("underUse = false\n        stoppedForData = false\n"))
+        assertTrue("each run starts clean", indexer.contains("underUse = false\n        stoppedForData = false\n        readsFailed = false\n"))
         val index = indexer.substringAfter("suspend fun index(trigger: Trigger): Summary {").substringBefore("\n    }\n")
         assertTrue("the user's ask is marked while it waits for the lock",
             index.indexOf("if (trigger != Trigger.APP_START) CloudIndexKeepAlive.mark(context, userAsked = true)") in 0 until index.indexOf("mutex.withLock"))
@@ -129,5 +129,17 @@ class CloudBackgroundSyncTest {
         assertTrue("each file as it is read, not each batch of 120", indexer.contains("val read = readBefore + readNow.incrementAndGet()"))
         assertTrue("never stepping back", indexer.contains("if (shown != null && shown.step == Step.READING && shown.read >= read) shown"))
         assertFalse(indexer.contains("Progress(Step.READING, songs = seenAll.size, read = tagReads"))
+    }
+
+    @Test
+    fun `an import cut short again and again resumes while it keeps saving`() {
+        // Owner 2026-12-24: «si las cargas de la nube quedan por la mitad, que sea capaz de reanudarlas, de toda la biblioteca y de
+        // sus portadas, para que no tenga que iniciar cada vez».
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        assertTrue(indexer.contains("if ((CloudIndexKeepAlive.resumes(context) ?: 0) > 0) CloudIndexKeepAlive.resumed(context, 0)"))
+        assertTrue("after a batch write that saved something new", indexer.contains("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                    if (changed) madeProgress()"))
+        assertTrue("after the covers' write", indexer.contains("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                madeProgress()"))
+        assertTrue("files the network did not let it read: not finished", indexer.contains("if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else if (!readsFailed) CloudIndexKeepAlive.clear(context)"))
+        assertTrue("the daemon lost too often: not finished", indexer.contains("if (e !is DaemonLostException && !(underUse && daemonLost())) CloudIndexKeepAlive.clear(context)"))
     }
 }
