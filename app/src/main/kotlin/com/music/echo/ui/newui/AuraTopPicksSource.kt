@@ -87,7 +87,7 @@ private const val ENERGIZE = "ggMPOg1uX2lRZUZiMnNrQnJW"
 private const val FEEL_GOOD_CATEGORY = "ggMPOg1uXzZQbDB5eThLRTQ3"
 private const val FOCUS_CATEGORY = "ggMPOg1uX0NvNGNhWThMYWRh"
 private const val ROMANCE = "ggMPOg1uX1JCQnB2QXVYVEIz"
-private const val SAD = "ggMPOg1uX0JLQ0gySWZKZVY1"
+private const val SAD = "ggMPOg1uX3NISTh4UmtWcFgz"
 private const val MOOD_CATEGORY_BROWSE_ID = "FEmusic_moods_and_genres_category"
 
 /** An artist of the row: their channel, name, YouTube Music photo, audience line and the page's two queues. */
