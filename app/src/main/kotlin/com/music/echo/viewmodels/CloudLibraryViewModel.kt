@@ -19,6 +19,7 @@ import iad1tya.echo.music.cloud.CloudLogLabel
 import iad1tya.echo.music.cloud.CloudRepository
 import iad1tya.echo.music.cloud.CloudSongFilter
 import iad1tya.echo.music.cloud.CloudSongSort
+import iad1tya.echo.music.cloud.CloudStreams
 import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
@@ -28,7 +29,9 @@ import iad1tya.echo.music.constants.CloudArtistSortDescendingKey
 import iad1tya.echo.music.constants.CloudArtistSortKey
 import iad1tya.echo.music.constants.CloudSongSortDescendingKey
 import iad1tya.echo.music.constants.CloudSongSortKey
+import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.di.ApplicationScope
+import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.utils.dataStore
 import javax.inject.Inject
@@ -194,6 +197,12 @@ class CloudLibraryViewModel @Inject constructor(
 
     /** Called when the page shows: the folders may have been chosen in Ajustes ▸ Nube meanwhile. A file read, no network. */
     fun loadFolders() {
+        // Owner 2026-12-24 («le cuesta bastante en empezar a reproducir»): the cloud gets ready while the page shows.
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!context.dataStore.data.first()[OfflineModeKey].let { it == true } && context.isInternetConnected()) {
+                CloudStreams.prewarm(context)
+            }
+        }
         viewModelScope.launch {
             val hasFolders = CloudLibraryPage.hasFolders(repository.chosenFolders())
             _ui.update { it.copy(hasFolders = hasFolders) }

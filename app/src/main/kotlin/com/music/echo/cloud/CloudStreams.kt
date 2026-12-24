@@ -125,7 +125,7 @@ object CloudStreams {
 
     /** Starts the daemon and the serve if needed (blocking up to the daemon's start). Off the main thread. */
     suspend fun target(context: Context, songId: String): Target {
-        val record = CloudLibraryStore.read(context).files.firstOrNull { it.id == songId } ?: return Target.NotIndexed
+        val record = CloudLibraryStore.current(context).files.firstOrNull { it.id == songId } ?: return Target.NotIndexed
         return try {
             RcloneDaemon.use(context) { client -> Target.Ready(url(ensureServe(client, record.remote), record.path)) }
         } catch (e: CancellationException) {
@@ -134,6 +134,24 @@ object CloudStreams {
             Target.Failed(
                 failureOf(e).also { if (it == CloudFailure.RECONNECT || it == CloudFailure.DENIED) answering[record.remote] = false },
             )
+        }
+    }
+
+    /**
+     * Owner 2026-12-24 («le cuesta bastante en empezar a reproducir»): Biblioteca ▸ Nube is open, so a song may be tapped. The
+     * daemon and each cloud's serve start now (the account's sign-in and drive are reached once here, not after the tap); with
+     * nothing played they stop on their own after the daemon's idle time (row 888). Never on mobile data's index rules: this
+     * is a few small requests, like opening the page of a streaming app.
+     */
+    suspend fun prewarm(context: Context) {
+        val remotes = CloudLibraryStore.current(context).files.mapTo(LinkedHashSet()) { it.remote }
+        if (remotes.isEmpty()) return
+        try {
+            RcloneDaemon.use(context) { client -> remotes.forEach { ensureServe(client, it) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // The tap resolves again and says why.
         }
     }
 
