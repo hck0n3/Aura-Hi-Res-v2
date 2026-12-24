@@ -137,8 +137,11 @@ class CloudLibraryIndexer @Inject constructor(
         val record = before.firstOrNull { it.id == songId } ?: return true
         var now = record
         var failed = false
-        // On mobile data a song whose tags were read is not read again only for its cover (as in the index, step 2).
-        if (CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) || (!isMetered() && CloudIndexPolicy.needsArtLook(record))) {
+        // On mobile data a song whose tags were read is not read again only for its cover (as in the index, step 2): played
+        // again on Wi-Fi it is.
+        val artOnly = !CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) && CloudIndexPolicy.needsArtLook(record)
+        if (artOnly && isMetered()) failed = true
+        if (CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) || (artOnly && !failed)) {
             now = RcloneDaemon.use(context) { client ->
                 // The player first: its own open goes ahead of this listing and read.
                 CloudStreams.awaitPlayerOpened()
@@ -159,7 +162,8 @@ class CloudLibraryIndexer @Inject constructor(
         if (!isMetered() && CloudIndexPolicy.needsWebLook(now, known)) {
             val asked = lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
             asked.updated.firstOrNull()?.let { now = it }
-            if (asked.pending > 0 && CloudIndexPolicy.needsWebLook(now, known)) failed = true
+            // Nothing answered (Deezer's answer still waiting for YouTube Music is an answer: asked again by the index).
+            if (asked.updated.isEmpty()) failed = true
         }
         if (now == record) return !failed
         val found = now
