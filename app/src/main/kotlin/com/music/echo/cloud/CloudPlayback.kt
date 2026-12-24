@@ -193,6 +193,8 @@ class CloudRoutingDataSource(private val default: DataSource, private val cloud:
         if (target === cloud && CloudStreams.authorizationFor(dataSpec.uri) != null) retained = RcloneDaemon.retainForStream()
         current = target
         if (target !== cloud) return target.open(dataSpec)
+        // Owner 2026-12-24: the song playing gets its cover looked for now, if the index has none for it yet.
+        dataSpec.key?.let(CloudNowPlaying::opened)
         // The index's cloud requests wait from here to the song's first bytes (or its close): the player goes first.
         CloudStreams.beginPlayerOpen()
         opening = true

@@ -18,6 +18,7 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.SongAlbumMap
 import iad1tya.echo.music.db.entities.SongArtistMap
 import iad1tya.echo.music.db.entities.SongEntity
+import iad1tya.echo.music.di.ApplicationScope
 import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.localmedia.LocalArtistSplitRules
 import iad1tya.echo.music.localmedia.localArtistId
@@ -36,6 +37,7 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -47,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -76,7 +79,72 @@ import timber.log.Timber
 class CloudLibraryIndexer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) {
+    /** Songs played while an index runs: it reads them first, in its next batch ([run]). */
+    private val playedFirst = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    @Volatile
+    private var lastPlayed: String? = null
+
+    /**
+     * Owner 2026-12-24 («desde que le dé reproducir tiene que leer la portada de lo que tenga si no la ha cargado; y si no
+     * buscarla en la carpeta, y si no, identificar de qué álbum es y, si no, la del artista desde YouTube»): the song played
+     * gets now what the index would give it later: its own cover and tags, its folder's cover, then the internet's (Wi-Fi
+     * only, like every lookup). Once per song played (a seek opens it again).
+     */
+    private fun onPlayed(songId: String) {
+        if (songId == lastPlayed) return
+        lastPlayed = songId
+        if (!mutex.tryLock()) {
+            playedFirst += songId
+            return
+        }
+        appScope.launch(Dispatchers.IO) {
+            try {
+                lookNow(songId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Timber.tag(TAG).w("cloud: cover on play not found (%s)", CloudLogLabel.of(e))
+            } finally {
+                mutex.unlock()
+            }
+        }
+    }
+
+    private suspend fun lookNow(songId: String) {
+        val before = CloudLibraryStore.read(context).files
+        val record = before.firstOrNull { it.id == songId } ?: return
+        var now = record
+        if (CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) || CloudIndexPolicy.needsArtLook(record)) {
+            now = RcloneDaemon.use(context) { client ->
+                val serve = CloudStreams.ensureServe(client, record.remote)
+                // Its folder's cover: that one folder listed (the index lists them all only when it runs).
+                val folderArt = runCatching {
+                    CloudFolderWalk.walk(
+                        listOf(record.folder),
+                        list = { dir -> RcResponses.entries(client.call(RcRequests.list(record.remote, dir))) },
+                        maxDepth = 0,
+                    ).folderArt
+                }.getOrDefault(emptyMap())
+                // The player first: its own open goes ahead of this read.
+                CloudStreams.awaitPlayerOpened()
+                readOne(record, serve, folderArt, java.util.concurrent.ConcurrentHashMap())
+            } ?: record
+        }
+        val rules = splitRules()
+        val known = CloudTagFallback.knownArtists(before) { splitArtistNames(it, rules) }
+        if (!isMetered() && CloudIndexPolicy.needsWebLook(now, known)) {
+            lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
+                .updated.firstOrNull()?.let { now = it }
+        }
+        if (now == record) return
+        val found = now
+        val after = CloudLibraryStore.update(context) { state -> state.copy(files = state.files.map { if (it.id == songId) found else it }) }
+        apply(listOf(found), after.files, before, settled = emptySet(), mayDelete = false)
+    }
+
     enum class Trigger { USER, FOLDERS_CHOSEN, APP_START }
 
     data class Summary(
@@ -95,6 +163,10 @@ class CloudLibraryIndexer @Inject constructor(
     data class Progress(val step: Step, val folders: Int = 0, val songs: Int = 0, val read: Int = 0, val toRead: Int = 0)
 
     private val mutex = Mutex()
+
+    init {
+        appScope.launch { CloudNowPlaying.opened.collect { onPlayed(it) } }
+    }
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
@@ -168,6 +240,7 @@ class CloudLibraryIndexer @Inject constructor(
             // Stopped for mobile data: not done, so the next opening on Wi-Fi goes on with it (the mark stays).
             // Its resumes are for runs the app did not live through: one that ended on mobile data starts them again.
             return withContext(Dispatchers.IO) { runRestarting(trigger) }.also {
+                playedFirst.clear()
                 if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)
             }
         } catch (e: CancellationException) {
@@ -341,8 +414,18 @@ class CloudLibraryIndexer @Inject constructor(
             // STORE_EVERY_MS (each write goes over the whole index, so not once per batch).
             val unwritten = LinkedHashMap<String, CloudFileRecord>()
             var unwrittenBase = records
-            for ((batchIndex, batch) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
+            // Songs played meanwhile, read ahead of their turn (and not again in it).
+            val readEarly = HashSet<String>()
+            for ((batchIndex, planned) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
                 ctx.ensureActive()
+                val played = playedFirst.toList().also { playedFirst.removeAll(it.toSet()) }.toSet()
+                val due = planned.filter { it.id !in readEarly }
+                val first = seenAll.filter { r ->
+                    r.id in played && r.id !in readEarly && due.none { it.id == r.id } &&
+                        (CloudIndexPolicy.needsTagRead(r, r.size, r.modTimeMs) || CloudIndexPolicy.needsArtLook(r))
+                }
+                first.mapTo(readEarly) { it.id }
+                val batch = first + due
                 // Rows 891/1986 (HALLAZGO-037): a run nobody asked for now reads on Wi-Fi only, also when the phone moves
                 // to mobile data mid-run; what is left waits for the next one.
                 if (trigger == Trigger.APP_START && isMetered()) {
