@@ -7805,3 +7805,10 @@ abre la fila «Pedir música» de Inicio B (fila 1123).
 - **Ajustes ▸ Apariencia ▸ Letra: «Letra en la pantalla de bloqueo»** (interruptor, apagado de fábrica), tras «Efecto de brillo». Al encenderlo sin el permiso «Mostrar sobre otras apps», abre el ajuste de Android para darlo; mientras falte, la descripción lo dice y tocar la fila vuelve a abrirlo.
 - **Ajustes ▸ Apariencia ▸ Letra: «Línea de la letra en la notificación»** (interruptor, apagado de fábrica), tras «Letra en la pantalla de bloqueo». Con la pantalla encendida y una canción con letra sincronizada, la línea que suena ocupa el lugar del artista en la notificación y en los controles del bloqueo; apagado o sin letra sincronizada, todo sigue igual.
 - **Pantalla de letra sobre el bloqueo** (`lockscreen/LockScreenLyricsActivity.kt`): se prepara al apagarse la pantalla si suena música con letra sincronizada; al encenderla se ve sobre el bloqueo: portada atenuada de fondo, título y artista, la línea que suena grande y en blanco con la anterior y las dos siguientes atenuadas, Anterior / Reproducir-Pausar / Siguiente y «Desbloquear». Se cierra sola al desbloquear el móvil. Si la canción siguiente no tiene letra sincronizada: «Esta canción no tiene letra sincronizada».
+
+## Anexo 2026-12-24 (fila 1786): cada disco una sola vez en la página del artista
+
+Dueño: «no debe de haber nada repetido», y eligió en la tarjeta «Solo el álbum, una vez». Cambia, a sabiendas del dueño, lo que se ve:
+- **Sencillos y EP** (página, TV y su «Ver todos»): ya no muestra un EP o sencillo que se llama exactamente igual que uno de sus álbumes (sin el « - EP»/« - Single» de la tienda). Una versión distinta en el nombre (con invitado, acústica, en vivo, remix) sigue. Si el estante se queda vacío, desaparece.
+- **«Álbumes imprescindibles»**: ya no muestra los discos que ya están en Álbumes. Como Apple elige casi siempre álbumes de ese estante, en la mayoría de artistas la sección deja de verse (el dueño lo eligió sabiéndolo).
+

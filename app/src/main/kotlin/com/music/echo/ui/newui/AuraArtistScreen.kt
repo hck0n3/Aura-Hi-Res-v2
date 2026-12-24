@@ -608,8 +608,12 @@ fun AuraArtistScreen(
             if (artistApple != null) auraArtistAppleSectionOrder(onlineArtistSections.map { it.title }) else onlineArtistSections.indices.toList()
         }
         val appleEssentials = remember(onlineArtistSections, artistExtras) {
-            ArtistExtraSources.essentialItems(
-                artistExtras?.essentials.orEmpty(), onlineArtistSections, artistExtras?.appleIds.orEmpty(),
+            // Row 1786 (owner 2026-12-24, «Solo el álbum, una vez»): nothing the Albums shelf already shows.
+            ArtistExtraSources.essentialsNotInAlbums(
+                ArtistExtraSources.essentialItems(
+                    artistExtras?.essentials.orEmpty(), onlineArtistSections, artistExtras?.appleIds.orEmpty(),
+                ),
+                onlineArtistSections,
             )
         }
         val appleEssentialsIndex = remember(appleSectionOrder, onlineArtistSections) {
@@ -2515,6 +2519,8 @@ internal fun auraArtistOnlineSections(
         compilationsTitle = compilationsTitle,
         spotifySimilar = spotifySimilar,
     ).let { coalesceArtistPlaylistsAndAppearsOn(it, appearsOnTitle, playlistsTitle) }
+        // Row 1786 (owner 2026-12-24): an EP or single named as one of his albums shows once, as the album.
+        .let { ArtistExtraSources.withoutSinglesNamedAsAlbums(it) }
         // Owner 2026-12-17: an artist with «No recomendar» never shows among «Fans también escuchan» (YouTube, Apple or Spotify's).
         .let { sections ->
             if (dislikedArtists.isEmpty()) {
@@ -2720,6 +2726,9 @@ internal fun auraArtistOpenSectionAll(
             ),
         )
     }
+    // Row 1786: his albums' names, for his Singles & EP «Ver todos» (an EP or single named as one shows once, as the album).
+    ArtistSectionBuffer.albumNames =
+        if (ownShelf && ArtistExtraSources.isSinglesShelf(section.title)) ArtistExtraSources.albumNames(pageSections) else emptySet()
     ArtistSectionBuffer.singlesShelf = pageSections.firstOrNull { ArtistExtraSources.isSinglesShelf(it.title) }
         // Only a shelf with albums of its own: its «Ver todos» is the one that completes the EPs and singles.
         ?.takeIf { singles -> ownShelf && ArtistExtraSources.isAlbumsShelf(section.title) && singles.items.any { it is AlbumItem } }

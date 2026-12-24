@@ -1170,6 +1170,53 @@ object ArtistExtraSources {
         }.distinctBy { it.first.id }
     }
 
+    /**
+     * Row 1786 (owner 2026-12-24, «no debe haber nada repetido», his choice «Solo el álbum, una vez»): the name a release is told by —
+     * its title without the store's « - Single» / « - EP» tail, accents, case and punctuation aside. «How Can It Be» the EP and the
+     * single are the album «How Can It Be»; «Púrpura (con Manuel Voz)» or «X (Acoustic)» is another name, another version: it stays.
+     */
+    internal fun releaseName(title: String): String = ArtistDiscography.fold(displayTitle(title))
+
+    /** Row 1786: the names of the albums the page's own Albums shelves show (an EP or single filed there is no album). */
+    internal fun albumNames(sections: List<ArtistSection>): Set<String> =
+        sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
+            .filterNot { iad1tya.echo.music.viewmodels.isEpOrSingle(it.title) }
+            .mapTo(HashSet()) { releaseName(it.title) }.apply { remove("") }
+
+    /** Row 1786: [items] without the releases (EPs, singles) named exactly as one of [albumNames]: the album shows them once. */
+    internal fun withoutAlbumNamesakes(items: List<YTItem>, albumNames: Set<String>): List<YTItem> =
+        if (albumNames.isEmpty()) items else items.filterNot { it is AlbumItem && releaseName(it.title) in albumNames }
+
+    /**
+     * Row 1786: the page's Singles & EP shelves without the EPs and singles named as one of its albums ([withoutAlbumNamesakes]); a shelf
+     * left with nothing goes.
+     */
+    fun withoutSinglesNamedAsAlbums(sections: List<ArtistSection>): List<ArtistSection> {
+        val names = albumNames(sections)
+        if (names.isEmpty()) return sections
+        return sections.mapNotNull { section ->
+            if (!isSinglesShelf(section.title)) return@mapNotNull section
+            val kept = withoutAlbumNamesakes(section.items, names)
+            when {
+                kept.size == section.items.size -> section
+                kept.isEmpty() -> null
+                else -> section.copy(items = kept)
+            }
+        }
+    }
+
+    /** Row 1786: Apple's «Álbumes imprescindibles» ([essentialItems]) without those the page's Albums shelves already show. */
+    internal fun essentialsNotInAlbums(
+        essentials: List<Pair<YTItem, AppleMusicArtistPage.Essential>>,
+        sections: List<ArtistSection>,
+    ): List<Pair<YTItem, AppleMusicArtistPage.Essential>> {
+        if (essentials.isEmpty()) return essentials
+        val albums = sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }
+        val ids = albums.mapTo(HashSet()) { it.id }
+        val keys = albums.filterIsInstance<AlbumItem>().mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
+        return essentials.filterNot { (item, _) -> item.id in ids || (item is AlbumItem && ArtistDiscography.keyOf(item) in keys) }
+    }
+
     private fun hasWords(text: String, words: String): Boolean = words.isNotEmpty() && " $text ".contains(" $words ")
 
     /** Another version of the songs, not the record (es / en / pt): karaoke, backing tracks, instrumental, cover, tribute, 8D, slowed… */

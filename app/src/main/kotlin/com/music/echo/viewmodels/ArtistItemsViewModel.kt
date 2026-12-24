@@ -1092,6 +1092,10 @@ constructor(
             emptySet()
         }
 
+    // Row 1786: the page's album names, when this list is that page's Singles & EP «Ver todos» (its EPs named as one go). Empty otherwise.
+    private val albumNames: Set<String> =
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.albumNames else emptySet()
+
     // Row 1039: the albums this list does not show because the namesake rule ([ArtistHomonyms]) hides them or holds them back, kept to
     // be put back when it lets them go. Review 2: a later «not his» (a catalogue that came late) also takes away one already shown.
     private val namesakeHolding = MutableStateFlow(false)
@@ -1203,7 +1207,8 @@ constructor(
     private fun distinctReleases(items: List<YTItem>): List<YTItem> {
         if (items.none { it is AlbumItem }) return items
         // Row 1039: of two editions of one release, the one this session probed as a real album (Lauren Daigle's, not her 8-clip bundle).
-        return iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(items.filter { it.id !in singlesShelfIds }) {
+        val own = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutAlbumNamesakes(items, albumNames)
+        return iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(own.filter { it.id !in singlesShelfIds }) {
             editionRank(albumQualityCache[it.browseId])
         }
     }
