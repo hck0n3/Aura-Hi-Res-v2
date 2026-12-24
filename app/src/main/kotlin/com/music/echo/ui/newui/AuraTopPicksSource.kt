@@ -74,10 +74,10 @@ import kotlin.random.Random
 internal enum class AuraTopPickMood(val params: String, val shelfWords: List<String> = emptyList()) {
     ENERGY(ENERGIZE),
     RELAX(CHILL_CATEGORY, listOf("unwind", "peaceful", "relaxing", "laidback")),
-    FEELING_BLUE(SAD, listOf("sad", "melanchol", "lonely")),
+    FEELING_BLUE(SAD, listOf("sad", "feeling sad", "melanchol", "lonely", "tristeza", "bajón")),
     FEEL_GOOD(FEEL_GOOD_CATEGORY),
     FOCUS(FOCUS_CATEGORY),
-    HEARTBREAK(SAD, listOf("heartbreak", "breakup", "break-up", "broken", "heartache")),
+    HEARTBREAK(SAD, listOf("heartbreak", "breakup", "break-up", "broken", "heartache", "desamor", "ruptura")),
     LOVE(ROMANCE),
 }
 
