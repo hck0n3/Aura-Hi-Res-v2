@@ -108,7 +108,7 @@ class DjMixWiringGuardTest {
         assertTrue(start.contains("TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)"))
         // Row 1587: the echo now comes with the chosen style; an abrupt ending (hard) prefers an echo style (row 1619).
         // Row 1588: the style comes from the picker, by the two songs' genres (DjStylePickerTest pins the echo rule).
-        assertTrue(start.contains("val style = djMix.styles.next(\n        eligible = DjGenreTable.eligible(outCls, inCls),\n        hardEnding = hard,"))
+        assertTrue(start.contains("val style = djMix.styles.next(\n        eligible = DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), // row 2231\n        hardEnding = hard,"))
         assertTrue(start.contains("val echoMs = if (style.echo) DjMixPlanning.echoDelayMs("))
         assertTrue(start.contains("echoDelayMs = echoMs,\n        style = style,"))
         // Learned with the music end, once per song.

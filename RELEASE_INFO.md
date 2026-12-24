@@ -12,4 +12,5 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 6. **Portadas en tu nube:** las canciones sin portada buscan la suya en YouTube Music, y también al darles a reproducir; si no está, sale la foto del artista.
 - 7. **Tu nube suena antes:** las canciones empiezan a sonar más rápido, y la importación sigue donde se quedó aunque se corte varias veces.
 - 8. **Sin discos repetidos:** en la página del artista, un EP o sencillo que se llama igual que un álbum ya no sale aparte, e Imprescindibles no repite lo que ya está en Álbumes.
-- 9. **Aura se aparta para los avisos:** cuando suena un audio de otra app o el GPS, la música baja mucho más y vuelve suave.
+- 9. **Efectos DJ que se notan:** cada cambio de canción con la transición DJ lleva un efecto que se oye (filtro, eco, reverberación o frenada), sin repetirse.
+- 10. **Aura se aparta para los avisos:** cuando suena un audio de otra app o el GPS, la música baja mucho más y vuelve suave.
