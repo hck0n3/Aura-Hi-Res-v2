@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import iad1tya.echo.music.ui.component.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
@@ -343,7 +345,7 @@ private fun AuraMusicRequestSheet(
             // mide su contenido".
             fullHeight = false,
         ) {
-            AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest)
+            AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest, onOpenPlayer = { onDismiss(); PlayerOpenRequest.request() })
         }
         return
     }
@@ -367,7 +369,7 @@ private fun AuraMusicRequestSheet(
     ) {
         // Row 897: the sheet's controls draw the TV remote's ring (the in-window path above gets it from its host).
         AuraTvFocusScope {
-            AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest)
+            AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest, onOpenPlayer = { onDismiss(); PlayerOpenRequest.request() })
         }
     }
 }
@@ -388,6 +390,8 @@ private fun AuraMusicRequestSheetBody(
     ) -> Unit,
     /** T9: set in the TV's panel — its microphone, where the remote lands. Null on every other device: nothing changes there. */
     tvMicFocus: FocusRequester? = null,
+    /** Row 2223: closes the sheet and opens the player (the floating «Ver en el reproductor»); null shows no such pill. */
+    onOpenPlayer: (() -> Unit)? = null,
 ) {
     val tv = tvMicFocus != null
     val provider by rememberPreference(AiProviderKey, "OpenRouter")
@@ -405,6 +409,8 @@ private fun AuraMusicRequestSheetBody(
     val promptValue = promptTyped.takeIf { it.text == prompt }
         ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
     var typeAheadPicked by rememberSaveable { mutableStateOf("") }
+    // Row 2224: the artist of that pick, whose songs may follow (null after a song or an idea).
+    var typeAheadArtist by rememberSaveable { mutableStateOf<String?>(null) }
     // «Todo / Conocido / Descubrir» — se recuerda mientras la hoja vive.
     var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
@@ -485,10 +491,17 @@ private fun AuraMusicRequestSheetBody(
     // se puede subir por encima del borde. El tope también es lo que hace seguro `verticalScroll` aquí: sin él, una
     // restricción de alto infinita lo rompería.
     val maxBodyHeight = (auraWindowInfo().configHeightDp * MUSIC_REQUEST_BODY_MAX_HEIGHT_FRACTION).dp
+    // Row 2223 (owner 2026-12-24): with the request's music playing the sheet hides the mini player; a floating «Ver en el
+    // reproductor» in the mini player's glass, over the sheet's OWN layer (row 289), says where the player is.
+    val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
+    val openPlayerShown = onOpenPlayer != null && !tv && last != null && !working && playing != null
+    val sheetBackdrop = iad1tya.echo.music.ui.component.backdrop.backdrops.rememberLayerBackdrop()
+    Box(Modifier.fillMaxWidth()) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = maxBodyHeight)
+            .then(if (openPlayerShown && auraRequestPillLiquid()) Modifier.layerBackdrop(sheetBackdrop) else Modifier)
             .then(
                 if (tv) {
                     Modifier.onFocusChanged {
@@ -613,18 +626,26 @@ private fun AuraMusicRequestSheetBody(
         }
         }
         if (!tv) {
+            // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
+            val typeAheadActive = !(working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length)
+            val typeAheadPickedEnd = if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0
             AuraMusicRequestTypeAhead(
-                // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
-                candidates = if (working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length) {
+                candidates = if (!typeAheadActive) {
                     emptyList()
                 } else {
-                    iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(
-                        prompt,
-                        if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
-                    )
+                    iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(prompt, typeAheadPickedEnd)
                 },
                 onPick = { fragment, name ->
                     val text = iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.insert(prompt, fragment, name)
+                    prompt = text
+                    typeAheadPicked = text
+                },
+                text = prompt,
+                pickedEnd = typeAheadPickedEnd,
+                pickedArtist = typeAheadArtist.takeIf { typeAheadPickedEnd > 0 },
+                active = typeAheadActive,
+                onPickArtist = { typeAheadArtist = it },
+                onReplace = { text ->
                     prompt = text
                     typeAheadPicked = text
                 },
@@ -834,6 +855,18 @@ private fun AuraMusicRequestSheetBody(
 
             else -> Box(Modifier.height(1.dp))
         }
+        // Row 2223: room under the last row for the pill, so it can be scrolled clear of it.
+        if (openPlayerShown) Spacer(Modifier.height(AuraSpacing.MinTouchTarget + 16.dp))
+    }
+    if (openPlayerShown && onOpenPlayer != null) {
+        AuraMusicRequestOpenPlayerPill(
+            backdrop = sheetBackdrop,
+            onClick = onOpenPlayer,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp),
+        )
+    }
     }
 }
 

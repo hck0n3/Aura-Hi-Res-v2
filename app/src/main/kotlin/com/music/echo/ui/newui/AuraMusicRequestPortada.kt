@@ -60,6 +60,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import iad1tya.echo.music.ui.component.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -142,6 +145,8 @@ internal fun AuraMusicRequestPortadaPage(
         ?: androidx.compose.ui.text.input.TextFieldValue(prompt, androidx.compose.ui.text.TextRange(prompt.length))
     // The text up to the last picked name: the context typed after it is not searched as a name ([MusicRequestTypeAhead]).
     var typeAheadPicked by rememberSaveable { mutableStateOf("") }
+    // Row 2224: the artist of that pick, whose songs may follow (null after a song or an idea).
+    var typeAheadArtist by rememberSaveable { mutableStateOf<String?>(null) }
     var mode by rememberSaveable { mutableStateOf(last?.chip ?: MusicRequestFocus.All) }
     val working = state is MusicRequestUiState.Working
     // A filter changed while it searches is asked once the search ends (the sheet's rule).
@@ -205,19 +210,27 @@ internal fun AuraMusicRequestPortadaPage(
     val field: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Only for what is typed: the field in use, the text the keyboard left (not an idea, the voice or a pick).
-            val typeAheadCandidates = if (working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length) {
+            val typeAheadActive = !(working || !fieldFocused || promptTyped.text != prompt || !promptValue.selection.collapsed || promptValue.selection.end != prompt.length)
+            val typeAheadPickedEnd = if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0
+            val typeAheadCandidates = if (!typeAheadActive) {
                 emptyList()
             } else {
-                iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(
-                    prompt,
-                    if (typeAheadPicked.isNotEmpty() && prompt.startsWith(typeAheadPicked)) typeAheadPicked.length else 0,
-                )
+                iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.candidates(prompt, typeAheadPickedEnd)
             }
             val typeAhead: @Composable () -> Unit = {
                 AuraMusicRequestTypeAhead(
                     candidates = typeAheadCandidates,
                     onPick = { fragment, name ->
                         val text = iad1tya.echo.music.playlistimport.MusicRequestTypeAhead.insert(prompt, fragment, name)
+                        prompt = text
+                        typeAheadPicked = text
+                    },
+                    text = prompt,
+                    pickedEnd = typeAheadPickedEnd,
+                    pickedArtist = typeAheadArtist.takeIf { typeAheadPickedEnd > 0 },
+                    active = typeAheadActive,
+                    onPickArtist = { typeAheadArtist = it },
+                    onReplace = { text ->
                         prompt = text
                         typeAheadPicked = text
                     },
@@ -251,6 +264,13 @@ internal fun AuraMusicRequestPortadaPage(
         }
     }
 
+    // Row 2223: the page's own layer, sampled by the floating «Ver en el reproductor» (a sibling of it, row 289).
+    val pageBackdrop = iad1tya.echo.music.ui.component.backdrop.backdrops.rememberLayerBackdrop()
+    var dockedHeight by remember { mutableStateOf(0) }
+    val nowPlaying = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
+    // Not while typing: the field and its suggestions take that place.
+    val openPlayerShown = docked && !fieldFocused && nowPlaying != null
+    val pillLiquid = auraRequestPillLiquid()
     Box(
         Modifier
             .fillMaxSize()
@@ -262,6 +282,8 @@ internal fun AuraMusicRequestPortadaPage(
         Column(
             Modifier
                 .fillMaxSize()
+                // Only while the pill shows its liquid glass: no recording otherwise.
+                .then(if (openPlayerShown && pillLiquid) Modifier.layerBackdrop(pageBackdrop) else Modifier)
                 .imePadding(),
         ) {
             Column(
@@ -471,14 +493,30 @@ internal fun AuraMusicRequestPortadaPage(
 
                 // The navigation bar's room goes under the docked field when there is one, never twice.
                 Spacer(if (docked) Modifier.height(8.dp) else Modifier.navigationBarsPadding().height(8.dp))
+                // Row 2223: room for the floating pill, so the last cards can be scrolled clear of it.
+                if (openPlayerShown) Spacer(Modifier.height(AuraSpacing.MinTouchTarget + 8.dp))
             }
             if (docked) {
                 Box(
                     Modifier
+                        .onSizeChanged { dockedHeight = it.height }
                         .navigationBarsPadding()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) { field() }
             }
+        }
+        // Row 2223 (owner 2026-12-24): with the request's music playing, the page hides the mini player; this says where the player is.
+        if (openPlayerShown) {
+            AuraMusicRequestOpenPlayerPill(
+                backdrop = pageBackdrop,
+                onClick = {
+                    onDismiss()
+                    PlayerOpenRequest.request()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = with(LocalDensity.current) { dockedHeight.toDp() } + 4.dp),
+            )
         }
         // ‹ floats over the page (the glass of what floats), where Inicio B's detail pages keep it.
         AuraDetailBackButton(
