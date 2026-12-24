@@ -185,7 +185,7 @@ object SearchMemory {
     }
 
     /** What a suggestion for [e] says, and searches: an opened song or album with its artist, a title alone finds thousands. */
-    private fun phrase(e: Entry): String = e.opened?.let(::phrase) ?: e.text
+    private fun phrase(e: Entry): String = e.opened?.let { phrase(it) } ?: e.text
 
     internal fun phrase(item: YTItem): String {
         val title = LiveSearchRules.clean(item.title)
