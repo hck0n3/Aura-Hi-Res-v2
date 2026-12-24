@@ -25,6 +25,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.dialog
 import androidx.navigation.navArgument
 import iad1tya.echo.music.constants.PureBlackKey
@@ -167,13 +168,15 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable(Screens.Novedades.route) {
         // Row 1298: Novedades, Biblioteca, an artist and the two list pages take part in the cover's flight (rich motion only).
+        // Row 2281: on the TV, Novedades only with the account signed in; a notice's tap or a sign-out with it open go to Inicio.
         if (rememberIsTvShell()) {
-            // Row 2281: on the TV, Novedades only with the account signed in; a notice's tap or a sign-out with it open go to Inicio.
             if (rememberTvSignedIn()) {
                 TvScaled { TvNovedadesScreen(navController) }
             } else {
-                LaunchedEffect(Unit) {
-                    if (navController.currentDestination?.route == Screens.Novedades.route) navController.goHomeAlways()
+                // Follows the current entry: a Back gesture composes this page before it is the current one.
+                val current by navController.currentBackStackEntryAsState()
+                LaunchedEffect(current?.id) {
+                    if (current?.destination?.route == Screens.Novedades.route) navController.goHomeAlways()
                 }
             }
         } else {
