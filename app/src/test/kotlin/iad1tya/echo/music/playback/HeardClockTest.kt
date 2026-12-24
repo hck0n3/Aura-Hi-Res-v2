@@ -88,8 +88,8 @@ class HeardClockTest {
     @Test
     fun `cancelled work and an unchanged hold are not repeated in the shared log`() {
         val sync = main("utils/SyncUtils.kt")
-        assertTrue(sync.contains("if (e is CancellationException) Timber.d("))
-        assertFalse(Regex("""Timber\.e\(e, "(\w+: )?Failed to fetch (?!artist image)""").containsMatchIn(sync))
+        assertTrue(sync.split("if (e !is CancellationException) Timber.e(e, ").size - 1 == 7)
+        assertFalse(Regex("""(?m)^\s*Timber\.e\(e, "(\w+: )?Failed to fetch (?!artist image)""").containsMatchIn(sync))
         val worker = main("reco/AutoRecoPlaylistWorker.kt").substringAfter("override suspend fun doWork()").substringBefore("private suspend fun refresh(")
         assertTrue(worker.indexOf("catch (e: kotlinx.coroutines.CancellationException)") in 0 until worker.indexOf("catch (e: Exception)"))
         val engine = main("devicesync/DeviceSyncEngine.kt")
