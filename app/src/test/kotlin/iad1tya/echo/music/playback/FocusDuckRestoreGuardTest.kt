@@ -48,6 +48,18 @@ class FocusDuckRestoreGuardTest {
     }
 
     @Test
+    fun `row 2240 - a permanent loss fades out before the pause and never takes the focus back meanwhile`() {
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()"))
+        val fade = service.substringAfter("private fun fadeOutThenPauseForFocus() {").substringBefore("\n    }\n")
+        val pause = fade.indexOf("if (player.playWhenReady) pauseForFocus()")
+        assertTrue(fade.indexOf("glideFocusDuck(0f)") in 0 until pause)
+        assertTrue("the level comes back after the pause", fade.indexOf("focusDuckLevel = 1f") > pause)
+        assertTrue("a returning focus cancels it", service.contains("if (gain == focusDuckGain && !focusLossFading) return"))
+        assertTrue(service.contains("if (focusLossFading) return false // row 2240"))
+    }
+
+    @Test
     fun `row 2240 - the glide moves one way and ends exactly at its target`() {
         val duck = AudioFocusPolicy.DUCK_VOLUME_FACTOR
         val down = AudioFocusPolicy.duckGlide(1f, duck)

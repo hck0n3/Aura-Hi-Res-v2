@@ -320,6 +320,9 @@ class MusicService :
     private var focusDuckGain = 1f
     private var focusDuckJob: Job? = null
 
+    /** Row 2240: a permanent focus loss is fading the music out and has not paused it yet. Main thread. */
+    private var focusLossFading = false
+
     /** Row 2240: the duck as it sounds now. Written on Main, read on the playback thread by every player's audio sink. */
     @Volatile private var focusDuckLevel = 1f
     private var reentrantFocusGain = false
@@ -5108,18 +5111,42 @@ class MusicService :
 
     /** Row 2240: glides the duck of every player's sink to [gain] (1 = none). */
     private fun setFocusDuck(gain: Float) {
-        if (gain == focusDuckGain) return
+        if (gain == focusDuckGain && !focusLossFading) return
+        focusLossFading = false
         focusDuckGain = gain
         Timber.tag(TAG).i("AUDIO_FOCUS duck=%.2f", gain)
         focusDuckJob?.cancel()
-        focusDuckJob = scope.launch {
-            for (level in AudioFocusPolicy.duckGlide(focusDuckLevel, gain)) {
-                focusDuckLevel = level
-                // An offloaded track lets the playback thread sleep for seconds: a message wakes it to read the level.
-                player.createMessage { _, _ -> }.send()
-                delay(AudioFocusPolicy.DUCK_STEP_MS)
-            }
+        focusDuckJob = scope.launch { glideFocusDuck(gain) }
+    }
+
+    private suspend fun glideFocusDuck(target: Float) {
+        for (level in AudioFocusPolicy.duckGlide(focusDuckLevel, target)) {
+            focusDuckLevel = level
+            // An offloaded track lets the playback thread sleep for seconds: a message wakes it to read the level.
+            player.createMessage { _, _ -> }.send()
+            delay(AudioFocusPolicy.DUCK_STEP_MS)
         }
+    }
+
+    /**
+     * Row 2240: setWillPauseWhenDucked also turns off Android's own fade-out on a permanent loss (another player starts),
+     * so Aura fades before it pauses. A focus change meanwhile cancels it ([setFocusDuck]).
+     */
+    private fun fadeOutThenPauseForFocus() {
+        focusDuckJob?.cancel()
+        focusLossFading = true
+        focusDuckJob = scope.launch {
+            glideFocusDuck(0f)
+            focusLossFading = false
+            if (player.playWhenReady) pauseForFocus() // unless the user paused it meanwhile
+            delay(AudioFocusPolicy.DUCK_DOWN_MS) // the pause reaches the sink first: the level never comes back audibly
+            focusDuckLevel = 1f
+        }
+    }
+
+    private fun pauseForFocus() {
+        expectingOwnFocusPause = true
+        player.pause()
     }
 
     private fun handleAudioFocusChange(focusChange: Int) {
@@ -5146,8 +5173,7 @@ class MusicService :
         setFocusDuck(AudioFocusPolicy.duckGain(focusChange, focusDuckGain)) // rows 1509, 1516
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
-            expectingOwnFocusPause = true
-            player.pause()
+            if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()
         }
         // Row 2240: a duck never touched the player's volume, so its end does not either (a fade in course owns it).
         if (!wasDucked) decision.volume?.let { player.volume = it * sleepFadeGain }
@@ -5180,6 +5206,7 @@ class MusicService :
 
     private fun requestAudioFocus(): Boolean {
         if (hasAudioFocus) return true
+        if (focusLossFading) return false // row 2240: never take it back from the app that is starting
 
         audioFocusRequest?.let { request ->
             val result = audioManager.requestAudioFocus(request)
