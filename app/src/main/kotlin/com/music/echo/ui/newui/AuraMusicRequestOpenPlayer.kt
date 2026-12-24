@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.LocalGlassEffectConfig
@@ -77,6 +78,7 @@ internal fun AuraMusicRequestOpenPlayerPill(
             style = AuraType.Chip.copy(fontWeight = FontWeight.SemiBold),
             color = AuraPalette.OnGround,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
