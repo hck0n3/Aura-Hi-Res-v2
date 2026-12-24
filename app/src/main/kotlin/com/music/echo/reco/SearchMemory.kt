@@ -6,6 +6,7 @@ import com.music.innertube.models.Artist as YtArtist
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
+import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.SearchSummaryPage
 import com.music.innertube.utils.YouTubeUrlParser
@@ -184,15 +185,20 @@ object SearchMemory {
     }
 
     /** What a suggestion for [e] says, and searches: an opened song or album with its artist, a title alone finds thousands. */
-    private fun phrase(e: Entry): String =
-        listOfNotNull(e.text, e.opened?.let { artistsOf(it).firstOrNull()?.first }).joinToString(" ")
+    private fun phrase(e: Entry): String = e.opened?.let(::phrase) ?: e.text
+
+    internal fun phrase(item: YTItem): String {
+        val title = LiveSearchRules.clean(item.title)
+        val artist = if (item is ArtistItem) null else artistsOf(item).firstOrNull()?.first
+        return if (artist == null || names(LiveSearchRules.key(title), LiveSearchRules.key(artist))) title else "$title $artist"
+    }
 
     /** Pure: [query], used once at most, is a slip of the finger away from something else he uses («bad buny» of «bad bunny»). */
     internal fun typo(query: Entry, entries: List<Entry>, now: Long): Boolean {
         if (query.scoreAt(now) > QUERY_MIN || query.key.length < 4) return false
         val allowed = if (query.key.length >= 8) 2 else 1
         return entries.any { other ->
-            other.key != query.key && (!other.isQuery || other.scoreAt(now) > query.scoreAt(now)) &&
+            other.key != query.key && (!other.isQuery || other.scoreAt(now) > QUERY_MIN) &&
                 distance(query.key, other.key, allowed) <= allowed
         }
     }
@@ -233,8 +239,13 @@ object SearchMemory {
     }
 
     /** [predictions] first, then YouTube's own [remote] suggestions, those that name an artist he goes back to before the rest. */
-    fun suggestions(query: String, remote: List<String>, learned: Learned): List<String> {
-        val own = predictions(query, learned).map { it.text }
+    fun suggestions(
+        query: String,
+        remote: List<String>,
+        learned: Learned,
+        predicted: List<Entry> = predictions(query, learned),
+    ): List<String> {
+        val own = predicted.map { it.text }
         val ownKeys = own.mapTo(HashSet()) { LiveSearchRules.key(it) }
         val habits = learned.habitArtists.map { it.key }
         val (his, rest) = remote.filter { LiveSearchRules.key(it) !in ownKeys }
@@ -265,6 +276,8 @@ object SearchMemory {
         }.sortedWith(ranked(q, learned.now)).firstOrNull() ?: return groups
         val bestId = item(best)?.id
         val all = groups.orEmpty().flatten()
+        // A song, album or list he opened never takes the place of the artist whose name is exactly what was typed.
+        if (best.opened != null && all.any { it is ArtistItem && LiveSearchRules.key(it.title) == q }) return groups
         if (best.key != q) {
             if (all.firstOrNull()?.let { LiveSearchRules.key(it.title) } == q) return groups
             if (all.any { it is ArtistItem && LiveSearchRules.key(it.title) == q }) return groups
@@ -363,7 +376,7 @@ object SearchMemory {
     )
 
     /**
-     * Pure: [old] (the same result, opened before) after one more opening at [now]. Kept without tokens or endpoints; null for what
+     * Pure: [old] (the same result, opened before) after one more opening at [now]. Kept without tokens (a list plays by its id); null for what
      * is not kept (an artist has their own entry, a list of shorts is not music).
      */
     fun usedItem(old: Entry?, item: YTItem, now: Long): Entry? {
@@ -373,7 +386,7 @@ object SearchMemory {
                 musicVideoType = item.musicVideoType, thumbnail = item.thumbnail, explicit = item.explicit,
             )
             is AlbumItem -> item.copy(description = null)
-            is PlaylistItem -> PlaylistItem(item.id, item.title, item.author, item.songCountText, item.thumbnail, null, null, null)
+            is PlaylistItem -> PlaylistItem(item.id, item.title, item.author, item.songCountText, item.thumbnail, WatchEndpoint(playlistId = item.id), null, null)
             is ArtistItem -> return null
         }
         val key = LiveSearchRules.key(item.title)
@@ -525,10 +538,16 @@ object SearchMemory {
         }.getOrDefault(Learned.EMPTY)
     }
 
+    /** [learned] without what is hidden, for the search while typing: read on every keystroke, all of it off the main thread. */
+    suspend fun learned(context: Context, disliked: DislikeStore.Disliked, dislikedNames: Set<String>, hideVideos: Boolean): Learned =
+        withContext(Dispatchers.IO) {
+            learned(context).without(disliked, dislikedNames).let { if (hideVideos) it.withoutVideos() else it }
+        }
+
     /** [learned] without the artists in «No recomendar», for an answer asked once (the results page). */
     suspend fun learned(context: Context, database: MusicDatabase, dislikes: DislikeStore): Learned = runCatching {
         val disliked = dislikes.disliked.first()
-        learned(context).without(disliked, if (disliked.artists.isEmpty()) emptySet() else dislikedArtistNames(database, disliked))
+        learned(context, disliked, if (disliked.artists.isEmpty()) emptySet() else dislikedArtistNames(database, disliked), hideVideos = false)
     }.getOrElse { if (it is CancellationException) throw it else Learned.EMPTY }
 
     /** Once: the searches the visible history already has, so the memory does not start empty. */

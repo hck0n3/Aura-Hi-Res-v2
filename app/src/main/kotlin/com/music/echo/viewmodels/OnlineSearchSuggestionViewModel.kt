@@ -96,7 +96,7 @@ constructor(
 
                         // Row 2040: what he searches and opens, even with the visible history deleted. A link is no search.
                         val learned = if (parsedUrl != null) SearchMemory.Learned.EMPTY else {
-                            hiddenArtists.value.let { (d, names) -> SearchMemory.learned(context).without(d, names) }
+                            hiddenArtists.value.let { (d, names) -> SearchMemory.learned(context, d, names, hideVideos = hideVideoSongs) }
                         }
                         val learnedArt = SearchMemory.art(query, learned)
 

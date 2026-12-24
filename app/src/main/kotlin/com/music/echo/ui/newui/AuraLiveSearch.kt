@@ -440,6 +440,7 @@ fun AuraLiveSearchResults(
                                             {
                                                 ActionLog.tap(ActionId.SEARCH_LIVE_TOP_PLAY)
                                                 keyboardController?.hide()
+                                                learn(top)
                                                 playerConnection.playQueue(YouTubeQueue(endpoint))
                                             }
                                         }

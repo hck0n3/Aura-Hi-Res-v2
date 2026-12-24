@@ -73,6 +73,8 @@ class SearchMemoryTest {
             SearchMemory.predictions("bad", learned(searched("bad buny", 1), searched("bad bunny", 2))).map { it.text })
         assertEquals("searched twice it is no slip", 2,
             SearchMemory.predictions("bad", learned(searched("bad buny", 2), opened("Bad Bunny", "UCb", 1))).size)
+        assertEquals("two searches that look alike, once each, are two searches", listOf("salsa 90s", "salsa 80s"),
+            SearchMemory.predictions("sal", learned(searched("salsa 80s", 1, at = now - 5 * day), searched("salsa 90s", 1))).map { it.text })
         assertTrue("once, long ago, it is gone", SearchMemory.predictions("mus", learned(searched("musica para orar", 1, at = now - 100 * day))).isEmpty())
     }
 
@@ -90,6 +92,11 @@ class SearchMemoryTest {
         val exact = listOf<List<YTItem>>(listOf(song("x", "Ven", "Y", "UCy")))
         assertEquals("an exact answer keeps the top", exact, SearchMemory.promote("ven", exact, l))
         assertEquals("the suggestion says whose it is", listOf("Ven Ante Su Trono Barak"), SearchMemory.predictions("v", l).map { it.text })
+        val titled = openedItem(song("ven00000002", "Barak - Ven (Video Oficial)", "Barak", "UCk"))
+        assertEquals("nor twice", listOf("Barak - Ven (Video Oficial)"), SearchMemory.predictions("bar", learned(titled)).map { it.text })
+        val queen = listOf<List<YTItem>>(listOf(artist("UCq", "Queen")))
+        assertEquals("a song called like an artist does not replace the artist", queen,
+            SearchMemory.promote("queen", queen, learned(openedItem(song("q", "Queen", "Z", "UCz"), 5))))
         assertTrue("faded", SearchMemory.promote("ven", null, learned(openedItem(ven, at = now - 100 * day))) == null)
     }
 
@@ -123,6 +130,7 @@ class SearchMemoryTest {
         assertEquals(listOf("Venid", "Ventanas"), left(DislikeStore.Disliked(artists = setOf("UCk"))))
         assertEquals(listOf("Ven", "Ventanas"), left(DislikeStore.Disliked(albums = setOf("MPREb"))))
         assertEquals(listOf("Ven", "Venid"), left(DislikeStore.Disliked(playlists = setOf("PL1"))))
+        assertEquals("the list still plays from its card", "PL1", (list.opened as PlaylistItem).playEndpoint?.playlistId)
         val video = openedItem(full.copy(musicVideoType = "MUSIC_VIDEO_TYPE_OMV"))
         assertTrue("«Ocultar vídeos»", learned(video).withoutVideos().entries.isEmpty())
         assertEquals(l, l.withoutVideos())
@@ -137,6 +145,10 @@ class SearchMemoryTest {
             suggestions = LiveSuggestions("bad", listOf("badflower"), emptyList()),
         )
         assertEquals(listOf("Bad Omens"), LiveSearchRules.view(state, hideVideos = false).chips)
+        val album = AlbumItem(browseId = "MP", playlistId = "p", title = "Un Verano Sin Ti", artists = listOf(Artist("Bad Bunny", "UCb")), thumbnail = "")
+        val top = LiveSearchRules.view(LiveSearchState(text = "un ver", key = "un ver", learned = learned(openedItem(album))), hideVideos = false)
+        assertEquals("MP", top.sections.top?.id)
+        assertTrue("the one on top is not repeated", top.chips.isEmpty())
     }
 
     @Test
@@ -362,7 +374,9 @@ class SearchMemoryTest {
         assertEquals(2, Regex("if \\(item\\.id == playingId\\) return").findAll(memory).count())
         // Row 2220: the result itself is learned, from YouTube and from the library, before its artist.
         assertEquals(2, Regex("openedItem\\(context, i").findAll(memory.substringAfter("fun opened(").substringBefore("fun openedArtist(")).count())
-        assertTrue(main("viewmodels/LiveSearchViewModel.kt").contains("it.withoutVideos()"))
+        for (vm in listOf("LiveSearchViewModel", "OnlineSearchSuggestionViewModel")) {
+            assertTrue("$vm leaves out hidden videos", main("viewmodels/$vm.kt").contains("names, hideVideos = "))
+        }
         assertFalse("never logged", memory.contains("Timber") || memory.contains("AppLogger"))
     }
 
