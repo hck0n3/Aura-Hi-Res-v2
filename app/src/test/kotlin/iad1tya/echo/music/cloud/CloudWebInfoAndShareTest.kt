@@ -178,8 +178,8 @@ class CloudWebInfoAndShareTest {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
         val reads = indexer.substringAfter("readOne(record, serves.getValue(record.remote)").substringBefore("// Step 2b")
         assertTrue("each batch, on Wi-Fi, within the run's budget", reads.contains("if (!metered && !webStopped && webBudget > 0 && !isMetered()) {"))
-        assertTrue("this batch first, then earlier runs' songs",
-            reads.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }\n                        .sortedBy { if (it.id in fresh) 0 else 1 }"))
+        assertTrue("the songs played first, then this batch, then earlier runs' songs",
+            reads.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }\n                        .sortedBy { if (it.id in played) 0 else if (it.id in fresh) 1 else 2 }"))
         assertTrue("one batch's worth at a time, Deezer only (YouTube Music is paced: step 2b)", reads.contains("minOf(webBudget, CloudIndexPolicy.TAG_BATCH), ytmLimit = 0,"))
         assertTrue("counted against the budget", reads.contains("webBudget -= asked.asked"))
         assertTrue("a refusal or no answer stops it for the run", reads.contains("webStopped = asked.stopped"))

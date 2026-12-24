@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LocalArtistNameExceptionsKey
 import iad1tya.echo.music.constants.LocalArtistSeparatorsKey
+import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.AlbumArtistMap
 import iad1tya.echo.music.db.entities.AlbumEntity
@@ -81,11 +82,15 @@ class CloudLibraryIndexer @Inject constructor(
     private val database: MusicDatabase,
     @ApplicationScope private val appScope: CoroutineScope,
 ) {
-    /** Songs played while an index runs: it reads them first, in its next batch ([run]). */
-    private val playedFirst = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /**
+     * Songs played still to be looked at ([lookNow]): one at a time, between indexes; an index running reads them first, in
+     * its next batch ([run]), and they are looked at once it ends.
+     */
+    private val played = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /** The last song looked at: a seek opens it again. */
     @Volatile
-    private var lastPlayed: String? = null
+    private var lastLooked: String? = null
 
     /**
      * Owner 2026-12-24 («desde que le dé reproducir tiene que leer la portada de lo que tenga si no la ha cargado; y si no
@@ -94,31 +99,47 @@ class CloudLibraryIndexer @Inject constructor(
      * only, like every lookup). Once per song played (a seek opens it again).
      */
     private fun onPlayed(songId: String) {
-        if (songId == lastPlayed) return
-        lastPlayed = songId
-        if (!mutex.tryLock()) {
-            playedFirst += songId
-            return
-        }
+        if (songId == lastLooked) return
+        played += songId
+        lookPlayed()
+    }
+
+    /** Looks at the songs played, if no index (nor another look) holds the lock; whoever holds it calls this when done. */
+    private fun lookPlayed() {
+        if (played.isEmpty() || !mutex.tryLock()) return
         appScope.launch(Dispatchers.IO) {
             try {
-                lookNow(songId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Timber.tag(TAG).w("cloud: cover on play not found (%s)", CloudLogLabel.of(e))
+                var next = played.firstOrNull()
+                while (next != null) {
+                    val songId: String = next
+                    played.remove(songId)
+                    try {
+                        if (lookNow(songId)) lastLooked = songId
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Timber.tag(TAG).w("cloud: cover on play not found (%s)", CloudLogLabel.of(e))
+                    }
+                    next = played.firstOrNull()
+                }
             } finally {
                 mutex.unlock()
             }
+            // Played while the lock was let go.
+            lookPlayed()
         }
     }
 
-    private suspend fun lookNow(songId: String) {
+    /** False: not looked at now (offline, no network), so played again it is tried again. */
+    private suspend fun lookNow(songId: String): Boolean {
+        if (context.dataStore.data.first()[OfflineModeKey] == true || !context.isInternetConnected()) return false
         val before = CloudLibraryStore.read(context).files
-        val record = before.firstOrNull { it.id == songId } ?: return
+        val record = before.firstOrNull { it.id == songId } ?: return true
         var now = record
         if (CloudIndexPolicy.needsTagRead(record, record.size, record.modTimeMs) || CloudIndexPolicy.needsArtLook(record)) {
             now = RcloneDaemon.use(context) { client ->
+                // The player first: its own open goes ahead of this listing and read.
+                CloudStreams.awaitPlayerOpened()
                 val serve = CloudStreams.ensureServe(client, record.remote)
                 // Its folder's cover: that one folder listed (the index lists them all only when it runs).
                 val folderArt = runCatching {
@@ -128,8 +149,6 @@ class CloudLibraryIndexer @Inject constructor(
                         maxDepth = 0,
                     ).folderArt
                 }.getOrDefault(emptyMap())
-                // The player first: its own open goes ahead of this read.
-                CloudStreams.awaitPlayerOpened()
                 readOne(record, serve, folderArt, java.util.concurrent.ConcurrentHashMap())
             } ?: record
         }
@@ -139,10 +158,11 @@ class CloudLibraryIndexer @Inject constructor(
             lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
                 .updated.firstOrNull()?.let { now = it }
         }
-        if (now == record) return
+        if (now == record) return true
         val found = now
         val after = CloudLibraryStore.update(context) { state -> state.copy(files = state.files.map { if (it.id == songId) found else it }) }
         apply(listOf(found), after.files, before, settled = emptySet(), mayDelete = false)
+        return true
     }
 
     enum class Trigger { USER, FOLDERS_CHOSEN, APP_START }
@@ -226,6 +246,8 @@ class CloudLibraryIndexer @Inject constructor(
             return mutex.withLock { indexLocked(trigger) }
         } finally {
             _wanted.update { it - 1 }
+            // The songs played during it that it did not finish (the internet's covers, those past its batches).
+            lookPlayed()
         }
     }
 
@@ -240,7 +262,6 @@ class CloudLibraryIndexer @Inject constructor(
             // Stopped for mobile data: not done, so the next opening on Wi-Fi goes on with it (the mark stays).
             // Its resumes are for runs the app did not live through: one that ended on mobile data starts them again.
             return withContext(Dispatchers.IO) { runRestarting(trigger) }.also {
-                playedFirst.clear()
                 if (stoppedForData) CloudIndexKeepAlive.resumed(context, 0) else CloudIndexKeepAlive.clear(context)
             }
         } catch (e: CancellationException) {
@@ -418,18 +439,16 @@ class CloudLibraryIndexer @Inject constructor(
             val readEarly = HashSet<String>()
             for ((batchIndex, planned) in toRead.chunked(CloudIndexPolicy.TAG_BATCH).withIndex()) {
                 ctx.ensureActive()
-                val played = playedFirst.toList().also { playedFirst.removeAll(it.toSet()) }.toSet()
+                // Of this run's reads only (its cap, its Wi-Fi rule): the rest of them is looked at once it ends.
+                val playedNow = played.toSet()
                 val due = planned.filter { it.id !in readEarly }
-                val first = seenAll.filter { r ->
-                    r.id in played && r.id !in readEarly && due.none { it.id == r.id } &&
-                        (CloudIndexPolicy.needsTagRead(r, r.size, r.modTimeMs) || CloudIndexPolicy.needsArtLook(r))
-                }
+                val first = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).filter { it.id in playedNow && it.id !in readEarly }
                 first.mapTo(readEarly) { it.id }
                 val batch = first + due
                 // Rows 891/1986 (HALLAZGO-037): a run nobody asked for now reads on Wi-Fi only, also when the phone moves
                 // to mobile data mid-run; what is left waits for the next one.
                 if (trigger == Trigger.APP_START && isMetered()) {
-                    pending += toRead.size - batchIndex * CloudIndexPolicy.TAG_BATCH
+                    pending += toRead.drop(batchIndex * CloudIndexPolicy.TAG_BATCH).count { it.id !in readEarly || it.id in first.map(CloudFileRecord::id) }
                     stoppedForData = true
                     break
                 }
@@ -473,7 +492,7 @@ class CloudLibraryIndexer @Inject constructor(
                     // An album folder with files still to read waits for them: its lookup is made once, with all of them.
                     val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).mapTo(HashSet()) { it.remote to it.folder }
                     val wanting = seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }
-                        .sortedBy { if (it.id in fresh) 0 else 1 }
+                        .sortedBy { if (it.id in played) 0 else if (it.id in fresh) 1 else 2 }
                     // Deezer only here (fast): YouTube Music, paced (row 1702), is asked in step 2b, with tag reading done.
                     val asked = lookOnline(wanting, known, minOf(webBudget, CloudIndexPolicy.TAG_BATCH), ytmLimit = 0, stillUnmetered = { !isMetered() }) { done, total ->
                         _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
@@ -491,12 +510,15 @@ class CloudLibraryIndexer @Inject constructor(
                 val last = (batchIndex + 1) * CloudIndexPolicy.TAG_BATCH >= toRead.size
                 if (unwritten.isNotEmpty() && (last || now - lastWriteAt >= STORE_EVERY_MS)) {
                     lastWriteAt = now
+                    // Something new saved (not a read that found what was known): see [madeProgress].
+                    val base = unwrittenBase.associateBy(CloudFileRecord::id)
+                    val changed = unwritten.values.any { it != base[it.id] }
                     apply(unwritten.values.toList(), records, unwrittenBase, settled = emptySet(), mayDelete = false)
                     unwritten.clear()
                     unwrittenBase = records
                     val snapshot = records
                     CloudLibraryStore.update(context) { it.copy(files = snapshot) }
-                    madeProgress()
+                    if (changed) madeProgress()
                 }
                 _progress.value = Progress(Step.READING, songs = seenAll.size, read = readBefore + readNow.get(), toRead = readTotal)
             }

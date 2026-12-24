@@ -137,7 +137,7 @@ class CloudBackgroundSyncTest {
         // sus portadas, para que no tenga que iniciar cada vez».
         val indexer = main("cloud/CloudLibraryIndexer.kt")
         assertTrue(indexer.contains("if ((CloudIndexKeepAlive.resumes(context) ?: 0) > 0) CloudIndexKeepAlive.resumed(context, 0)"))
-        assertEquals("after the songs' batch write and the covers' write", 2, indexer.split("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                    madeProgress()").size +
-            indexer.split("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                madeProgress()").size - 2)
+        assertTrue("after a batch write that saved something new", indexer.contains("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                    if (changed) madeProgress()"))
+        assertTrue("after the covers' write", indexer.contains("CloudLibraryStore.update(context) { it.copy(files = snapshot) }\n                madeProgress()"))
     }
 }

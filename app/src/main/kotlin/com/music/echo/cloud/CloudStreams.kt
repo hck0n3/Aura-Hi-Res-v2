@@ -125,7 +125,9 @@ object CloudStreams {
 
     /** Starts the daemon and the serve if needed (blocking up to the daemon's start). Off the main thread. */
     suspend fun target(context: Context, songId: String): Target {
-        val record = CloudLibraryStore.current(context).files.firstOrNull { it.id == songId } ?: return Target.NotIndexed
+        // A song new to the index may be in the library before the index file being written: then it waits for that write.
+        val record = CloudLibraryStore.current(context).files.firstOrNull { it.id == songId }
+            ?: CloudLibraryStore.read(context).files.firstOrNull { it.id == songId } ?: return Target.NotIndexed
         return try {
             RcloneDaemon.use(context) { client -> Target.Ready(url(ensureServe(client, record.remote), record.path)) }
         } catch (e: CancellationException) {
@@ -147,7 +149,17 @@ object CloudStreams {
         val remotes = CloudLibraryStore.current(context).files.mapTo(LinkedHashSet()) { it.remote }
         if (remotes.isEmpty()) return
         try {
-            RcloneDaemon.use(context) { client -> remotes.forEach { ensureServe(client, it) } }
+            // A cloud that does not answer (disconnected) does not keep the others cold.
+            RcloneDaemon.use(context) { client ->
+                for (remote in remotes) {
+                    try {
+                        ensureServe(client, remote)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
