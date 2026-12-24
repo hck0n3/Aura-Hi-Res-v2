@@ -2,7 +2,9 @@ package iad1tya.echo.music.reco
 
 import android.content.Context
 import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.Artist as YtArtist
 import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.SearchSummaryPage
@@ -17,6 +19,7 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.dislike.DislikeMatch
 import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.releaseradar.dislikedArtistNames
+import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.getNonBlocking
 import iad1tya.echo.music.viewmodels.LiveSearchRules
@@ -28,10 +31,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /**
  * Row 2040 (owner 2026-12-22: «Que la búsqueda aprenda de mis búsquedas recientes en base al historial ya sea que lo borré yo o no…
- * yo suelo recurrir bastantes veces a los mismos artistas»): what the user searches and which artists he opens from the search.
+ * yo suelo recurrir bastantes veces a los mismos artistas»): what the user searches and what he opens from the search.
+ *
+ * Row 2220 (owner 2026-12-24: «Siento que la búsqueda no está [a]prendiendo de lo que busco»): one use is enough to be seen. Results
+ * show while typing, so he hardly ever presses Enter: what he opens (song, album, playlist, and its artist) is what he searched for.
  *
  * Kept apart from the visible history (`search_history`): deleting one row or all of it leaves this as it is. «Olvidar lo aprendido»
  * in Ajustes ▸ Privacidad clears it, «Pausar historial de búsquedas» stops it learning, and the guest keeps their own. It lives on
@@ -46,10 +53,13 @@ object SearchMemory {
     /** The house's half-life for what the user does ([SongChainMemory.HALF_LIFE_MS]). */
     const val HALF_LIFE_MS = SongChainMemory.HALF_LIFE_MS
 
-    /** Not measured: an artist opened twice lately is one the user goes back to; only those move the results. */
+    /** Not measured: an artist opened twice lately is one the user goes back to; only those move the other results of the artist. */
     const val HABIT = 1.5
 
-    /** A query needs more than one use: one with a typo, searched once, never comes back as a suggestion. */
+    /** Used once in the last [HALF_LIFE_MS]: enough to suggest a search and to put what he opened on top. */
+    const val ONCE = 0.5
+
+    /** Up to one use, a query that is nearly something else he uses is taken as a typo of it ([typo]). */
     const val QUERY_MIN = 1.0
 
     /** Below this an artist is no longer suggested (opened once, some six months ago). */
@@ -67,13 +77,17 @@ object SearchMemory {
     const val MAX_SEEDS = 200
     const val PREDICTION_LIMIT = 3
     private const val MAX_TEXT = 120
+    private const val VIDEO_ID_LENGTH = 11
 
     private const val QUERY = "q:"
     private const val ARTIST = "a:"
+    private const val ITEM = "i:"
     private const val SEEDED = "seeded"
     private const val FIELD = '\u001F'
 
-    /** One remembered query or artist. [score] is its value at [lastMs]. */
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** One remembered query, artist or opened result ([opened]). [score] is its value at [lastMs]. */
     data class Entry(
         val artist: Boolean,
         val key: String,
@@ -82,7 +96,11 @@ object SearchMemory {
         val thumbnail: String?,
         val score: Double,
         val lastMs: Long,
+        /** The song, album or playlist, for an entry that is one: [key] and [text] are then its title. */
+        val opened: YTItem? = null,
     ) {
+        internal val isQuery: Boolean get() = !artist && opened == null
+
         fun scoreAt(now: Long): Double = score * 0.5.pow((now - lastMs).coerceAtLeast(0L).toDouble() / HALF_LIFE_MS)
     }
 
@@ -99,15 +117,32 @@ object SearchMemory {
             return if (id != null) id in habitIds || key in habitKeysWithoutId else key in habitKeys
         }
 
-        /** Without the artists in «No recomendar», nor the queries that are their names. */
+        /** What he opened, by id: its score now. */
+        private val openedScores = entries.filter { it.opened != null }.associate { it.opened!!.id to it.scoreAt(now) }
+
+        internal fun openedScore(id: String): Double? = openedScores[id]?.takeIf { it >= ONCE }
+
+        /** Without the videos, for «Ocultar vídeos». */
+        fun withoutVideos(): Learned = copy(entries = entries.filterNot { (it.opened as? SongItem)?.isVideoSong == true })
+
+        /** Without what is in «No recomendar» or «No me gusta», nor the queries that name one of those artists. */
         fun without(disliked: DislikeStore.Disliked, dislikedNames: Set<String>): Learned {
-            if (disliked.artists.isEmpty()) return this
+            if (disliked.isEmpty) return this
             // The library does not know every hidden artist: the names this memory has for their channels count too.
             val nameKeys = dislikedNames.mapTo(HashSet()) { LiveSearchRules.key(it) }
             entries.filter { it.artist && it.id in disliked.artists }.mapTo(nameKeys) { it.key }
             return copy(
                 entries = entries.filterNot { e ->
-                    if (e.artist) {
+                    val item = e.opened
+                    if (item != null) {
+                        DislikeMatch.byDislikedArtist(disliked, item, dislikedNames) || when (item) {
+                            is SongItem -> disliked.songDisliked(item.id, item.title, item.artists.firstOrNull()?.name) ||
+                                item.album?.id?.let { it in disliked.albums } == true
+                            is AlbumItem -> item.id in disliked.albums
+                            is PlaylistItem -> item.id in disliked.playlists
+                            is ArtistItem -> false
+                        }
+                    } else if (e.artist) {
                         DislikeMatch.artistBlocked(disliked.artists, dislikedNames, e.id, e.text)
                     } else {
                         nameKeys.any { it.isNotEmpty() && names(e.key, it) }
@@ -133,17 +168,64 @@ object SearchMemory {
     private fun ranked(query: String, now: Long) =
         compareByDescending<Entry> { it.key.startsWith(query) }.thenByDescending { it.scoreAt(now) }.thenByDescending { it.lastMs }
 
-    /** What the user is probably typing, the most used first: artists he opens and searches he repeats. */
+    /**
+     * What he opened is what is being typed: its title [completes] it, or two words or more name it with its artist («barak ven»),
+     * one of them only in the title (the artist's name alone is the artist).
+     */
+    private fun completesOpened(e: Entry, query: String): Boolean {
+        if (completes(e.key, query)) return true
+        val item = e.opened ?: return false
+        val words = query.split(' ')
+        if (words.size < 2) return false
+        val title = e.key.split(' ')
+        val names = artistsOf(item).flatMap { LiveSearchRules.key(it.first).split(' ') }
+        return words.all { w -> (title + names).any { it.startsWith(w) } } &&
+            words.any { w -> title.any { it.startsWith(w) } && names.none { it.startsWith(w) } }
+    }
+
+    /** What a suggestion for [e] says, and searches: an opened song or album with its artist, a title alone finds thousands. */
+    private fun phrase(e: Entry): String =
+        listOfNotNull(e.text, e.opened?.let { artistsOf(it).firstOrNull()?.first }).joinToString(" ")
+
+    /** Pure: [query], used once at most, is a slip of the finger away from something else he uses («bad buny» of «bad bunny»). */
+    internal fun typo(query: Entry, entries: List<Entry>, now: Long): Boolean {
+        if (query.scoreAt(now) > QUERY_MIN || query.key.length < 4) return false
+        val allowed = if (query.key.length >= 8) 2 else 1
+        return entries.any { other ->
+            other.key != query.key && (!other.isQuery || other.scoreAt(now) > query.scoreAt(now)) &&
+                distance(query.key, other.key, allowed) <= allowed
+        }
+    }
+
+    /** Letters to change, add or drop from [a] to [b]; over [max] when it is more than [max]. */
+    private fun distance(a: String, b: String, max: Int): Int {
+        if (kotlin.math.abs(a.length - b.length) > max) return max + 1
+        var previous = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val row = IntArray(b.length + 1)
+            row[0] = i
+            for (j in 1..b.length) {
+                row[j] = minOf(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            previous = row
+        }
+        return previous[b.length]
+    }
+
+    /** What the user is probably typing, the most used first: artists and results he opens, and his searches. */
     fun predictions(query: String, learned: Learned, limit: Int = PREDICTION_LIMIT): List<Entry> {
         val q = LiveSearchRules.key(query)
         if (q.isEmpty()) return emptyList()
         return learned.entries.asSequence()
-            .filter { completes(it.key, q) && it.key != q }
-            .filter { if (it.artist) it.scoreAt(learned.now) >= ARTIST_MIN else it.scoreAt(learned.now) > QUERY_MIN }
+            .filter { completesOpened(it, q) }
+            .filter { it.scoreAt(learned.now) >= if (it.artist) ARTIST_MIN else ONCE }
+            .filterNot { it.isQuery && typo(it, learned.entries, learned.now) }
+            .map { if (it.opened == null) it else it.copy(text = phrase(it), key = LiveSearchRules.key(phrase(it))) }
+            .filter { it.key != q }
             .groupBy { it.key }
-            // Searched and opened under one name: one suggestion, the artist's (it has the photo), with both scores.
+            // Searched and opened under one name: one suggestion, the one with a photo, with both scores.
             .map { (_, same) ->
-                (same.filter { it.artist }.maxByOrNull { it.scoreAt(learned.now) } ?: same.first())
+                (same.filterNot { it.isQuery }.maxByOrNull { it.scoreAt(learned.now) } ?: same.first())
                     .copy(score = same.sumOf { it.scoreAt(learned.now) }, lastMs = learned.now)
             }
             .sortedWith(ranked(q, learned.now))
@@ -160,72 +242,87 @@ object SearchMemory {
         return own + his + rest
     }
 
-    /** The photo of a predicted artist, by the suggestion's text, when one is known. */
+    /** The photo of a predicted artist or result, by the suggestion's text, when one is known. */
     fun art(query: String, learned: Learned): Map<String, YTItem> =
-        predictions(query, learned).mapNotNull { e -> item(e)?.takeIf { it.thumbnail != null }?.let { e.text to it } }.toMap()
+        predictions(query, learned).mapNotNull { e -> item(e)?.takeIf { !it.thumbnail.isNullOrBlank() }?.let { e.text to it } }.toMap()
 
-    private fun item(e: Entry): ArtistItem? =
+    private fun item(e: Entry): YTItem? = e.opened ?:
         if (!e.artist || e.id == null) null
         else ArtistItem(id = e.id, title = e.text, thumbnail = e.thumbnail, shuffleEndpoint = null, radioEndpoint = null)
 
     /**
-     * The results while typing, with the artist he goes back to on top when what is typed is the start of the name. YouTube's own
-     * card is used when the answer has it. An answer that is exactly what was typed keeps the top.
+     * The results while typing, with the artist, song, album or playlist he opened before on top when what is typed is the start of
+     * its name; inside the name it has to be one he goes back to ([HABIT]). YouTube's own card is used when the answer has it. An
+     * answer that is exactly what was typed keeps the top.
      */
     fun promote(query: String, groups: List<List<YTItem>>?, learned: Learned): List<List<YTItem>>? {
         val q = LiveSearchRules.key(query)
         if (!LiveSearchRules.isSearchable(query)) return groups
-        val best = learned.habitArtists.filter { it.id != null && completes(it.key, q) }
-            .sortedWith(ranked(q, learned.now)).firstOrNull() ?: return groups
+        val best = learned.entries.filter { e ->
+            val score = e.scoreAt(learned.now)
+            item(e) != null && completesOpened(e, q) &&
+                score >= if (completes(e.key, q) && !e.key.startsWith(q)) HABIT else ONCE
+        }.sortedWith(ranked(q, learned.now)).firstOrNull() ?: return groups
+        val bestId = item(best)?.id
         val all = groups.orEmpty().flatten()
         if (best.key != q) {
             if (all.firstOrNull()?.let { LiveSearchRules.key(it.title) } == q) return groups
             if (all.any { it is ArtistItem && LiveSearchRules.key(it.title) == q }) return groups
         }
-        if (all.firstOrNull()?.id == best.id) return groups
-        val top = all.firstOrNull { it.id == best.id } ?: item(best) ?: return groups
+        if (all.firstOrNull()?.id == bestId) return groups
+        val top = all.firstOrNull { it.id == bestId } ?: item(best) ?: return groups
         return listOf(listOf(top)) + groups.orEmpty().map { group -> group.filter { it.id != top.id } }
     }
 
     /**
-     * One list of results: what is by an artist he goes back to first, each side in YouTube's order. Nothing moves when the query
-     * already names an artist, and only results that contain every typed word are moved. A result titled exactly as typed that
-     * YouTube put before his stays ahead of them, except of one of his titled the same.
+     * One list of results: what he opened before first, the most used ahead, then what is by an artist he goes back to, each side in
+     * YouTube's order. His artists move nothing when the query already names an artist, and only results that contain every typed
+     * word are moved. A result titled exactly as typed that YouTube put before his stays ahead of them, except of one of his titled
+     * the same.
      */
-    fun <T : YTItem> lift(query: String, items: List<T>, learned: Learned): List<T> {
-        if (learned.habitArtists.isEmpty() || items.size < 2) return items
-        val q = LiveSearchRules.key(query)
-        if (q.isEmpty() || namesAnArtist(q, items, learned)) return items
+    fun <T : YTItem> lift(query: String, items: List<T>, learned: Learned): List<T> =
+        LiveSearchRules.key(query).let { q -> ordered(q, items, learned, byArtist = !namesAnArtist(q, items, learned)) }
+
+    private fun <T : YTItem> ordered(q: String, items: List<T>, learned: Learned, byArtist: Boolean): List<T> {
+        if (q.isEmpty() || items.size < 2 || learned.entries.isEmpty()) return items
         val words = q.split(' ')
-        val (his, rest) = items.partition { item ->
-            byHabit(item, learned) && LiveSearchRules.key((listOf(item.title) + artistsOf(item).map { it.first }).joinToString(" "))
-                .split(' ').let { have -> words.all { w -> have.any { it.startsWith(w) } } }
-        }
-        if (his.isEmpty()) return items
-        fun exact(item: T) = LiveSearchRules.key(item.title) == q
-        // Only the exact ones YouTube already had before the first of his: one further down stays where it was.
-        val leading = items.takeWhile { it !== his.first() }.filter(::exact)
-        return his.filter(::exact) + leading + his.filterNot(::exact) + rest.filter { item -> leading.none { it === item } }
+        fun matches(item: T) = LiveSearchRules.key((listOf(item.title) + artistsOf(item).map { it.first }).joinToString(" "))
+            .split(' ').let { have -> words.all { w -> have.any { it.startsWith(w) } } }
+        val byHisArtists = if (byArtist && learned.habitArtists.isNotEmpty()) front(q, items, items.filter { byHabit(it, learned) && matches(it) }) else items
+        val opened = byHisArtists.filter { learned.openedScore(it.id) != null && matches(it) }
+            .sortedByDescending { learned.openedScore(it.id) }
+        return front(q, byHisArtists, opened)
     }
 
-    /** The full results' shelves after the first (YouTube's top result stays), each one [lift]ed. */
+    /** [items] with [his] first, behind the exact titles that were already ahead of all of them. */
+    private fun <T : YTItem> front(q: String, items: List<T>, his: List<T>): List<T> {
+        if (his.isEmpty()) return items
+        fun exact(item: T) = LiveSearchRules.key(item.title) == q
+        // Only the exact ones already before the first of his: one further down stays where it was.
+        val leading = items.takeWhile { item -> his.none { it === item } }.filter(::exact)
+        val moved = his.filter(::exact) + leading + his.filterNot(::exact)
+        return moved + items.filter { item -> moved.none { it === item } }
+    }
+
+    /** The full results' shelves after the first (YouTube's top result stays), each one put in his order. */
     fun lift(query: String, page: SearchSummaryPage, learned: Learned): SearchSummaryPage {
-        if (learned.habitArtists.isEmpty()) return page
         val q = LiveSearchRules.key(query)
-        if (namesAnArtist(q, page.summaries.flatMap { it.items }, learned)) return page
+        val byArtist = !namesAnArtist(q, page.summaries.flatMap { it.items }, learned)
         return page.copy(
-            summaries = page.summaries.mapIndexed { i, s -> if (i == 0) s else s.copy(items = lift(query, s.items, learned)) },
+            summaries = page.summaries.mapIndexed { i, s -> if (i == 0) s else s.copy(items = ordered(q, s.items, learned, byArtist)) },
         )
     }
 
     /** The «Todo» lists of the search while typing; the top result and its songs stay. */
     fun lift(query: String, sections: LiveSearchRules.Sections, learned: Learned): LiveSearchRules.Sections {
-        if (learned.habitArtists.isEmpty() || namesAnArtist(LiveSearchRules.key(query), sections.all(), learned)) return sections
+        val q = LiveSearchRules.key(query)
+        val byArtist = !namesAnArtist(q, sections.all(), learned)
         return sections.copy(
-            artists = lift(query, sections.artists, learned),
-            albums = lift(query, sections.albums, learned),
-            songs = lift(query, sections.songs, learned),
-            videos = lift(query, sections.videos, learned),
+            artists = ordered(q, sections.artists, learned, byArtist),
+            albums = ordered(q, sections.albums, learned, byArtist),
+            playlists = ordered(q, sections.playlists, learned, byArtist),
+            songs = ordered(q, sections.songs, learned, byArtist),
+            videos = ordered(q, sections.videos, learned, byArtist),
         )
     }
 
@@ -265,28 +362,58 @@ object SearchMemory {
         lastMs = now,
     )
 
+    /**
+     * Pure: [old] (the same result, opened before) after one more opening at [now]. Kept without tokens or endpoints; null for what
+     * is not kept (an artist has their own entry, a list of shorts is not music).
+     */
+    fun usedItem(old: Entry?, item: YTItem, now: Long): Entry? {
+        val kept = when (item) {
+            is SongItem -> SongItem(
+                id = item.id, title = item.title, artists = item.artists, album = item.album, duration = item.duration,
+                musicVideoType = item.musicVideoType, thumbnail = item.thumbnail, explicit = item.explicit,
+            )
+            is AlbumItem -> item.copy(description = null)
+            is PlaylistItem -> PlaylistItem(item.id, item.title, item.author, item.songCountText, item.thumbnail, null, null, null)
+            is ArtistItem -> return null
+        }
+        val key = LiveSearchRules.key(item.title)
+        if (item.id.isBlank() || item.id.startsWith("SS") || key.isEmpty() || item.title.length > MAX_TEXT) return null
+        return Entry(
+            artist = false, key = key, text = LiveSearchRules.clean(item.title), id = null, thumbnail = null,
+            score = (old?.scoreAt(now) ?: 0.0) + 1.0, lastMs = now, opened = kept,
+        )
+    }
+
     /** Pure: the entries over [cap] of one kind, the lowest score first, never one of the [RECENT_KEPT] latest used. */
     fun evicted(entries: List<Entry>, now: Long, cap: Int = MAX_PER_KIND): List<Entry> =
         if (entries.size <= cap) emptyList()
         else entries.sortedByDescending { it.lastMs }.drop(RECENT_KEPT).sortedBy { it.scoreAt(now) }.take(entries.size - cap)
 
     fun encode(e: Entry): String =
-        listOf(e.text.clean(), e.id.orEmpty().clean(), e.thumbnail.orEmpty().clean(), e.score, e.lastMs).joinToString(FIELD.toString())
+        if (e.opened != null) {
+            // The JSON escapes the separator.
+            listOf(e.text.clean(), "", json.encodeToString(YTItem.serializer(), e.opened), e.score, e.lastMs).joinToString(FIELD.toString())
+        } else listOf(e.text.clean(), e.id.orEmpty().clean(), e.thumbnail.orEmpty().clean(), e.score, e.lastMs).joinToString(FIELD.toString())
 
     fun decode(storeKey: String, value: String?): Entry? {
         val artist = storeKey.startsWith(ARTIST)
-        if (!artist && !storeKey.startsWith(QUERY)) return null
+        val opened = storeKey.startsWith(ITEM)
+        if (!artist && !opened && !storeKey.startsWith(QUERY)) return null
         val key = storeKey.substring(QUERY.length).substringBefore(FIELD)
         val p = value?.split(FIELD) ?: return null
         if (p.size != 5 || key.isEmpty() || p[0].isEmpty()) return null
         val score = p[3].toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return null
+        if (opened) {
+            val item = runCatching { json.decodeFromString(YTItem.serializer(), p[2]) }.getOrNull() ?: return null
+            return usedItem(null, item, p[4].toLongOrNull() ?: return null)?.copy(score = score)
+        }
         return Entry(artist, key, p[0], p[1].ifEmpty { null }, p[2].ifEmpty { null }, score, p[4].toLongOrNull() ?: return null)
     }
 
     private fun String.clean() = filterNot { it == FIELD }
 
-    /** One artist per name and channel. */
-    private fun storeKey(e: Entry) = if (!e.artist) QUERY + e.key else ARTIST + e.key + (e.id?.let { FIELD + it.clean() } ?: "")
+    /** One artist per name and channel, one result per id. */
+    private fun storeKey(e: Entry) = if (e.opened != null) ITEM + e.opened.id else if (!e.artist) QUERY + e.key else ARTIST + e.key + (e.id?.let { FIELD + it.clean() } ?: "")
 
     private val lock = Any()
     // One at a time, in order: what was used before «Olvidar» is never written after it.
@@ -296,7 +423,14 @@ object SearchMemory {
         iad1tya.echo.music.utils.GuestProfile.prefsName(PREFS), Context.MODE_PRIVATE,
     )
 
-    private fun entries(context: Context): List<Entry> = prefs(context).all.mapNotNull { (k, v) -> decode(k, v as? String) }
+    @Volatile private var decoded: Pair<Map<String, *>, List<Entry>> = emptyMap<String, Any>() to emptyList()
+
+    /** Read on every keystroke: decoded again only when the store changed. */
+    private fun entries(context: Context): List<Entry> {
+        val stored = prefs(context).all
+        decoded.let { (from, entries) -> if (from == stored) return entries }
+        return stored.mapNotNull { (k, v) -> decode(k, v as? String) }.also { decoded = stored to it }
+    }
 
     private fun paused(context: Context) = context.dataStore.getNonBlocking(PauseSearchHistoryKey, false)
 
@@ -305,19 +439,39 @@ object SearchMemory {
         val text = LiveSearchRules.clean(query)
         if (text.length > MAX_TEXT || LiveSearchRules.key(text).isEmpty() || YouTubeUrlParser.parse(query) != null) return
         val key = LiveSearchRules.key(text)
-        record(context) { entries, now -> entries.firstOrNull { !it.artist && it.key == key } to { old: Entry? -> used(old, artist = false, text, null, null, now) } }
+        record(context) { entries, now -> entries.firstOrNull { it.isQuery && it.key == key } to { old: Entry? -> used(old, artist = false, text, null, null, now) } }
     }
 
-    /** A result the user opened or played from the search: its first artist. Pausing or resuming the song that plays is neither. */
+    /** A result the user opened or played from the search, and its first artist. Pausing or resuming the song that plays is neither. */
     fun opened(context: Context, item: YTItem, playingId: String?) {
         if (item.id == playingId) return
+        openedItem(context, item)
         val (name, id) = artistsOf(item).firstOrNull() ?: return
         openedArtist(context, name, id, (item as? ArtistItem)?.thumbnail)
     }
 
-    /** The same for a library match. A playlist, or a song or album with no artist, teaches nothing. */
+    private fun openedItem(context: Context, item: YTItem) {
+        if (usedItem(null, item, 0L) == null) return
+        record(context) { entries, now ->
+            entries.firstOrNull { it.opened?.id == item.id } to { old: Entry? -> usedItem(old, item, now)!! }
+        }
+    }
+
+    /** A library song as a result; null for a file of the phone or the cloud, which YouTube does not have. */
+    private fun result(song: Song): SongItem? = if (song.song.isLocal || song.id.length != VIDEO_ID_LENGTH) null else SongItem(
+        id = song.id,
+        title = song.song.title,
+        artists = song.artists.map { a -> YtArtist(a.name, a.id.takeIf { it.startsWith("UC") }) },
+        duration = song.song.duration.takeIf { it > 0 },
+        musicVideoType = if (song.song.isVideo) "MUSIC_VIDEO_TYPE_OMV" else null,
+        thumbnail = song.song.thumbnailUrl.orEmpty(),
+        explicit = song.song.explicit,
+    )
+
+    /** The same for a library match. A playlist, or an album with no artist, teaches nothing. */
     fun opened(context: Context, item: LocalItem, playingId: String?) {
         if (item.id == playingId) return
+        (item as? Song)?.let(::result)?.let { openedItem(context, it) }
         val artist = when (item) {
             is Song -> item.artists.firstOrNull()
             is Album -> item.artists.firstOrNull()
@@ -359,14 +513,16 @@ object SearchMemory {
         // An artist whose channel is known now moves to its own key.
         replaced?.let { editor.remove(storeKey(it)) }
         changed.forEach { editor.putString(storeKey(it), encode(it)) }
-        all.groupBy { it.artist }.values.forEach { kind -> evicted(kind, now).forEach { editor.remove(storeKey(it)) } }
+        all.groupBy { it.artist to (it.opened != null) }.values.forEach { kind -> evicted(kind, now).forEach { editor.remove(storeKey(it)) } }
         if (seeded) editor.putBoolean(SEEDED, true)
         editor.apply()
     }
 
     /** What was learned, as it stands now. Off the main thread (memory only, once the store is loaded). */
     suspend fun learned(context: Context): Learned = withContext(Dispatchers.IO) {
-        runCatching { Learned(entries(context), System.currentTimeMillis()) }.getOrDefault(Learned.EMPTY)
+        runCatching {
+            Learned(entries(context).filterNot { it.opened is SongItem && UnavailableSongs.isUnavailable(it.opened.id) }, System.currentTimeMillis())
+        }.getOrDefault(Learned.EMPTY)
     }
 
     /** [learned] without the artists in «No recomendar», for an answer asked once (the results page). */
@@ -394,7 +550,7 @@ object SearchMemory {
         .mapIndexed { i, q -> Entry(false, LiveSearchRules.key(q), LiveSearchRules.clean(q), null, null, SEED_SCORE, now - i) }
         .toList()
 
-    /** «Olvidar» in «Mi gusto»: the artist, and the searches that name him. */
+    /** «Olvidar» in «Mi gusto»: the artist, what he opened by them, and the searches that name them. */
     fun forgetArtist(context: Context, artistName: String?) {
         val key = LiveSearchRules.key(artistName.orEmpty())
         if (key.isEmpty()) return
@@ -403,7 +559,13 @@ object SearchMemory {
             runCatching {
                 synchronized(lock) {
                     val editor = prefs(app).edit()
-                    entries(app).filter { if (it.artist) it.key == key else names(it.key, key) }.forEach { editor.remove(storeKey(it)) }
+                    entries(app).filter { e ->
+                        when {
+                            e.artist -> e.key == key
+                            e.opened != null -> artistsOf(e.opened).any { LiveSearchRules.key(it.first) == key } || names(e.key, key)
+                            else -> names(e.key, key)
+                        }
+                    }.forEach { editor.remove(storeKey(it)) }
                     editor.apply()
                 }
             }

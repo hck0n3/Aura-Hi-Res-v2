@@ -271,7 +271,7 @@ object LiveSearchRules {
 
             else -> null
         }
-        // Row 2040: the artist he goes back to on top, and his results first in each list.
+        // Rows 2040, 2220: what he opened before on top, and his results first in each list.
         val groups = SearchMemory.promote(state.text, answered, state.learned)
         val sections = groups?.let { SearchMemory.lift(state.text, sections(it, hideVideos), state.learned) } ?: Sections()
         val queries = when {
@@ -282,7 +282,10 @@ object LiveSearchRules {
             else -> emptyList()
         }
         // The history rows above already offer those searches.
-        val shown = shownKeys(sections) + state.history.map { key(it.query) }
+        // Row 2220: what he uses keeps its chip although a result further down has the same name; under the top card it is not needed.
+        val his = SearchMemory.predictions(state.text, state.learned).map { key(it.text) } -
+            shownKeys(Sections(top = sections.top, topSongs = sections.topSongs))
+        val shown = (shownKeys(sections) - his.toSet()) + state.history.map { key(it.query) }
         return LiveSearchView(
             sections = sections,
             stale = stale,

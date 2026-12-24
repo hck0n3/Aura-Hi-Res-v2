@@ -106,6 +106,7 @@ constructor(
 
     private suspend fun learned(): SearchMemory.Learned =
         hiddenArtists.value.let { (disliked, names) -> SearchMemory.learned(context).without(disliked, names) }
+            .let { if (context.dataStore.getNonBlocking(HideVideoSongsKey, false)) it.withoutVideos() else it }
 
     init {
         viewModelScope.launch { SearchMemory.seedOnce(context, database) }

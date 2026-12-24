@@ -3,6 +3,7 @@ package iad1tya.echo.music.reco
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.SearchSummary
@@ -44,6 +45,12 @@ class SearchMemoryTest {
         return e!!
     }
 
+    private fun openedItem(item: YTItem, times: Int = 1, at: Long = now): SearchMemory.Entry {
+        var e: SearchMemory.Entry? = null
+        repeat(times) { e = SearchMemory.usedItem(e, item, at) }
+        return e!!
+    }
+
     private fun learned(vararg e: SearchMemory.Entry) = SearchMemory.Learned(e.toList(), now)
 
     @Test
@@ -58,9 +65,78 @@ class SearchMemoryTest {
     }
 
     @Test
-    fun `a search with a typo done once never comes back, one done twice does`() {
-        assertTrue(SearchMemory.predictions("bad", learned(searched("bad buny", 1))).isEmpty())
-        assertEquals(1, SearchMemory.predictions("bad", learned(searched("bad buny", 2))).size)
+    fun `one search is enough to suggest it, unless it is a typo of something else he uses`() {
+        assertEquals(listOf("musica para orar"), SearchMemory.predictions("mus", learned(searched("musica para orar", 1))).map { it.text })
+        assertEquals("the artist he then opened", listOf("Bad Bunny"),
+            SearchMemory.predictions("bad", learned(searched("bad buny", 1), opened("Bad Bunny", "UCb", 1))).map { it.text })
+        assertEquals("the search he repeats", listOf("bad bunny"),
+            SearchMemory.predictions("bad", learned(searched("bad buny", 1), searched("bad bunny", 2))).map { it.text })
+        assertEquals("searched twice it is no slip", 2,
+            SearchMemory.predictions("bad", learned(searched("bad buny", 2), opened("Bad Bunny", "UCb", 1))).size)
+        assertTrue("once, long ago, it is gone", SearchMemory.predictions("mus", learned(searched("musica para orar", 1, at = now - 100 * day))).isEmpty())
+    }
+
+    @Test
+    fun `a song opened once from the search is on top the next time he starts typing it`() {
+        val ven = song("ven00000001", "Ven Ante Su Trono", "Barak", "UCk")
+        val l = learned(openedItem(ven))
+        val youtube = listOf<List<YTItem>>(listOf(song("x", "Vengo", "Y", "UCy")))
+        assertEquals(listOf("ven00000001", "x"), SearchMemory.promote("ven", youtube, l)!!.flatten().map { it.id })
+        assertEquals("before any answer", "ven00000001", SearchMemory.promote("ve", null, l)!!.flatten().first().id)
+        assertEquals("with its artist", "ven00000001", SearchMemory.promote("barak ven", youtube, l)!!.flatten().first().id)
+        assertEquals("the artist's name alone is not the song", youtube, SearchMemory.promote("barak", youtube, l))
+        assertEquals("a word inside the title needs a habit", youtube, SearchMemory.promote("trono", youtube, l))
+        assertEquals("ven00000001", SearchMemory.promote("trono", youtube, learned(openedItem(ven, 2)))!!.flatten().first().id)
+        val exact = listOf<List<YTItem>>(listOf(song("x", "Ven", "Y", "UCy")))
+        assertEquals("an exact answer keeps the top", exact, SearchMemory.promote("ven", exact, l))
+        assertEquals("the suggestion says whose it is", listOf("Ven Ante Su Trono Barak"), SearchMemory.predictions("v", l).map { it.text })
+        assertTrue("faded", SearchMemory.promote("ven", null, learned(openedItem(ven, at = now - 100 * day))) == null)
+    }
+
+    @Test
+    fun `what he opened goes first in each list, also when the search names its artist`() {
+        val items = listOf(song("1", "Shekinah", "Barak", "UCk"), song("2", "Santo", "Barak", "UCk"), song("3", "Libre Soy", "Barak", "UCk"))
+        val l = learned(openedItem(items[2], 2), openedItem(items[1]), openedItem(song("9", "Otra", "Z")))
+        assertEquals(listOf("3", "2", "1"), SearchMemory.lift("barak", items, l).map { it.id })
+        assertEquals("only what contains every typed word", items, SearchMemory.lift("shekinah", items, l))
+        val exact = listOf(song("a", "Hola", "X"), song("b", "Hola Mundo", "Y"))
+        assertEquals("an exact title already ahead stays", exact, SearchMemory.lift("hola", exact, learned(openedItem(exact[1]))))
+        val page = SearchSummaryPage(listOf(SearchSummary("Top", items), SearchSummary("Songs", items)))
+        assertEquals(listOf(listOf("1", "2", "3"), listOf("3", "2", "1")), SearchMemory.lift("barak", page, l).summaries.map { s -> s.items.map { it.id } })
+    }
+
+    @Test
+    fun `an opened result comes back the same, without tokens, and the disliked ones never`() {
+        val full = song("ven00000001", "Ven", "Barak", "UCk").copy(libraryAddToken = "token", duration = 200)
+        val e = openedItem(full, 2)
+        assertFalse(SearchMemory.encode(e).contains("token"))
+        assertEquals(e, SearchMemory.decode("i:ven00000001", SearchMemory.encode(e)))
+        val album = openedItem(AlbumItem(browseId = "MPREb", playlistId = "OLAK", title = "Venid", artists = listOf(Artist("Q", "UCq")), thumbnail = "t"))
+        assertEquals(album, SearchMemory.decode("i:MPREb", SearchMemory.encode(album)))
+        val list = openedItem(PlaylistItem("PL1", "Ventanas", null, null, "t", null, null, null))
+        assertEquals(list, SearchMemory.decode("i:PL1", SearchMemory.encode(list)))
+        assertNull(SearchMemory.decode("i:x", "nope"))
+        assertNull("an artist has its own entry", SearchMemory.usedItem(null, artist("UC", "Ven"), now))
+        val l = learned(e, album, list)
+        fun left(d: DislikeStore.Disliked) = l.without(d, emptySet()).entries.map { it.text }
+        assertEquals(listOf("Venid", "Ventanas"), left(DislikeStore.Disliked(songs = setOf("ven00000001"))))
+        assertEquals(listOf("Venid", "Ventanas"), left(DislikeStore.Disliked(artists = setOf("UCk"))))
+        assertEquals(listOf("Ven", "Ventanas"), left(DislikeStore.Disliked(albums = setOf("MPREb"))))
+        assertEquals(listOf("Ven", "Venid"), left(DislikeStore.Disliked(playlists = setOf("PL1"))))
+        val video = openedItem(full.copy(musicVideoType = "MUSIC_VIDEO_TYPE_OMV"))
+        assertTrue("«Ocultar vídeos»", learned(video).withoutVideos().entries.isEmpty())
+        assertEquals(l, l.withoutVideos())
+    }
+
+    @Test
+    fun `his suggestion keeps its chip although a result further down has the same name`() {
+        val l = learned(opened("Bad Bunny", "UCb", 3), opened("Bad Omens", "UCo", 1))
+        val answer = SearchSummaryPage(listOf(SearchSummary("Top", listOf(artist("UCb", "Bad Bunny"), artist("UCz", "Badflower"), artist("UCo", "Bad Omens")))))
+        val state = LiveSearchState(
+            text = "bad", key = "bad", learned = l, summary = answer, summaryKey = "bad",
+            suggestions = LiveSuggestions("bad", listOf("badflower"), emptyList()),
+        )
+        assertEquals(listOf("Bad Omens"), LiveSearchRules.view(state, hideVideos = false).chips)
     }
 
     @Test
@@ -100,7 +176,10 @@ class SearchMemoryTest {
         assertEquals("UCb", SearchMemory.promote("bad", listOf(listOf(song("s", "Bad Guy", "Billie"))), l)!!.flatten().first().id)
         assertEquals("before any answer", "UCb", SearchMemory.promote("bad", null, l)!!.flatten().first().id)
         assertNull("one letter has no results", SearchMemory.promote("b", null, l))
-        assertNull("opened once is not a habit", SearchMemory.promote("bad", null, learned(opened("Bad Bunny", "UCb", 1))))
+        // Row 2220: opened once lately is enough at the start of the name, not inside it, nor months later.
+        assertEquals("UCb", SearchMemory.promote("bad", null, learned(opened("Bad Bunny", "UCb", 1)))!!.flatten().first().id)
+        assertNull(SearchMemory.promote("bunny", null, learned(opened("Bad Bunny", "UCb", 1))))
+        assertNull(SearchMemory.promote("bad", null, learned(opened("Bad Bunny", "UCb", 1, at = now - 100 * day))))
     }
 
     @Test
@@ -281,6 +360,9 @@ class SearchMemoryTest {
         assertTrue(memory.contains("getNonBlocking(PauseSearchHistoryKey, false)"))
         // Pausing or resuming the song that plays is not going back to its artist.
         assertEquals(2, Regex("if \\(item\\.id == playingId\\) return").findAll(memory).count())
+        // Row 2220: the result itself is learned, from YouTube and from the library, before its artist.
+        assertEquals(2, Regex("openedItem\\(context, i").findAll(memory.substringAfter("fun opened(").substringBefore("fun openedArtist(")).count())
+        assertTrue(main("viewmodels/LiveSearchViewModel.kt").contains("it.withoutVideos()"))
         assertFalse("never logged", memory.contains("Timber") || memory.contains("AppLogger"))
     }
 
