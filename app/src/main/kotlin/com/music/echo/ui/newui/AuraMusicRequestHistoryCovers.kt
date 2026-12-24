@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.playlistimport.MusicRequestHistory
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import kotlinx.coroutines.delay
 
 /** How long «Deshacer» stays after a request is removed from «Pedir de nuevo». */
@@ -89,6 +91,7 @@ internal fun AuraRequestHistoryUndo(entry: MusicRequestHistory.Entry, onGone: ()
                 .heightIn(min = AuraSpacing.MinTouchTarget)
                 .clip(AuraShapes.Pill)
                 .auraClickableInternal(onClick = {
+                    ActionLog.tap(ActionId.REQ_HISTORY_UNDO)
                     MusicRequestHistory.restore(entry)
                     onGone()
                 }, contentDescription = undo)
