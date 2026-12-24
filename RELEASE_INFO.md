@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.80-beta1 — Pedir música más ágil, podcasts de tu país y tu nube sin silencios
+# Aura Hi-Res v2.0.80-beta2 — Aura aprende mejor de lo que escuchas
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 1 — lo nuevo
+## Beta 2 — lo nuevo
+
+- 1. **Aprende mejor de lo que escuchas:** las pausas ya no cuentan como tiempo escuchado, y abrir la app no cuenta como saltar una canción.
+- 2. **«Me gusta» se respeta:** si marcas «Me gusta» y pasas a la siguiente, Aura no lo toma como un rechazo.
+- 3. **«Anterior» funciona siempre en la radio:** la canción a la que vuelves ya no se salta sola.
+- 4. **Botón «Siguiente» del coche:** tras una mezcla de DJ, si lo pulsas otra vez pasados 3 segundos, cambia la canción.
+
+## Beta 1
 
 - 1. **Búsqueda que aprende de ti:** recuerda la canción, el álbum o la lista que abres, y con una sola vez ya sale primero.
 - 2. **Ver en el reproductor:** en Pedir música, un botón flotante de cristal te lleva al reproductor cuando empieza a sonar tu lista.
