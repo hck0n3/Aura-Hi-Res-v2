@@ -511,7 +511,7 @@ private fun TvNowPlayingChip(onClick: () -> Unit) {
         TvLevelGlyph(
             color = if (focused) TvColors.OnFocus else AuraPalette.Teal,
             // Moves only while music plays and the app is on screen (rule 7); paused, the bars rest.
-            animate = isPlaying && appInForeground,
+            animate = isPlaying && appInForeground && !TvVideoChrome.hidden,
         )
     }
 }
