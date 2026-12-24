@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,7 +31,7 @@ class ErrorRecoveryAwakeGuardTest {
     @Test
     fun `a song that fails while it should sound keeps the phone awake before any recovery branch`() {
         val onError = body(service, "override fun onPlayerError(error: PlaybackException) {\n        super.onPlayerError(error)", "\n    }\n")
-        val hold = onError.indexOf("if (meansToPlay()) holdErrorRecoveryAwake()")
+        val hold = onError.indexOf("if (wasPlayWhenReady) holdErrorRecoveryAwake()")
         assertTrue("the hold is gone", hold >= 0)
         assertTrue("the hold must come before the branches", hold < onError.indexOf("logErrorBranch("))
     }
@@ -48,14 +49,30 @@ class ErrorRecoveryAwakeGuardTest {
     }
 
     @Test
-    fun `the pause of the AudioTrack recovery is not taken for his`() {
+    fun `the AudioTrack recovery never pauses the player nor skips when it is cancelled`() {
         val handler = body(recovery, "fun MusicService.handleAudioRendererError(", "\n}\n")
-        val read = handler.indexOf("val wasPlaying = meansToPlay()")
-        val pause = handler.indexOf("player.pause()")
-        val mark = handler.indexOf("rendererRecoveryPausedId = mediaId.takeIf { wasPlaying }")
-        assertTrue(read in 0 until pause)
-        assertTrue("marked after the pause", mark > pause)
-        assertTrue(body(recovery, "fun MusicService.handleFinalFailure(", "\n}\n").contains("skipOnError(meansToPlay())"))
-        assertTrue(body(service, "override fun onPlayWhenReadyChanged(", "\n    }\n").contains("rendererRecoveryPausedId = null"))
+        assertFalse("a pause of our own needs a resume that READY cancels", handler.contains("player.pause()"))
+        assertFalse(handler.contains("player.play()"))
+        assertTrue(handler.contains("player.prepare()"))
+        val cancelled = handler.indexOf("catch (e: CancellationException) {\n            throw e")
+        assertTrue("READY cancels this job: that must not end in a skip", cancelled >= 0)
+        assertTrue(cancelled < handler.indexOf("catch (e: Exception)"))
+        assertTrue(handler.indexOf("player.currentMediaItem?.mediaId != mediaId") in 0 until handler.indexOf("player.prepare()"))
+    }
+
+    @Test
+    fun `his own pause lets the phone sleep at once`() {
+        assertTrue(body(service, "override fun onPlayWhenReadyChanged(", "\n    }\n").contains("if (deliberatePause) releaseErrorRecoveryAwake()"))
+    }
+
+    @Test
+    fun `an audio output that keeps failing is not retried forever`() {
+        val failures = AudioOutputFailures()
+        repeat(AudioOutputFailures.MAX) { assertTrue(failures.mayRetry(it * 4_000L)) }
+        assertFalse(failures.mayRetry(AudioOutputFailures.MAX * 4_000L))
+        assertTrue("the next play starts from zero", failures.mayRetry(60_000L))
+        val spaced = AudioOutputFailures()
+        repeat(50) { assertTrue("a failure now and then never stops it", spaced.mayRetry(it * 60_000L)) }
+        assertTrue(body(recovery, "fun MusicService.handleAudioRendererError(", "\n}\n").contains("if (!audioOutputFailures.mayRetry("))
     }
 }

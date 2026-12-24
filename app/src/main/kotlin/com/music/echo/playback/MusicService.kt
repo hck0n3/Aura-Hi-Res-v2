@@ -2069,6 +2069,7 @@ class MusicService :
 
     private var consecutivePlaybackErr = 0
     internal var retryJob: Job? = null
+    internal val audioOutputFailures = AudioOutputFailures() // row 2270
     private var retryCount = 0
     private var silenceSkipJob: Job? = null
 
@@ -8043,16 +8044,6 @@ class MusicService :
         runCatching { errorRecoveryWakeLock?.takeIf { it.isHeld }?.release() }
     }
 
-    /**
-     * Row 2270: the song whose AudioTrack recovery paused the player itself ([handleAudioRendererError]) and has not resumed it yet.
-     * A second failure in that window read our own pause as his, and the music never came back. Main thread.
-     */
-    internal var rendererRecoveryPausedId: String? = null
-
-    /** Row 2270: he wants the current song to sound, also while our own AudioTrack recovery holds it paused. */
-    internal fun meansToPlay(): Boolean = player.playWhenReady ||
-        (rendererRecoveryPausedId != null && rendererRecoveryPausedId == player.currentMediaItem?.mediaId)
-
     /** Row 2136: the queue playing ended with nothing to go on with. */
     internal fun noteQueueEndedEmpty() {
         // A Next with nothing ahead asks for songs too, with the music still playing: that is no stop.
@@ -12329,6 +12320,7 @@ class MusicService :
                 ownStopPause = expectingOwnStopPause,
                 pausedByVolumeMute = isPausedByVolumeMute,
             )
+            if (deliberatePause) releaseErrorRecoveryAwake() // row 2270
             // Row 2136: a pause while the queue looks for songs at its end is respected when they land; Play goes on with them.
             if (deliberatePause && player.playbackState == Player.STATE_ENDED) {
                 noteQueueEndedEmpty()
@@ -12358,7 +12350,6 @@ class MusicService :
             deliberatePause = false
             pausedByPlaybackFailure = false
             pausedByForegroundRefusal = false
-            rendererRecoveryPausedId = null // row 2270
             // Row 2136: Play on a queue stopped at its end looks for songs again.
             if (endedQueueRetry.stopped(queueGeneration)) scope.launch { resumeEndedQueue(queueGeneration) }
         }
@@ -13328,7 +13319,7 @@ class MusicService :
         offlineFromLoadedState.value = false
         // Registry 763: the user's play intent, read before any handling below can pause or re-prepare.
         val wasPlayWhenReady = player.playWhenReady
-        if (meansToPlay()) holdErrorRecoveryAwake() // row 2270
+        if (wasPlayWhenReady) holdErrorRecoveryAwake() // row 2270
         val mediaId = player.currentMediaItem?.mediaId
         Timber.tag(TAG).w(error, "Player error occurred for ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)}: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
