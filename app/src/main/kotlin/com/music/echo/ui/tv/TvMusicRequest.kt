@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,16 +26,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -47,16 +46,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -66,6 +68,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -76,8 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AiProviderKey
@@ -103,7 +108,9 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AlternateOption
 import iad1tya.echo.music.viewmodels.LastMusicRequest
 import iad1tya.echo.music.viewmodels.MusicRequestUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // T9 (owner 2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV». The TV's Inicio
@@ -118,9 +125,9 @@ import kotlinx.coroutines.delay
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * «Pedir música» on the TV's Inicio: Inicio's quick tile ([TvQuickTile]) the whole row wide, as the Aura Inicio's card spans the
- * row above its four tiles. The sparkle on the dark plate, the title in bold and the line under it; while it searches, the
- * spinner. Focused: the white outline and the tiles' pop.
+ * «Pedir música» on the TV's Inicio (row 2263, owner 2026-12-24): the first poster card of the row, twice as wide, in its own
+ * colours: the sparkle and the name, the line under it and, below, the field and the microphone it opens (drawn, not controls:
+ * the card is one button). While it searches, the spinner. Focused: the white outline and the cards' pop.
  */
 @Composable
 internal fun TvMusicRequestTile(
@@ -132,49 +139,72 @@ internal fun TvMusicRequestTile(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = TvShapes.Card
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val shape = TvPosterShape
+    Column(
         modifier = modifier
-            .height(TvQuickTileHeight)
+            .size(width = TvPosterRequestWidth, height = TvPosterSize)
             .tvFocusScale(focused, 1.04f)
             .clip(shape)
-            .background(TvColors.GroundRaised)
+            .tvRequestAurora()
             .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, shape) else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
                 onClick = { ActionLog.tap(ActionId.TV_HOME_REQUEST); onClick() },
-            ),
+            )
+            .padding(14.dp),
     ) {
-        TvIconPlate(
-            icon = ImageVector.vectorResource(R.drawable.auto_awesome),
-            size = TvQuickTileHeight,
-            shape = RoundedCornerShape(0.dp),
-        )
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.auto_awesome),
+                contentDescription = null,
+                tint = TvColors.OnGround,
+                modifier = Modifier.size(22.dp),
+            )
             Text(
                 text = title,
-                style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
+                style = TvType.Shelf.copy(fontSize = 20.sp),
                 color = TvColors.OnGround,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        Text(
+            text = subtitle,
+            style = TvType.Body,
+            color = TvColors.OnGround,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .background(Color.Black.copy(alpha = 0.32f), TvShapes.Pill)
+                .padding(start = 14.dp, end = 5.dp),
+        ) {
             Text(
-                text = subtitle,
-                style = TvType.CardSubtitle,
-                color = TvColors.OnGroundMuted,
+                text = stringResource(R.string.music_request_hint),
+                style = TvType.CardSubtitle.copy(fontSize = 12.sp),
+                color = TvColors.OnGround.copy(alpha = 0.85f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
-        }
-        if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.padding(end = 16.dp).size(18.dp),
-                strokeWidth = 2.dp,
-                color = AuraPalette.Teal,
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(24.dp).background(TvColors.OnGround, CircleShape),
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = TvColors.OnFocus)
+                } else {
+                    Icon(AuraIcons.Mic, contentDescription = null, tint = TvColors.OnFocus, modifier = Modifier.size(14.dp))
+                }
+            }
         }
     }
 }
@@ -201,11 +231,12 @@ internal fun Modifier.tvKeyboardOnOk(editing: Boolean, onEdit: () -> Unit): Modi
     }
 
 /**
- * T17: «Pedir música» on the TV, a full-screen page of the TV shell (it was the TV menu panel docked at the right, row 960). On
- * the LEFT, as the album page's column ([TV_PAGE_LEFT_FRACTION]): the big title and its line, the field (the TV keyboard opens
- * only with OK on it, never by itself), «Empezar» and the microphone, Todo / Conocido / Descubrir and the suggestions, wrapping.
- * On the RIGHT, a TV list: the search in progress and «Cancelar», «No encontré nada…», then the songs that came back as TV
- * track rows, the other option one OK away (row 436), saving, and «Pedir de nuevo».
+ * T17: «Pedir música» on the TV, a full-screen page of the TV shell (it was the TV menu panel docked at the right, row 960).
+ * Row 2264 (owner 2026-12-24: «la de pedir música sola es horrible», design A): one centred column instead of two. On top,
+ * always there, the question, the field with the microphone and «Empezar» inside it (the TV keyboard opens only with OK on the
+ * field, never by itself) and Todo / Conocido / Descubrir; under them, one TV list: the search in progress and «Cancelar», «No
+ * encontré nada…», the songs that came back as TV track rows with their follow-ups, the other option one OK away (row 436) and
+ * saving, then the ideas as poster cards and «Pedir de nuevo».
  *
  * A window of its own, as the panel was: Back closes it and the remote is back on Inicio's tile, the screen under it is never
  * reached, and the windows it opens (the dictation, the microphone permission) stay windows above it, drawn as the dialogs
@@ -350,138 +381,103 @@ private fun TvMusicRequestContent(
 
     val wash = rememberTvPlayingTint()
     val listState = rememberLazyListState()
-    Row(
+    // What was asked, and then what came back, is read from its first line.
+    LaunchedEffect(working, contextId, state is MusicRequestUiState.Empty) { listState.scrollToItem(0) }
+    // The listener's own covers on the ideas; «Algo parecido a …» takes the one playing.
+    val playingCover = remember { playerConnection?.mediaMetadata?.value?.thumbnailUrl?.takeIf { it.isNotBlank() } }
+    val database = LocalDatabase.current
+    val covers by produceState(emptyList<String>()) {
+        value = withContext(Dispatchers.IO) { runCatching { database.mostPlayedCovers(TV_IDEA_COVERS) }.getOrDefault(emptyList()) }
+            .filter { it != playingCover }
+    }
+    val ideas = suggestions.map { suggestion ->
+        TvIdea(
+            text = if (suggestion.arg != null) stringResource(suggestion.res, suggestion.arg) else stringResource(suggestion.res),
+            style = tvIdeaLook(suggestion.res),
+            ofPlaying = suggestion.arg != null,
+        )
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .tvGround()
+            .tvDefaultWash()
             .tvCoverWash(wash)
             .onFocusChanged {
                 if (pageFocused && !it.hasFocus) focusLost++
                 pageFocused = it.hasFocus
             },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(TV_PAGE_LEFT_FRACTION)
-                .fillMaxHeight()
-                .padding(top = TvSpacing.Edge),
+        // The question leaves its place to the songs once something was asked.
+        if (last == null && !working) {
+            Text(
+                text = stringResource(R.string.tv_request_question),
+                style = TvType.Hero.copy(fontSize = 36.sp, lineHeight = 42.sp),
+                color = TvColors.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 36.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+        } else {
+            Spacer(Modifier.height(28.dp))
+        }
+        TvMusicRequestField(
+            value = prompt,
+            onValueChange = { prompt = it },
+            placeholder = stringResource(R.string.music_request_hint),
+            enabled = !working,
+            editing = editing,
+            onEdit = { editing = true },
+            onLeave = { editing = false },
+            onGo = { ActionLog.tap(ActionId.REQ_SEND_KEY); toMic(); send(prompt) },
+            modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
         ) {
-            Column(Modifier.padding(start = TvSpacing.Edge, end = 8.dp)) {
-                Text(
-                    text = stringResource(R.string.music_request_label),
-                    style = TvType.Title,
-                    color = TvColors.OnGround,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.music_request_card_subtitle),
-                    style = TvType.Body,
-                    color = TvColors.OnGroundMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            // The controls scroll under the title; the side room is inside the scroll, so a focused chip's pop is never cut.
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = TvSpacing.Edge, end = 8.dp, top = 4.dp, bottom = 24.dp),
-            ) {
-                TvMusicRequestField(
-                    value = prompt,
-                    onValueChange = { prompt = it },
-                    placeholder = stringResource(R.string.music_request_hint),
-                    enabled = !working,
-                    editing = editing,
-                    onEdit = { editing = true },
-                    onLeave = { editing = false },
-                    onGo = { ActionLog.tap(ActionId.REQ_SEND_KEY); toMic(); send(prompt) },
-                    modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus),
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // «Empezar», the phone's round play in the TV's accent: dimmed until there is text and while it searches.
-                    TvPlayButton(
-                        playing = false,
-                        contentDescription = stringResource(R.string.music_request_send),
-                        onClick = { ActionLog.tap(ActionId.REQ_SEND); toMic(); send(prompt) },
-                        playIcon = AuraIcons.Play,
-                        pauseIcon = AuraIcons.Pause,
-                        enabled = prompt.isNotBlank() && !working,
-                    )
-                    TvCircleButton(
-                        icon = AuraIcons.Mic,
-                        contentDescription = stringResource(R.string.voice_search),
-                        onClick = { ActionLog.tap(ActionId.REQ_VOICE); voice.launch() },
-                        active = voice.active,
-                        modifier = Modifier.focusRequester(micFocus),
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                // «Todo / Conocido / Descubrir» (YouTube Music's Familiar / Discover), the TV's chips.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(
-                        MusicRequestFocus.All to R.string.music_request_focus_all,
-                        MusicRequestFocus.Familiar to R.string.music_request_focus_familiar,
-                        MusicRequestFocus.Discover to R.string.music_request_focus_discover,
-                    ).forEach { (option, label) ->
-                        TvChip(text = stringResource(label), selected = mode == option, onClick = {
-                            if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option
-                            refocusAfter = true
-                            iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)
-                                ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
-                        })
-                    }
-                }
-                // Owner 2026-12-22: under a result, one OK adjusts it («Más movida», «Más de …») without stopping the song playing.
-                if (last != null) {
-                    Spacer(Modifier.height(12.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        iad1tya.echo.music.ui.newui.musicRequestRefinements(currentArtist, last).forEach { refinement ->
-                            val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
-                            TvChip(text = text, selected = false, onClick = {
-                                ActionLog.tap(ActionId.REQ_SUGGESTION)
-                                send(text)
-                            })
-                        }
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-                // The suggestions wrap onto as many lines as they need: none is cut off. One already in «Pedir de nuevo» is not
-                // repeated (the phone's rule).
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    suggestions.forEach { suggestion ->
-                        val text = if (suggestion.arg != null) {
-                            stringResource(suggestion.res, suggestion.arg)
-                        } else {
-                            stringResource(suggestion.res)
-                        }
-                        if (recentPrompts.none { it.equals(text, ignoreCase = true) }) {
-                            TvChip(
-                                text = text,
-                                selected = false,
-                                onClick = {
-                                    ActionLog.tap(ActionId.REQ_SUGGESTION)
-                                    prompt = text
-                                    send(text)
-                                },
-                            )
-                        }
-                    }
-                }
+            TvCircleButton(
+                icon = AuraIcons.Mic,
+                contentDescription = stringResource(R.string.voice_search),
+                onClick = { ActionLog.tap(ActionId.REQ_VOICE); voice.launch() },
+                active = voice.active,
+                size = TvRequestButtonSize,
+                modifier = Modifier.focusRequester(micFocus),
+            )
+            // «Empezar», the phone's round play in the TV's accent: dimmed until there is text and while it searches.
+            TvPlayButton(
+                playing = false,
+                contentDescription = stringResource(R.string.music_request_send),
+                onClick = { ActionLog.tap(ActionId.REQ_SEND); toMic(); send(prompt) },
+                size = TvRequestButtonSize,
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                enabled = prompt.isNotBlank() && !working,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        // «Todo / Conocido / Descubrir» (YouTube Music's Familiar / Discover), the TV's chips.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                MusicRequestFocus.All to R.string.music_request_focus_all,
+                MusicRequestFocus.Familiar to R.string.music_request_focus_familiar,
+                MusicRequestFocus.Discover to R.string.music_request_focus_discover,
+            ).forEach { (option, label) ->
+                TvChip(text = stringResource(label), selected = mode == option, onClick = {
+                    if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option
+                    refocusAfter = true
+                    iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)
+                        ?.let { typed -> onRequest(typed, provider, apiKey, baseUrl, model, option) }
+                })
             }
         }
+        Spacer(Modifier.height(8.dp))
 
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(start = 12.dp, top = TvSpacing.Edge, bottom = 48.dp, end = TvSpacing.Edge),
+            // Room above for the first row's pop and outline.
+            contentPadding = PaddingValues(start = TvSpacing.Edge, top = 10.dp, bottom = 48.dp, end = TvSpacing.Edge),
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .tvListScrollbar(listState)
                 .focusRestorer(),
         ) {
@@ -520,6 +516,22 @@ private fun TvMusicRequestContent(
             }
 
             if (last != null) {
+                // Owner 2026-12-22: under a result, one OK adjusts it («Más movida», «Más de …») without stopping the song playing.
+                item(key = "tv_request_refine") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(bottom = 14.dp),
+                    ) {
+                        iad1tya.echo.music.ui.newui.musicRequestRefinements(currentArtist, last).forEach { refinement ->
+                            val text = refinement.arg?.let { stringResource(refinement.res, it) } ?: stringResource(refinement.res)
+                            TvChip(text = text, selected = false, onClick = {
+                                ActionLog.tap(ActionId.REQ_SUGGESTION)
+                                send(text)
+                            })
+                        }
+                    }
+                }
                 item(key = "tv_request_options") {
                     // The two lists of the request (row 436): a remote cannot swipe, so each is a chip; the ✕ closes the result.
                     Row(
@@ -762,13 +774,53 @@ private fun TvMusicRequestContent(
                 }
             }
 
+            // The ideas, four per row. One already in «Pedir de nuevo» is not repeated (the phone's rule).
+            val shownIdeas = ideas.filter { idea -> recentPrompts.none { it.equals(idea.text, ignoreCase = true) } }
+            if (shownIdeas.isNotEmpty()) {
+                item(key = "tv_request_ideas_title") {
+                    Text(
+                        text = stringResource(R.string.tv_request_ideas),
+                        style = TvType.Shelf,
+                        color = TvColors.OnGround,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = if (last != null) TvSpacing.ShelfGap else 0.dp, bottom = 10.dp),
+                    )
+                }
+                shownIdeas.chunked(TV_IDEA_COLUMNS).forEachIndexed { line, row ->
+                    item(key = "tv_request_ideas_$line") {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                        ) {
+                            row.forEach { idea ->
+                                TvIdeaCard(
+                                    text = idea.text,
+                                    style = idea.style,
+                                    cover = if (idea.ofPlaying) playingCover else covers.getOrNull(ideas.indexOf(idea)),
+                                    // The card goes away once asked (it is in «Pedir de nuevo» then): the remote waits on the microphone.
+                                    onClick = {
+                                        ActionLog.tap(ActionId.REQ_SUGGESTION)
+                                        prompt = idea.text
+                                        toMic()
+                                        send(idea.text)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(TV_IDEA_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+
             // «Pedir de nuevo»: OK asks it again (another batch), the ✕ removes only that one, «Borrar todo» all of them.
             if (recentPrompts.isNotEmpty()) {
                 item(key = "tv_request_recent_title") {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth().padding(top = if (last != null) TvSpacing.ShelfGap else 0.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.music_request_recent_label),
@@ -776,7 +828,7 @@ private fun TvMusicRequestContent(
                             color = TvColors.OnGround,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         TvPillButton(
                             text = stringResource(R.string.music_request_clear_history),
@@ -784,27 +836,32 @@ private fun TvMusicRequestContent(
                         )
                     }
                 }
-                items(recentPrompts, key = { "tv_request_recent_entry_$it" }) { text ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(bottom = 10.dp),
+                item(key = "tv_request_recent") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        TvPillButton(
-                            text = text,
-                            icon = AuraIcons.History,
-                            onClick = {
-                                ActionLog.tap(ActionId.REQ_HISTORY)
-                                prompt = text
-                                send(text)
-                            },
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        TvCircleButton(
-                            icon = ImageVector.vectorResource(R.drawable.close),
-                            contentDescription = stringResource(R.string.music_request_remove_entry),
-                            onClick = { ActionLog.tap(ActionId.REQ_HISTORY_REMOVE); MusicRequestHistory.remove(text) },
-                        )
+                        recentPrompts.forEach { text ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TvPillButton(
+                                    text = text,
+                                    icon = AuraIcons.History,
+                                    onClick = {
+                                        ActionLog.tap(ActionId.REQ_HISTORY)
+                                        prompt = text
+                                        toMic()
+                                        send(text)
+                                    },
+                                    modifier = Modifier.widthIn(max = 360.dp),
+                                )
+                                TvCircleButton(
+                                    icon = ImageVector.vectorResource(R.drawable.close),
+                                    contentDescription = stringResource(R.string.music_request_remove_entry),
+                                    onClick = { ActionLog.tap(ActionId.REQ_HISTORY_REMOVE); MusicRequestHistory.remove(text) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -812,9 +869,37 @@ private fun TvMusicRequestContent(
     }
 }
 
+/** A suggestion as the page draws it; [ofPlaying]: «Algo parecido a …», which takes the cover of the song playing. */
+private class TvIdea(val text: String, val style: TvIdeaLook, val ofPlaying: Boolean)
+
+/** An idea to ask for: a poster card in its colours, one of the listener's covers peeking out. */
+@Composable
+private fun TvIdeaCard(text: String, style: TvIdeaLook, cover: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        modifier = modifier
+            .height(TvIdeaHeight)
+            .tvFocusScale(focused, 1.04f)
+            .clip(TvPosterShape)
+            .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, TvPosterShape) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+    ) {
+        TvPosterFace(
+            title = text,
+            icon = ImageVector.vectorResource(style.icon),
+            look = style.look.copy(coverUrl = cover),
+            coverSize = 58.dp,
+            titleLines = 2,
+        )
+    }
+}
+
 /**
- * The request's field, the TV's Buscar field made taller (two lines, up to three): the grey plate, the white outline when the
- * remote is on it. Reaching it does not raise the TV keyboard; OK on it — or a touch — makes it editable ([tvKeyboardOnOk]).
+ * The request's field: one wide pill with the sparkle, the text and, at its end, its buttons ([buttons]: the microphone and
+ * «Empezar»); the white outline when the remote is on the text. Reaching it does not raise the TV keyboard; OK on it — or a
+ * touch — makes it editable ([tvKeyboardOnOk]). Until then the arrows leave it: a text field may keep them for its cursor, and
+ * the buttons beside it would be out of reach.
  */
 @Composable
 private fun TvMusicRequestField(
@@ -827,51 +912,68 @@ private fun TvMusicRequestField(
     onLeave: () -> Unit,
     onGo: () -> Unit,
     modifier: Modifier = Modifier,
+    buttons: @Composable RowScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     LaunchedEffect(focused) { if (!focused) onLeave() }
-    // The pill's radius of a one-line control, so the taller box keeps the TV's rounded field.
-    val shape = RoundedCornerShape(TvControlHeight / 2)
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        enabled = enabled,
-        readOnly = !editing,
-        singleLine = false,
-        minLines = 2,
-        maxLines = 3,
-        textStyle = TvType.Body.copy(color = if (enabled) TvColors.OnGround else TvColors.OnGroundMuted),
-        cursorBrush = SolidColor(TvColors.OnGround),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { onGo() }),
-        interactionSource = interaction,
-        modifier = modifier.tvKeyboardOnOk(editing, onEdit),
-        decorationBox = { inner ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(TvColors.GroundRaised)
-                    .border(if (focused) 3.dp else 1.dp, if (focused) TvColors.FocusOutline else TvColors.OnGroundMuted, shape)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.auto_awesome),
-                    contentDescription = null,
-                    tint = TvColors.OnGroundMuted,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) {
-                        Text(placeholder, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val focusManager = LocalFocusManager.current
+    val style = TvType.PlayerArtist.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .size(width = TvRequestFieldWidth, height = 58.dp)
+            .background(TvColors.OnGround.copy(alpha = 0.14f), TvShapes.Pill)
+            .border(if (focused) 3.dp else 1.dp, if (focused) TvColors.FocusOutline else TvColors.OnGround.copy(alpha = 0.25f), TvShapes.Pill)
+            .padding(start = 22.dp, end = 8.dp),
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.auto_awesome),
+            contentDescription = null,
+            tint = TvColors.OnGround,
+            modifier = Modifier.size(22.dp),
+        )
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .weight(1f)
+                .onPreviewKeyEvent { event ->
+                    val direction = when (event.key) {
+                        Key.DirectionRight -> FocusDirection.Right
+                        Key.DirectionLeft -> FocusDirection.Left
+                        Key.DirectionDown -> FocusDirection.Down
+                        Key.DirectionUp -> FocusDirection.Up
+                        else -> null
                     }
-                    inner()
-                }
-            }
-        },
-    )
+                    !editing && direction != null && event.type == KeyEventType.KeyDown && focusManager.moveFocus(direction)
+                },
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                readOnly = !editing,
+                singleLine = true,
+                textStyle = style.copy(color = if (enabled) TvColors.OnGround else TvColors.OnGroundMuted),
+                cursorBrush = SolidColor(TvColors.OnGround),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { onGo() }),
+                interactionSource = interaction,
+                modifier = modifier.tvKeyboardOnOk(editing, onEdit),
+                decorationBox = { inner ->
+                    // The whole height of the pill answers a touch.
+                    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                        if (value.isEmpty()) {
+                            Text(placeholder, style = style, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        inner()
+                    }
+                },
+            )
+        }
+        buttons()
+    }
 }
 
 /** A song of the request: the TV track row ([TvTrackRow]'s plate, outline and type), its cover at [cover]; teal while it plays. */
@@ -948,3 +1050,10 @@ private fun TvRequestCoverStack(songs: List<MediaMetadata>) {
 
 /** The phone's spring for «Pequeña / Grande»: quick, no bounce. */
 private val TV_REQUEST_SIZE_SPRING = spring<Dp>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/** The request's field and its two round buttons. */
+private val TvRequestFieldWidth: Dp = 620.dp
+private val TvRequestButtonSize: Dp = 42.dp
+
+/** Covers asked for the ideas: one for each of the eight, and one more in case the playing one is among them. */
+private const val TV_IDEA_COVERS = 9

@@ -9,6 +9,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import android.content.Context
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,7 @@ import androidx.navigation.NavController
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.HighPerformanceModeKey
@@ -182,6 +185,15 @@ internal fun TvHomeScreen(
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
     val pinCovers = rememberAuraPinnedCovers(pins)
+    // Row 2263: the cover peeking out of each quick card, each a different one when there is.
+    val database = LocalDatabase.current
+    val likedCover by remember(database) { database.latestLikedCover() }.collectAsState(initial = null)
+    val downloadedCover by remember(database) { database.latestDownloadedCover() }.collectAsState(initial = null)
+    val topCover = remember(monthTop) { monthTop.firstNotNullOfOrNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) } }
+    val shuffleCover = remember(quickPicks, likedCover, downloadedCover, topCover) {
+        val covers = quickPicks.orEmpty().mapNotNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) }
+        covers.firstOrNull { it != likedCover && it != downloadedCover && it != topCover } ?: covers.firstOrNull()
+    }
     // Owner 2026-12-08: the season's playlists, as on the phone: once Inicio's own shelves are there, never in Performance mode
     // nor offline.
     val seasonalViewModel: SeasonalHomeViewModel = hiltViewModel()
@@ -430,6 +442,12 @@ internal fun TvHomeScreen(
     } else {
         stringResource(if (feed.heroKind == AuraHeroKind.RECENTS) R.string.home_recently_played else R.string.home_for_you)
     }
+    val requestTile = TvTile(
+        key = "tv_quick_request",
+        title = stringResource(R.string.music_request_label),
+        subtitle = stringResource(R.string.music_request_card_subtitle),
+        artworkUrl = null,
+    )
     val likedTitle = stringResource(R.string.liked)
     val downloadedTitle = stringResource(R.string.offline)
     val topTitle = stringResource(R.string.my_top)
@@ -531,22 +549,23 @@ internal fun TvHomeScreen(
                     return@LazyColumn
                 }
 
-                // Acceso rápido, as Spotify's Inicio opens (photo 2e18bbf8): right under the chips, a grid of quick tiles — the Aura
-                // Inicio's four places and the playlists pinned to Inicio, four per row.
+                // Acceso rápido, right under the chips (row 2263, owner 2026-12-24, design A): one row of poster cards — «Pedir
+                // música», the Aura Inicio's four places and the playlists pinned to Inicio.
                 item(key = "tv_home_quick") {
                     val quick = buildList<TvQuickEntry> {
-                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled)) {
+                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled), TvPosters.Liked.copy(coverUrl = likedCover)) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked")
                         })
-                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded)) {
+                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded), TvPosters.Downloaded.copy(coverUrl = downloadedCover)) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded")
                         })
-                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music)) {
+                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music), TvPosters.Top.copy(coverUrl = topCover)) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize")
                         })
                         add(
                             TvQuickEntry(
                                 TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null, icon = AuraIcons.Shuffle),
+                                TvPosters.Shuffle.copy(coverUrl = shuffleCover),
                                 active = isRandomizing,
                             ) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
                         )
@@ -555,41 +574,40 @@ internal fun TvHomeScreen(
                                 TvQuickEntry(
                                     tile = pin.toTvTile(kinds).copy(key = "pin_" + pin.id, subtitle = pinnedLabel, generated = pinCovers[pin.id]),
                                     onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
-                                    followsFocus = true,
                                 ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },
                             )
                         }
                     }
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(TvQuickTileGap),
+                    // A plain Row, not a lazy one: «Pedir música»'s card runs the request (its pause and its music coming in) and
+                    // must not leave the composition while the remote is at the other end of the row.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(TvPosterGap),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp)
                             .focusRestorer()
                             .tvTop(memory, topKey == "tv_home_quick")
                             .then(heroRow("tv_home_quick"))
-                            // A plain Column is no focus group of its own: without one the restorer above restores nothing.
-                            .focusGroup(),
+                            // A plain Row is no focus group of its own: without one the restorer above restores nothing.
+                            .focusGroup()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp),
                     ) {
                         // «Pedir música» (UI_INVENTORY §10; T9, owner 2026-12-06: «tiene que estar adecuada a la interfaz de TV»):
-                        // right above the quick tiles and the whole row wide, as the Aura Inicio puts its card above its four (it was
-                        // the phone's card under the TV's last shelf); OK opens it in the TV menu panel.
-                        AuraMusicRequestCard(modifier = Modifier.fillMaxWidth(), tv = true)
-                        quick.chunked(TV_QUICK_COLUMNS).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(TvQuickTileGap), modifier = Modifier.fillMaxWidth()) {
-                                row.forEach { entry ->
-                                    TvQuickTile(
-                                        tile = entry.tile,
-                                        memory = memory,
-                                        active = entry.active,
-                                        modifier = Modifier.weight(1f),
-                                        onFocused = if (entry.followsFocus) ({ focus.value = entry.tile; chosen = true }) else null,
-                                        onClick = entry.onClick,
-                                        onLongClick = entry.onLongClick,
-                                    )
-                                }
-                                repeat(TV_QUICK_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
+                        // the first card of the row, twice as wide; OK opens its full-screen page.
+                        AuraMusicRequestCard(
+                            modifier = Modifier.onFocusChanged { if (it.isFocused) { focus.value = requestTile; chosen = true } },
+                            tv = true,
+                        )
+                        quick.forEach { entry ->
+                            TvQuickTile(
+                                tile = entry.tile,
+                                look = entry.look,
+                                memory = memory,
+                                active = entry.active,
+                                onFocused = { focus.value = entry.heroTile; chosen = true },
+                                onClick = entry.onClick,
+                                onLongClick = entry.onLongClick,
+                            )
                         }
                     }
                 }
@@ -853,11 +871,14 @@ internal fun TvSeeAllCard(onClick: () -> Unit) {
     )
 }
 
-/** One quick tile of Inicio: its card, what OK and the long press do, and whether the hero follows it. */
+/** One quick card of Inicio: its colours (none: its whole cover), and what OK and the long press do. */
 private class TvQuickEntry(
     val tile: TvTile,
+    val look: TvPosterLook? = null,
     val active: Boolean = false,
     val onLongClick: (() -> Unit)? = null,
-    val followsFocus: Boolean = false,
     val onClick: () -> Unit,
-)
+) {
+    /** What the hero and the backdrop show while the remote is on it: a place takes the cover peeking out of its card. */
+    val heroTile: TvTile get() = if (look == null) tile else tile.copy(artworkUrl = look.coverUrl)
+}

@@ -1525,6 +1525,19 @@ interface DatabaseDao {
     @Query("SELECT * FROM song WHERE isDownloaded = 1 ORDER BY dateDownload")
     fun downloadedSongsByCreateDateAsc(): Flow<List<Song>>
 
+    /** Row 2263: the covers peeking out of the TV Inicio's cards and of «Pedir música»'s ideas. */
+    @Query("SELECT thumbnailUrl FROM song WHERE liked = 1 AND thumbnailUrl <> '' ORDER BY likedDate DESC LIMIT 1")
+    fun latestLikedCover(): Flow<String?>
+
+    @Query("SELECT thumbnailUrl FROM song WHERE isDownloaded = 1 AND thumbnailUrl <> '' ORDER BY dateDownload DESC LIMIT 1")
+    fun latestDownloadedCover(): Flow<String?>
+
+    @Query(
+        "SELECT thumbnailUrl FROM song WHERE totalPlayTime > 0 AND thumbnailUrl <> '' " +
+            "GROUP BY thumbnailUrl ORDER BY MAX(totalPlayTime) DESC LIMIT :limit",
+    )
+    suspend fun mostPlayedCovers(limit: Int): List<String>
+
     /** Row 627: the albums with at least one downloaded song — what offline mode shows in the library. */
     @Query("SELECT DISTINCT m.albumId FROM song_album_map m JOIN song s ON s.id = m.songId WHERE s.isDownloaded = 1")
     fun albumIdsWithDownloads(): Flow<List<String>>

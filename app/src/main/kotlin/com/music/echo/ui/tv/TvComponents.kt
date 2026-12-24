@@ -68,6 +68,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -225,8 +227,9 @@ internal fun TvCard(
 }
 
 /**
- * One of Inicio's quick tiles (Spotify's Inicio, photo 2e18bbf8): a rounded raised-grey bar with the art square on the left
- * (or the place's glyph) and the title in bold. Focused: the white outline and a small pop, like every TV card.
+ * One of Inicio's quick cards (row 2263, owner 2026-12-24: «siento muy básico esos botones»), a square poster: a place in its
+ * colours with one of the listener's covers peeking out ([look]), or a pinned list as its whole cover with its name on it.
+ * Focused: the white outline and a small pop, like every TV card.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -234,17 +237,17 @@ internal fun TvQuickTile(
     tile: TvTile,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    look: TvPosterLook? = null,
     onLongClick: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
     active: Boolean = false,
     memory: TvFocusMemory? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = TvShapes.Card
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val shape = TvPosterShape
+    Box(
         modifier = modifier
-            .height(TvQuickTileHeight)
+            .size(TvPosterSize)
             .tvFocusScale(focused, 1.04f)
             .tvRemembered(memory, tile.key)
             .onFocusChanged { state ->
@@ -271,29 +274,38 @@ internal fun TvQuickTile(
                 role = Role.Button,
                 onLongClick = onLongClick,
                 onClick = onClick,
-            ),
+            )
+            .semantics { contentDescription = tile.title },
     ) {
-        if (tile.artworkUrl == null && tile.icon != null) {
-            TvIconPlate(icon = tile.icon, size = TvQuickTileHeight, shape = RoundedCornerShape(0.dp))
+        if (look != null && tile.icon != null) {
+            TvPosterFace(title = tile.title, icon = tile.icon, look = look, coverSize = 66.dp, titleLines = 3)
         } else {
             AuraCover(
                 thumbnailUrl = tile.artworkUrl,
-                size = TvQuickTileHeight,
+                size = TvPosterSize,
                 seed = tile.key,
-                shape = RoundedCornerShape(0.dp),
-                decodeTo = 120,
+                shape = shape,
+                decodeTo = TV_CARD_DECODE_PX,
                 generated = tile.generated,
                 listArt = tile.listArt,
             )
+            // A generated cover already writes the list's name on itself.
+            if (tile.generated == null) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
+                )
+                Text(
+                    text = tile.title,
+                    style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
+                    color = TvColors.OnGround,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(11.dp),
+                )
+            }
         }
-        Text(
-            text = tile.title,
-            style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
-            color = TvColors.OnGround,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
     }
 }
 
@@ -697,7 +709,7 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) 
  * Inicio's ground with no artwork to take the colours from: two soft lights in Aura's accent, standing still, painted once into a
  * small bitmap as [tvWashRaster] is.
  */
-private fun Modifier.tvDefaultWash(): Modifier = this.drawWithCache {
+internal fun Modifier.tvDefaultWash(): Modifier = this.drawWithCache {
     val accent = AuraPalette.Teal
     val width = TV_WASH_RASTER_PX
     val height = (width * size.height / size.width.coerceAtLeast(1f)).roundToInt().coerceAtLeast(1)
