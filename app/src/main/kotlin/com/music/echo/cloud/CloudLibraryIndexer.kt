@@ -557,14 +557,21 @@ class CloudLibraryIndexer @Inject constructor(
         val asking = groups.take(limit)
         val updated = ArrayList<CloudFileRecord>()
         val fetch: CloudWebFetch = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) }
+        // YouTube Music did not answer a search of the group being asked (a refusal, no network). innertube's runCatching
+        // swallows a cancellation, so it is checked after every answer.
+        var ytmUnanswered = false
         val ytm = object : CloudYtmSearch {
             override suspend fun songs(query: String): List<YtmSong>? =
-                YouTube.search(query, YouTube.SearchFilter.FILTER_SONG, anonymous = true).getOrNull()?.items
-                    ?.filterIsInstance<SongItem>()?.map { YtmSong(it.title, it.artists.map { a -> a.name }, it.album?.name, it.thumbnail) }
+                YouTube.search(query, YouTube.SearchFilter.FILTER_SONG, anonymous = true).getOrNull().also {
+                    currentCoroutineContext().ensureActive()
+                    if (it == null) ytmUnanswered = true
+                }?.items?.filterIsInstance<SongItem>()?.map { YtmSong(it.title, it.artists.map { a -> a.name }, it.album?.name, it.thumbnail) }
 
             override suspend fun artists(query: String): List<YtmArtist>? =
-                YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST, anonymous = true).getOrNull()?.items
-                    ?.filterIsInstance<ArtistItem>()?.map { YtmArtist(it.title, it.thumbnail) }
+                YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST, anonymous = true).getOrNull().also {
+                    currentCoroutineContext().ensureActive()
+                    if (it == null) ytmUnanswered = true
+                }?.items?.filterIsInstance<ArtistItem>()?.map { YtmArtist(it.title, it.thumbnail) }
         }
         var done = 0
         var unanswered = 0
@@ -586,21 +593,27 @@ class CloudLibraryIndexer @Inject constructor(
             val needYear = group.any { it.tags?.year == null }
             val title = CloudTagFallback.named(first, knownArtists).title
             // Owner 2026-12-24: YouTube Music's cover of the song first; then Deezer's album or song, then the artist's picture
-            // (YouTube Music's first). Nothing of the song is downloaded.
+            // (YouTube Music's first). Deezer still fills the album and the year (row 1982). Nothing of the song is downloaded.
+            ytmUnanswered = false
             val info = try {
-                CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album)
-                    ?: if (album != null) {
-                        CloudWebLookup.forAlbum(fetch, artist, album, needYear, ytm)
-                    } else {
-                        CloudWebLookup.forSong(fetch, artist, title, needYear, ytm)
-                    }
+                val onYtm = CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album)
+                val deezer = if (onYtm != null && album != null && !needYear) {
+                    null
+                } else if (album != null) {
+                    CloudWebLookup.forAlbum(fetch, artist, album, needYear, ytm.takeIf { onYtm == null })
+                } else {
+                    CloudWebLookup.forSong(fetch, artist, title, needYear, ytm.takeIf { onYtm == null })
+                }
+                if (onYtm != null) onYtm.copy(album = deezer?.album, year = deezer?.year) else deezer
             } catch (e: CloudWebLookup.Limited) {
                 stopped = true
                 break
             }
             done++
             onProgress(done, asking.size)
-            if (info == null) {
+            // YouTube Music did not answer: nothing is kept as final (the group waits for a run it answers), and three groups
+            // in a row like that stop the run, as Deezer's failures do.
+            if (info == null || ytmUnanswered) {
                 unanswered += group.size
                 failedInARow++
                 continue

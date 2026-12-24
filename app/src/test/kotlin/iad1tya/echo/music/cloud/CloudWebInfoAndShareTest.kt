@@ -201,6 +201,10 @@ class CloudWebInfoAndShareTest {
         val big = "https://lh3.googleusercontent.com/abc=w1200-h1200-p-l90-rj"
         assertEquals(big, CloudWebLookup.bigYouTubeImage("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"))
         assertNull("https only", CloudWebLookup.bigYouTubeImage("http://lh3.googleusercontent.com/abc=w120-h120"))
+        assertEquals(big, CloudWebLookup.bigYouTubeImage("https://lh3.googleusercontent.com/abc=s120"))
+        assertNull("a video frame is no cover", CloudWebLookup.bigYouTubeImage("https://i.ytimg.com/vi/x/hqdefault.jpg"))
+        val avatar = "https://yt3.ggpht.com/tok=s88-c-k-c0x00ffffff-no-rj"
+        assertEquals("a ggpht avatar as it is", avatar, CloudWebLookup.bigYouTubeImage(avatar))
         val thumb = "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj"
         runBlocking {
             val ytm = FakeYtm(
@@ -212,7 +216,7 @@ class CloudWebInfoAndShareTest {
             )
             val song = CloudWebLookup.songOnYouTubeMusic(ytm, "Baby Nory Feat Ale", "Deja la Maldad", album = null)
             assertEquals(big, song?.cover)
-            assertEquals("the album it is on, when the tags had none", "Deja la Maldad", song?.album)
+            assertNull("only the cover: the album stays Deezer's", song?.album)
             assertEquals("searched under the main artist", listOf("song:Deja la Maldad Baby Nory"), ytm.asked)
             assertNull("another artist's song is not it", CloudWebLookup.songOnYouTubeMusic(FakeYtm(listOf(YtmSong("Deja la Maldad", listOf("Otro"), null, thumb)), null), "Baby Nory", "Deja la Maldad", null))
             assertNull("an album song takes it only from that album", CloudWebLookup.songOnYouTubeMusic(ytm, "Baby Nory", "Deja la Maldad", album = "Otro disco"))
@@ -223,7 +227,11 @@ class CloudWebInfoAndShareTest {
             assertNull("no compilation picture", CloudWebLookup.artistOnYouTubeMusic(FakeYtm(null, listOf(YtmArtist("Various Artists", thumb))), "Various Artists"))
         }
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        assertTrue("the song on YouTube Music, then Deezer", indexer.contains("CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album)\n                    ?: if (album != null) {"))
+        assertTrue("the song on YouTube Music first", indexer.contains("val onYtm = CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album)"))
+        assertTrue("Deezer still fills the album and the year", indexer.contains("if (onYtm != null) onYtm.copy(album = deezer?.album, year = deezer?.year) else deezer"))
+        assertTrue("YouTube Music not answering keeps nothing as final", indexer.contains("if (info == null || ytmUnanswered) {"))
+        assertTrue("a swallowed cancellation is checked", indexer.contains("currentCoroutineContext().ensureActive()\n                    if (it == null) ytmUnanswered = true"))
+        assertTrue("12 searches a minute (row 1702)", main("cloud/CloudWebLookup.kt").contains("private const val YTM_PACE_MS = 5_000L"))
         assertTrue("never with the user's account", indexer.contains("YouTube.SearchFilter.FILTER_SONG, anonymous = true") && indexer.contains("YouTube.SearchFilter.FILTER_ARTIST, anonymous = true"))
         assertTrue("the artist's picture from YouTube Music before Deezer's", main("cloud/CloudWebLookup.kt").contains("if (ytm != null) artistOnYouTubeMusic(ytm, artist)?.let { return CloudWebInfo(cover = it) }"))
     }

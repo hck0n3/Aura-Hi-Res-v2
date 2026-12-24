@@ -130,7 +130,8 @@ internal object CloudWebLookup {
     /**
      * Owner 2026-12-24 («si las canciones de mi nube no tienen portada, que las busque en YouTube Music, ya sea de la canción o del
      * artista»): the cover YouTube Music shows for the song itself — same title, one of its artists the tag's — at its largest. A song
-     * of a known [album] takes it only from a result on that album (a single's cover is not the album's). Null = no sure match.
+     * of a known [album] takes it only from a result on that album (a single's cover is not the album's). Only the cover: the album
+     * a song is filed under and its year stay Deezer's (row 1982). Null = no sure match, or not answered.
      */
     suspend fun songOnYouTubeMusic(ytm: CloudYtmSearch, artist: String, title: String, album: String?): CloudWebInfo? {
         if (isVarious(artist) || title.isBlank()) return null
@@ -139,7 +140,7 @@ internal object CloudWebLookup {
             sameTitle(row.title, title) && row.artists.any { sameArtist(it, artist) } && bigYouTubeImage(row.thumbnail) != null &&
                 (album == null || sameTitle(row.album, album))
         } ?: return null
-        return CloudWebInfo(cover = bigYouTubeImage(hit.thumbnail), album = if (album == null) hit.album?.takeIf { it.isNotBlank() } else null)
+        return CloudWebInfo(cover = bigYouTubeImage(hit.thumbnail))
     }
 
     /** The picture of the ONE YouTube Music artist named [artist] (the full name first), at its largest; null when none or two are. */
@@ -150,18 +151,29 @@ internal object CloudWebLookup {
         return same.singleOrNull()?.thumbnail?.let(::bigYouTubeImage)
     }
 
-    /** A YouTube Music image URL at 1200 px (the largest size the app asks for), https only. */
+    /**
+     * A YouTube Music image URL at 1200 px (the largest size the app asks for), https only. A video frame (ytimg, what a song with
+     * no artwork falls back to) is no cover; a yt3.ggpht avatar is kept as it is (rewriting it breaks its token).
+     */
     fun bigYouTubeImage(url: String?): String? {
         val https = image(url) ?: return null
-        return if (https.contains("googleusercontent.com") && https.contains("=w")) https.substringBefore("=w") + "=w1200-h1200-p-l90-rj" else https
+        if (https.contains("ytimg.com")) return null
+        if (!https.contains("googleusercontent.com")) return https
+        val base = https.substringBeforeLast('=', "")
+        return if (base.isNotEmpty() && https.substringAfterLast('=').let { it.startsWith("w") || it.startsWith("s") }) "$base=w1200-h1200-p-l90-rj" else https
     }
 
     @Volatile
     private var lastYtmAtMs = 0L
 
-    /** One YouTube Music search at most every [PACE_MS], like Deezer's: a large library is a trickle, not a burst. */
+    /**
+     * One YouTube Music search at most every [YTM_PACE_MS]: 12 a minute, the budget of the app's own YouTube searches (row 1702).
+     * A large library is a trickle from the user's IP, never a burst.
+     */
+    private const val YTM_PACE_MS = 5_000L
+
     private suspend fun <T> ytmPaced(search: suspend () -> T): T {
-        val wait = lastYtmAtMs + PACE_MS - System.currentTimeMillis()
+        val wait = lastYtmAtMs + YTM_PACE_MS - System.currentTimeMillis()
         if (wait > 0) delay(wait)
         lastYtmAtMs = System.currentTimeMillis()
         return search()
