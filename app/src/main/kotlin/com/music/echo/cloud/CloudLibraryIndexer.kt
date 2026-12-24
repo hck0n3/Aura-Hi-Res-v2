@@ -160,10 +160,9 @@ class CloudLibraryIndexer @Inject constructor(
         val rules = splitRules()
         val known = CloudTagFallback.knownArtists(before) { splitArtistNames(it, rules) }
         if (!isMetered() && CloudIndexPolicy.needsWebLook(now, known)) {
-            val asked = lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
-            asked.updated.firstOrNull()?.let { now = it }
-            // Nothing answered (Deezer's answer still waiting for YouTube Music is an answer: asked again by the index).
-            if (asked.updated.isEmpty()) failed = true
+            // Not answered: the index asks again (not each seek of the song).
+            lookOnline(listOf(now), known, limit = 1, ytmLimit = 1, stillUnmetered = { !isMetered() }) { _, _ -> }
+                .updated.firstOrNull()?.let { now = it }
         }
         if (now == record) return !failed
         val found = now

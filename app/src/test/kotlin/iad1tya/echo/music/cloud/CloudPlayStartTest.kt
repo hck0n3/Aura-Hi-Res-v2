@@ -40,7 +40,7 @@ class CloudPlayStartTest {
         assertTrue("its own cover, then its folder's", indexer.contains("readOne(record, serve, folderArt, java.util.concurrent.ConcurrentHashMap())"))
         assertTrue("its folder listed, that one only", indexer.contains("maxDepth = 0,"))
         assertTrue("then the internet, YouTube Music included, on Wi-Fi", indexer.contains(
-            "if (!isMetered() && CloudIndexPolicy.needsWebLook(now, known)) {\n            lookOnline(listOf(now), known, limit = 1, ytmLimit = 1,"))
+            "if (!isMetered() && CloudIndexPolicy.needsWebLook(now, known)) {\n            // Not answered: the index asks again (not each seek of the song).\n            lookOnline(listOf(now), known, limit = 1, ytmLimit = 1,"))
         assertTrue("the player first", indexer.substringAfter("private suspend fun lookNow").substringBefore("RcResponses.entries").contains("CloudStreams.awaitPlayerOpened()"))
         val player = main("playback/PlayerConnection.kt")
         assertTrue("shown on the player as it arrives", player.contains("mediaMetadata.value = meta.copy(thumbnailUrl = cover)"))
