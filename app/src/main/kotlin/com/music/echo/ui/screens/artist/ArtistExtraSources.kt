@@ -1175,21 +1175,37 @@ object ArtistExtraSources {
      * its title without the store's « - Single» / « - EP» tail, accents, case and punctuation aside. «How Can It Be» the EP and the
      * single are the album «How Can It Be»; «Púrpura (con Manuel Voz)» or «X (Acoustic)» is another name, another version: it stays.
      */
-    internal fun releaseName(title: String): String = ArtistDiscography.fold(displayTitle(title))
+    internal fun releaseName(title: String): String = ArtistDiscography.fold(title.replace(RELEASE_TYPE_TAIL, ""))
 
-    /** Row 1786: the names of the albums the page's own Albums shelves show (an EP or single filed there is no album). */
-    internal fun albumNames(sections: List<ArtistSection>): Set<String> =
+    // Review: every way a store writes the release type at the end («X - EP», «X – Single», «X (EP)»), as [isEpOrSingle] reads it.
+    private val RELEASE_TYPE_TAIL = Regex("""(?i)\s*(?:[-–—]\s*(?:ep|single)|\((?:ep|single)\))\s*$""")
+
+    /**
+     * Row 1786: the albums the page's own Albums shelves show (an EP or single filed there is no album), by [releaseName]: each with its
+     * years (null: one without a year).
+     */
+    internal fun albumNames(sections: List<ArtistSection>): Map<String, Set<Int?>> =
         sections.filter { isAlbumsShelf(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
             .filterNot { iad1tya.echo.music.viewmodels.isEpOrSingle(it.title) }
-            .mapTo(HashSet()) { releaseName(it.title) }.apply { remove("") }
+            .groupBy { releaseName(it.title) }.filterKeys { it.isNotEmpty() }
+            .mapValues { (_, albums) -> albums.mapTo(HashSet()) { it.year } }
 
-    /** Row 1786: [items] without the releases (EPs, singles) named exactly as one of [albumNames]: the album shows them once. */
-    internal fun withoutAlbumNamesakes(items: List<YTItem>, albumNames: Set<String>): List<YTItem> =
-        if (albumNames.isEmpty()) items else items.filterNot { it is AlbumItem && releaseName(it.title) in albumNames }
+    /**
+     * Row 1786: [items] without the releases (EPs, singles) named exactly as one of [albumNames] and of its time — a year apart at most,
+     * or a year unknown (review: a new single «X» years after the album «X» is another song, and it stays): the album shows them once.
+     */
+    internal fun withoutAlbumNamesakes(items: List<YTItem>, albumNames: Map<String, Set<Int?>>): List<YTItem> {
+        if (albumNames.isEmpty()) return items
+        return items.filterNot { item ->
+            item is AlbumItem && albumNames[releaseName(item.title)].orEmpty().any { year ->
+                year == null || item.year?.let { abs(it - year) <= 1 } ?: true
+            }
+        }
+    }
 
     /**
      * Row 1786: the page's Singles & EP shelves without the EPs and singles named as one of its albums ([withoutAlbumNamesakes]); a shelf
-     * left with nothing goes.
+     * left with nothing goes, unless its «Ver todos» lists more (then it is left as it was).
      */
     fun withoutSinglesNamedAsAlbums(sections: List<ArtistSection>): List<ArtistSection> {
         val names = albumNames(sections)
@@ -1199,7 +1215,8 @@ object ArtistExtraSources {
             val kept = withoutAlbumNamesakes(section.items, names)
             when {
                 kept.size == section.items.size -> section
-                kept.isEmpty() -> null
+                // Review: a shelf whose «Ver todos» lists more stays reachable (as [ArtistDiscography.shelves] keeps a shelf left empty).
+                kept.isEmpty() -> section.takeIf { it.moreEndpoint != null }
                 else -> section.copy(items = kept)
             }
         }

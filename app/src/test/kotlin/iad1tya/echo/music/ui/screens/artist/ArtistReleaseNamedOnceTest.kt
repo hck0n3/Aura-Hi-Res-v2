@@ -50,6 +50,28 @@ class ArtistReleaseNamedOnceTest {
     }
 
     @Test
+    fun `review - only of the album's time, and every way the store writes the type`() {
+        val singles = ArtistSection(
+            "Sencillos y EP",
+            listOf(
+                album("LATER", "How Can It Be", 2021),
+                album("DASH", "How Can It Be – Single", 2015),
+                album("PAREN", "How Can It Be (EP)", 2016),
+                album("NOYEAR", "Look Up Child", null),
+            ),
+            null,
+        )
+        assertEquals(listOf("LATER"), ids(ArtistExtraSources.withoutSinglesNamedAsAlbums(listOf(albums, singles))[1].items))
+    }
+
+    @Test
+    fun `review - a shelf whose «Ver todos» lists more stays reachable`() {
+        val more = com.music.innertube.models.BrowseEndpoint(browseId = "MPADUCa", params = "p")
+        val singles = ArtistSection("Singles y EPs", listOf(album("EP", "How Can It Be", 2014)), more)
+        assertEquals(singles, ArtistExtraSources.withoutSinglesNamedAsAlbums(listOf(albums, singles))[1])
+    }
+
+    @Test
     fun `a Singles shelf left with nothing goes, and a page with no albums is left as it is`() {
         val singles = ArtistSection("Singles y EPs", listOf(album("EP", "how can it be!", 2014)), null)
         assertEquals(listOf("Álbumes"), ArtistExtraSources.withoutSinglesNamedAsAlbums(listOf(albums, singles)).map { it.title })
@@ -86,7 +108,8 @@ class ArtistReleaseNamedOnceTest {
         assertTrue(screen.contains("ArtistExtraSources.essentialsNotInAlbums(\n                ArtistExtraSources.essentialItems("))
         assertTrue(screen.contains("if (ownShelf && ArtistExtraSources.isSinglesShelf(section.title)) ArtistExtraSources.albumNames(pageSections) else emptySet()"))
         val vm = main("viewmodels/ArtistItemsViewModel.kt")
-        val distinct = vm.substringAfter("private fun distinctReleases(").substringBefore("val title = ")
+        assertTrue(vm.contains("private fun distinctReleases(") && vm.contains("    val title = MutableStateFlow"))
+        val distinct = vm.substringAfter("private fun distinctReleases(").substringBefore("    val title = MutableStateFlow")
         assertTrue(distinct.contains("ArtistExtraSources.withoutAlbumNamesakes(items, albumNames)"))
         assertTrue(main("ui/tv/TvArtistScreen.kt").contains("auraArtistOnlineSections("))
     }

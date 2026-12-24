@@ -2728,7 +2728,7 @@ internal fun auraArtistOpenSectionAll(
     }
     // Row 1786: his albums' names, for his Singles & EP «Ver todos» (an EP or single named as one shows once, as the album).
     ArtistSectionBuffer.albumNames =
-        if (ownShelf && ArtistExtraSources.isSinglesShelf(section.title)) ArtistExtraSources.albumNames(pageSections) else emptySet()
+        if (ownShelf && ArtistExtraSources.isSinglesShelf(section.title)) ArtistExtraSources.albumNames(pageSections) else emptyMap()
     ArtistSectionBuffer.singlesShelf = pageSections.firstOrNull { ArtistExtraSources.isSinglesShelf(it.title) }
         // Only a shelf with albums of its own: its «Ver todos» is the one that completes the EPs and singles.
         ?.takeIf { singles -> ownShelf && ArtistExtraSources.isAlbumsShelf(section.title) && singles.items.any { it is AlbumItem } }

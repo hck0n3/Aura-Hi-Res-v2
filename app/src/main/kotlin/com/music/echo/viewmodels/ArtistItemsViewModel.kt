@@ -1093,8 +1093,8 @@ constructor(
         }
 
     // Row 1786: the page's album names, when this list is that page's Singles & EP «Ver todos» (its EPs named as one go). Empty otherwise.
-    private val albumNames: Set<String> =
-        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.albumNames else emptySet()
+    private val albumNames: Map<String, Set<Int?>> =
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.albumNames else emptyMap()
 
     // Row 1039: the albums this list does not show because the namesake rule ([ArtistHomonyms]) hides them or holds them back, kept to
     // be put back when it lets them go. Review 2: a later «not his» (a catalogue that came late) also takes away one already shown.

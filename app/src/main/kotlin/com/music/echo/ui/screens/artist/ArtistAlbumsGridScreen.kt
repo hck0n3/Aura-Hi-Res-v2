@@ -182,7 +182,7 @@ object ArtistSectionBuffer {
     var singlesShelf: List<YTItem> = emptyList()
 
     /** Row 1786: the names of the albums of the page [liveAlbumsArtistId], set when its Singles & EP «Ver todos» opens; empty otherwise. */
-    var albumNames: Set<String> = emptySet()
+    var albumNames: Map<String, Set<Int?>> = emptyMap()
 
     /**
      * Row 971: the view counts (video id → YouTube's text) of the shelf of the artist page [liveAlbumsArtistId] whose «Ver todos» was
