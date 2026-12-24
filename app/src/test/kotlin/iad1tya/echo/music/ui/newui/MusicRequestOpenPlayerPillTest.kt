@@ -25,7 +25,7 @@ class MusicRequestOpenPlayerPillTest {
         val page = src("AuraMusicRequestPortada.kt")
         // The layer is recorded only while the pill shows its liquid glass (battery, AGENTS.md rule 7).
         assertTrue(page.contains(".then(if (openPlayerShown && pillLiquid) Modifier.layerBackdrop(pageBackdrop) else Modifier)"))
-        assertTrue(page.contains("val openPlayerShown = docked && !fieldFocused && playing != null"))
+        assertTrue(page.contains("val openPlayerShown = docked && !fieldFocused && nowPlaying != null"))
         assertTrue(page.contains("backdrop = pageBackdrop,"))
         // The pill is a sibling of the recorded column, never inside it (row 281): it comes after the column closes.
         val column = page.indexOf(".then(if (openPlayerShown && pillLiquid) Modifier.layerBackdrop(pageBackdrop) else Modifier)")

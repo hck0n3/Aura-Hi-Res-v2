@@ -257,9 +257,9 @@ internal fun AuraMusicRequestPortadaPage(
     // Row 2223: the page's own layer, sampled by the floating «Ver en el reproductor» (a sibling of it, row 289).
     val pageBackdrop = iad1tya.echo.music.ui.component.backdrop.backdrops.rememberLayerBackdrop()
     var dockedHeight by remember { mutableStateOf(0) }
-    val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
+    val nowPlaying = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
     // Not while typing: the field and its suggestions take that place.
-    val openPlayerShown = docked && !fieldFocused && playing != null
+    val openPlayerShown = docked && !fieldFocused && nowPlaying != null
     val pillLiquid = auraRequestPillLiquid()
     Box(
         Modifier
