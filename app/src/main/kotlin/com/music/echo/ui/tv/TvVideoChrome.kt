@@ -13,8 +13,8 @@ import androidx.compose.ui.input.key.type
 /**
  * Owner 2026-12-08 («que a los 5 segundos se oculte todo y quede el mini reproductor animado con el título a la izquierda; al
  * pulsar el mando vuelve a aparecer todo»): while a video plays in the full-screen TV player, with nothing over it, the controls,
- * the bar's tabs and avatar and the bottom shade fade out after [HIDE_AFTER_MS] without a key; the now-playing chip stays, in its
- * closed look (title, artist, level bars). Any key brings everything back, and that first key does nothing else — OK never
+ * the top bar and the bottom shade fade out after [HIDE_AFTER_MS] without a key and the title card fades in at the bottom left
+ * ([TvVideoTitleCard], owner 2026-12-24: only over a video). Any key brings everything back, and that first key does nothing else — OK never
  * pauses, Left/Right never seek, Back never closes the player. The controls are only transparent, never removed: the focus
  * stays where it was. Main thread only.
  */
