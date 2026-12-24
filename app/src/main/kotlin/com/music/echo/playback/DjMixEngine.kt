@@ -544,7 +544,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = tailReached && outFacts != null && outFacts.hard == 1 &&
         TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
-    // Rows 1587/1588: the same picker as a natural crossfade (rapid skipping keeps to the plain styles; no loop roll, a
+    // Rows 1587/1588: the same picker as a natural crossfade (rapid skipping keeps to the filter sweeps; no loop roll, a
     // manual change is rarely on the outgoing grid's last beats); the echo of an abrupt ending only when the fade reaches it.
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)

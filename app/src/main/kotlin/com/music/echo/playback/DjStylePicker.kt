@@ -138,7 +138,8 @@ internal enum class DjPairFit(val log: String) {
  *  - An abrupt ending prefers an echo (row 1473): the echo styles the genres allow weigh [HARD_ENDING_ECHO_FACTOR]. Row
  *    1619 (owner 2026-12-17, «Eco solo más probable»): a preference, no longer the only choice — a ballad that ends
  *    abruptly had the plain echo alone and sounded the same every time.
- *  - An [energetic] song weighs the clean mix by [ENERGETIC_CLEAN_FACTOR] (row 1587).
+ *  - An [energetic] song weighs the clean mix by [ENERGETIC_CLEAN_FACTOR] (row 1587). Row 2231: the DJ transitions no longer
+ *    offer the clean mix ([DjGenreTable.withEffect]) unless it is the only style allowed.
  */
 internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.random.Random.Default) {
 
@@ -216,7 +217,8 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
             else -> candidates
         }.ifEmpty { base }.ifEmpty { listOf(DjOutStyle.LOW_PASS) }
         val prev = history.lastOrNull()
-        val choices = pool.filter { it != prev }.ifEmpty { pool }
+        // Row 2231 review: a base tier of one style (soft music without the clean mix) never repeats it; another allowed style plays.
+        val choices = pool.filter { it != prev }.ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
         val perTier = choices.groupingBy { tierOf(it) }.eachCount()
         val recent = history.toList()
         val weights = choices.map { s ->

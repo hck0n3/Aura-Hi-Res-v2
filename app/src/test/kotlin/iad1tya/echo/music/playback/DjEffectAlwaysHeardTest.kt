@@ -41,6 +41,18 @@ class DjEffectAlwaysHeardTest {
     }
 
     @Test
+    fun `soft music skipped quickly still changes style every time`() {
+        val soft = DjGenreTable.withEffect(DjGenreTable.eligible(GenreClass.SOFT, GenreClass.SOFT))
+        for (seed in listOf(1, 7, 42)) {
+            val p = DjStylePicker(Random(seed))
+            // Every change 5 s after the one before: all but the first are rapid (base tier only).
+            val picks = (0 until 40).map { p.next(soft, hardEnding = false, manual = true, nowMs = it * 5_000L, loopRollPossible = false) }
+            for (i in 1 until picks.size) assertTrue("seed $seed at $i", picks[i] != picks[i - 1])
+            assertFalse(DjOutStyle.CLEAN in picks)
+        }
+    }
+
+    @Test
     fun `both the automatic and the manual DJ change pick from the styles with an effect`() {
         val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/DjMixEngine.kt").readText()
         assertEquals(
