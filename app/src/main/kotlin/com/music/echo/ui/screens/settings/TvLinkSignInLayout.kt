@@ -208,7 +208,7 @@ private fun TvLinkDetails(
         Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TvLinkStep(1, stringResource(R.string.tvlink_pro_step_open))
             TvLinkStep(2, stringResource(R.string.tvlink_pro_step_scan))
-            // The phone's button keeps its name («Configurar la TV»): a phone on an older Aura shows that label too.
+            // The phone's button, by its name («Agregar dispositivo»; an older Aura on the phone still says «Configurar la TV»).
             TvLinkStep(
                 3,
                 stringResource(

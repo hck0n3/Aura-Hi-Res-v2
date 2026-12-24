@@ -182,7 +182,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 31 | `settings/accounts` | `AccountsScreen` | `:342` | sí |
 | 31b | `settings/accounts/subscription_cleanup` | `SubscriptionCleanupScreen` (fila 813) | NavigationBuilder | sí (Ajustes ▸ Cuentas, con sesión iniciada) |
 | 31c | `settings/accounts/tv_link_receive` | `TvLinkReceiveScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Iniciar sesión con el móvil», en la TV o sin sesión) |
-| 31d | `settings/accounts/tv_link_send?code={code}` | `TvLinkSendScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Iniciar sesión en la TV», con sesión; y el QR `echomusic://tvlogin?c=…` leído con la cámara) |
+| 31d | `settings/accounts/tv_link_send?code={code}` | `TvLinkSendScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Agregar nuevo dispositivo», con sesión; y el QR `echomusic://tvlogin?c=…` leído con la cámara) |
 | 32 | `settings/lastfm` | `LastFMSettingsScreen` | `:346` | sí |
 | **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** 33 | `settings/qobuz` | `QobuzSettingsScreen` | `:350` | sí |
 | 34 | `settings/appearance` | `AppearanceSettings` | `:354` | sí |
@@ -3708,7 +3708,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AccountsScreen.
 | Finalizar sesión / Cuenta (botón YouTube) | Ajustes > Cuentas | AccountsScreen.kt:188 | destructiva / acción primaria | rara | «Finalizar sesión» si `ytLoggedIn`, si no «Cuenta» (login) |
 | Revisar suscripciones — desc. «Encuentra y quita las suscripciones de YouTube que probablemente no hiciste tú» — grupo «YouTube Music» (NUEVA, fila 813) | Ajustes > Cuentas | AccountsScreen.kt:203-209 | navegación (`settings/accounts/subscription_cleanup`) | rara | solo si `ytLoggedIn` |
 | **Iniciar sesión con el móvil** — desc. «Muestra un código QR: tu móvil te envía su sesión, sin escribir la contraseña en la TV» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras «Revisar suscripciones») | navegación (`settings/accounts/tv_link_receive`) | rara | sin sesión iniciada, o en la forma TV (`rememberIsTvShell`, fila 895) |
-| **Iniciar sesión en la TV** — desc. «Envía la sesión de este móvil a una TV que muestre un código de Aura» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras la anterior) | navegación (`settings/accounts/tv_link_send`) | rara | solo si `ytLoggedIn` |
+| **Agregar nuevo dispositivo** — desc. «Escanea el QR que muestra Aura en tu otro dispositivo, o escribe su código» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras la anterior) | navegación (`settings/accounts/tv_link_send`) | rara | solo si `ytLoggedIn` |
 | Fila Spotify — grupo «Spotify» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:215 | navegación | ocasional | siempre |
 | Conectar / Finalizar sesión (botón Spotify) | Ajustes > Cuentas | AccountsScreen.kt:243 | acción primaria / destructiva | rara | según estado de sesión |
 | Fila Last.fm — grupo «Last.fm» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:269 | navegación | ocasional | siempre |
@@ -3761,7 +3761,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/TvLinkScreens.k
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Atrás (tap) | Iniciar sesión con el móvil | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
-| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR con la cámara. O abre Ajustes ▸ Cuentas ▸ Iniciar sesión en la TV y escribe el código.» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
+| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR con la cámara. O abre Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo y escribe el código.» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | QR (`echomusic://tvlogin?c=…`) y el código en texto `ABCDE-FGHJK-…` | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | Estado: «Conectando…» / «Esperando a tu móvil…» / «Sesión recibida de «X». Iniciando sesión…» / «El código caducó.» / «Este código ya se usó.» / «Se perdió la conexión.» / «No se pudo comprobar la sesión…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | según el estado |
 | **Reconectar** | Iniciar sesión con el móvil | TvLinkScreens.kt | acción primaria | rara | solo si se perdió la conexión (mismo código) |
@@ -3769,20 +3769,20 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/TvLinkScreens.k
 | Texto «El código sirve una sola vez y caduca en 2 minutos. Solo esta TV puede abrir lo que envía tu móvil…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | Aviso (toast) «Sesión iniciada con la de «X»» y vuelve a Cuentas (solo si esta pantalla sigue delante: si el usuario ya salió, no se cierra otra) | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | rara | al validarse la sesión |
 
-## 18.16b3 Ajustes > Cuentas > Iniciar sesión en la TV — `settings/accounts/tv_link_send?code={code}` (NUEVA, fila 907)
+## 18.16b3 Ajustes > Cuentas > Agregar nuevo dispositivo — `settings/accounts/tv_link_send?code={code}` (NUEVA, fila 907)
 
 Archivo: `TvLinkScreens.kt` (`TvLinkSendScreen`). El móvil escribe el código (o llega del QR leído con la cámara: `MainActivity` solo abre esta pantalla con el código puesto) y antes de enviar nada enseña qué aparato lo pide.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Atrás (tap) | Iniciar sesión en la TV | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
-| «Inicia sesión con tu cuenta de Google» + **Iniciar sesión** (abre `login`) | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria | rara | sin sesión en este móvil |
-| Texto «En la TV, abre Ajustes ▸ Cuentas ▸ Iniciar sesión con el móvil; luego escanea su QR…» | Iniciar sesión en la TV | TvLinkScreens.kt | informativo | — | con sesión |
-| Campo «Código que muestra la TV» (guiones solos cada cinco letras) | Iniciar sesión en la TV | TvLinkScreens.kt | campo de texto | rara | con sesión |
-| **Continuar** / «Comprobando el código…» | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria | rara | con un código completo; al abrir desde el QR se comprueba solo |
-| ««X» quiere iniciar sesión con tu cuenta de Google. Envía la sesión solo si ese aparato es tuyo y lo tienes delante.» + **Enviar sesión** / **Cancelar** | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria / secundaria | rara | tras comprobar el código; es el ÚNICO sitio que envía la sesión |
-| «Sesión enviada a «X».» / «Sesión lista para «X»: la TV la recibe en cuanto se reconecte…» | Iniciar sesión en la TV | TvLinkScreens.kt | informativo | rara | tras enviar |
-| Errores en rojo: «Ninguna TV espera con ese código…» / «Ese código no coincide con el de la TV.» / «Ese código ya se usó…» / «No se pudo conectar con el servidor de Aura…» + **Continuar** (reintenta) | Iniciar sesión en la TV | TvLinkScreens.kt | informativo / acción primaria | rara | si falla |
+| Atrás (tap) | Agregar nuevo dispositivo | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
+| «Inicia sesión con tu cuenta de Google» + **Iniciar sesión** (abre `login`) | Agregar nuevo dispositivo | TvLinkScreens.kt | acción primaria | rara | sin sesión en este móvil |
+| Texto «En el dispositivo nuevo, abre Ajustes ▸ Cuentas ▸ Iniciar sesión con el móvil; luego escanea su QR…» | Agregar nuevo dispositivo | TvLinkScreens.kt | informativo | — | con sesión |
+| Campo «Código del dispositivo nuevo» (guiones solos cada cinco letras) | Agregar nuevo dispositivo | TvLinkScreens.kt | campo de texto | rara | con sesión |
+| **Continuar** / «Comprobando el código…» | Agregar nuevo dispositivo | TvLinkScreens.kt | acción primaria | rara | con un código completo; al abrir desde el QR se comprueba solo |
+| ««X» quiere iniciar sesión con tu cuenta de Google. Envía la sesión solo si ese aparato es tuyo y lo tienes delante.» + **Enviar sesión** / **Cancelar** | Agregar nuevo dispositivo | TvLinkScreens.kt | acción primaria / secundaria | rara | tras comprobar el código; es el ÚNICO sitio que envía la sesión |
+| «Sesión enviada a «X».» / «Sesión lista para «X»: la recibe en cuanto se reconecte…» | Agregar nuevo dispositivo | TvLinkScreens.kt | informativo | rara | tras enviar |
+| Errores en rojo: «Ningún dispositivo espera con ese código…» / «Ese código no coincide con el del otro dispositivo.» / «Ese código ya se usó…» / «No se pudo conectar con el servidor de Aura…» + **Continuar** (reintenta) | Agregar nuevo dispositivo | TvLinkScreens.kt | informativo / acción primaria | rara | si falla |
 | Aviso (toast) «Ese QR no es un código de TV válido» | Fuera de la app → Aura | `MainActivity.kt` (rama `tvlogin`) | informativo | rara | QR `echomusic://tvlogin` con un código incompleto |
 
 ## 18.16c Ajustes ▸ Cuentas y sincronización ▸ Nube (OneDrive y Dropbox) — `settings/cloud` (NUEVA, fila 890)
@@ -5858,7 +5858,7 @@ código de emparejamiento y `completeLogin` no cambian.
 |---|---|---|
 | QR | Imagen de 240 dp con margen fino | Tarjeta blanca redondeada, QR dibujado en vectores (nítido a cualquier tamaño), margen de 4 módulos, corrección de errores H y la marca de Aura en el centro (22 % del ancho) |
 | Código en texto | Una línea `ABCDE-FGHJK-…` | «¿Sin cámara? Escribe este código» y los cinco grupos grandes y separados en dos líneas |
-| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR…» | Un párrafo | Título **«Inicia sesión con tu teléfono»** y tres pasos numerados: 1 abre la cámara (o Aura ▸ Ajustes ▸ Cuentas ▸ Iniciar sesión en la TV), 2 escanea o escribe el código, 3 confirma con «Configurar la TV». Misma información |
+| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR…» | Un párrafo | Título **«Inicia sesión con tu teléfono»** y tres pasos numerados: 1 abre la cámara (o Aura ▸ Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo), 2 escanea o escribe el código, 3 confirma con «Agregar dispositivo». Misma información |
 | Marca | — | Logo y «Aura Hi-Res» encima del título |
 | Estado | Texto | Punto de color + texto; el punto late suave solo mientras espera, con la pantalla delante y sin «Modo alto rendimiento». Al terminar dice «Listo» |
 | Caducidad | Solo en el texto de privacidad | Además «Caduca a las HH:MM» junto al estado mientras espera (hora calculada una vez por código; sin cuenta atrás) |
