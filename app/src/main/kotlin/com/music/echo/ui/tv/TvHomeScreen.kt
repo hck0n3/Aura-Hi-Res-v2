@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import android.content.Context
 import androidx.compose.foundation.focusGroup
@@ -279,9 +280,9 @@ internal fun TvHomeScreen(
         // The downloaded-only Inicio, exactly as the Aura Inicio shows it (UI_INVENTORY §10.1), with the remote's ring.
         Box(Modifier.fillMaxSize().tvGround()) {
             // Fainter than online: this Inicio's list runs over the picture.
-            TvHomeBackdrop(rememberUpdatedState(heroSeed), spareTiles, Modifier.graphicsLayer { alpha = 0.45f })
+            TvHomeBackdrop(rememberUpdatedState(heroSeed), spareTiles, strength = 0.45f)
             AuraTvFocusScope {
-                DownloadedOnlyView(navController = navController, automatic = offlineState.automatic)
+                DownloadedOnlyView(navController = navController, automatic = offlineState.automatic, ownGround = false)
             }
         }
         return
@@ -758,30 +759,42 @@ internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
  * artwork are tried in turn; under them, Aura's own colours ([TvBackdrop]'s wash).
  */
 @Composable
-private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, modifier: Modifier = Modifier) {
+private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, strength: Float = 1f) {
     val context = LocalContext.current
     val focused = rememberTvDebounced(focus.value)?.backdropArt()
     val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value?.thumbnailUrl
     var painted by remember { mutableStateOf(TvHomeArt.painted) }
+    // The one of the visit before is drawn at once, but only counts once it has loaded again (it may have left the cache).
+    var verified by remember { mutableStateOf(false) }
+    var broken by remember { mutableStateOf(false) }
+    var redraw by remember { mutableIntStateOf(0) }
     // Back online: what could not be loaded is asked again.
     var attempt by remember { mutableIntStateOf(0) }
     NetworkReload(onReload = { attempt++ })
     val spare = remember(fallbacks, playing) {
         fallbacks.mapNotNull { it.backdropArt() } + listOfNotNull(playing?.takeIf { it.isNotBlank() }?.let { TvBackdropArt(it) })
     }
-    // The spare ones only count while nothing is painted: a feed growing afterwards never restarts the focused card's load.
-    LaunchedEffect(focused, attempt, if (painted == null) spare else null) {
+    // The spare ones only count while nothing has loaded: a feed growing afterwards never restarts the focused card's load.
+    LaunchedEffect(focused, attempt, if (verified) null else spare) {
         val last = if (painted == null) withContext(Dispatchers.IO) { TvHomeArt.saved(context) } else null
-        for (art in tvBackdropCandidates(focused, painted, spare + listOfNotNull(last))) {
-            if (art == painted) break
+        for (art in tvBackdropCandidates(focused, painted.takeIf { verified }, listOfNotNull(painted) + spare + listOfNotNull(last))) {
+            if (verified && art == painted) break
             if (tvBackdropLoads(context, art)) {
+                if (broken && art == painted) redraw++
+                broken = false
                 painted = art
+                verified = true
                 TvHomeArt.keep(context, art)
                 break
             }
+            if (art == painted) broken = true
         }
     }
-    TvBackdrop(url = painted?.url, modifier = modifier.tvBleedUnderTopBar(), wash = true, listArt = painted?.listArt == true)
+    // Dimmed inside the bleed: a layer outside it would cut the part under the top bar.
+    val place = Modifier.tvBleedUnderTopBar().then(if (strength < 1f) Modifier.graphicsLayer { alpha = strength } else Modifier)
+    key(redraw) {
+        TvBackdrop(url = painted?.url, modifier = place, wash = true, listArt = painted?.listArt == true)
+    }
 }
 
 /** The artwork Inicio last painted: for its first frame when the remote comes back, and (saved) for the next cold start. */

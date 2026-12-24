@@ -580,6 +580,8 @@ internal fun TvBackdrop(
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }
+                        // Inicio loads it first at this size ([tvBackdropLoads]): the same one, never decoded twice.
+                        .apply { if (wash) size(TV_BACKDROP_DECODE_PX) }
                         .crossfade(false)
                         .build(),
                     contentDescription = null,
@@ -691,24 +693,28 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) 
     }
 }
 
-/** Inicio's ground with no artwork to take the colours from: two soft lights in Aura's accent, standing still. */
+/**
+ * Inicio's ground with no artwork to take the colours from: two soft lights in Aura's accent, standing still, painted once into a
+ * small bitmap as [tvWashRaster] is.
+ */
 private fun Modifier.tvDefaultWash(): Modifier = this.drawWithCache {
     val accent = AuraPalette.Teal
-    val clear = accent.copy(alpha = 0f)
-    val right = Brush.radialGradient(
-        *tvEasedStops(0f, 1f, accent.copy(alpha = 0.42f), clear).toTypedArray(),
-        center = Offset(size.width * 0.88f, size.height * 0.18f),
-        radius = size.width * 0.6f,
-    )
-    val left = Brush.radialGradient(
-        *tvEasedStops(0f, 1f, accent.copy(alpha = 0.22f), clear).toTypedArray(),
-        center = Offset(size.width * 0.05f, size.height),
-        radius = size.width * 0.55f,
-    )
-    onDrawBehind {
-        drawRect(right)
-        drawRect(left)
+    val width = TV_WASH_RASTER_PX
+    val height = (width * size.height / size.width.coerceAtLeast(1f)).roundToInt().coerceAtLeast(1)
+    val image = ImageBitmap(width, height)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(width.toFloat(), height.toFloat())) {
+        fun light(alpha: Float, x: Float, y: Float, radius: Float) = drawRect(
+            Brush.radialGradient(
+                *tvEasedStops(0f, 1f, accent.copy(alpha = alpha), accent.copy(alpha = 0f)).toTypedArray(),
+                center = Offset(width * x, height * y),
+                radius = width * radius,
+            ),
+        )
+        light(alpha = 0.42f, x = 0.88f, y = 0.18f, radius = 0.6f)
+        light(alpha = 0.22f, x = 0.05f, y = 1f, radius = 0.55f)
     }
+    val target = IntSize(size.width.roundToInt(), size.height.roundToInt())
+    onDrawBehind { drawImage(image, dstSize = target) }
 }
 
 /** An artwork of the backdrop: its address and whether it is a list's own picture ([TvTile.listArt]). */
