@@ -86,7 +86,7 @@ class CloudSignInReturnTest {
         val branch = deepLink.indexOf("if (uri.scheme == \"echomusic\" && uri.host.equals(\"cloud-signin\", ignoreCase = true)) {")
         assertTrue(branch > 0)
         assertTrue("handled before any other echomusic link or the room code", branch < deepLink.indexOf("uri.host.equals(\"pair\""))
-        assertTrue(deepLink.substring(branch).substringBefore("return").contains("navController.navigateToReentryTarget(\"settings/cloud\")"))
+        assertTrue(deepLink.substring(branch).substringBefore("return").contains("noticeRoute.value = \"settings/cloud\""))
     }
 
     @Test
