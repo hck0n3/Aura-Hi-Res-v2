@@ -7959,3 +7959,9 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   tuya; la primera vez, la hoja «¿Qué cambia frente al aleatorio?». Después, la misma pregunta de vuelta. Las demás colecciones barajan directamente.
 - **Canción sugerida**: su marca, su motivo, «Quitar sugerencia» y «Añadir a Canciones que me gustan», que le da «me gusta».
 - Avisos nuevos: «Mezcla inteligente: las canciones nuevas van marcadas en la cola.» y «Ya escuchaste todas: suenan canciones nuevas que encajan.»
+
+## Anexo 2026-12-24 (fila 2220): Podcasts según el país — se añade, no se quita nada
+
+| Dónde | Qué |
+|---|---|
+| Podcasts ▸ «Lo más escuchado en: <país>» (móvil, diseño anterior y TV) | La lista de regiones empieza por **«Según tu ubicación»** (la opción de fábrica, marcada mientras no se elija otra); los países siguen debajo, y elegir uno se conserva como antes. |

@@ -76,6 +76,7 @@ import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.podcast.PodcastCategory
 import iad1tya.echo.music.podcast.PodcastEpisode
 import iad1tya.echo.music.podcast.PodcastProgressStore
+import iad1tya.echo.music.podcast.PodcastRegionByLocation
 import iad1tya.echo.music.podcast.PodcastShow
 import iad1tya.echo.music.podcast.toMediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
@@ -144,6 +145,7 @@ fun PodcastScreen(
     val trending by viewModel.trending.collectAsState()
     val pinned by viewModel.pinned.collectAsState()
     val region by viewModel.region.collectAsState()
+    val pickedRegion by viewModel.pickedRegion.collectAsState()
     val progress by viewModel.progress.collectAsState()
     var showRegionDialog by remember { mutableStateOf(false) }
     val playerConnection = LocalPlayerConnection.current
@@ -165,6 +167,7 @@ fun PodcastScreen(
             trending = trending,
             pinned = pinned,
             region = region,
+            pickedRegion = pickedRegion,
             progress = progress,
             showPinned = showPinned,
             showRegionDialog = showRegionDialog,
@@ -233,7 +236,7 @@ fun PodcastScreen(
 
     if (showRegionDialog && !skin.darkGround) {
         ClassicRegionDialog(
-            region = region,
+            region = pickedRegion,
             onSelect = {
                 viewModel.setRegion(it)
                 showRegionDialog = false
@@ -254,6 +257,7 @@ private fun PremiumPodcastScreen(
     trending: Map<PodcastCategory, List<PodcastShow>>,
     pinned: List<PodcastShow>,
     region: String,
+    pickedRegion: String,
     progress: Map<String, PodcastProgressStore.Progress>,
     showPinned: Boolean,
     showRegionDialog: Boolean,
@@ -527,13 +531,13 @@ private fun PremiumPodcastScreen(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
             }
-            val regions = (listOf("us" to "Estados Unidos") +
+            val regions = (listOf(PodcastRegionByLocation, "us" to "Estados Unidos") +
                 CountryCodeToName.toList().map { it.first.lowercase() to it.second })
                 .distinctBy { it.first }
             // Owner 2026-12-21: «los menús de podcast tienen que tener el mismo estilo de Aura»: the rows of the floating menus' glass
             // slab (auraGlassSegment, as the player's artist chooser), the region in use ticked.
             itemsIndexed(regions, key = { _, it -> it.first }) { index, (code, name) ->
-                val selected = code == region
+                val selected = code == pickedRegion
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -1029,7 +1033,7 @@ private fun ClassicRegionDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val regions = (listOf("us" to "Estados Unidos") +
+    val regions = (listOf(PodcastRegionByLocation, "us" to "Estados Unidos") +
         CountryCodeToName.toList().map { it.first.lowercase() to it.second }).distinctBy { it.first }
     DefaultDialog(
         onDismiss = onDismiss,
