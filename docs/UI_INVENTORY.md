@@ -5858,7 +5858,7 @@ código de emparejamiento y `completeLogin` no cambian.
 |---|---|---|
 | QR | Imagen de 240 dp con margen fino | Tarjeta blanca redondeada, QR dibujado en vectores (nítido a cualquier tamaño), margen de 4 módulos, corrección de errores H y la marca de Aura en el centro (22 % del ancho) |
 | Código en texto | Una línea `ABCDE-FGHJK-…` | «¿Sin cámara? Escribe este código» y los cinco grupos grandes y separados en dos líneas |
-| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR…» | Un párrafo | Título **«Inicia sesión con tu teléfono»** y tres pasos numerados: 1 abre la cámara (o Aura ▸ Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo), 2 escanea o escribe el código, 3 confirma con «Agregar dispositivo». Misma información |
+| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR…» | Un párrafo | Título **«Inicia sesión con tu teléfono»** y tres pasos numerados: 1 abre la cámara (o Aura ▸ Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo), 2 escanea o escribe el código, 3 confirma en el teléfono con el botón que aparece. Misma información |
 | Marca | — | Logo y «Aura Hi-Res» encima del título |
 | Estado | Texto | Punto de color + texto; el punto late suave solo mientras espera, con la pantalla delante y sin «Modo alto rendimiento». Al terminar dice «Listo» |
 | Caducidad | Solo en el texto de privacidad | Además «Caduca a las HH:MM» junto al estado mientras espera (hora calculada una vez por código; sin cuenta atrás) |

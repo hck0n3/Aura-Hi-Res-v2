@@ -6,6 +6,6 @@
     <string name="qr_pair_invalid">Ese QR no es un código de emparejamiento de Aura.</string>
     <string name="qr_scan_hint">Escanéalo con la cámara del otro dispositivo y Aura se abre ya uniéndose.</string>
     <string name="qr_pair_confirm_title">¿Agregar nuevo dispositivo?</string>
-    <string name="qr_pair_confirm_body">Hazlo solo si el otro dispositivo es tuyo.</string>
+    <string name="qr_pair_confirm_body">Este dispositivo compartirá su biblioteca con el otro. Hazlo solo si es tuyo.</string>
     <string name="qr_pair_confirm_join">Agregar</string>
 </resources>

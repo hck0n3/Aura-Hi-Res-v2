@@ -107,6 +107,7 @@ class TvLinkGuardTest {
         val player = opener.indexOf("sheetForNotice.collapseAfterNavigate()")
         assertTrue("waits for the graph, then the player steps aside", graph >= 0 && player > graph)
         assertTrue(opener.indexOf("navigateToReentryTarget(target)") > player)
+        assertTrue("a new QR never brings back an older one's saved page", main("ui/utils/NavControllerUtils.kt").contains("restoreState = !route.startsWith(\"settings/\")"))
         val text = Regex("<string name=\"(tvlink_[a-z_]+|qr_[a-z_]+)\">([^<]*)</string>")
         for (file in listOf("values/strings.xml", "values-es/strings.xml", "values/qr_strings.xml", "values-es/qr_strings.xml", "values-es-rUS/qr_strings.xml")) {
             val texts = text.findAll(read("app/src/main/res/$file")).toList()
@@ -166,7 +167,7 @@ class TvLinkGuardTest {
     fun `both privacy policies say what the TV sign-in sends`() {
         assertTrue(read("PRIVACIDAD.md").contains("| Salas de Aura: **Agregar nuevo dispositivo** |"))
         assertTrue(read("PRIVACY_POLICY.md").contains("| Aura rooms: **Add a new device** |"))
-        assertTrue(read("PRIVACIDAD.md").contains("Solo salen de tu dispositivo si tú envías tu sesión de Google a tu TV"))
-        assertTrue(read("PRIVACY_POLICY.md").contains("They only leave your device if you send your Google session to your TV"))
+        assertTrue(read("PRIVACIDAD.md").contains("Solo salen de tu dispositivo si tú envías tu sesión de Google a tu otro dispositivo"))
+        assertTrue(read("PRIVACY_POLICY.md").contains("They only leave your device if you send your Google session to your other device"))
     }
 }
