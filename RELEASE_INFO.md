@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.80-beta2 — Aura aprende mejor de lo que escuchas
+# Aura Hi-Res v2.0.80-beta3 — Música que no se para con el móvil bloqueado
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 2 — lo nuevo
+## Beta 3 — lo nuevo
+
+- 1. **Música con el móvil bloqueado:** si falla la conexión o la salida de audio con la pantalla apagada, Aura vuelve a sonar sola en más casos, sin tener que desbloquear y dar play.
+- 2. **Agregar un dispositivo con QR:** al escanearlo se abre la ventana para agregarlo, aunque tengas el reproductor abierto.
+
+## Beta 2
 
 - 1. **Aprende mejor de lo que escuchas:** las pausas ya no cuentan como tiempo escuchado, y abrir la app no cuenta como saltar una canción.
 - 2. **«Me gusta» se respeta:** si marcas «Me gusta» y pasas a la siguiente, Aura no lo toma como un rechazo.
