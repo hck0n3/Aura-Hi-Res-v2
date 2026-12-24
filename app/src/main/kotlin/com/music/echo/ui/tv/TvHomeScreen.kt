@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import android.content.Context
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -187,12 +186,10 @@ internal fun TvHomeScreen(
     val pinCovers = rememberAuraPinnedCovers(pins)
     // Row 2263: the cover peeking out of each quick card, each a different one when there is.
     val database = LocalDatabase.current
-    val likedCover by remember(database) { database.latestLikedCover() }.collectAsState(initial = null)
-    val downloadedCover by remember(database) { database.latestDownloadedCover() }.collectAsState(initial = null)
-    val topCover = remember(monthTop) { monthTop.firstNotNullOfOrNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) } }
-    val shuffleCover = remember(quickPicks, likedCover, downloadedCover, topCover) {
-        val covers = quickPicks.orEmpty().mapNotNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) }
-        covers.firstOrNull { it != likedCover && it != downloadedCover && it != topCover } ?: covers.firstOrNull()
+    val likedCovers by remember(database) { database.latestLikedCovers(TV_QUICK_PLACES) }.collectAsState(initial = emptyList())
+    val downloadedCovers by remember(database) { database.latestDownloadedCovers(TV_QUICK_PLACES) }.collectAsState(initial = emptyList())
+    val quickCovers = remember(likedCovers, downloadedCovers, monthTop, quickPicks) {
+        tvQuickCovers(listOf(likedCovers, downloadedCovers, monthTop.map { it.song.thumbnailUrl }, quickPicks.orEmpty().map { it.song.thumbnailUrl }))
     }
     // Owner 2026-12-08: the season's playlists, as on the phone: once Inicio's own shelves are there, never in Performance mode
     // nor offline.
@@ -553,19 +550,19 @@ internal fun TvHomeScreen(
                 // música», the Aura Inicio's four places and the playlists pinned to Inicio.
                 item(key = "tv_home_quick") {
                     val quick = buildList<TvQuickEntry> {
-                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled), TvPosters.Liked.copy(coverUrl = likedCover)) {
+                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled), TvPosters.Liked.copy(coverUrl = quickCovers[0])) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked")
                         })
-                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded), TvPosters.Downloaded.copy(coverUrl = downloadedCover)) {
+                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded), TvPosters.Downloaded.copy(coverUrl = quickCovers[1])) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded")
                         })
-                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music), TvPosters.Top.copy(coverUrl = topCover)) {
+                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music), TvPosters.Top.copy(coverUrl = quickCovers[2])) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize")
                         })
                         add(
                             TvQuickEntry(
                                 TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null, icon = AuraIcons.Shuffle),
-                                TvPosters.Shuffle.copy(coverUrl = shuffleCover),
+                                TvPosters.Shuffle.copy(coverUrl = quickCovers[3]),
                                 active = isRandomizing,
                             ) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
                         )
@@ -587,8 +584,7 @@ internal fun TvHomeScreen(
                             .focusRestorer()
                             .tvTop(memory, topKey == "tv_home_quick")
                             .then(heroRow("tv_home_quick"))
-                            // A plain Row is no focus group of its own: without one the restorer above restores nothing.
-                            .focusGroup()
+                            // The scroll is the focus group the restorer above needs; a second one between them breaks it.
                             .horizontalScroll(rememberScrollState())
                             .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp),
                     ) {
@@ -869,6 +865,18 @@ internal fun TvSeeAllCard(onClick: () -> Unit) {
         tile = TvTile(key = "tv_see_all", title = stringResource(R.string.novedades_see_all), subtitle = null, artworkUrl = null, icon = AuraIcons.ChevronRight),
         onClick = onClick,
     )
+}
+
+/** Inicio's places with a cover peeking out: the covers asked for each, so four different ones can be found. */
+private const val TV_QUICK_PLACES = 4
+
+/** One cover per place, in order: its first one no other place took yet, else its first; null without covers. Pure, for test. */
+internal fun tvQuickCovers(places: List<List<String?>>): List<String?> {
+    val taken = mutableSetOf<String>()
+    return places.map { covers ->
+        val own = covers.filterNot { it.isNullOrBlank() }
+        (own.firstOrNull { it !in taken } ?: own.firstOrNull())?.also { taken += it }
+    }
 }
 
 /** One quick card of Inicio: its colours (none: its whole cover), and what OK and the long press do. */

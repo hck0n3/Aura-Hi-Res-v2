@@ -35,14 +35,6 @@ import iad1tya.echo.music.ui.newui.AuraCover
 @Immutable
 internal data class TvPosterLook(val from: Color, val to: Color, val coverUrl: String? = null)
 
-/** The four places of Inicio. Their lightest colour still reads under white text. */
-internal object TvPosters {
-    val Liked = TvPosterLook(Color(0xFFE23A5C), Color(0xFF5B1038))
-    val Downloaded = TvPosterLook(Color(0xFF0F8F82), Color(0xFF073B4C))
-    val Top = TvPosterLook(Color(0xFFC2680A), Color(0xFF6B2107))
-    val Shuffle = TvPosterLook(Color(0xFF8B5CF6), Color(0xFF221A5C))
-}
-
 /** An idea of «Pedir música»: its colours and its glyph. */
 @Immutable
 internal data class TvIdeaLook(val look: TvPosterLook, val icon: Int)
@@ -112,10 +104,10 @@ internal fun Modifier.tvRequestAurora(): Modifier = this.drawWithCache {
         center = Offset(size.width * x, size.height * y),
         radius = size.width * radius,
     )
-    val warm = light(Color(0xFFFF9A6B), 1f, 0f, 0.62f)
-    val cool = light(Color(0xFF5B3DF5), 0f, 1f, 0.7f)
+    val warm = light(TvPosters.RequestWarm, 1f, 0f, 0.62f)
+    val cool = light(TvPosters.RequestCool, 0f, 1f, 0.7f)
     onDrawBehind {
-        drawRect(Color(0xFFA5326B))
+        drawRect(TvPosters.RequestGround)
         drawRect(warm)
         drawRect(cool)
     }

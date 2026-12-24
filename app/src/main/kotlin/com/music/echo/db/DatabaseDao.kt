@@ -1526,11 +1526,11 @@ interface DatabaseDao {
     fun downloadedSongsByCreateDateAsc(): Flow<List<Song>>
 
     /** Row 2263: the covers peeking out of the TV Inicio's cards and of «Pedir música»'s ideas. */
-    @Query("SELECT thumbnailUrl FROM song WHERE liked = 1 AND thumbnailUrl <> '' ORDER BY likedDate DESC LIMIT 1")
-    fun latestLikedCover(): Flow<String?>
+    @Query("SELECT thumbnailUrl FROM song WHERE liked = 1 AND thumbnailUrl <> '' GROUP BY thumbnailUrl ORDER BY MAX(likedDate) DESC LIMIT :limit")
+    fun latestLikedCovers(limit: Int): Flow<List<String>>
 
-    @Query("SELECT thumbnailUrl FROM song WHERE isDownloaded = 1 AND thumbnailUrl <> '' ORDER BY dateDownload DESC LIMIT 1")
-    fun latestDownloadedCover(): Flow<String?>
+    @Query("SELECT thumbnailUrl FROM song WHERE isDownloaded = 1 AND thumbnailUrl <> '' GROUP BY thumbnailUrl ORDER BY MAX(dateDownload) DESC LIMIT :limit")
+    fun latestDownloadedCovers(limit: Int): Flow<List<String>>
 
     @Query(
         "SELECT thumbnailUrl FROM song WHERE totalPlayTime > 0 AND thumbnailUrl <> '' " +

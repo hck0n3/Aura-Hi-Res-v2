@@ -74,6 +74,10 @@ class TvCoversGuardTest {
         assertTrue(row.contains("if (it.isFocused) { focus.value = requestTile; chosen = true }"))
         // Each place in its own colours, with one of the listener's covers.
         for (look in listOf("Liked", "Downloaded", "Top", "Shuffle")) assertTrue(look, row.contains("TvPosters.$look.copy(coverUrl = "))
+        // The scroll is the restorer's focus group: another one between them loses the card the remote left (fresh review).
+        assertTrue(row.contains(".focusRestorer()") && !row.contains(".focusGroup()"))
+        assertEquals(listOf("a", "b", "c", null), tvQuickCovers(listOf(listOf("a"), listOf("a", "b"), listOf("", null, "b", "c"), emptyList())))
+        assertEquals("one cover only: repeated rather than bare", listOf("a", "a"), tvQuickCovers(listOf(listOf("a"), listOf("a"))))
         // Every place of the Aura Inicio's quick access is still there, with its own route and tap.
         for (route in listOf("auto_playlist/liked", "auto_playlist/downloaded", "top_playlist/\$topSize")) {
             assertTrue(route, home.contains("navController.navigate(\"$route\")"))

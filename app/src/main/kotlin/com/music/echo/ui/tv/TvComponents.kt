@@ -68,8 +68,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -274,8 +272,7 @@ internal fun TvQuickTile(
                 role = Role.Button,
                 onLongClick = onLongClick,
                 onClick = onClick,
-            )
-            .semantics { contentDescription = tile.title },
+            ),
     ) {
         if (look != null && tile.icon != null) {
             TvPosterFace(title = tile.title, icon = tile.icon, look = look, coverSize = 66.dp, titleLines = 3)
@@ -289,22 +286,20 @@ internal fun TvQuickTile(
                 generated = tile.generated,
                 listArt = tile.listArt,
             )
-            // A generated cover already writes the list's name on itself.
-            if (tile.generated == null) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
-                )
-                Text(
-                    text = tile.title,
-                    style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
-                    color = TvColors.OnGround,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(11.dp),
-                )
-            }
+            // The cover never writes the list's name, a generated one neither (row 1208).
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
+            )
+            Text(
+                text = tile.title,
+                style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
+                color = TvColors.OnGround,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(11.dp),
+            )
         }
     }
 }
