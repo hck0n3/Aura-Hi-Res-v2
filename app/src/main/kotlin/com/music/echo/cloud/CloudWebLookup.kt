@@ -18,6 +18,19 @@ import org.json.JSONObject
  *
  * Sent: the artist, the album or the song title, as typed in the file's tags. Nothing is logged (rule 4).
  */
+/** One YouTube Music song result, as much of it as a cover needs. */
+internal class YtmSong(val title: String, val artists: List<String>, val album: String?, val thumbnail: String?)
+
+/** One YouTube Music artist result. */
+internal class YtmArtist(val name: String, val thumbnail: String?)
+
+/** YouTube Music searches, sent without the user's account. Null = not answered. */
+internal interface CloudYtmSearch {
+    suspend fun songs(query: String): List<YtmSong>?
+
+    suspend fun artists(query: String): List<YtmArtist>?
+}
+
 /** `(url, params)` -> (HTTP status, body of a 2xx) or null when the request itself failed. */
 internal typealias CloudWebFetch = suspend (String, Map<String, String>) -> Pair<Int, String?>?
 
@@ -114,7 +127,47 @@ internal object CloudWebLookup {
     }
 
     /** A song with an album tag: its album's cover (and year when [needYear]), else its artist's picture. Null = not answered. */
-    suspend fun forAlbum(fetch: CloudWebFetch, artist: String, album: String, needYear: Boolean): CloudWebInfo? {
+    /**
+     * Owner 2026-12-24 («si las canciones de mi nube no tienen portada, que las busque en YouTube Music, ya sea de la canción o del
+     * artista»): the cover YouTube Music shows for the song itself — same title, one of its artists the tag's — at its largest. A song
+     * of a known [album] takes it only from a result on that album (a single's cover is not the album's). Null = no sure match.
+     */
+    suspend fun songOnYouTubeMusic(ytm: CloudYtmSearch, artist: String, title: String, album: String?): CloudWebInfo? {
+        if (isVarious(artist) || title.isBlank()) return null
+        val rows = ytmPaced { ytm.songs("$title ${primaryArtist(artist)}") } ?: return null
+        val hit = rows.firstOrNull { row ->
+            sameTitle(row.title, title) && row.artists.any { sameArtist(it, artist) } && bigYouTubeImage(row.thumbnail) != null &&
+                (album == null || sameTitle(row.album, album))
+        } ?: return null
+        return CloudWebInfo(cover = bigYouTubeImage(hit.thumbnail), album = if (album == null) hit.album?.takeIf { it.isNotBlank() } else null)
+    }
+
+    /** The picture of the ONE YouTube Music artist named [artist] (the full name first), at its largest; null when none or two are. */
+    suspend fun artistOnYouTubeMusic(ytm: CloudYtmSearch, artist: String): String? {
+        if (isVarious(artist)) return null
+        val rows = ytmPaced { ytm.artists(primaryArtist(artist)) } ?: return null
+        val same = rows.filter { fold(it.name) == fold(artist) }.ifEmpty { rows.filter { sameArtist(it.name, artist) } }
+        return same.singleOrNull()?.thumbnail?.let(::bigYouTubeImage)
+    }
+
+    /** A YouTube Music image URL at 1200 px (the largest size the app asks for), https only. */
+    fun bigYouTubeImage(url: String?): String? {
+        val https = image(url) ?: return null
+        return if (https.contains("googleusercontent.com") && https.contains("=w")) https.substringBefore("=w") + "=w1200-h1200-p-l90-rj" else https
+    }
+
+    @Volatile
+    private var lastYtmAtMs = 0L
+
+    /** One YouTube Music search at most every [PACE_MS], like Deezer's: a large library is a trickle, not a burst. */
+    private suspend fun <T> ytmPaced(search: suspend () -> T): T {
+        val wait = lastYtmAtMs + PACE_MS - System.currentTimeMillis()
+        if (wait > 0) delay(wait)
+        lastYtmAtMs = System.currentTimeMillis()
+        return search()
+    }
+
+    suspend fun forAlbum(fetch: CloudWebFetch, artist: String, album: String, needYear: Boolean, ytm: CloudYtmSearch? = null): CloudWebInfo? {
         var found = search(fetch, "album", "artist:\"$artist\" album:\"$album\"") ?: return null
         // «Baby Nory Feat Ale…»: Deezer files the album under the main artist only.
         val main = primaryArtist(artist)
@@ -124,14 +177,14 @@ internal object CloudWebLookup {
             val year = if (needYear) year(fetch, hit.optString("id")) else null
             return CloudWebInfo(cover = image(hit.optString("cover_xl")), year = year)
         }
-        return artistOnly(fetch, artist)
+        return artistOnly(fetch, artist, ytm)
     }
 
     /**
      * A song with no album tag: when every match of its artist and title is on ONE album, that album (name, cover, year when
      * [needYear]); on several, the artist's picture only (which album is meant is unknown). Null = not answered.
      */
-    suspend fun forSong(fetch: CloudWebFetch, artist: String, title: String, needYear: Boolean): CloudWebInfo? {
+    suspend fun forSong(fetch: CloudWebFetch, artist: String, title: String, needYear: Boolean, ytm: CloudYtmSearch? = null): CloudWebInfo? {
         var found = search(fetch, "track", "artist:\"$artist\" track:\"$title\"") ?: return null
         val main = primaryArtist(artist)
         if (matchingTracks(found, artist, title).isEmpty() && main != artist) found = search(fetch, "track", "artist:\"$main\" track:\"$title\"") ?: found
@@ -147,11 +200,13 @@ internal object CloudWebLookup {
         val artists = matches.mapNotNull { it.optJSONObject("artist") }.distinctBy { it.optString("id") }
         val picture = artists.singleOrNull()?.let { image(it.optString("picture_xl")) }
         if (picture != null) return CloudWebInfo(cover = picture)
-        return artistOnly(fetch, artist)
+        return artistOnly(fetch, artist, ytm)
     }
 
-    private suspend fun artistOnly(fetch: CloudWebFetch, artist: String): CloudWebInfo? {
+    private suspend fun artistOnly(fetch: CloudWebFetch, artist: String, ytm: CloudYtmSearch? = null): CloudWebInfo? {
         if (isVarious(artist)) return CloudWebInfo()
+        // Owner 2026-12-24: the artist's picture from YouTube Music first.
+        if (ytm != null) artistOnYouTubeMusic(ytm, artist)?.let { return CloudWebInfo(cover = it) }
         val found = search(fetch, "artist", primaryArtist(artist)) ?: return null
         return CloudWebInfo(cover = pickArtistPicture(found, artist))
     }

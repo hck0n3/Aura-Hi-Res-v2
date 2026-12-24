@@ -175,9 +175,24 @@ object CloudIndexPolicy {
     fun needsWebLook(record: CloudFileRecord, knownArtists: Map<String, String> = emptyMap()): Boolean {
         val fingerprint = fingerprint(record.size, record.modTimeMs)
         val artist = CloudTagFallback.named(record, knownArtists).artist
-        return record.tagsFor == fingerprint && record.art == null && artLooked(record) && record.webFor != fingerprint &&
+        return record.tagsFor == fingerprint && record.art == null && artLooked(record) && !webLooked(record) &&
             artist != null
     }
+
+    /**
+     * The internet was asked about this version of the file: with a cover found, or with none under the current sources
+     * ([webNoneKey]). Owner 2026-12-24 (YouTube Music): a song asked before it, with no cover found, is asked once more.
+     */
+    fun webLooked(record: CloudFileRecord): Boolean {
+        val fingerprint = fingerprint(record.size, record.modTimeMs)
+        return (record.webFor == fingerprint && record.web?.cover != null) || record.webFor == webNoneKey(record.size, record.modTimeMs)
+    }
+
+    /** Asked, no cover found, with the sources of [WEB_RULES]: not asked again until they change. */
+    fun webNoneKey(size: Long, modTimeMs: Long?): String = fingerprint(size, modTimeMs) + "#w" + WEB_RULES
+
+    /** 2: YouTube Music (the song's cover, the artist's picture) before Deezer. */
+    const val WEB_RULES = 2
 
     /** Internet lookups of the AUTOMATIC run (an album or a song each); a run the user asked for does them all. */
     const val MAX_WEB_LOOKUPS_PER_RUN = 100

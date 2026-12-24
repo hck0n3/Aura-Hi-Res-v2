@@ -2,6 +2,9 @@ package iad1tya.echo.music.cloud
 
 import android.content.Context
 import android.net.ConnectivityManager
+import com.music.innertube.YouTube
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.SongItem
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LocalArtistNameExceptionsKey
@@ -554,6 +557,15 @@ class CloudLibraryIndexer @Inject constructor(
         val asking = groups.take(limit)
         val updated = ArrayList<CloudFileRecord>()
         val fetch: CloudWebFetch = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) }
+        val ytm = object : CloudYtmSearch {
+            override suspend fun songs(query: String): List<YtmSong>? =
+                YouTube.search(query, YouTube.SearchFilter.FILTER_SONG, anonymous = true).getOrNull()?.items
+                    ?.filterIsInstance<SongItem>()?.map { YtmSong(it.title, it.artists.map { a -> a.name }, it.album?.name, it.thumbnail) }
+
+            override suspend fun artists(query: String): List<YtmArtist>? =
+                YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST, anonymous = true).getOrNull()?.items
+                    ?.filterIsInstance<ArtistItem>()?.map { YtmArtist(it.title, it.thumbnail) }
+        }
         var done = 0
         var unanswered = 0
         var failedInARow = 0
@@ -572,12 +584,16 @@ class CloudLibraryIndexer @Inject constructor(
             val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
             val artist = lookupArtist(first, album != null, knownArtists)
             val needYear = group.any { it.tags?.year == null }
+            val title = CloudTagFallback.named(first, knownArtists).title
+            // Owner 2026-12-24: YouTube Music's cover of the song first; then Deezer's album or song, then the artist's picture
+            // (YouTube Music's first). Nothing of the song is downloaded.
             val info = try {
-                if (album != null) {
-                    CloudWebLookup.forAlbum(fetch, artist, album, needYear)
-                } else {
-                    CloudWebLookup.forSong(fetch, artist, CloudTagFallback.named(first, knownArtists).title, needYear)
-                }
+                CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album)
+                    ?: if (album != null) {
+                        CloudWebLookup.forAlbum(fetch, artist, album, needYear, ytm)
+                    } else {
+                        CloudWebLookup.forSong(fetch, artist, title, needYear, ytm)
+                    }
             } catch (e: CloudWebLookup.Limited) {
                 stopped = true
                 break
@@ -590,7 +606,10 @@ class CloudLibraryIndexer @Inject constructor(
                 continue
             }
             failedInARow = 0
-            group.forEach { r -> updated += r.copy(web = info, webFor = CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)) }
+            group.forEach { r ->
+                val key = if (info.cover != null) CloudIndexPolicy.fingerprint(r.size, r.modTimeMs) else CloudIndexPolicy.webNoneKey(r.size, r.modTimeMs)
+                updated += r.copy(web = info, webFor = key)
+            }
         }
         return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done, stopped = stopped)
     }
