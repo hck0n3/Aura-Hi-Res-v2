@@ -27,10 +27,12 @@ import iad1tya.echo.music.ui.utils.auraTvRing
  * como la barra del reproductor»): after a request starts playing, its page or sheet hides the mini player, and only a tap on the
  * cover led to the player, with nothing saying so. This floating pill says it and opens the player.
  *
- * Its glass is the mini player's: BitChord's liquid glass in the new design, with the bars' policy ([auraBarsGlass]: always, save
- * the Modo alto rendimiento), otherwise the interactive glass; it samples [backdrop], the page's OWN recorded layer, of which the
- * pill is a sibling (row 289; never a descendant of the layer it samples, row 281). Without liquid glass (below API 31, or the
- * Modo alto rendimiento) the glass of what floats on these pages ([auraTopControlGlass]).
+ * Its glass is the mini player's own recipe (AuraShell's pill: `liquidGlassInteractive`, 1.04 press, glass only — row 1560's
+ * scrim), with the bars' policy ([auraBarsGlass], row 1051: always, save the Modo alto rendimiento; also on the «efectos ligeros»
+ * devices, as the mini player, because the owner asked for it «siempre»). It samples [backdrop], the page's OWN recorded layer, of
+ * which the pill is a sibling (row 289; never a descendant of the layer it samples, row 281). Without liquid glass (below API 31,
+ * or the Modo alto rendimiento) the glass of what floats on these pages ([auraTopControlGlass]), and no layer is recorded
+ * ([auraRequestPillLiquid]).
  */
 @Composable
 internal fun AuraMusicRequestOpenPlayerPill(
@@ -40,16 +42,17 @@ internal fun AuraMusicRequestOpenPlayerPill(
 ) {
     val label = stringResource(R.string.music_request_open_player)
     val config = LocalGlassEffectConfig.current.auraBarsGlass()
-    val glass = when {
-        !isGlassSupported() || !config.globalEnabled -> Modifier.auraTopControlGlass(AuraShapes.Pill)
-        AuraFixedGlass.on -> Modifier.auraFixedLiquidGlass(shape = AuraShapes.Pill, config = config, backdrop = backdrop)
-        else -> Modifier.liquidGlassInteractive(
+    val glass = if (auraRequestPillLiquid()) {
+        Modifier.liquidGlassInteractive(
             config = config,
             shape = AuraShapes.Pill,
-            backgroundLuminance = rememberShellBackdropLuminance(),
             pressedScale = 1.04f,
+            backgroundLuminance = rememberShellBackdropLuminance(),
+            minScrim = config.surfaceOpacity,
             backdrop = backdrop,
         )
+    } else {
+        Modifier.auraTopControlGlass(AuraShapes.Pill)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -76,4 +79,11 @@ internal fun AuraMusicRequestOpenPlayerPill(
             maxLines = 1,
         )
     }
+}
+
+/** Whether the pill draws the liquid glass (and so whether its page records a layer for it): the mini player's rule. */
+@Composable
+internal fun auraRequestPillLiquid(): Boolean {
+    val config = LocalGlassEffectConfig.current.auraBarsGlass()
+    return isGlassSupported() && config.globalEnabled && config.interactive
 }

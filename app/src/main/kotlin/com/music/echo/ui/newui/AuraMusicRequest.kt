@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -498,7 +499,7 @@ private fun AuraMusicRequestSheetBody(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = maxBodyHeight)
-            .then(if (openPlayerShown) Modifier.layerBackdrop(sheetBackdrop) else Modifier)
+            .then(if (openPlayerShown && auraRequestPillLiquid()) Modifier.layerBackdrop(sheetBackdrop) else Modifier)
             .then(
                 if (tv) {
                     Modifier.onFocusChanged {
@@ -511,8 +512,7 @@ private fun AuraMusicRequestSheetBody(
             )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
-            // Room under the last row for the pill, so it can be scrolled clear of it.
-            .padding(bottom = if (openPlayerShown) 24.dp + AuraSpacing.MinTouchTarget + 16.dp else 24.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Fila 498 (dueño 2026-10-21: «Pedir música con el estilo de las opciones del menú ⋯»): la cabecera es la del menú ⋯
@@ -845,6 +845,8 @@ private fun AuraMusicRequestSheetBody(
 
             else -> Box(Modifier.height(1.dp))
         }
+        // Row 2223: room under the last row for the pill, so it can be scrolled clear of it.
+        if (openPlayerShown) Spacer(Modifier.height(AuraSpacing.MinTouchTarget + 16.dp))
     }
     if (openPlayerShown && onOpenPlayer != null) {
         AuraMusicRequestOpenPlayerPill(

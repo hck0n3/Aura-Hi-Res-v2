@@ -258,6 +258,9 @@ internal fun AuraMusicRequestPortadaPage(
     val pageBackdrop = iad1tya.echo.music.ui.component.backdrop.backdrops.rememberLayerBackdrop()
     var dockedHeight by remember { mutableStateOf(0) }
     val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
+    // Not while typing: the field and its suggestions take that place.
+    val openPlayerShown = docked && !fieldFocused && playing != null
+    val pillLiquid = auraRequestPillLiquid()
     Box(
         Modifier
             .fillMaxSize()
@@ -269,8 +272,8 @@ internal fun AuraMusicRequestPortadaPage(
         Column(
             Modifier
                 .fillMaxSize()
-                // Only with a result (the pill's time): no recording on the opening page or while it searches.
-                .then(if (docked) Modifier.layerBackdrop(pageBackdrop) else Modifier)
+                // Only while the pill shows its liquid glass: no recording otherwise.
+                .then(if (openPlayerShown && pillLiquid) Modifier.layerBackdrop(pageBackdrop) else Modifier)
                 .imePadding(),
         ) {
             Column(
@@ -480,6 +483,8 @@ internal fun AuraMusicRequestPortadaPage(
 
                 // The navigation bar's room goes under the docked field when there is one, never twice.
                 Spacer(if (docked) Modifier.height(8.dp) else Modifier.navigationBarsPadding().height(8.dp))
+                // Row 2223: room for the floating pill, so the last cards can be scrolled clear of it.
+                if (openPlayerShown) Spacer(Modifier.height(AuraSpacing.MinTouchTarget + 8.dp))
             }
             if (docked) {
                 Box(
@@ -491,8 +496,7 @@ internal fun AuraMusicRequestPortadaPage(
             }
         }
         // Row 2223 (owner 2026-12-24): with the request's music playing, the page hides the mini player; this says where the player is.
-        // Not while typing: the field and its suggestions take that place.
-        if (docked && !fieldFocused && playing != null) {
+        if (openPlayerShown) {
             AuraMusicRequestOpenPlayerPill(
                 backdrop = pageBackdrop,
                 onClick = {
