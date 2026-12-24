@@ -70,10 +70,11 @@ class PodcastRepository @Inject constructor(
         showsInCountry(url, region())
     }
 
-    /** Trending shows in a category for a region (Apple top-podcasts chart -> lookup for feed URLs). */
-    suspend fun top(category: PodcastCategory, country: String, limit: Int = 12): List<PodcastShow> = withContext(Dispatchers.IO) {
+    /** Trending shows in a category for a region (Apple top-podcasts chart -> lookup for feed URLs). Empty =
+     *  Apple has none for that country; null = it could not be asked (no connection, a server error). */
+    suspend fun top(category: PodcastCategory, country: String, limit: Int = 12): List<PodcastShow>? = withContext(Dispatchers.IO) {
         val rss = httpGet("https://itunes.apple.com/$country/rss/toppodcasts/limit=$limit/genre=${category.genreId}/json")
-            ?: return@withContext emptyList()
+            ?: return@withContext null
         val ids = runCatching {
             val feed = JSONObject(rss).optJSONObject("feed") ?: return@runCatching emptyList<String>()
             val entries = feed.optJSONArray("entry") ?: return@runCatching emptyList<String>()
@@ -83,7 +84,7 @@ class PodcastRepository @Inject constructor(
             }
         }.getOrDefault(emptyList())
         if (ids.isEmpty()) return@withContext emptyList()
-        showsInCountry("https://itunes.apple.com/lookup?id=" + ids.joinToString(","), country)
+        showsInCountry("https://itunes.apple.com/lookup?id=" + ids.joinToString(","), country).ifEmpty { null }
     }
 
     /**
@@ -91,9 +92,9 @@ class PodcastRepository @Inject constructor(
      * its own answers nothing, and there the US one is asked.
      */
     private fun showsInCountry(url: String, country: String): List<PodcastShow> =
-        listOf("$url&country=$country", url).firstNotNullOfOrNull { asked ->
-            httpGet(asked)?.let(::showsFromResults)?.distinctBy { it.id }?.takeIf { it.isNotEmpty() }
-        }.orEmpty()
+        httpGet("$url&country=$country")?.let { local ->
+            showsFromResults(local).ifEmpty { httpGet(url)?.let(::showsFromResults) }
+        }.orEmpty().distinctBy { it.id }
 
     private fun showsFromResults(json: String): List<PodcastShow> {
         val results = runCatching { JSONObject(json).optJSONArray("results") }.getOrNull() ?: return emptyList()
@@ -137,6 +138,7 @@ class PodcastRepository @Inject constructor(
 
     // ---- HTTP + RSS -----------------------------------------------------------------------------
 
+    /** Null = no answer. A 400 is one (iTunes: «no store in that country»), given as an empty body. */
     private fun httpGet(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
@@ -144,7 +146,8 @@ class PodcastRepository @Inject constructor(
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "AuraHiRes/1.0 (podcast)")
         }
-        conn.inputStream.bufferedReader().use { it.readText() }
+        if (conn.responseCode == HttpURLConnection.HTTP_BAD_REQUEST) ""
+        else conn.inputStream.bufferedReader().use { it.readText() }
     }.getOrNull()
 
     private fun parseRss(xml: String, show: PodcastShow, limit: Int): List<PodcastEpisode> {

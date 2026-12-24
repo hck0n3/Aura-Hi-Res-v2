@@ -32,20 +32,22 @@ class PodcastRegionGuardTest {
         val repo = main("podcast/PodcastRepository.kt")
         assertTrue(repo.contains("showsInCountry(url, region())"))
         assertTrue(repo.contains("ids.joinToString(\",\"), country)"))
-        assertTrue(repo.contains("listOf(\"\$url&country=\$country\", url)"))
+        assertTrue(repo.contains("httpGet(\"\$url&country=\$country\")"))
     }
 
     @Test
     fun `the page shows no country until it is known and loads one region at a time`() {
         val vm = main("viewmodels/PodcastViewModel.kt")
-        assertTrue(vm.contains("val region = MutableStateFlow(\"\")"))
+        assertTrue(vm.contains("val region = MutableStateFlow(REGION_UNKNOWN)"))
         assertTrue(vm.contains("region.value = repository.region()"))
         val load = vm.substringAfter("private fun loadTrending(").substringBefore("private suspend fun loadCharts(")
         assertTrue(load.indexOf("trendingJob?.cancel()") in 0 until load.indexOf("trendingJob = viewModelScope.launch"))
         assertTrue(
             "the US charts only where Apple has no store, never over a country picked by hand",
-            load.contains("trending.value.isEmpty() && pickedRegion.value.isBlank()"),
+            load.contains("if (noStore && pickedRegion.value.isBlank()"),
         )
+        assertTrue("no answer is not «no store»", vm.contains("result == null || result.isNotEmpty()"))
+        assertTrue(main("podcast/PodcastRepository.kt").contains("?: return@withContext null"))
     }
 
     @Test
