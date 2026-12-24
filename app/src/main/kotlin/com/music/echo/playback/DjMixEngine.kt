@@ -493,7 +493,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
-        eligible = DjGenreTable.eligible(outCls, inCls),
+        eligible = DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), // row 2231
         hardEnding = hard,
         manual = false,
         nowMs = android.os.SystemClock.elapsedRealtime(),
@@ -555,7 +555,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
-        eligible = DjGenreTable.eligible(outCls, inCls),
+        eligible = DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), // row 2231
         hardEnding = hard,
         manual = true,
         nowMs = android.os.SystemClock.elapsedRealtime(),

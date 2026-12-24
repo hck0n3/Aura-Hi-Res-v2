@@ -83,6 +83,12 @@ internal object DjGenreTable {
     }
 
     /**
+     * Row 2231 (owner 2026-12-24, «a veces solo hace el fundido cruzado normal, suave … quiero que se noten los efectos»): a DJ
+     * transition always carries an effect. The clean mix is left out whenever another style is allowed.
+     */
+    fun withEffect(styles: Set<DjOutStyle>): Set<DjOutStyle> = (styles - DjOutStyle.CLEAN).ifEmpty { styles }
+
+    /**
      * Two songs of different families: the more conservative set of the two (their common styles). Row 1598: a side whose
      * genre is unknown (the new song, not measured yet) does not narrow the other one's set.
      */
