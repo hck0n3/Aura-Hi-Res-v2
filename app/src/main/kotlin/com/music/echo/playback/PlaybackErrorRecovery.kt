@@ -332,18 +332,22 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
         return
     }
 
+    if (!audioOutputFailures.mayRetry(android.os.SystemClock.elapsedRealtime())) { // row 2270
+        Timber.tag(TAG).w("AUDIO_OUTPUT_GIVE_UP the audio output keeps failing, playback stopped")
+        retryJob?.cancel()
+        stopOnError()
+        releaseErrorRecoveryAwake() // no retry is pending
+        return
+    }
+
     incrementRetryCount(mediaId)
 
     retryJob?.cancel()
     retryJob = scope.launch {
         try {
-            
-            val wasPlaying = player.playWhenReady
-            player.pause()
-            Timber.tag(TAG).d("Paused playback due to AudioTrack error")
-
-            
-            
+            // Row 2270: no pause of our own. The failed player is silent already and keeps what he asked for (play or pause), so it
+            // sounds again by itself once ready. The pause was undone 500 ms after prepare(), and a song ready before that cancelled
+            // this job (onPlaybackStateChanged): one failure of the audio output left the music stopped.
             delay(RETRY_DELAY_MS * 3) 
 
             
@@ -351,6 +355,9 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
                 Timber.tag(TAG).w("Player no longer initialized, aborting AudioTrack recovery")
                 return@launch
             }
+
+            // Row 2270: he moved to another song meanwhile and it is loading or sounding on its own.
+            if (player.currentMediaItem?.mediaId != mediaId && player.playbackState != STATE_IDLE) return@launch
 
             val currentIndex = player.currentMediaItemIndex
             if (currentIndex != C.INDEX_UNSET) {
@@ -360,20 +367,12 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
                 player.prepare()
 
                 Timber.tag(TAG).d("Retrying playback for $mediaId after AudioTrack error")
-
-                
-                if (wasPlaying) {
-                    delay(500) 
-                    if (hasAudioFocus && playerInitialized.value) {
-                        if (castConnectionHandler?.isCasting?.value != true) {
-                            player.play()
-                        }
-                    }
-                }
             } else {
                 Timber.tag(TAG).w("Invalid media item index during AudioTrack recovery")
                 handleFinalFailure()
             }
+        } catch (e: CancellationException) {
+            throw e // row 2270: cancelled because something sounds or a newer retry took over; that is no failure to skip for
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error during AudioTrack error recovery")
             handleFinalFailure()
