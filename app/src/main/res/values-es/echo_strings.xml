@@ -1051,6 +1051,7 @@
     <string name="music_request_reason_played">Ya la escuchaste</string>
     <string name="music_request_reason_known_artist">Artista que escuchas</string>
     <string name="music_request_reason_new">Nueva para ti</string>
+    <string name="music_request_open_player">Ver en el reproductor</string>
     <string name="music_request_suggestion_morning">Para empezar la mañana</string>
     <string name="music_request_suggestion_afternoon">Para la tarde</string>
     <string name="music_request_suggestion_night">Para esta noche</string>

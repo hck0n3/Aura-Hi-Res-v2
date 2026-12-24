@@ -7959,3 +7959,10 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   tuya; la primera vez, la hoja «¿Qué cambia frente al aleatorio?». Después, la misma pregunta de vuelta. Las demás colecciones barajan directamente.
 - **Canción sugerida**: su marca, su motivo, «Quitar sugerencia» y «Añadir a Canciones que me gustan», que le da «me gusta».
 - Avisos nuevos: «Mezcla inteligente: las canciones nuevas van marcadas en la cola.» y «Ya escuchaste todas: suenan canciones nuevas que encajan.»
+
+## Anexo 2026-12-24 (fila 2223): «Pedir música» ▸ «Ver en el reproductor» — se añade, no se quita nada
+
+- **Botón flotante «Ver en el reproductor»** (página de Inicio B en el móvil y hoja de «Pedir música»; no en la TV): aparece cuando hay
+  un resultado y suena música, encima del campo de escribir (página) o al pie de la hoja. Es una píldora con el cristal líquido de la barra
+  del reproductor; al tocarla se cierra la página o la hoja y se abre el reproductor. Se oculta mientras se escribe en el campo.
+- Sigue igual: tocar la portada grande de la página también abre el reproductor.
