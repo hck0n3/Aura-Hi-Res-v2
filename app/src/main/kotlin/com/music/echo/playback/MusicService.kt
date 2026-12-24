@@ -316,11 +316,12 @@ class MusicService :
     private var lastAudioFocusState = AudioManager.AUDIOFOCUS_NONE
     private var wasPlayingBeforeAudioFocusLoss = false
     internal var hasAudioFocus = false
-    // Row 1509: the focus duck in force (1 = none), for the old song a manual crossfade keeps sounding. Main thread.
-    internal var focusDuckGain = 1f
+    // Rows 1509, 2240: the focus duck in force (1 = none) and the job gliding [focusDuckLevel] to it. Main thread.
+    private var focusDuckGain = 1f
+    private var focusDuckJob: Job? = null
 
-    /** Row 1714: the player's volume is still the duck's (focus -3) and no GAIN gave it back yet. Player thread. */
-    private var focusVolumeDucked = false
+    /** Row 2240: the duck as it sounds now. Written on Main, read on the playback thread by every player's audio sink. */
+    @Volatile private var focusDuckLevel = 1f
     private var reentrantFocusGain = false
     private var wasPlayingBeforeVolumeMute = false
     private var isPausedByVolumeMute = false
@@ -5099,7 +5100,26 @@ class MusicService :
                 handleAudioFocusChange(focusChange)
             }
             .setAcceptsDelayedFocusGain(true)
+            // Row 2240: without this Android 8+ ducks the music itself (to 20 %) and never tells the listener, so Aura's
+            // own duck was never applied. With it the -3 arrives here and Android leaves the volume to Aura.
+            .setWillPauseWhenDucked(true)
             .build()
+    }
+
+    /** Row 2240: glides the duck of every player's sink to [gain] (1 = none). */
+    private fun setFocusDuck(gain: Float) {
+        if (gain == focusDuckGain) return
+        focusDuckGain = gain
+        Timber.tag(TAG).i("AUDIO_FOCUS duck=%.2f", gain)
+        focusDuckJob?.cancel()
+        focusDuckJob = scope.launch {
+            for (level in AudioFocusPolicy.duckGlide(focusDuckLevel, gain)) {
+                focusDuckLevel = level
+                // An offloaded track lets the playback thread sleep for seconds: a message wakes it to read the level.
+                player.createMessage { _, _ -> }.send()
+                delay(AudioFocusPolicy.DUCK_STEP_MS)
+            }
+        }
     }
 
     private fun handleAudioFocusChange(focusChange: Int) {
@@ -5122,14 +5142,15 @@ class MusicService :
 
         hasAudioFocus = decision.hasAudioFocus
         wasPlayingBeforeAudioFocusLoss = decision.wasPlayingBeforeLoss
-        focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain, player.playWhenReady) // rows 1509, 1516
+        val wasDucked = focusDuckGain < 1f
+        setFocusDuck(AudioFocusPolicy.duckGain(focusChange, focusDuckGain)) // rows 1509, 1516
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
             expectingOwnFocusPause = true
             player.pause()
         }
-        decision.volume?.let { player.volume = it * sleepFadeGain }
-        if (decision.volume != null) focusVolumeDucked = focusChange == AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK
+        // Row 2240: a duck never touched the player's volume, so its end does not either (a fade in course owns it).
+        if (!wasDucked) decision.volume?.let { player.volume = it * sleepFadeGain }
         // Owner 2026-12-02 («el volumen se baja un momento y vuelve» on Bluetooth): Android lowers the music under a
         // notification / navigation prompt (focus -3) and gives it back (focus 1). Logged so the shared log tells those
         // dips apart from the audio chain's own; no user data.
@@ -5163,15 +5184,7 @@ class MusicService :
         audioFocusRequest?.let { request ->
             val result = audioManager.requestAudioFocus(request)
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            focusDuckGain = AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain) // row 1516
-            // Row 1714: a duck followed by a loss (a call over a navigation prompt) leaves the duck's volume behind; our own request
-            // granted is the focus back, so the volume comes back with it, as a GAIN would give it.
-            if (hasAudioFocus && focusVolumeDucked) {
-                focusVolumeDucked = false
-                // A running crossfade owns the volume and restores it when it ends.
-                if (!_isCrossfading.value) player.volume = (if (isMuted.value) 0f else playerVolume.value) * sleepFadeGain
-                Timber.tag(TAG).i("AUDIO_FOCUS duck restored on request")
-            }
+            setFocusDuck(AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain)) // rows 1516, 1714
             // Registry row 864: with targetSdk 37, Android 17 refuses focus AND silences playback started in the background
             // without a while-in-use foreground service (mode 0 = not in a call). Logged so a silent «playing» shows in app.log.
             if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED && Build.VERSION.SDK_INT >= 37) {
@@ -5187,6 +5200,7 @@ class MusicService :
             audioFocusRequest?.let { request ->
                 audioManager.abandonAudioFocusRequest(request)
                 hasAudioFocus = false
+                setFocusDuck(1f) // row 2240: no GAIN comes for a focus given up
             }
         }
     }
@@ -14916,9 +14930,12 @@ class MusicService :
                     /** Row 1229: player.volume × the phone-speaker cap, set on the AudioTrack (after its buffer). */
                     private val speakerCapVolume = iad1tya.echo.music.playback.audio.SpeakerVolumeCap.SinkVolume()
 
+                    /** Row 2240: the phone-speaker cap times the focus duck. */
+                    private fun sinkGain(): Float = speakerVolumeCapGain * focusDuckLevel
+
                     /** Row 1229: called by this thread's own sink calls (every render loop while playing); no timer. */
                     private fun followSpeakerCap() {
-                        speakerCapVolume.onTick(speakerVolumeCapGain, android.os.SystemClock.elapsedRealtime())
+                        speakerCapVolume.onTick(sinkGain(), android.os.SystemClock.elapsedRealtime())
                             ?.let { super.setVolume(it) }
                     }
 
@@ -15338,7 +15355,7 @@ class MusicService :
                     }
 
                     override fun play() {
-                        speakerCapVolume.onStart(speakerVolumeCapGain)?.let { super.setVolume(it) } // row 1229
+                        speakerCapVolume.onStart(sinkGain())?.let { super.setVolume(it) } // row 1229
                         super.play()
                     }
 

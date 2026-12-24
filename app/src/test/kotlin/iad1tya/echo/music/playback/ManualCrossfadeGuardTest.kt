@@ -242,14 +242,14 @@ class ManualCrossfadeGuardTest {
 
     @Test
     fun `row 1509 - the held old song follows the user's volume and the focus duck`() {
-        assertEquals(0.5f, ManualDjTransition.heldOutgoingVolume(userVolume = 0.5f, muted = false, duckGain = 1f), 0.0001f)
-        assertEquals(0.1f, ManualDjTransition.heldOutgoingVolume(0.5f, false, AudioFocusPolicy.DUCK_VOLUME_FACTOR), 0.0001f)
-        assertEquals(0f, ManualDjTransition.heldOutgoingVolume(0.5f, true, 1f), 0.0001f)
-        assertEquals(AudioFocusPolicy.DUCK_VOLUME_FACTOR, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, 1f, playWhenReady = true), 0.0001f)
-        assertEquals(1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_GAIN, 0.2f, playWhenReady = true), 0.0001f)
+        assertEquals(0.5f, ManualDjTransition.heldOutgoingVolume(userVolume = 0.5f, muted = false), 0.0001f)
+        assertEquals(0f, ManualDjTransition.heldOutgoingVolume(0.5f, true), 0.0001f)
+        assertEquals(AudioFocusPolicy.DUCK_VOLUME_FACTOR, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, 1f), 0.0001f)
+        assertEquals(1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_GAIN, AudioFocusPolicy.DUCK_VOLUME_FACTOR), 0.0001f)
         val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
-        assertTrue(swap.contains("duckGain = focusDuckGain,"))
-        assertTrue(main("playback/MusicService.kt").contains("focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain, player.playWhenReady) // rows 1509, 1516"))
+        assertTrue(swap.contains("startVolume = ManualDjTransition.heldOutgoingVolume("))
+        // Row 2240: the duck is in every player's sink, the held old song's included.
+        assertTrue(main("playback/MusicService.kt").contains("setFocusDuck(AudioFocusPolicy.duckGain(focusChange, focusDuckGain)) // rows 1509, 1516"))
     }
 
     @Test
@@ -281,16 +281,15 @@ class ManualCrossfadeGuardTest {
     }
 
     @Test
-    fun `row 1516 - the duck never outlives its focus, so a later hold never plays the old song at 20 percent`() {
+    fun `row 1516 - the duck never outlives its focus, so a later song never stays low`() {
         val duck = AudioFocusPolicy.DUCK_VOLUME_FACTOR
-        assertEquals("a duck while paused is ignored", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK, 1f, playWhenReady = false), 0.0001f)
-        assertEquals("a permanent loss ends it", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS, duck, playWhenReady = true), 0.0001f)
-        assertEquals("a pause-type loss ends it", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT, duck, playWhenReady = true), 0.0001f)
+        assertEquals("a permanent loss ends it", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS, duck), 0.0001f)
+        assertEquals("a pause-type loss ends it", 1f, AudioFocusPolicy.duckGain(AudioFocusPolicy.FOCUS_LOSS_TRANSIENT, duck), 0.0001f)
         assertEquals("our own granted request ends it", 1f, AudioFocusPolicy.duckGainAfterRequest(granted = true, current = duck), 0.0001f)
         assertEquals(duck, AudioFocusPolicy.duckGainAfterRequest(granted = false, current = duck), 0.0001f)
         val request = main("playback/MusicService.kt").substringAfter("private fun requestAudioFocus(): Boolean {").substringBefore("\n    }\n")
         val granted = request.indexOf("hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED")
-        assertTrue(granted in 0 until request.indexOf("focusDuckGain = AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain) // row 1516"))
+        assertTrue(granted in 0 until request.indexOf("setFocusDuck(AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain)) // rows 1516, 1714"))
     }
 
     @Test

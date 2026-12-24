@@ -40,9 +40,11 @@ class SpeakerVolumeCapWiringGuardTest {
         assertTrue(sink.contains("private val speakerCapVolume = iad1tya.echo.music.playback.audio.SpeakerVolumeCap.SinkVolume()"))
         // Every player.volume write arrives through the renderer; the cap multiplies in.
         assertTrue(sink.contains("override fun setVolume(volume: Float) {\n                        super.setVolume(speakerCapVolume.onRequested(volume))"))
-        assertTrue(sink.contains("speakerCapVolume.onStart(speakerVolumeCapGain)?.let { super.setVolume(it) } // row 1229\n                        super.play()"))
+        assertTrue(sink.contains("speakerCapVolume.onStart(sinkGain())?.let { super.setVolume(it) } // row 1229\n                        super.play()"))
         // Followed on the playback thread's own calls (no timer): every buffer, and the stream's last half second.
-        assertTrue(sink.contains("speakerCapVolume.onTick(speakerVolumeCapGain, android.os.SystemClock.elapsedRealtime())"))
+        // Row 2240: the focus duck rides on the same gain, so the cap still multiplies in.
+        assertTrue(sink.contains("private fun sinkGain(): Float = speakerVolumeCapGain * focusDuckLevel"))
+        assertTrue(sink.contains("speakerCapVolume.onTick(sinkGain(), android.os.SystemClock.elapsedRealtime())"))
         val handle = sink.substringAfter("override fun handleBuffer(")
         assertTrue(handle.substringAfter("): Boolean {").trimStart().startsWith("followSpeakerCap() // row 1229"))
         assertTrue(sink.substringAfter("override fun playToEndOfStream() {").trimStart().startsWith("followSpeakerCap() // row 1229"))

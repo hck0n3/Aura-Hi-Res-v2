@@ -27,8 +27,22 @@ object AudioFocusPolicy {
     const val FOCUS_LOSS_TRANSIENT = -2
     const val FOCUS_LOSS_TRANSIENT_CAN_DUCK = -3
 
-    /** Fraction of the user volume used while ducking under AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK. */
-    const val DUCK_VOLUME_FACTOR = 0.2f
+    /**
+     * Fraction of the user volume used while ducking under AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK: -26 dB.
+     * Row 2240: it was 0.2 (-14 dB, also Android's own duck), too loud to follow a voice message over the music.
+     */
+    const val DUCK_VOLUME_FACTOR = 0.05f
+
+    /** Row 2240: the music goes down fast (the voice is already talking) and comes back gently. */
+    const val DUCK_DOWN_MS = 200L
+    const val DUCK_UP_MS = 500L
+    const val DUCK_STEP_MS = 25L
+
+    /** The levels of a glide [from] → [to], one every [DUCK_STEP_MS], ending exactly at [to]. */
+    fun duckGlide(from: Float, to: Float): List<Float> {
+        val steps = ((if (to < from) DUCK_DOWN_MS else DUCK_UP_MS) / DUCK_STEP_MS).toInt()
+        return (1..steps).map { if (it == steps) to else from + (to - from) * it / steps }
+    }
 
     /**
      * The state the decision depends on. [wasPlayingBeforeLoss] is the sticky flag that survives a
@@ -58,15 +72,14 @@ object AudioFocusPolicy {
     )
 
     /**
-     * Row 1509: the duck still in force after [focusChange], as a factor of the user volume, for a player the
-     * [decide] volume does not reach (the old song of a manual crossfade that keeps sounding while the session's player,
-     * the new one, is silent). A duck starts on CAN_DUCK and ends on any gain.
-     * Row 1516: a duck while nothing means to play ([playWhenReady] false) is ignored, and a loss that pauses ends it
-     * (playback comes back through our own request, whose grant Android never reports here: [MusicService] resets it
-     * then). Otherwise a duck could outlive its focus and leave every later held song at 20 %.
+     * Row 1509: the duck still in force after [focusChange], as a factor of the user volume. Row 2240: every player's
+     * audio sink multiplies it in, so both songs of a crossfade obey it and no volume writer can undo it. A duck starts on
+     * CAN_DUCK, also while paused (a song started under the other app's audio is ducked too), and ends on any gain.
+     * Row 1516: a loss that pauses ends it (playback comes back through our own request, whose grant Android never
+     * reports here: [MusicService] resets it then), and so does abandoning the focus: a duck never outlives its focus.
      */
-    fun duckGain(focusChange: Int, current: Float, playWhenReady: Boolean): Float = when (focusChange) {
-        FOCUS_LOSS_TRANSIENT_CAN_DUCK -> if (playWhenReady) DUCK_VOLUME_FACTOR else current
+    fun duckGain(focusChange: Int, current: Float): Float = when (focusChange) {
+        FOCUS_LOSS_TRANSIENT_CAN_DUCK -> DUCK_VOLUME_FACTOR
         FOCUS_GAIN, FOCUS_GAIN_TRANSIENT, FOCUS_GAIN_TRANSIENT_MAY_DUCK -> 1f
         FOCUS_LOSS, FOCUS_LOSS_TRANSIENT -> 1f
         else -> current
@@ -116,11 +129,7 @@ object AudioFocusPolicy {
             hasAudioFocus = true,
             wasPlayingBeforeLoss = snapshot.playWhenReady || snapshot.wasPlayingBeforeLoss,
             pause = false,
-            volume = if (snapshot.isPlaying) {
-                if (snapshot.isMuted) 0f else snapshot.userVolume * DUCK_VOLUME_FACTOR
-            } else {
-                null
-            },
+            volume = null, // row 2240: [duckGain], in the audio sinks
             scheduleResume = false,
             abandonFocus = false,
         )
