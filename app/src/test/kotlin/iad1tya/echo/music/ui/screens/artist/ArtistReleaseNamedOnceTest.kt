@@ -106,7 +106,7 @@ class ArtistReleaseNamedOnceTest {
         val online = screen.substringAfter("internal fun auraArtistOnlineSections(").substringBefore("return pinLatestArtistRelease(")
         assertTrue(online.contains(".let { ArtistExtraSources.withoutSinglesNamedAsAlbums(it) }"))
         assertTrue(screen.contains("ArtistExtraSources.essentialsNotInAlbums(\n                ArtistExtraSources.essentialItems("))
-        assertTrue(screen.contains("if (ownShelf && ArtistExtraSources.isSinglesShelf(section.title)) ArtistExtraSources.albumNames(pageSections) else emptySet()"))
+        assertTrue(screen.contains("if (ownShelf && ArtistExtraSources.isSinglesShelf(section.title)) ArtistExtraSources.albumNames(pageSections) else emptyMap()"))
         val vm = main("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(vm.contains("private fun distinctReleases(") && vm.contains("    val title = MutableStateFlow"))
         val distinct = vm.substringAfter("private fun distinctReleases(").substringBefore("    val title = MutableStateFlow")
