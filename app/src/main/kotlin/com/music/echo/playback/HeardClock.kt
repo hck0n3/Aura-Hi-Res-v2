@@ -17,5 +17,12 @@ internal class HeardClock {
     }
 }
 
-/** Row 2250: the music heard so far by this service ([HeardClock]); a song's time is the difference between two readings. */
-internal fun MusicService.heardSoFarMs(): Long = heardClock.read(android.os.SystemClock.elapsedRealtime(), player.isPlaying)
+/**
+ * Row 2250: the music heard so far by this service ([HeardClock]); a song's time is the difference between two readings. What sounds
+ * on a Cast device counts too: the phone's own player is paused meanwhile.
+ */
+internal fun MusicService.heardSoFarMs(): Long {
+    val cast = castConnectionHandler
+    val onCast = cast?.isCasting?.value == true && cast.castIsPlaying.value
+    return heardClock.read(android.os.SystemClock.elapsedRealtime(), player.isPlaying || onCast)
+}

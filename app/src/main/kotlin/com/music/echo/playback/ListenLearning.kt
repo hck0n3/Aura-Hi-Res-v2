@@ -65,8 +65,11 @@ internal class ListenLearningState {
     /** Row 1906: the strong signs already taught for the song playing now (true: a like, a list…; false: «No me gusta»). */
     val strongTaught = HashSet<Boolean>()
 
-    /** Row 2251: he liked it, added it to a list or downloaded it while it plays: leaving it then is no rejection. */
-    var favoured = false
+    /**
+     * Row 2251: the song he liked, added to a list or downloaded while it played: leaving it is no rejection. Kept one song longer, for
+     * a change that is undone.
+     */
+    var favouredId: String? = null
 }
 
 /**
@@ -106,7 +109,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
     // thread; learned from when it ends, like the queue's songs (and from a like or a «No me gusta» while it plays).
     s.currentUserFeatures = null
     s.strongTaught.clear()
-    s.favoured = false
+    if (s.favouredId != ended?.id && s.favouredId != newId) s.favouredId = null
     val started = newItem?.metadata
     if (started != null && !s.currentSmart && !s.currentShuffled && !s.currentRequest && allowed && !started.id.isLocalMediaId()) {
         scope.launch {
@@ -205,7 +208,7 @@ internal fun MusicService.learnListening(newItem: MediaItem?, reason: Int, allow
  */
 internal fun MusicService.learnStrongSign(mediaId: String?, liked: Boolean, allowed: Boolean) {
     val s = listenLearning
-    if (mediaId != null && s.current?.id == mediaId) s.favoured = liked
+    if (mediaId != null && s.current?.id == mediaId) s.favouredId = if (liked) mediaId else null
     if (!allowed || mediaId == null || s.current?.id != mediaId || s.currentShuffled || s.currentRequest) return
     val x = s.currentLift?.features ?: s.currentUserFeatures ?: return
     if (!s.strongTaught.add(liked)) return
@@ -219,7 +222,7 @@ internal fun MusicService.learnStrongSign(mediaId: String?, liked: Boolean, allo
 internal fun MusicService.skipIsNoJudgement(endedId: String?): Boolean {
     val s = listenLearning
     if (endedId == null || s.current?.id != endedId) return false
-    return s.favoured || (!player.playWhenReady && heardSoFarMs() - s.startedHeardMs <= 0L)
+    return s.favouredId == endedId || (!player.playWhenReady && heardSoFarMs() - s.startedHeardMs <= 0L)
 }
 
 /** Row 1906: the owner's number — a strong sign teaches as two songs. */

@@ -107,7 +107,10 @@ class CarKeyChangeTest {
         assertFalse("one ignored after an earlier mix", CarKeyChange.pressedAgain(mix - 60_000L, mix, mix + 19_000L))
 
         val ignore = main("playback/MediaLibrarySessionCallback.kt").substringAfter("override fun onMediaButtonEvent(").substringBefore("return true")
-        assertTrue(ignore.contains("!CarKeyChange.pressedAgain(service.carKeyIgnoredAtMs, service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())"))
+        assertTrue(
+            "a key held down is one press",
+            ignore.contains("!(key.repeatCount == 0 && CarKeyChange.pressedAgain(service.carKeyIgnoredAtMs, service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime()))"),
+        )
         assertTrue("only the first is kept", ignore.contains("if (service.carKeyIgnoredAtMs < service.lastAutoDjMixAtMs) service.carKeyIgnoredAtMs ="))
     }
 }

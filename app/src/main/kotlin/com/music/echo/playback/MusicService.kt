@@ -9913,7 +9913,7 @@ class MusicService :
                 last = id?.let { it to liked }
                 if (id != null && liked && before?.first == id && !before.second) learnStrongSign(id, true, strongSignAllowed())
                 // Row 2251: the like taken back while it plays: leaving it counts again.
-                if (id != null && !liked && before?.first == id && before.second && listenLearning.current?.id == id) listenLearning.favoured = false
+                if (id != null && !liked && before?.first == id && before.second && listenLearning.favouredId == id) listenLearning.favouredId = null
             }
         }
         scope.launch { iad1tya.echo.music.reco.SoftLikeLog.strong.collect { id -> learnStrongSign(id, true, strongSignAllowed()) } }
@@ -10916,7 +10916,9 @@ class MusicService :
             val autoMeta = player.currentMetadata
             val autoRadio = (currentQueue as? YouTubeQueue)?.automaticRadio == true
             // Row 2253: «Anterior» or a tap on a song of the queue asked for this one; only a song the queue moved on to is skipped.
-            val askedForByUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !movedOnFrom(previousMediaId)
+            // The app's own jumps (a song that failed, an artist in «No recomendar») are not his.
+            val askedForByUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !movedOnFrom(previousMediaId) &&
+                consecutivePlaybackErr == 0 && previousMediaId?.let { it in notRecommendedSkipped } != true
             // SKIP-STORM GUARD (owner crash report 2026-09-10 18:10, OutOfMemoryError): a radio batch
             // hydrated without musicVideoType made this rule skip 50+ tracks in ~4 s — every skip is a
             // transition that fires preload, video prefetch, lyrics and loudness work, and the pile of
@@ -16524,7 +16526,9 @@ class MusicService :
                 // Row 1229 (review 5): while casting, Aura's music is not on the phone speaker (offload veto and its reason).
                 castConnectionHandler?.isCasting?.let { casting ->
                     scope.launch { casting.collect { speakerVolumeCap.onCastingChanged(it) } }
+                    scope.launch { casting.collect { heardSoFarMs() } } // Row 2250
                 }
+                castConnectionHandler?.castIsPlaying?.let { playing -> scope.launch { playing.collect { heardSoFarMs() } } } // Row 2250
                 timber.log.Timber.d("Google Cast initialized")
             } catch (e: Exception) {
                 timber.log.Timber.e(e, "Failed to initialize Google Cast")

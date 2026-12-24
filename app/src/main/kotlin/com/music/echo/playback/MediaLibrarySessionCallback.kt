@@ -244,7 +244,7 @@ constructor(
         if (key != null && this::service.isInitialized && CarKeyChange.isCarSkipKey(controllerInfo.packageName, key.keyCode) &&
             service.lastAutoDjMixId != null && service.player.currentMediaItem?.mediaId == service.lastAutoDjMixId &&
             CarKeyChange.ignoredAfterDjMix(service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime()) &&
-            !CarKeyChange.pressedAgain(service.carKeyIgnoredAtMs, service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime())
+            !(key.repeatCount == 0 && CarKeyChange.pressedAgain(service.carKeyIgnoredAtMs, service.lastAutoDjMixAtMs, android.os.SystemClock.elapsedRealtime()))
         ) {
             if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
                 // Row 2254: the first one of this window; a second press later changes the song.

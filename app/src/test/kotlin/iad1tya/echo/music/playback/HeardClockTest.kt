@@ -49,6 +49,11 @@ class HeardClockTest {
         assertFalse(gate.contains("elapsedRealtime"))
         assertTrue(service.contains("heardMs = heardSoFarMs() - listenLearning.startedHeardMs,"))
         assertTrue(
+            "what sounds on a Cast device counts",
+            main("playback/HeardClock.kt").contains("player.isPlaying || onCast") &&
+                service.contains("playing.collect { heardSoFarMs() }") && service.contains("casting.collect { heardSoFarMs() }"),
+        )
+        assertTrue(
             "a pause and a play move the clock",
             service.substringAfter("override fun onIsPlayingChanged(isPlaying: Boolean) {\n").trimStart().startsWith("heardSoFarMs()"),
         )
@@ -58,10 +63,10 @@ class HeardClockTest {
     fun `a song just liked or never heard teaches no skip`() {
         val rule = learn.substringAfter("fun MusicService.skipIsNoJudgement(").substringBefore("\n}\n")
         assertTrue(rule.contains("s.current?.id != endedId) return false"))
-        assertTrue(rule.contains("return s.favoured || (!player.playWhenReady && heardSoFarMs() - s.startedHeardMs <= 0L)"))
-        assertTrue(learn.contains("if (mediaId != null && s.current?.id == mediaId) s.favoured = liked"))
-        assertTrue("the next song starts clean", learn.contains("s.strongTaught.clear()\n    s.favoured = false\n"))
-        assertTrue(service.contains("before.second && listenLearning.current?.id == id) listenLearning.favoured = false"))
+        assertTrue(rule.contains("return s.favouredId == endedId || (!player.playWhenReady && heardSoFarMs() - s.startedHeardMs <= 0L)"))
+        assertTrue(learn.contains("if (mediaId != null && s.current?.id == mediaId) s.favouredId = if (liked) mediaId else null"))
+        assertTrue("kept only while a change can be undone", learn.contains("if (s.favouredId != ended?.id && s.favouredId != newId) s.favouredId = null"))
+        assertTrue(service.contains("before.second && listenLearning.favouredId == id) listenLearning.favouredId = null"))
 
         val at = transition.indexOf("reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && skipIsNoJudgement(previousMediaId)")
         assertTrue(at in transition.indexOf("val learnReason") until transition.indexOf("exactStyleOnTransition("))
@@ -71,7 +76,8 @@ class HeardClockTest {
 
     @Test
     fun `the non-music rule never undoes a song the user asked for`() {
-        assertTrue(transition.contains("val askedForByUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !movedOnFrom(previousMediaId)"))
+        assertTrue(transition.contains("val askedForByUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !movedOnFrom(previousMediaId) &&"))
+        assertTrue("the app's own jumps are not his", transition.contains("consecutivePlaybackErr == 0 && previousMediaId?.let { it in notRecommendedSkipped } != true"))
         val rule = transition.substringAfter("val askedForByUser").substringBefore("NO_MUSIC skip automatic-radio")
         assertTrue(rule.contains("autoRadio &&\n                !askedForByUser &&"))
         assertTrue("the skip-storm guard stays", rule.contains("consecutiveNoMusicSkips < MAX_CONSECUTIVE_NO_MUSIC_SKIPS"))
