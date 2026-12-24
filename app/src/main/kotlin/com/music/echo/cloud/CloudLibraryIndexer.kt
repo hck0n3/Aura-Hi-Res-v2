@@ -611,6 +611,8 @@ class CloudLibraryIndexer @Inject constructor(
                 break
             }
             val first = group.first()
+            // YouTube Music is off for this run: what Deezer already answered is not asked again.
+            if (ytmFailedInARow >= MAX_FAILED_IN_A_ROW && CloudIndexPolicy.webDeezerOnly(first)) continue
             val tags = first.tags!!
             val album = tags.album?.trim()?.takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
             val artist = lookupArtist(first, album != null, knownArtists)
