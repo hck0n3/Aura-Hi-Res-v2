@@ -391,8 +391,8 @@ class CloudLibraryIndexer @Inject constructor(
                     val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH).mapTo(HashSet()) { it.remote to it.folder }
                     val wanting = seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }
                         .sortedBy { if (it.id in fresh) 0 else 1 }
-                    // A few groups per batch (YouTube Music is paced, row 1702): tag reading is not held up; the rest is step 2b.
-                    val asked = lookOnline(wanting, known, minOf(webBudget, WEB_GROUPS_PER_BATCH), stillUnmetered = { !isMetered() }) { done, total ->
+                    // Deezer only here (fast): YouTube Music, paced (row 1702), is asked in step 2b, with tag reading done.
+                    val asked = lookOnline(wanting, known, minOf(webBudget, CloudIndexPolicy.TAG_BATCH), ytmLimit = 0, stillUnmetered = { !isMetered() }) { done, total ->
                         _progress.value = Progress(Step.ONLINE, songs = seenAll.size, read = done, toRead = total)
                     }
                     webBudget -= asked.asked
@@ -445,6 +445,7 @@ class CloudLibraryIndexer @Inject constructor(
                 seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) },
                 knownArtists,
                 webBudget,
+                ytmLimit = YTM_GROUPS_PER_RUN,
                 stillUnmetered = { !isMetered() },
                 storeSome = store,
             ) { done, total ->
@@ -549,6 +550,8 @@ class CloudLibraryIndexer @Inject constructor(
         wanting: List<CloudFileRecord>,
         knownArtists: Map<String, String>,
         limit: Int,
+        /** Groups that ask YouTube Music too (the rest, Deezer only; one Deezer already answered is then left as it is). */
+        ytmLimit: Int,
         stillUnmetered: () -> Boolean,
         /** Given what was answered so far (then not in [Asked.updated]) every [STORE_EVERY_MS]; null = all at the end. */
         storeSome: (suspend (List<CloudFileRecord>) -> Unit)? = null,
@@ -561,7 +564,15 @@ class CloudLibraryIndexer @Inject constructor(
             val artist = CloudWebLookup.fold(CloudWebLookup.primaryArtist(lookupArtist(r, album != null, knownArtists)))
             if (album != null) "A|$artist|${CloudWebLookup.fold(album)}" else "S|$artist|${CloudWebLookup.fold(CloudTagFallback.named(r, knownArtists).title)}"
         }.values.toList()
-        val asking = groups.take(limit)
+        val asking = ArrayList<Pair<List<CloudFileRecord>, Boolean>>()
+        var ytmLeft = ytmLimit
+        for (group in groups) {
+            if (asking.size >= limit) break
+            val withYtm = ytmLeft > 0
+            if (!withYtm && CloudIndexPolicy.webDeezerOnly(group.first())) continue
+            if (withYtm) ytmLeft--
+            asking += group to withYtm
+        }
         val updated = ArrayList<CloudFileRecord>()
         val fetch: CloudWebFetch = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) }
         // YouTube Music did not answer a search of the group being asked (a refusal, no network). innertube's runCatching
@@ -584,12 +595,14 @@ class CloudLibraryIndexer @Inject constructor(
             override fun mayAsk(): Boolean = synchronized(AuraOwnState) { AuraOwnState.budget.tryTake(reserve = YTM_RESERVE) }
         }
         var done = 0
-        var unanswered = 0
         var failedInARow = 0
+        var settled = 0
+        // Three groups in a row YouTube Music did not answer: Deezer alone for the rest of the run.
+        var ytmFailedInARow = 0
         var storedAt = System.currentTimeMillis()
         var stopped = false
         onProgress(0, asking.size)
-        for (group in asking) {
+        for ((group, withYtm) in asking) {
             currentCoroutineContext().ensureActive()
             // The phone moved to mobile data, or the internet / Deezer is down: the rest waits for the next run.
             if (done % CHECK_NETWORK_EVERY == 0 && done > 0 && !stillUnmetered()) break
@@ -606,15 +619,16 @@ class CloudLibraryIndexer @Inject constructor(
             // Owner 2026-12-24: YouTube Music's cover of the song first; then Deezer's album or song, then the artist's picture
             // (YouTube Music's first). Deezer still fills the album and the year (row 1982). Nothing of the song is downloaded.
             ytmUnanswered = false
+            val asksYtm = withYtm && ytmFailedInARow < MAX_FAILED_IN_A_ROW
             val info = try {
-                val onYtm = CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album)
+                val onYtm = if (asksYtm) CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album) else null
                 val deezerAsked = onYtm == null || album == null || needYear
                 val deezer = if (!deezerAsked) {
                     null
                 } else if (album != null) {
-                    CloudWebLookup.forAlbum(fetch, artist, album, needYear, ytm.takeIf { onYtm == null && !ytmUnanswered })
+                    CloudWebLookup.forAlbum(fetch, artist, album, needYear, ytm.takeIf { asksYtm && onYtm == null && !ytmUnanswered })
                 } else {
-                    CloudWebLookup.forSong(fetch, artist, title, needYear, ytm.takeIf { onYtm == null && !ytmUnanswered })
+                    CloudWebLookup.forSong(fetch, artist, title, needYear, ytm.takeIf { asksYtm && onYtm == null && !ytmUnanswered })
                 }
                 when {
                     onYtm == null -> deezer
@@ -631,24 +645,22 @@ class CloudLibraryIndexer @Inject constructor(
             done++
             onProgress(done, asking.size)
             if (info == null) {
-                unanswered += group.size
-                failedInARow++
-                continue
-            }
-            // YouTube Music did not answer: what was found is kept only after [CloudIndexPolicy.WEB_TRIES] runs like that (one
-            // search it can never answer must not hold the rest back), and three groups in a row stop the run.
-            val tries = CloudIndexPolicy.webTries(first) + 1
-            if (ytmUnanswered && tries < CloudIndexPolicy.WEB_TRIES) {
-                group.forEach { r ->
-                    updated += r.copy(web = r.web.takeIf { CloudIndexPolicy.webCurrent(r) }, webFor = CloudIndexPolicy.webTryKey(r.size, r.modTimeMs, tries))
-                }
-                unanswered += group.size
                 failedInARow++
                 continue
             }
             failedInARow = 0
+            if (asksYtm) ytmFailedInARow = if (ytmUnanswered) ytmFailedInARow + 1 else 0
+            // Deezer's answer is shown at once. Final once YouTube Music answered, or after [CloudIndexPolicy.WEB_TRIES] runs it
+            // did not (one search it can never answer must not keep a song asking forever); until then asked again next run.
+            val tries = CloudIndexPolicy.webTries(first) + if (asksYtm) 1 else 0
+            val final = (asksYtm && !ytmUnanswered) || tries >= CloudIndexPolicy.WEB_TRIES
+            if (final) settled += group.size
             group.forEach { r ->
-                val key = if (info.cover != null) CloudIndexPolicy.fingerprint(r.size, r.modTimeMs) else CloudIndexPolicy.webNoneKey(r.size, r.modTimeMs)
+                val key = when {
+                    !final -> CloudIndexPolicy.webDeezerKey(r.size, r.modTimeMs, tries)
+                    info.cover != null -> CloudIndexPolicy.fingerprint(r.size, r.modTimeMs)
+                    else -> CloudIndexPolicy.webNoneKey(r.size, r.modTimeMs)
+                }
                 updated += r.copy(web = info, webFor = key)
             }
             val now = System.currentTimeMillis()
@@ -658,7 +670,7 @@ class CloudLibraryIndexer @Inject constructor(
                 updated.clear()
             }
         }
-        return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done, stopped = stopped)
+        return Asked(updated, wanting.size - settled, asked = done, stopped = stopped)
     }
 
     /** The one place the index builds a serve URL (a file, or a folder's cover image). In memory only, never logged. */
@@ -921,8 +933,11 @@ class CloudLibraryIndexer @Inject constructor(
         /** While tags are read, the index on disk is rewritten at most this often (it is written whole). */
         const val STORE_EVERY_MS = 20_000L
 
-        /** Groups asked online per batch of tags read; the rest waits for step 2b. */
-        const val WEB_GROUPS_PER_BATCH = 6
+        /**
+         * Groups that ask YouTube Music in one run: 6 searches a minute at most (row 1702), so 5–10 minutes. The rest show
+         * Deezer's answer meanwhile and ask in the next runs.
+         */
+        const val YTM_GROUPS_PER_RUN = 30
 
         /** YouTube searches a minute the index leaves to the smart queue's budget (row 1702). */
         const val YTM_RESERVE = 6

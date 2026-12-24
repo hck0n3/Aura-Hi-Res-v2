@@ -191,17 +191,23 @@ object CloudIndexPolicy {
     /** Asked, no cover found, with the sources of [WEB_RULES]: not asked again until they change. */
     fun webNoneKey(size: Long, modTimeMs: Long?): String = fingerprint(size, modTimeMs) + "#w" + WEB_RULES
 
-    /** What the internet said of THIS version of the file (asked, or tried and still to be asked again: [webTries]). */
+    /** What the internet said of THIS version of the file (asked, or answered by Deezer alone: [webDeezerKey]). */
     fun webCurrent(record: CloudFileRecord): Boolean {
         val fingerprint = fingerprint(record.size, record.modTimeMs)
         return record.webFor == fingerprint || record.webFor?.startsWith("$fingerprint#") == true
     }
 
-    /** The runs YouTube Music did not answer for this version of the file ([webTryKey]); after [WEB_TRIES] what was found is kept. */
-    fun webTries(record: CloudFileRecord): Int =
-        record.webFor?.removePrefix(fingerprint(record.size, record.modTimeMs) + "#t")?.toIntOrNull()?.takeIf { webCurrent(record) } ?: 0
+    /**
+     * Deezer answered, YouTube Music is still to be asked ([tries] = the runs it did not answer): shown, and asked again until
+     * YouTube Music answers or [WEB_TRIES] runs went by.
+     */
+    fun webDeezerKey(size: Long, modTimeMs: Long?, tries: Int): String = fingerprint(size, modTimeMs) + "#d" + tries
 
-    fun webTryKey(size: Long, modTimeMs: Long?, tries: Int): String = fingerprint(size, modTimeMs) + "#t" + tries
+    fun webDeezerOnly(record: CloudFileRecord): Boolean =
+        record.webFor?.startsWith(fingerprint(record.size, record.modTimeMs) + "#d") == true
+
+    fun webTries(record: CloudFileRecord): Int =
+        record.webFor?.removePrefix(fingerprint(record.size, record.modTimeMs) + "#d")?.toIntOrNull()?.takeIf { webDeezerOnly(record) } ?: 0
 
     const val WEB_TRIES = 3
 
