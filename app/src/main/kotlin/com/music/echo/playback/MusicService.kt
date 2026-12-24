@@ -8040,7 +8040,7 @@ class MusicService :
         runCatching { errorRecoveryWakeLock?.acquire(ERROR_RECOVERY_AWAKE_MS) }
     }
 
-    private fun releaseErrorRecoveryAwake() {
+    internal fun releaseErrorRecoveryAwake() {
         runCatching { errorRecoveryWakeLock?.takeIf { it.isHeld }?.release() }
     }
 

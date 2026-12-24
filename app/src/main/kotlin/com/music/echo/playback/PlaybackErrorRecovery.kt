@@ -336,6 +336,7 @@ internal fun MusicService.handleAudioRendererError(mediaId: String?) {
         Timber.tag(TAG).w("AUDIO_OUTPUT_GIVE_UP the audio output keeps failing, playback stopped")
         retryJob?.cancel()
         stopOnError()
+        releaseErrorRecoveryAwake() // no retry is pending
         return
     }
 
