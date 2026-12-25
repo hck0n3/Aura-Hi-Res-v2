@@ -47,7 +47,6 @@ import iad1tya.echo.music.ui.component.auraSettingsDialOn
 import iad1tya.echo.music.ui.component.auraSettingsDialSquareFill
 import iad1tya.echo.music.ui.component.dialPlates
 import android.content.Intent
-import androidx.compose.ui.platform.LocalContext
 import java.util.Calendar
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -505,13 +504,10 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                 }
             }
 
-            val context = LocalContext.current
             FilledTonalButton(
                 onClick = {
                     ActionLog.tap(ActionId.ABOUT_SHARE_APP)
-                    iad1tya.echo.music.echomusic.updater.AuraShareLink.share(context, "Compartir Aura Hi-Res") { link ->
-                        "Aura Hi-Res Player: $link"
-                    }
+                    iad1tya.echo.music.ui.newui.AuraShareApp.open()
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(

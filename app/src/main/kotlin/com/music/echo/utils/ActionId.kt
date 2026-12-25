@@ -1264,6 +1264,11 @@ enum class ActionId(val code: String) {
     ABOUT_TERMS("UI.ABOUT.TERMS"),
     ABOUT_SHARE_APP("UI.ABOUT.SHARE_APP"),
 
+    // ── «Compartir Aura» ──
+    SHAREAPP_SEND("UI.SHAREAPP.SEND"),
+    SHAREAPP_SYSTEM("UI.SHAREAPP.SYSTEM"),
+    SHAREAPP_CLOSE("UI.SHAREAPP.CLOSE"),
+
     // ── Settings ▸ Accounts ──
     ACCOUNTS_BACK("UI.ACCOUNTS.BACK"),
     ACCOUNTS_YT_LOGOUT("UI.ACCOUNTS.YT_LOGOUT"),

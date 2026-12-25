@@ -1629,6 +1629,14 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.ABOUT.TERMS` | «Términos y condiciones» |
 | `UI.ABOUT.SHARE_APP` | «Compartir Aura Hi-Res» |
 
+### Compartir Aura
+
+| Código | Botón |
+|---|---|
+| `UI.SHAREAPP.SEND` | «Compartir enlace» |
+| `UI.SHAREAPP.SYSTEM` | Una tarjeta: Android, Windows, Mac o Linux |
+| `UI.SHAREAPP.CLOSE` | Cerrar |
+
 ### Ajustes ▸ Cuentas
 
 | Código | Acción |

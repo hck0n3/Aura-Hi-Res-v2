@@ -7959,3 +7959,7 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   tuya; la primera vez, la hoja «¿Qué cambia frente al aleatorio?». Después, la misma pregunta de vuelta. Las demás colecciones barajan directamente.
 - **Canción sugerida**: su marca, su motivo, «Quitar sugerencia» y «Añadir a Canciones que me gustan», que le da «me gusta».
 - Avisos nuevos: «Mezcla inteligente: las canciones nuevas van marcadas en la cola.» y «Ya escuchaste todas: suenan canciones nuevas que encajan.»
+
+## Anexo 2026-12-25: «Compartir Aura Hi-Res» comparte Aura para Android, Windows, Mac y Linux
+
+Dueño (2026-12-25): «necesito que Aura de PC tenga un botón donde comparta Aura de Android, de Windows, de Mac y de Linux, asimismo en el Aura de Android». Los dos botones de siempre (hoja de cuenta y Acerca de) abren una pantalla (`ui/newui/AuraShareApp.kt`) con un código QR, «Compartir enlace» y una tarjeta por sistema para compartir solo esa. El enlace es uno solo, el mismo de Aura PC: la página `https://hck0n3.github.io/aura-pc-v2/`, que da siempre la última versión estable de Android (arm64, y la universal para TV y teléfonos antiguos). Sustituye al enlace directo del anexo 2026-12-03.

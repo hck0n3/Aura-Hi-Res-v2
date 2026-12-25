@@ -573,9 +573,7 @@ private fun SettingDialogeBody(
                     icon = painterResource(R.drawable.share),
                     onClick = {
                         ActionLog.tap(ActionId.SETDLG_SHARE_APP)
-                        iad1tya.echo.music.echomusic.updater.AuraShareLink.share(context, "Compartir Aura Hi-Res", subject = "Aura Hi-Res Player") { link ->
-                            "Prueba Aura Hi-Res Player, el reproductor de música con la mejor calidad de audio:\n\n$link"
-                        }
+                        iad1tya.echo.music.ui.newui.AuraShareApp.open()
                     },
                 ),
                 Material3SettingsItem(
@@ -791,9 +789,7 @@ private fun SettingDialogeDialBody(
                 title = { Text("Compartir Aura Hi-Res") },
                 onClick = {
                     ActionLog.tap(ActionId.SETDLG_SHARE_APP)
-                    iad1tya.echo.music.echomusic.updater.AuraShareLink.share(context, "Compartir Aura Hi-Res", subject = "Aura Hi-Res Player") { link ->
-                        "Prueba Aura Hi-Res Player, el reproductor de música con la mejor calidad de audio:\n\n$link"
-                    }
+                    iad1tya.echo.music.ui.newui.AuraShareApp.open()
                 },
             )
             SettingDialogeDialRow(
