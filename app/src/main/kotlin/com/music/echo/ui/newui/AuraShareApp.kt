@@ -10,20 +10,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +62,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.QrImage
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.ui.utils.tvFocusable
+import iad1tya.echo.music.ui.utils.tvInitialFocus
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
@@ -158,7 +166,9 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
                 painter = painterResource(R.drawable.share_app_rings),
                 contentDescription = null,
                 modifier = Modifier
-                    .requiredSize(if (wide) 760.dp else 520.dp)
+                    .wrapContentSize(Alignment.TopEnd, unbounded = true)
+                    .offset(x = if (wide) 110.dp else 180.dp, y = (-90).dp)
+                    .size(if (wide) 760.dp else 520.dp)
                     .alpha(if (wide) 0.7f else 0.4f),
             )
         }
@@ -167,8 +177,8 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight - 96.dp)
-                .padding(horizontal = if (wide) 48.dp else 20.dp, vertical = 20.dp),
+                .heightIn(min = maxHeight - 48.dp)
+                .padding(horizontal = if (wide) 48.dp else 20.dp, vertical = if (wide) 64.dp else 20.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             if (wide) {
@@ -182,7 +192,7 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(28.dp))
                 OnlyOne()
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     AuraShareApp.System.entries.forEach { SystemCard(it, it == only, Modifier.weight(1f)) { pick(it) } }
                 }
             } else {
@@ -192,7 +202,7 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
                 Spacer(Modifier.height(20.dp))
                 OnlyOne()
                 AuraShareApp.System.entries.chunked(2).forEach { pair ->
-                    Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.padding(bottom = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         pair.forEach { SystemCard(it, it == only, Modifier.weight(1f)) { pick(it) } }
                     }
                 }
@@ -208,9 +218,11 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(12.dp),
+                .padding(12.dp)
+                .tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f)
+                .background(Card, CircleShape),
         ) {
-            Icon(painterResource(R.drawable.close), contentDescription = "Cerrar", tint = Ink)
+            Icon(painterResource(R.drawable.close), contentDescription = stringResource(R.string.close), tint = Ink)
         }
     }
 }
@@ -269,7 +281,10 @@ private fun SystemCard(system: AuraShareApp.System, picked: Boolean, modifier: M
         shape = RoundedCornerShape(22.dp),
         color = if (picked) CardPicked else Card,
         border = BorderStroke(if (picked) 2.dp else 1.dp, if (picked) Accent else Hairline),
-        modifier = modifier.semantics { selected = picked },
+        modifier = modifier
+            .fillMaxHeight()
+            .tvFocusable(rememberIsTvOrCar(), RoundedCornerShape(22.dp), scaleFocused = 1f)
+            .semantics { selected = picked },
     ) {
         Column(Modifier.padding(14.dp)) {
             Icon(painterResource(system.icon), contentDescription = null, tint = Ink, modifier = Modifier.size(28.dp))
@@ -285,7 +300,10 @@ private fun SendButton(modifier: Modifier, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-        modifier = modifier.height(54.dp),
+        modifier = modifier
+            .height(54.dp)
+            .tvInitialFocus()
+            .tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f),
     ) {
         Icon(painterResource(R.drawable.share), contentDescription = null, modifier = Modifier.size(20.dp))
         Text("Compartir enlace", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))

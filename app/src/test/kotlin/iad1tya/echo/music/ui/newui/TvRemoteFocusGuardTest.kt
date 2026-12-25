@@ -63,6 +63,7 @@ class TvRemoteFocusGuardTest {
         "ui/newui/AuraLocalPlaylistScreen.kt",
         "ui/newui/AuraOnlinePlaylistScreen.kt",
         "ui/newui/AuraDownloadsScreen.kt",
+        "ui/newui/AuraShareApp.kt",
         "ui/newui/AuraLyricsScreen.kt",
         "ui/newui/AuraQueue.kt",
         "ui/newui/AuraPlayer.kt",
