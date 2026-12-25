@@ -21,7 +21,7 @@ package iad1tya.echo.music.ui.newui
 object ArtistLatestRelease {
 
     /** Shelf ranks ([appleArtistSectionRank]) that hold the artist's OWN releases, best first. */
-    private val OWN_RELEASE_RANKS = listOf(4, 7, 8, 9)
+    private val OWN_RELEASE_RANKS = listOf(3, 4, 7, 8)
 
     /** [appleArtistSectionRank]'s "unrecognised title" bucket — only used when no known shelf exists. */
     private const val UNKNOWN_SHELF_RANK = 50

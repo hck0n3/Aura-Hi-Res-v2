@@ -1,12 +1,23 @@
-# Aura Hi-Res v2.0.80-beta3 — Música que no se para con el móvil bloqueado
+# Aura Hi-Res v2.0.80-beta4 — Comparte Aura para el móvil y la computadora
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 3 — lo nuevo
+## Beta 4 — lo nuevo
+
+- 1. **Compartir Aura:** el botón de siempre abre una pantalla nueva para compartir Aura para Android, Windows, Mac y Linux, con un código QR y un solo enlace.
+- 2. **Todo junto:** esta beta reúne lo de la beta 3 y las correcciones de la beta 2.1.
+- 3. **Pestañas en la TV:** el mando ya no pierde su sitio en la barra de arriba cuando aparece o se va «Novedades».
+
+## Beta 3
 
 - 1. **Música con el móvil bloqueado:** si falla la conexión o la salida de audio con la pantalla apagada, Aura vuelve a sonar sola en más casos, sin tener que desbloquear y dar play.
 - 2. **Agregar un dispositivo con QR:** al escanearlo se abre la ventana para agregarlo, aunque tengas el reproductor abierto.
 - 3. **Novedades en la TV:** la pestaña solo aparece si iniciaste sesión.
+
+## Beta 2.1
+
+- 1. **Estados de ánimo:** las tarjetas de amor, melancolía y desamor vuelven a sonar al tocarlas.
+- 2. **Último lanzamiento:** en la página del artista ya cuentan también sus álbumes, no solo los sencillos.
 
 ## Beta 2
 

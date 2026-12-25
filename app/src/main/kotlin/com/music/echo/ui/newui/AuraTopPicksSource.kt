@@ -74,10 +74,10 @@ import kotlin.random.Random
 internal enum class AuraTopPickMood(val params: String, val shelfWords: List<String> = emptyList()) {
     ENERGY(ENERGIZE),
     RELAX(CHILL_CATEGORY, listOf("unwind", "peaceful", "relaxing", "laidback")),
-    FEELING_BLUE(SAD, listOf("sad", "melanchol", "lonely")),
+    FEELING_BLUE(SAD, listOf("sad", "feeling sad", "melanchol", "lonely", "tristeza", "bajón")),
     FEEL_GOOD(FEEL_GOOD_CATEGORY),
     FOCUS(FOCUS_CATEGORY),
-    HEARTBREAK(SAD, listOf("heartbreak", "breakup", "break-up", "broken", "heartache")),
+    HEARTBREAK(SAD, listOf("heartbreak", "breakup", "break-up", "broken", "heartache", "desamor", "ruptura")),
     LOVE(ROMANCE),
 }
 
@@ -86,8 +86,8 @@ private const val CHILL_CATEGORY = "ggMPOg1uX1JOQWZFeDByc2Jm"
 private const val ENERGIZE = "ggMPOg1uX2lRZUZiMnNrQnJW"
 private const val FEEL_GOOD_CATEGORY = "ggMPOg1uXzZQbDB5eThLRTQ3"
 private const val FOCUS_CATEGORY = "ggMPOg1uX0NvNGNhWThMYWRh"
-private const val ROMANCE = "ggMPOg1uX0FzQ2FhZWtUY211"
-private const val SAD = "ggMPOg1uX0JLQ0gySWZKZVY1"
+private const val ROMANCE = "ggMPOg1uX1JCQnB2QXVYVEIz"
+private const val SAD = "ggMPOg1uX3NISTh4UmtWcFgz"
 private const val MOOD_CATEGORY_BROWSE_ID = "FEmusic_moods_and_genres_category"
 
 /** An artist of the row: their channel, name, YouTube Music photo, audience line and the page's two queues. */
