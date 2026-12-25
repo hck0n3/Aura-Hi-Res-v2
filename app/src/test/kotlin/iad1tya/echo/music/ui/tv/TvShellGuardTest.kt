@@ -87,30 +87,28 @@ class TvShellGuardTest {
             if (tabs + right + 2 * gap > width) continue
             for (chipWanted in listOf(0, 120, 600)) {
                 val chip = minOf(chipWanted, tvTopBarChipMaxWidth(width, tabs, right, gap, cap = 600))
-                // Owner 2026-12-08: the chip at the top right, just before the right zone; the tabs before the chip.
-                val chipX = width - right - gap - chip
-                val x = tvTopBarTabsX(width, tabs, -gap, chipX, gap)
-                assertTrue("tabs after the left edge ($width/$tabs/$right/$chip)", x >= 0)
-                assertTrue("tabs before the chip ($width/$tabs/$right/$chip)", x + tabs + gap <= chipX)
+                // Owner 2026-12-24 (row 2260): the chip at the top left, as in Spotify on TV; the tabs between it and the right zone.
+                val x = tvTopBarTabsX(width, tabs, chip, width - right, gap)
+                assertTrue("tabs after the chip ($width/$tabs/$right/$chip)", x >= chip + gap)
+                assertTrue("tabs before the right zone ($width/$tabs/$right/$chip)", x + tabs + gap <= width - right)
             }
         }
         // Room on both sides: exactly centred.
-        assertEquals((3456 - 1134) / 2, tvTopBarTabsX(3456, 1134, -12, 3456 - 92 - 12 - 200, 12))
+        assertEquals((3456 - 1134) / 2, tvTopBarTabsX(3456, 1134, 200, 3456 - 92, 12))
         assertEquals(0, tvTopBarChipMaxWidth(1000, 900, 200, 12, cap = 600))
         assertEquals(600, tvTopBarChipMaxWidth(3456, 1134, 92, 12, cap = 600))
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("val chipMax = tvTopBarChipMaxWidth(width, tabs.width, right.width, gap, TvNowPlayingChipMaxWidth.roundToPx())"))
-        assertTrue(shell.contains("val chipX = width - right.width - gap - chip.width"))
-        assertTrue(shell.contains("val tabsX = tvTopBarTabsX(width, tabs.width, -gap, chipX, gap)"))
-        assertTrue(shell.contains("chip.placeRelative(chipX, (height - chip.height) / 2)"))
-        // Row 1008: the chip at the top right, never back at the left edge.
+        assertTrue(shell.contains("val tabsX = tvTopBarTabsX(width, tabs.width, chip.width, width - right.width, gap)"))
+        assertTrue(shell.contains("right.placeRelative(width - right.width, (height - right.height) / 2)"))
+        // Row 2260 (owner 2026-12-24, «del mismo lado que lo tiene Spotify») replaces row 1008: the chip at the left edge.
+        assertTrue(shell.contains("chip.placeRelative(0, (height - chip.height) / 2)"))
         assertTrue(
             shell.contains(
-                "Box(contentAlignment = Alignment.CenterEnd) {\n" +
+                "Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value }) {\n" +
                     "                    TvNowPlayingChip(onClick = onNowPlayingClick)",
             ),
         )
-        assertFalse("the chip no longer sits at the left edge", shell.contains("chip.placeRelative(0, (height - chip.height) / 2)"))
         assertFalse("no zone laid over another any more", shell.contains("Modifier.align(Alignment.Center)"))
     }
 
@@ -139,11 +137,11 @@ class TvShellGuardTest {
     @Test
     fun `the backdrop waits before following the focus`() {
         assertEquals(150L, TV_BACKDROP_DEBOUNCE_MS)
-        for (screen in listOf("ui/tv/TvHomeScreen.kt", "ui/tv/TvNovedadesScreen.kt")) {
-            val src = main(screen)
-            assertTrue(screen, src.contains("val heroTile = rememberTvDebounced(focusedTile)"))
-            assertTrue(screen, src.contains("TvBackdrop(url = heroTile?.artworkUrl"))
-        }
+        val novedades = main("ui/tv/TvNovedadesScreen.kt")
+        assertTrue(novedades.contains("val heroTile = rememberTvDebounced(focusedTile)"))
+        assertTrue(novedades.contains("TvBackdrop(url = heroTile?.artworkUrl"))
+        // Row 2262: Inicio paints the rested card's artwork once it has loaded (TvHomeBackdropGuardTest).
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("val focused = rememberTvDebounced(focus.value)?.backdropArt()"))
     }
 
     // ── Wiring, from the source (no Android SDK here) ───────────────────────────────────────────────────────────────
@@ -246,6 +244,23 @@ class TvShellGuardTest {
         assertFalse(aura.contains("rememberIsTvShell()"))
         assertFalse(aura.contains("PLR_SCREEN_CYCLE"))
         assertFalse(File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraScreenMode.kt").exists())
+    }
+
+    /** Row 2281 (owner 2026-12-24, on the card «¿cuándo debe aparecer Novedades?»): «Solo con sesión iniciada». */
+    @Test
+    fun `Novedades is on the TV only with the account signed in`() {
+        val all = listOf(Screens.Home, Screens.Search, Screens.Novedades, Screens.Library)
+        assertEquals(all, tvTopBarTabs(signedIn = true))
+        assertEquals(all - Screens.Novedades, tvTopBarTabs(signedIn = false))
+        val shell = main("ui/tv/TvShell.kt")
+        assertTrue(shell.contains("val shownTabs = remember(signedIn) { tvTopBarTabs(signedIn) }") && shell.contains("shownTabs.forEach { screen ->"))
+        assertFalse(shell.contains("TvTopBarTabs.forEach"))
+        assertTrue("a tab keeps its focus and state when Novedades comes or goes", shell.substringAfter("shownTabs.forEach { screen ->").substringBefore("TvTopBarTab(").contains("key(screen.route) {"))
+        // A notice's tap, or signing out with it open, never leaves the remote on a screen without its tab.
+        val nav = main("ui/screens/NavigationBuilder.kt").substringAfter("composable(Screens.Novedades.route) {").substringBefore("composable(Screens.Search.route)")
+        assertTrue(nav.contains("if (rememberTvSignedIn()) {\n                TvScaled { TvNovedadesScreen(navController) }"))
+        assertTrue(nav.contains("navController.goHomeAlways()"))
+        assertTrue("the phone keeps its tab whoever is signed in", nav.contains("NovedadesScreenHost(navController)"))
     }
 
     @Test

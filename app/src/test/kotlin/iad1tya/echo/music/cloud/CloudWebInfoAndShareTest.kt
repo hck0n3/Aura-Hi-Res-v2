@@ -36,7 +36,16 @@ class CloudWebInfoAndShareTest {
         assertFalse("the cloud has a cover", CloudIndexPolicy.needsWebLook(looked.copy(art = "k")))
         assertFalse("the cloud was not looked at yet", CloudIndexPolicy.needsWebLook(looked.copy(artFor = null)))
         assertFalse("no artist: never guessed", CloudIndexPolicy.needsWebLook(looked.copy(tags = CloudTags(title = "Song"))))
-        assertFalse("asked already", CloudIndexPolicy.needsWebLook(looked.copy(webFor = fp)))
+        assertFalse("asked already, a cover found", CloudIndexPolicy.needsWebLook(looked.copy(webFor = fp, web = CloudWebInfo(cover = "https://x/c.jpg"))))
+        assertFalse("asked already with YouTube Music, nothing found", CloudIndexPolicy.needsWebLook(looked.copy(webFor = CloudIndexPolicy.webNoneKey(looked.size, looked.modTimeMs))))
+        // Owner 2026-12-24 (YouTube Music): a song asked before it, with no cover found, is asked once more.
+        assertTrue("asked before YouTube Music, no cover", CloudIndexPolicy.needsWebLook(looked.copy(webFor = fp)))
+        val tried = looked.copy(webFor = CloudIndexPolicy.webDeezerKey(looked.size, looked.modTimeMs, 2))
+        assertTrue("Deezer answered, YouTube Music still to ask: asked again", CloudIndexPolicy.needsWebLook(tried))
+        assertTrue(CloudIndexPolicy.webDeezerOnly(tried))
+        assertEquals(2, CloudIndexPolicy.webTries(tried))
+        assertTrue(CloudIndexPolicy.webCurrent(tried))
+        assertEquals("another version of the file starts over", 0, CloudIndexPolicy.webTries(tried.copy(size = 11)))
         assertTrue("the file changed", CloudIndexPolicy.needsWebLook(looked.copy(webFor = "old")))
         assertEquals(Int.MAX_VALUE, CloudIndexPolicy.webLookupLimit(userAsked = true))
         assertEquals(CloudIndexPolicy.MAX_WEB_LOOKUPS_PER_RUN, CloudIndexPolicy.webLookupLimit(userAsked = false))
@@ -136,7 +145,7 @@ class CloudWebInfoAndShareTest {
     @Test
     fun `the index asks the internet after reading the tags, on Wi-Fi, and a song keeps it`() {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
-        val online = indexer.indexOf("if (!metered && !webStopped && !isMetered()) {\n            val asked = lookOnline(")
+        val online = indexer.indexOf("if (!metered && !webStopped && !isMetered()) {\n            // Written every [STORE_EVERY_MS] too")
         assertTrue("after the tags are read", online > indexer.indexOf("readOne(record, serves.getValue(record.remote)"))
         assertTrue(online < indexer.indexOf("outcome = apply(seenAll, records, records, settled, mayDelete = trigger != Trigger.APP_START)"))
         assertTrue(indexer.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, knownArtists) }"))
@@ -169,9 +178,9 @@ class CloudWebInfoAndShareTest {
         val indexer = main("cloud/CloudLibraryIndexer.kt")
         val reads = indexer.substringAfter("readOne(record, serves.getValue(record.remote)").substringBefore("// Step 2b")
         assertTrue("each batch, on Wi-Fi, within the run's budget", reads.contains("if (!metered && !webStopped && webBudget > 0 && !isMetered()) {"))
-        assertTrue("this batch first, then earlier runs' songs",
-            reads.contains("seenAll.filter { CloudIndexPolicy.needsWebLook(it, known) && (it.remote to it.folder) !in unreadFolders }\n                        .sortedBy { if (it.id in fresh) 0 else 1 }"))
-        assertTrue("one batch's worth at a time", reads.contains("minOf(webBudget, CloudIndexPolicy.TAG_BATCH)"))
+        assertTrue("the songs played first, then this batch, then earlier runs' songs",
+            reads.contains("seenAll.filter {\n                        CloudIndexPolicy.needsWebLook(it, known) && (it.id in played || (it.remote to it.folder) !in unreadFolders)\n                    }\n                        .sortedBy { if (it.id in played) 0 else if (it.id in fresh) 1 else 2 }"))
+        assertTrue("one batch's worth at a time, Deezer only (YouTube Music is paced: step 2b)", reads.contains("minOf(webBudget, CloudIndexPolicy.TAG_BATCH), ytmLimit = 0,"))
         assertTrue("counted against the budget", reads.contains("webBudget -= asked.asked"))
         assertTrue("a refusal or no answer stops it for the run", reads.contains("webStopped = asked.stopped"))
         assertTrue("an album with files still to read waits for them", reads.contains("val unreadFolders = toRead.drop((batchIndex + 1) * CloudIndexPolicy.TAG_BATCH)"))
@@ -180,7 +189,62 @@ class CloudWebInfoAndShareTest {
         assertTrue("«X Feat Y» is looked up again under X", lookup.contains("if (pickAlbum(found, artist, album) == null && main != artist) found = search("))
         assertTrue(lookup.contains("if (matchingTracks(found, artist, title).isEmpty() && main != artist) found = search("))
         assertTrue("written with the batch (library rows too)", reads.contains("asked.updated.forEach { unwritten[it.id] = it }"))
-        assertTrue("step 2b spends what is left", indexer.substringAfter("// Step 2b").contains("                webBudget,\n                stillUnmetered"))
-        assertTrue(indexer.contains("return Asked(updated, unanswered + groups.drop(done).sumOf { it.size }, asked = done, stopped = stopped)"))
+        assertTrue("step 2b spends what is left", indexer.substringAfter("// Step 2b").contains("                webBudget,\n                ytmLimit = YTM_GROUPS_PER_RUN,\n                stillUnmetered"))
+        assertTrue(indexer.contains("return Asked(updated, wanting.size - settled, asked = done, stopped = stopped)"))
+    }
+
+    private class FakeYtm(val songs: List<YtmSong>?, val artists: List<YtmArtist>?) : CloudYtmSearch {
+        val asked = ArrayList<String>()
+
+        override suspend fun songs(query: String): List<YtmSong>? = songs.also { asked += "song:$query" }
+
+        override suspend fun artists(query: String): List<YtmArtist>? = artists.also { asked += "artist:$query" }
+    }
+
+    @Test
+    fun `YouTube Music - the song's own cover first, then the artist's picture, sure matches only`() {
+        // Owner 2026-12-24: «si las canciones de mi nube no tienen portada, que las busque en YouTube Music, ya sea de la canción o del artista».
+        val big = "https://lh3.googleusercontent.com/abc=w1200-h1200-p-l90-rj"
+        assertEquals(big, CloudWebLookup.bigYouTubeImage("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"))
+        assertNull("https only", CloudWebLookup.bigYouTubeImage("http://lh3.googleusercontent.com/abc=w120-h120"))
+        assertEquals(big, CloudWebLookup.bigYouTubeImage("https://lh3.googleusercontent.com/abc=s120"))
+        assertNull("a video frame is no cover", CloudWebLookup.bigYouTubeImage("https://i.ytimg.com/vi/x/hqdefault.jpg"))
+        val avatar = "https://yt3.ggpht.com/tok=s88-c-k-c0x00ffffff-no-rj"
+        assertEquals("a ggpht avatar as it is", avatar, CloudWebLookup.bigYouTubeImage(avatar))
+        val thumb = "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj"
+        runBlocking {
+            val ytm = FakeYtm(
+                listOf(
+                    YtmSong("Otra canción", listOf("Baby Nory"), "Disco", thumb),
+                    YtmSong("Deja la Maldad", listOf("Baby Nory", "Ale"), "Deja la Maldad", thumb),
+                ),
+                null,
+            )
+            val song = CloudWebLookup.songOnYouTubeMusic(ytm, "Baby Nory Feat Ale", "Deja la Maldad", album = null)
+            assertEquals(big, song?.cover)
+            assertNull("only the cover: the album stays Deezer's", song?.album)
+            assertEquals("searched under the main artist", listOf("song:Deja la Maldad Baby Nory"), ytm.asked)
+            assertNull("another artist's song is not it", CloudWebLookup.songOnYouTubeMusic(FakeYtm(listOf(YtmSong("Deja la Maldad", listOf("Otro"), null, thumb)), null), "Baby Nory", "Deja la Maldad", null))
+            assertNull("an album song takes it only from that album", CloudWebLookup.songOnYouTubeMusic(ytm, "Baby Nory", "Deja la Maldad", album = "Otro disco"))
+            assertNull("not answered", CloudWebLookup.songOnYouTubeMusic(FakeYtm(null, null), "Baby Nory", "Deja la Maldad", null))
+
+            assertEquals(big, CloudWebLookup.artistOnYouTubeMusic(FakeYtm(null, listOf(YtmArtist("Baby Nory", thumb), YtmArtist("Baby", thumb))), "Baby Nory"))
+            assertNull("two of that name: none", CloudWebLookup.artistOnYouTubeMusic(FakeYtm(null, listOf(YtmArtist("Baby Nory", thumb), YtmArtist("Baby Nory", thumb))), "Baby Nory"))
+            assertNull("no compilation picture", CloudWebLookup.artistOnYouTubeMusic(FakeYtm(null, listOf(YtmArtist("Various Artists", thumb))), "Various Artists"))
+        }
+        val indexer = main("cloud/CloudLibraryIndexer.kt")
+        assertTrue("the song on YouTube Music first", indexer.contains("val onYtm = if (asksYtm) CloudWebLookup.songOnYouTubeMusic(ytm, artist, title, album) else null"))
+        assertTrue("Deezer still fills the album and the year", indexer.contains("else -> onYtm.copy(album = deezer?.album, year = deezer?.year)"))
+        assertTrue("Deezer not answering keeps nothing as final", indexer.contains("deezerAsked && deezer == null -> null"))
+        assertTrue("Deezer's answer shown, final once YouTube Music answered or after a few runs",
+            indexer.contains("val final = (asksYtm && !ytmUnanswered) || tries >= CloudIndexPolicy.WEB_TRIES"))
+        assertTrue("YouTube Music failing leaves Deezer alone for the run", indexer.contains("val asksYtm = withYtm && ytmFailedInARow < MAX_FAILED_IN_A_ROW"))
+        assertTrue("a few YouTube Music groups per run", indexer.contains("ytmLimit = YTM_GROUPS_PER_RUN,"))
+        assertTrue("within the app's shared budget (row 1702)", indexer.contains("AuraOwnState.budget.tryTake(reserve = YTM_RESERVE)"))
+        assertTrue("a long run keeps what it was told", indexer.contains("storeSome = store,"))
+        assertTrue("a swallowed cancellation is checked", indexer.contains("currentCoroutineContext().ensureActive()\n                    if (it == null) ytmUnanswered = true"))
+        assertTrue("12 searches a minute (row 1702)", main("cloud/CloudWebLookup.kt").contains("private const val YTM_PACE_MS = 5_000L"))
+        assertTrue("never with the user's account", indexer.contains("YouTube.SearchFilter.FILTER_SONG, anonymous = true") && indexer.contains("YouTube.SearchFilter.FILTER_ARTIST, anonymous = true"))
+        assertTrue("the artist's picture from YouTube Music before Deezer's", main("cloud/CloudWebLookup.kt").contains("if (ytm != null) artistOnYouTubeMusic(ytm, artist)?.let { return CloudWebInfo(cover = it) }"))
     }
 }

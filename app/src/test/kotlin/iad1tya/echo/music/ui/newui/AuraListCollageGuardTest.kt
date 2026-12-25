@@ -433,7 +433,7 @@ class AuraListCollageGuardTest {
         assertTrue(components.contains("if (wash) TvCoverWash(url, listArt, washAgain)"))
         assertTrue("the flag travels with its picture", components.contains("targetState = url?.let { it to listArt },"))
         assertTrue(components.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
-        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("wash = true, listArt = backdropListArt)"))
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("wash = true, listArt = painted?.listArt == true)"))
         assertTrue(main("ui/tv/TvTiles.kt").contains("generated = auraGeneratedCoverFor(this),\n        listArt = true,"))
     }
 

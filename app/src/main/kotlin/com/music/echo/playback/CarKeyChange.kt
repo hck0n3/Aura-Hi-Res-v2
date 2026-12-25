@@ -35,6 +35,14 @@ internal object CarKeyChange {
     fun ignoredAfterDjMix(djSwapAtMs: Long, nowMs: Long): Boolean =
         djSwapAtMs > 0L && nowMs >= djSwapAtMs && nowMs - djSwapAtMs < IGNORE_AFTER_DJ_MS
 
+    /**
+     * Row 2254 (registro of 2026-12-24: the key ignored 19 s and 36 s after one mix, then the owner skipped on the phone): a second key
+     * in the window of the mix at [djSwapAtMs] is a press on purpose and changes the song. [ignoredAtMs]: the first one, ignored
+     * (0 = none). Keys within [WINDOW_MS] of it are still the same one: some cars send it twice.
+     */
+    fun pressedAgain(ignoredAtMs: Long, djSwapAtMs: Long, nowMs: Long): Boolean =
+        ignoredAtMs > 0L && ignoredAtMs >= djSwapAtMs && nowMs - ignoredAtMs > WINDOW_MS
+
     /** The song change at [nowMs] is the one the key marked at [markedAtMs] asked for (0 = no key). */
     fun changedByKey(markedAtMs: Long, nowMs: Long): Boolean =
         markedAtMs > 0L && nowMs >= markedAtMs && nowMs - markedAtMs <= WINDOW_MS

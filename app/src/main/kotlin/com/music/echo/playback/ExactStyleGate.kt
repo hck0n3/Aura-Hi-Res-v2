@@ -2581,7 +2581,7 @@ internal fun MusicService.exactStyleOnTransition(newItem: MediaItem?, reason: In
     val st = exactStyle
     val previous = st.currentItem
     val startedAt = st.currentItemStartedAt
-    val now = SystemClock.elapsedRealtime()
+    val now = heardSoFarMs() // Row 2250: music heard, not the wall clock
     st.currentItem = newItem?.metadata
     st.currentItemStartedAt = now
     // The smart queue's ordering memory ([SessionSkipMemory]) learns from EVERY song, not only the gated ones: a quick

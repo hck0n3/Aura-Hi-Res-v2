@@ -52,6 +52,9 @@ data class PodcastEpisode(
     val episode: Int? = null,
 )
 
+/** The first row of the three region lists (phone, previous design, TV): blank = follow the device's location. */
+val PodcastRegionByLocation = "" to "Según tu ubicación"
+
 /** A browseable Apple/iTunes podcast category (for the "by topic" catalog). */
 data class PodcastCategory(val genreId: Int, val name: String)
 

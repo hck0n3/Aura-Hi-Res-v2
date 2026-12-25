@@ -1350,7 +1350,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch liked songs from YouTube")
+                if (e !is CancellationException) Timber.e(e, "Failed to fetch liked songs from YouTube") // Row 2255
                 updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1448,7 +1448,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch liked songs from YouTube (mirror)")
+                if (e !is CancellationException) Timber.e(e, "Failed to fetch liked songs from YouTube (mirror)") // Row 2255
                 updateState { copy(likedSongs = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1544,7 +1544,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(librarySongs = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch library songs from YouTube")
+                if (e !is CancellationException) Timber.e(e, "Failed to fetch library songs from YouTube") // Row 2255
                 updateState { copy(librarySongs = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1706,7 +1706,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(likedAlbums = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch liked albums from YouTube")
+                if (e !is CancellationException) Timber.e(e, "Failed to fetch liked albums from YouTube") // Row 2255
                 updateState { copy(likedAlbums = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -1885,7 +1885,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(artists = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "Failed to fetch artist subscriptions from YouTube")
+                if (e !is CancellationException) Timber.e(e, "Failed to fetch artist subscriptions from YouTube") // Row 2255
                 updateState { copy(artists = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -2393,7 +2393,7 @@ class SyncUtils @Inject constructor(
                     updateState { copy(playlists = SyncStatus.Error(e.message ?: "Unknown error")) }
                 }
             }.onFailure { e ->
-                Timber.e(e, "syncSavedPlaylists: Failed to fetch playlists from YouTube")
+                if (e !is CancellationException) Timber.e(e, "syncSavedPlaylists: Failed to fetch playlists from YouTube") // Row 2255
                 updateState { copy(playlists = SyncStatus.Error(e.message ?: "Unknown error")) }
             }
         }.onFailure { e ->
@@ -2610,7 +2610,7 @@ class SyncUtils @Inject constructor(
                     Timber.e(e, "Error processing playlist sync")
                 }
             }.onFailure { e ->
-                Timber.e(e, "syncPlaylist: Failed to fetch playlist from YouTube")
+                if (e !is CancellationException) Timber.e(e, "syncPlaylist: Failed to fetch playlist from YouTube") // Row 2255
             }
         }.onFailure { e ->
             Timber.e(e, "syncPlaylist: Failed after retries")

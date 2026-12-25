@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import android.content.Context
 import android.util.LruCache
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -75,8 +76,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import coil3.request.crossfade
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraBloomEntry
@@ -222,8 +225,9 @@ internal fun TvCard(
 }
 
 /**
- * One of Inicio's quick tiles (Spotify's Inicio, photo 2e18bbf8): a rounded raised-grey bar with the art square on the left
- * (or the place's glyph) and the title in bold. Focused: the white outline and a small pop, like every TV card.
+ * One of Inicio's quick cards (row 2263, owner 2026-12-24: «siento muy básico esos botones»), a square poster: a place in its
+ * colours with one of the listener's covers peeking out ([look]), or a pinned list as its whole cover with its name on it.
+ * Focused: the white outline and a small pop, like every TV card.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -231,17 +235,17 @@ internal fun TvQuickTile(
     tile: TvTile,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    look: TvPosterLook? = null,
     onLongClick: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
     active: Boolean = false,
     memory: TvFocusMemory? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = TvShapes.Card
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val shape = TvPosterShape
+    Box(
         modifier = modifier
-            .height(TvQuickTileHeight)
+            .size(TvPosterSize)
             .tvFocusScale(focused, 1.04f)
             .tvRemembered(memory, tile.key)
             .onFocusChanged { state ->
@@ -270,27 +274,33 @@ internal fun TvQuickTile(
                 onClick = onClick,
             ),
     ) {
-        if (tile.artworkUrl == null && tile.icon != null) {
-            TvIconPlate(icon = tile.icon, size = TvQuickTileHeight, shape = RoundedCornerShape(0.dp))
+        if (look != null && tile.icon != null) {
+            TvPosterFace(title = tile.title, icon = tile.icon, look = look, coverSize = 66.dp, titleLines = 3)
         } else {
             AuraCover(
                 thumbnailUrl = tile.artworkUrl,
-                size = TvQuickTileHeight,
+                size = TvPosterSize,
                 seed = tile.key,
-                shape = RoundedCornerShape(0.dp),
-                decodeTo = 120,
+                shape = shape,
+                decodeTo = TV_CARD_DECODE_PX,
                 generated = tile.generated,
                 listArt = tile.listArt,
             )
+            // The cover never writes the list's name, a generated one neither (row 1208).
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
+            )
+            Text(
+                text = tile.title,
+                style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
+                color = TvColors.OnGround,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(11.dp),
+            )
         }
-        Text(
-            text = tile.title,
-            style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
-            color = TvColors.OnGround,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
     }
 }
 
@@ -577,6 +587,8 @@ internal fun TvBackdrop(
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }
+                        // Inicio loads it first at this size ([tvBackdropLoads]): the same one, never decoded twice.
+                        .apply { if (wash) size(TV_BACKDROP_DECODE_PX) }
                         .crossfade(false)
                         .build(),
                     contentDescription = null,
@@ -671,7 +683,10 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) 
         label = "tvCoverWash",
         modifier = Modifier.fillMaxSize(),
     ) { shown ->
-        if (shown != null) {
+        if (shown == null) {
+            // Row 2262: no artwork read yet, or none at all: Aura's own colours, never the flat ground.
+            Box(Modifier.fillMaxSize().tvDefaultWash())
+        } else {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -683,6 +698,55 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) 
             )
         }
     }
+}
+
+/**
+ * Inicio's ground with no artwork to take the colours from: two soft lights in Aura's accent, standing still, painted once into a
+ * small bitmap as [tvWashRaster] is.
+ */
+internal fun Modifier.tvDefaultWash(): Modifier = this.drawWithCache {
+    val accent = AuraPalette.Teal
+    val width = TV_WASH_RASTER_PX
+    val height = (width * size.height / size.width.coerceAtLeast(1f)).roundToInt().coerceAtLeast(1)
+    val image = ImageBitmap(width, height)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(width.toFloat(), height.toFloat())) {
+        fun light(alpha: Float, x: Float, y: Float, radius: Float) = drawRect(
+            Brush.radialGradient(
+                *tvEasedStops(0f, 1f, accent.copy(alpha = alpha), accent.copy(alpha = 0f)).toTypedArray(),
+                center = Offset(width * x, height * y),
+                radius = width * radius,
+            ),
+        )
+        light(alpha = 0.42f, x = 0.88f, y = 0.18f, radius = 0.6f)
+        light(alpha = 0.22f, x = 0.05f, y = 1f, radius = 0.55f)
+    }
+    val target = IntSize(size.width.roundToInt(), size.height.roundToInt())
+    onDrawBehind { drawImage(image, dstSize = target) }
+}
+
+/** An artwork of the backdrop: its address and whether it is a list's own picture ([TvTile.listArt]). */
+internal data class TvBackdropArt(val url: String, val listArt: Boolean = false)
+
+/** What [TvBackdrop] can draw of this card, or null without artwork. */
+internal fun TvTile.backdropArt(): TvBackdropArt? = artworkUrl?.takeIf { it.isNotBlank() }?.let { TvBackdropArt(it, listArt) }
+
+/**
+ * The artworks Inicio's backdrop tries, in order: the focused card's; with nothing painted yet, the [fallbacks] too. Once one is
+ * painted it stays until the focused card's own has loaded, so the backdrop never empties. Pure, for test.
+ */
+internal fun tvBackdropCandidates(focused: TvBackdropArt?, painted: TvBackdropArt?, fallbacks: List<TvBackdropArt>): List<TvBackdropArt> =
+    if (painted != null) listOfNotNull(focused) else (listOfNotNull(focused) + fallbacks).distinct()
+
+/** Loads [art] as [TvBackdrop] asks for it. False when it cannot be shown (no network, a dead address). */
+internal suspend fun tvBackdropLoads(context: Context, art: TvBackdropArt): Boolean {
+    val sized = art.url.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+    suspend fun loads(listArt: Boolean): Boolean = SingletonImageLoader.get(context).execute(
+        ImageRequest.Builder(context)
+            .apply { if (listArt) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }
+            .size(TV_BACKDROP_DECODE_PX)
+            .build(),
+    ) is SuccessResult
+    return loads(art.listArt) || art.listArt && auraListArtStored(sized) != null && loads(false)
 }
 
 /**

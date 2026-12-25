@@ -54,7 +54,7 @@ class PairLinkConfirmGuardTest {
             assertTrue(dir, qr.contains("<string name=\"qr_pair_confirm_title\">"))
             assertTrue(dir, qr.contains("<string name=\"qr_pair_confirm_join\">"))
         }
-        assertTrue(read("app/src/main/res/values-es/qr_strings.xml").contains("¿Emparejar este aparato con otra sala de sincronización?"))
+        assertTrue(read("app/src/main/res/values-es/qr_strings.xml").contains("¿Agregar nuevo dispositivo?"))
     }
 
     @Test

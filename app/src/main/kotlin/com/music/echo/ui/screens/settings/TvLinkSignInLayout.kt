@@ -208,14 +208,8 @@ private fun TvLinkDetails(
         Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TvLinkStep(1, stringResource(R.string.tvlink_pro_step_open))
             TvLinkStep(2, stringResource(R.string.tvlink_pro_step_scan))
-            // The phone's button keeps its name («Configurar la TV»): a phone on an older Aura shows that label too.
-            TvLinkStep(
-                3,
-                stringResource(
-                    if (onTv) R.string.tvlink_pro_step_confirm else R.string.tvlink_pro_step_confirm_device,
-                    stringResource(R.string.tvlink_send),
-                ),
-            )
+            // Without the button's name: a phone on an older Aura shows another one.
+            TvLinkStep(3, stringResource(R.string.tvlink_pro_step_confirm))
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvLinkStatusDot(if (statusIsProblem) colors.error else colors.primary, pulsing = waiting)

@@ -60,7 +60,7 @@ object CloudLibraryTracks {
     ): CloudTrack {
         val tags = record.tags
         // What the internet said of THIS version of the file only (a changed file waits for its new answer).
-        val web = record.web?.takeIf { record.webFor == CloudIndexPolicy.fingerprint(record.size, record.modTimeMs) }
+        val web = record.web?.takeIf { CloudIndexPolicy.webCurrent(record) }
         val named = CloudTagFallback.named(record, knownArtists)
         val artistTag = named.artist ?: unknownArtist
         val artists = splitArtistNames(artistTag, rules).ifEmpty { listOf(unknownArtist) }.map { CloudArtistRef(localArtistId(it), it) }

@@ -30,6 +30,16 @@ class GenreLearnBudgetTest {
     }
 
     @Test
+    fun `a reserve leaves part of the window to the others`() {
+        // Owner 2026-12-24: the cloud's YouTube Music covers leave half of the smart queue's 12 searches a minute (row 1702).
+        val budget = RequestBudget(limit = 12, windowMs = 60_000L) { 0L }
+        repeat(6) { assertTrue(budget.tryTake(reserve = 6)) }
+        assertFalse(budget.tryTake(reserve = 6))
+        repeat(6) { assertTrue(budget.tryTake()) }
+        assertFalse(budget.tryTake())
+    }
+
+    @Test
     fun `a refused request is not counted`() {
         var now = 0L
         val budget = RequestBudget(limit = 2, windowMs = 1_000L) { now }

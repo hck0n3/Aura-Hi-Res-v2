@@ -1,7 +1,15 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.focusGroup
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import android.content.Context
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +57,7 @@ import androidx.navigation.NavController
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.HighPerformanceModeKey
@@ -175,6 +184,13 @@ internal fun TvHomeScreen(
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
     val pinCovers = rememberAuraPinnedCovers(pins)
+    // Row 2263: the cover peeking out of each quick card, each a different one when there is.
+    val database = LocalDatabase.current
+    val likedCovers by remember(database) { database.latestLikedCovers(TV_QUICK_PLACES) }.collectAsState(initial = emptyList())
+    val downloadedCovers by remember(database) { database.latestDownloadedCovers(TV_QUICK_PLACES) }.collectAsState(initial = emptyList())
+    val quickCovers = remember(likedCovers, downloadedCovers, monthTop, quickPicks) {
+        tvQuickCovers(listOf(likedCovers, downloadedCovers, monthTop.map { it.song.thumbnailUrl }, quickPicks.orEmpty().map { it.song.thumbnailUrl }))
+    }
     // Owner 2026-12-08: the season's playlists, as on the phone: once Inicio's own shelves are there, never in Performance mode
     // nor offline.
     val seasonalViewModel: SeasonalHomeViewModel = hiltViewModel()
@@ -254,10 +270,29 @@ internal fun TvHomeScreen(
         )
     }
 
+    // Row 2262: the first cards with artwork, whatever their shelf, for a hero shelf that is empty or still loading.
+    val spareTiles = remember(feed, kinds) {
+        sequence<TvTile> {
+            feed.hero?.forEach { yield(it.toTvTile(kinds)) }
+            feed.keepListeningYt?.forEach { yield(it.toTvTile(kinds)) }
+            feed.keepListeningLocal?.forEach { yield(it.toTvTile(kinds)) }
+            feed.mixesYt?.forEach { yield(it.toTvTile(kinds)) }
+            feed.newFromArtists?.forEach { yield(it.toTvTile(kinds)) }
+            feed.discoverYt.forEach { shelf -> shelf.forEach { yield(it.toTvTile(kinds)) } }
+            feed.rawSections.values.forEach { shelf -> shelf.forEach { yield(it.toTvTile(kinds)) } }
+            feed.pins.forEach { yield(it.toTvTile(kinds)) }
+        }.filter { !it.artworkUrl.isNullOrBlank() }.take(TV_BACKDROP_SPARES).toList()
+    }
+    val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()
+
     if (offlineState.offline) {
         // The downloaded-only Inicio, exactly as the Aura Inicio shows it (UI_INVENTORY §10.1), with the remote's ring.
-        AuraTvFocusScope {
-            DownloadedOnlyView(navController = navController, automatic = offlineState.automatic)
+        Box(Modifier.fillMaxSize().tvGround()) {
+            // Fainter than online: this Inicio's list runs over the picture.
+            TvHomeBackdrop(rememberUpdatedState(heroSeed), spareTiles, strength = 0.45f)
+            AuraTvFocusScope {
+                DownloadedOnlyView(navController = navController, automatic = offlineState.automatic, ownGround = false)
+            }
         }
         return
     }
@@ -287,7 +322,6 @@ internal fun TvHomeScreen(
     // Inicio is never bare (owner 2026-12-05: «el Inicio está sin fondo hasta que paso por la sección de Para ti»): until the
     // remote rests on a card, the first card of the hero shelf, whatever its kind — and a newer feed's first card, while the
     // remote still has not chosen one. Both kept across navigation: back on Inicio, the card the remote left, from the first frame.
-    val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)
     val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }
     var chosen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(heroSeed) {
@@ -405,6 +439,12 @@ internal fun TvHomeScreen(
     } else {
         stringResource(if (feed.heroKind == AuraHeroKind.RECENTS) R.string.home_recently_played else R.string.home_for_you)
     }
+    val requestTile = TvTile(
+        key = "tv_quick_request",
+        title = stringResource(R.string.music_request_label),
+        subtitle = stringResource(R.string.music_request_card_subtitle),
+        artworkUrl = null,
+    )
     val likedTitle = stringResource(R.string.liked)
     val downloadedTitle = stringResource(R.string.offline)
     val topTitle = stringResource(R.string.my_top)
@@ -436,7 +476,7 @@ internal fun TvHomeScreen(
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvHomeBackdrop(focus)
+        TvHomeBackdrop(focus, spareTiles)
         // Away from the first row the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
         // Shown while the remote is on «Tu año en Aura» or on the first row ([topKey]).
         val heroHeight = animateDpAsState(if (heroOpen) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
@@ -506,22 +546,23 @@ internal fun TvHomeScreen(
                     return@LazyColumn
                 }
 
-                // Acceso rápido, as Spotify's Inicio opens (photo 2e18bbf8): right under the chips, a grid of quick tiles — the Aura
-                // Inicio's four places and the playlists pinned to Inicio, four per row.
+                // Acceso rápido, right under the chips (row 2263, owner 2026-12-24, design A): one row of poster cards — «Pedir
+                // música», the Aura Inicio's four places and the playlists pinned to Inicio.
                 item(key = "tv_home_quick") {
                     val quick = buildList<TvQuickEntry> {
-                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled)) {
+                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled), TvPosters.Liked.copy(coverUrl = quickCovers[0])) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked")
                         })
-                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded)) {
+                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded), TvPosters.Downloaded.copy(coverUrl = quickCovers[1])) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded")
                         })
-                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music)) {
+                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music), TvPosters.Top.copy(coverUrl = quickCovers[2])) {
                             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize")
                         })
                         add(
                             TvQuickEntry(
                                 TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null, icon = AuraIcons.Shuffle),
+                                TvPosters.Shuffle.copy(coverUrl = quickCovers[3]),
                                 active = isRandomizing,
                             ) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
                         )
@@ -530,41 +571,39 @@ internal fun TvHomeScreen(
                                 TvQuickEntry(
                                     tile = pin.toTvTile(kinds).copy(key = "pin_" + pin.id, subtitle = pinnedLabel, generated = pinCovers[pin.id]),
                                     onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
-                                    followsFocus = true,
                                 ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },
                             )
                         }
                     }
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(TvQuickTileGap),
+                    // A plain Row, not a lazy one: «Pedir música»'s card runs the request (its pause and its music coming in) and
+                    // must not leave the composition while the remote is at the other end of the row.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(TvPosterGap),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp)
                             .focusRestorer()
                             .tvTop(memory, topKey == "tv_home_quick")
                             .then(heroRow("tv_home_quick"))
-                            // A plain Column is no focus group of its own: without one the restorer above restores nothing.
-                            .focusGroup(),
+                            // The scroll is the focus group the restorer above needs; a second one between them breaks it.
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp),
                     ) {
                         // «Pedir música» (UI_INVENTORY §10; T9, owner 2026-12-06: «tiene que estar adecuada a la interfaz de TV»):
-                        // right above the quick tiles and the whole row wide, as the Aura Inicio puts its card above its four (it was
-                        // the phone's card under the TV's last shelf); OK opens it in the TV menu panel.
-                        AuraMusicRequestCard(modifier = Modifier.fillMaxWidth(), tv = true)
-                        quick.chunked(TV_QUICK_COLUMNS).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(TvQuickTileGap), modifier = Modifier.fillMaxWidth()) {
-                                row.forEach { entry ->
-                                    TvQuickTile(
-                                        tile = entry.tile,
-                                        memory = memory,
-                                        active = entry.active,
-                                        modifier = Modifier.weight(1f),
-                                        onFocused = if (entry.followsFocus) ({ focus.value = entry.tile; chosen = true }) else null,
-                                        onClick = entry.onClick,
-                                        onLongClick = entry.onLongClick,
-                                    )
-                                }
-                                repeat(TV_QUICK_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
+                        // the first card of the row, twice as wide; OK opens its full-screen page.
+                        AuraMusicRequestCard(
+                            modifier = Modifier.onFocusChanged { if (it.isFocused) { focus.value = requestTile; chosen = true } },
+                            tv = true,
+                        )
+                        quick.forEach { entry ->
+                            TvQuickTile(
+                                tile = entry.tile,
+                                look = entry.look,
+                                memory = memory,
+                                active = entry.active,
+                                onFocused = { focus.value = entry.heroTile; chosen = true },
+                                onClick = entry.onClick,
+                                onLongClick = entry.onLongClick,
+                            )
                         }
                     }
                 }
@@ -729,23 +768,67 @@ internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
 
 /**
  * The backdrop of Inicio: the focused card's artwork once the focus rests ([rememberTvDebounced]), over its colours; reads the
- * focus HERE.
+ * focus HERE. Row 2262 (owner 2026-12-24: «el Inicio nunca se tiene que quedar sin ningún fondo»): an artwork is painted only once
+ * it has loaded, the one before stays until then, and with none painted yet the [fallbacks], what is playing and the last visit's
+ * artwork are tried in turn; under them, Aura's own colours ([TvBackdrop]'s wash).
  */
 @Composable
-private fun TvHomeBackdrop(focus: State<TvTile?>) {
-    val focusedTile = focus.value
-    val heroTile = rememberTvDebounced(focusedTile)
-    // A card with no artwork of its own (a podcast or a local song without one) keeps the artwork behind it: the backdrop
-    // never empties by itself (owner 2026-12-05: «los fondos del Inicio de la nada desaparecen»).
-    var lastArt by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }
-    // Row 1236 fourth review: a list card's own picture ([TvTile.listArt]) is its first cover here too, as on the card; the artwork
-    // kept behind a card without one keeps its own flag.
-    var lastListArt by remember { mutableStateOf(false) }
-    LaunchedEffect(heroTile?.artworkUrl, heroTile?.listArt) { if (heroTile?.artworkUrl != null) lastListArt = heroTile.listArt }
-    val backdropListArt = if (heroTile?.artworkUrl != null) heroTile.listArt else lastListArt
-    TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true, listArt = backdropListArt)
+private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, strength: Float = 1f) {
+    val context = LocalContext.current
+    val focused = rememberTvDebounced(focus.value)?.backdropArt()
+    val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value?.thumbnailUrl
+    var painted by remember { mutableStateOf(TvHomeArt.painted) }
+    // The one of the visit before is drawn at once, but only counts once it has loaded again (it may have left the cache).
+    var verified by remember { mutableStateOf(false) }
+    var broken by remember { mutableStateOf(false) }
+    var redraw by remember { mutableIntStateOf(0) }
+    // Back online: what could not be loaded is asked again.
+    var attempt by remember { mutableIntStateOf(0) }
+    NetworkReload(onReload = { attempt++ })
+    val spare = remember(fallbacks, playing) {
+        fallbacks.mapNotNull { it.backdropArt() } + listOfNotNull(playing?.takeIf { it.isNotBlank() }?.let { TvBackdropArt(it) })
+    }
+    // The spare ones only count while nothing has loaded: a feed growing afterwards never restarts the focused card's load.
+    LaunchedEffect(focused, attempt, if (verified) null else spare) {
+        val last = if (painted == null) withContext(Dispatchers.IO) { TvHomeArt.saved(context) } else null
+        for (art in tvBackdropCandidates(focused, painted.takeIf { verified }, listOfNotNull(painted) + spare + listOfNotNull(last))) {
+            if (verified && art == painted) break
+            if (tvBackdropLoads(context, art)) {
+                if (broken && art == painted) redraw++
+                broken = false
+                painted = art
+                verified = true
+                TvHomeArt.keep(context, art)
+                break
+            }
+            if (art == painted) broken = true
+        }
+    }
+    // Dimmed inside the bleed: a layer outside it would cut the part under the top bar.
+    val place = Modifier.tvBleedUnderTopBar().then(if (strength < 1f) Modifier.graphicsLayer { alpha = strength } else Modifier)
+    key(redraw) {
+        TvBackdrop(url = painted?.url, modifier = place, wash = true, listArt = painted?.listArt == true)
+    }
 }
+
+/** The artwork Inicio last painted: for its first frame when the remote comes back, and (saved) for the next cold start. */
+private object TvHomeArt {
+    var painted: TvBackdropArt? = null
+        private set
+
+    fun keep(context: Context, art: TvBackdropArt) {
+        painted = art
+        prefs(context).edit().putString("url", art.url).putBoolean("listArt", art.listArt).apply()
+    }
+
+    fun saved(context: Context): TvBackdropArt? =
+        prefs(context).getString("url", null)?.let { TvBackdropArt(it, prefs(context).getBoolean("listArt", false)) }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tv_home_backdrop", Context.MODE_PRIVATE)
+}
+
+/** Artworks of the feed kept at hand for a backdrop whose own card has none. */
+private const val TV_BACKDROP_SPARES = 6
 
 /** The hero text of Inicio, following the same rested focus; reads the focus HERE. */
 @Composable
@@ -784,11 +867,26 @@ internal fun TvSeeAllCard(onClick: () -> Unit) {
     )
 }
 
-/** One quick tile of Inicio: its card, what OK and the long press do, and whether the hero follows it. */
+/** Inicio's places with a cover peeking out: the covers asked for each, so four different ones can be found. */
+private const val TV_QUICK_PLACES = 4
+
+/** One cover per place, in order: its first one no other place took yet, else its first; null without covers. Pure, for test. */
+internal fun tvQuickCovers(places: List<List<String?>>): List<String?> {
+    val taken = mutableSetOf<String>()
+    return places.map { covers ->
+        val own = covers.filterNot { it.isNullOrBlank() }
+        (own.firstOrNull { it !in taken } ?: own.firstOrNull())?.also { taken += it }
+    }
+}
+
+/** One quick card of Inicio: its colours (none: its whole cover), and what OK and the long press do. */
 private class TvQuickEntry(
     val tile: TvTile,
+    val look: TvPosterLook? = null,
     val active: Boolean = false,
     val onLongClick: (() -> Unit)? = null,
-    val followsFocus: Boolean = false,
     val onClick: () -> Unit,
-)
+) {
+    /** What the hero and the backdrop show while the remote is on it: a place takes the cover peeking out of its card. */
+    val heroTile: TvTile get() = if (look == null) tile else tile.copy(artworkUrl = look.coverUrl)
+}

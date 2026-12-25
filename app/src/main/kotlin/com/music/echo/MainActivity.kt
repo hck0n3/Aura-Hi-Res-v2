@@ -3569,6 +3569,7 @@ class MainActivity : ComponentActivity() {
                         iad1tya.echo.music.ui.component.AuraAlertDialog(
                             onDismissRequest = { pendingPairCode = null },
                             title = { Text(stringResource(R.string.qr_pair_confirm_title)) },
+                            text = { Text(stringResource(R.string.qr_pair_confirm_body)) },
                             confirmButton = {
                                 androidx.compose.material3.TextButton(onClick = {
                                     ActionLog.tap(ActionId.MAIN_PAIR_JOIN)
@@ -3940,7 +3941,7 @@ class MainActivity : ComponentActivity() {
         // Row 1211: «Volver a Aura» on the page the cloud sign-in ends on (echomusic://cloud-signin, CloudLoginReturnPage). Arriving
         // here closed the browser tab above (singleTask); the sign-in goes on in Ajustes ▸ Nube, shown (the same entry if open).
         if (uri.scheme == "echomusic" && uri.host.equals("cloud-signin", ignoreCase = true)) {
-            runCatching { navController.navigateToReentryTarget("settings/cloud") }
+            noticeRoute.value = "settings/cloud"
             return
         }
 
@@ -3957,14 +3958,15 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        // Row 907: the TV's sign-in QR (echomusic://tvlogin?c=…) read by any camera app. It only opens «Iniciar sesión en la TV»
-        // with the code filled in; that screen names the TV and sends nothing until the user taps «Enviar sesión».
+        // Row 907: a device's sign-in QR (echomusic://tvlogin?c=…) read by any camera app. It only opens «Agregar nuevo dispositivo»
+        // with the code filled in; that screen names the device and sends nothing until the user confirms. Row 2280: as a tapped
+        // notice does, so it waits for the graph and the open player steps aside (it used to open underneath it).
         if (uri.scheme == "echomusic" && uri.host.equals("tvlogin", ignoreCase = true)) {
             val normalized = iad1tya.echo.music.tvlink.TvLinkCode.fromLink(uri.toString())
             if (normalized == null) {
                 android.widget.Toast.makeText(this, R.string.tvlink_invalid_link, android.widget.Toast.LENGTH_SHORT).show()
             } else {
-                runCatching { navController.navigate("settings/accounts/tv_link_send?code=$normalized") { launchSingleTop = true } }
+                noticeRoute.value = "settings/accounts/tv_link_send?code=$normalized"
             }
             return
         }

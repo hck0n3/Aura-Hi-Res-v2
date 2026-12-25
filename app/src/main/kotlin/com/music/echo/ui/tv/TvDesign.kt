@@ -36,13 +36,17 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.license.LicenseLogic
 import iad1tya.echo.music.ui.newui.AuraBloomCache
 import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.utils.listCoverUrl
+import iad1tya.echo.music.utils.GuestProfile
+import iad1tya.echo.music.utils.rememberPreference
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // The TV shell, rebuilt in the style of Spotify on Google TV (owner 2026-12-03: «la que está ahorita en modo TV elimínala y
@@ -94,6 +98,17 @@ internal object TvSpacing {
     val ShelfGap: Dp = 20.dp
     /** Between two cards of a shelf or the library grid (03095f75: pitch 125 − card 105; ed4f14b0: 125 − 104). */
     val CardGap: Dp = 20.dp
+}
+
+/** Inicio's poster cards (row 2263): the four places, whose lightest colour still reads under white text, and «Pedir música»'s. */
+internal object TvPosters {
+    val Liked = TvPosterLook(Color(0xFFE23A5C), Color(0xFF5B1038))
+    val Downloaded = TvPosterLook(Color(0xFF0F8F82), Color(0xFF073B4C))
+    val Top = TvPosterLook(Color(0xFFC2680A), Color(0xFF6B2107))
+    val Shuffle = TvPosterLook(Color(0xFF8B5CF6), Color(0xFF221A5C))
+    val RequestGround = Color(0xFFA5326B)
+    val RequestWarm = Color(0xFFFF9A6B)
+    val RequestCool = Color(0xFF5B3DF5)
 }
 
 internal object TvShapes {
@@ -192,9 +207,8 @@ internal val TvGenreTileHeight: Dp = 72.dp
 /** «Tu año en Aura» on the TV Inicio: centred, never wider than this (the 960 dp design less ~120 dp each side). */
 internal val TvWrappedMaxWidth: Dp = 720.dp
 
-/** Inicio's quick tiles (2e18bbf8: 195 × 49 dp, four columns, 12 dp apart, 11 dp between rows; the art square on the left). */
+/** A compact tile and its gap («Tu año en Aura»'s; Inicio's own quick tiles are poster cards since row 2263). */
 internal val TvQuickTileHeight: Dp = 50.dp
-internal const val TV_QUICK_COLUMNS = 4
 internal val TvQuickTileGap: Dp = 12.dp
 
 /**
@@ -318,6 +332,20 @@ internal val TvTopBarTabs: List<Screens> = listOf(
     Screens.Novedades,
     Screens.Library,
 )
+
+/**
+ * The top bar's destinations for this session: Novedades only with the account signed in (row 2281, owner 2026-12-24: «Solo con
+ * sesión iniciada»). Pure, for test.
+ */
+internal fun tvTopBarTabs(signedIn: Boolean): List<Screens> =
+    if (signedIn) TvTopBarTabs else TvTopBarTabs.filter { it != Screens.Novedades }
+
+/** Whether the account is signed in, read as Ajustes reads it (a guest is not), and followed while it changes. */
+@Composable
+internal fun rememberTvSignedIn(): Boolean {
+    val (cookie) = rememberPreference(InnerTubeCookieKey, "")
+    return remember(cookie) { !GuestProfile.active && "SAPISID" in parseCookieString(cookie) }
+}
 
 /**
  * The tab order the screen transitions read their direction from (`MainActivity`'s NavHost): the TV top bar's own order in

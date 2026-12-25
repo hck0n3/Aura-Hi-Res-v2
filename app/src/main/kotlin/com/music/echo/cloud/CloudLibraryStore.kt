@@ -40,6 +40,12 @@ object CloudLibraryStore {
         next
     }
 
+    /**
+     * Owner 2026-12-24 («le cuesta bastante en empezar a reproducir»): what was last read or written, without waiting for a
+     * write in progress (an import writes the whole index every 20 s, and a song tapped then waited for it).
+     */
+    suspend fun current(context: Context): CloudLibraryState = cached ?: read(context)
+
     /** For the player's loader thread, which already blocks on its resolves. */
     fun readBlocking(context: Context): CloudLibraryState = cached ?: runBlocking(Dispatchers.IO) { read(context) }
 

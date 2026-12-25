@@ -316,11 +316,15 @@ class MusicService :
     private var lastAudioFocusState = AudioManager.AUDIOFOCUS_NONE
     private var wasPlayingBeforeAudioFocusLoss = false
     internal var hasAudioFocus = false
-    // Row 1509: the focus duck in force (1 = none), for the old song a manual crossfade keeps sounding. Main thread.
-    internal var focusDuckGain = 1f
+    // Rows 1509, 2240: the focus duck in force (1 = none) and the job gliding [focusDuckLevel] to it. Main thread.
+    private var focusDuckGain = 1f
+    private var focusDuckJob: Job? = null
 
-    /** Row 1714: the player's volume is still the duck's (focus -3) and no GAIN gave it back yet. Player thread. */
-    private var focusVolumeDucked = false
+    /** Row 2240: a permanent focus loss is fading the music out and has not paused it yet. Main thread. */
+    private var focusLossFading = false
+
+    /** Row 2240: the duck as it sounds now. Written on Main, read on the playback thread by every player's audio sink. */
+    @Volatile private var focusDuckLevel = 1f
     private var reentrantFocusGain = false
     private var wasPlayingBeforeVolumeMute = false
     private var isPausedByVolumeMute = false
@@ -1477,6 +1481,7 @@ class MusicService :
     internal val exactStyle = ExactStyleState { queueGeneration }
     // Row 1676: what ListenLearning.kt remembers between song changes (the chains the user makes).
     internal val listenLearning = ListenLearningState()
+    internal val heardClock = HeardClock() // Row 2250
     private var musicRequestFillJob: Job? = null
 
     /**
@@ -2064,6 +2069,7 @@ class MusicService :
 
     private var consecutivePlaybackErr = 0
     internal var retryJob: Job? = null
+    internal val audioOutputFailures = AudioOutputFailures() // row 2270
     private var retryCount = 0
     private var silenceSkipJob: Job? = null
 
@@ -5099,7 +5105,58 @@ class MusicService :
                 handleAudioFocusChange(focusChange)
             }
             .setAcceptsDelayedFocusGain(true)
+            // Row 2240: without this Android 8+ ducks the music itself (to 20 %) and never tells the listener, so Aura's
+            // own duck was never applied. With it the -3 arrives here and Android leaves the volume to Aura.
+            .setWillPauseWhenDucked(true)
             .build()
+    }
+
+    /** Row 2240: glides the duck of every player's sink to [gain] (1 = none). */
+    private fun setFocusDuck(gain: Float) {
+        if (gain == focusDuckGain && !focusLossFading) return
+        focusLossFading = false
+        focusDuckGain = gain
+        Timber.tag(TAG).i("AUDIO_FOCUS duck=%.2f", gain)
+        focusDuckJob?.cancel()
+        focusDuckJob = scope.launch { glideFocusDuck(gain) }
+    }
+
+    private suspend fun glideFocusDuck(target: Float) {
+        for (level in AudioFocusPolicy.duckGlide(focusDuckLevel, target)) {
+            focusDuckLevel = level
+            // An offloaded track lets the playback thread sleep for seconds: a message wakes it to read the level.
+            player.createMessage { _, _ -> }.send()
+            delay(AudioFocusPolicy.DUCK_STEP_MS)
+        }
+    }
+
+    /**
+     * Row 2240: setWillPauseWhenDucked also turns off Android's own fade-out on a permanent loss (another player starts),
+     * so Aura fades before it pauses. A focus change meanwhile cancels it ([setFocusDuck]).
+     */
+    private fun fadeOutThenPauseForFocus() {
+        focusDuckJob?.cancel()
+        focusLossFading = true
+        focusDuckJob = scope.launch {
+            glideFocusDuck(0f)
+            focusLossFading = false
+            if (player.playWhenReady) pauseForFocus() // unless the user paused it meanwhile
+            delay(AudioFocusPolicy.DUCK_DOWN_MS) // the pause reaches the sink first: the level never comes back audibly
+            endFocusFade()
+        }
+    }
+
+    /** Row 2240: ends a fade-out (or its tail) at once: the next play is never silent, nor paused by a fade left behind. */
+    private fun endFocusFade() {
+        focusLossFading = false
+        focusDuckLevel = focusDuckGain
+        player.createMessage { _, _ -> }.send() // see [glideFocusDuck]
+        focusDuckJob?.cancel()
+    }
+
+    private fun pauseForFocus() {
+        expectingOwnFocusPause = true
+        player.pause()
     }
 
     private fun handleAudioFocusChange(focusChange: Int) {
@@ -5122,14 +5179,14 @@ class MusicService :
 
         hasAudioFocus = decision.hasAudioFocus
         wasPlayingBeforeAudioFocusLoss = decision.wasPlayingBeforeLoss
-        focusDuckGain = AudioFocusPolicy.duckGain(focusChange, focusDuckGain, player.playWhenReady) // rows 1509, 1516
+        val wasDucked = focusDuckGain < 1f
+        setFocusDuck(AudioFocusPolicy.duckGain(focusChange, focusDuckGain)) // rows 1509, 1516
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
-            expectingOwnFocusPause = true
-            player.pause()
+            if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()
         }
-        decision.volume?.let { player.volume = it * sleepFadeGain }
-        if (decision.volume != null) focusVolumeDucked = focusChange == AudioFocusPolicy.FOCUS_LOSS_TRANSIENT_CAN_DUCK
+        // Row 2240: a duck never touched the player's volume, so its end does not either (a fade in course owns it).
+        if (!wasDucked) decision.volume?.let { player.volume = it * sleepFadeGain }
         // Owner 2026-12-02 («el volumen se baja un momento y vuelve» on Bluetooth): Android lowers the music under a
         // notification / navigation prompt (focus -3) and gives it back (focus 1). Logged so the shared log tells those
         // dips apart from the audio chain's own; no user data.
@@ -5159,19 +5216,13 @@ class MusicService :
 
     private fun requestAudioFocus(): Boolean {
         if (hasAudioFocus) return true
+        if (focusLossFading) return false // row 2240: never take it back from the app that is starting
 
         audioFocusRequest?.let { request ->
             val result = audioManager.requestAudioFocus(request)
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            focusDuckGain = AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain) // row 1516
-            // Row 1714: a duck followed by a loss (a call over a navigation prompt) leaves the duck's volume behind; our own request
-            // granted is the focus back, so the volume comes back with it, as a GAIN would give it.
-            if (hasAudioFocus && focusVolumeDucked) {
-                focusVolumeDucked = false
-                // A running crossfade owns the volume and restores it when it ends.
-                if (!_isCrossfading.value) player.volume = (if (isMuted.value) 0f else playerVolume.value) * sleepFadeGain
-                Timber.tag(TAG).i("AUDIO_FOCUS duck restored on request")
-            }
+            setFocusDuck(AudioFocusPolicy.duckGainAfterRequest(hasAudioFocus, focusDuckGain)) // rows 1516, 1714
+            if (hasAudioFocus && focusDuckLevel < 1f) endFocusFade()
             // Registry row 864: with targetSdk 37, Android 17 refuses focus AND silences playback started in the background
             // without a while-in-use foreground service (mode 0 = not in a call). Logged so a silent «playing» shows in app.log.
             if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED && Build.VERSION.SDK_INT >= 37) {
@@ -5187,6 +5238,7 @@ class MusicService :
             audioFocusRequest?.let { request ->
                 audioManager.abandonAudioFocusRequest(request)
                 hasAudioFocus = false
+                setFocusDuck(1f) // row 2240: no GAIN comes for a focus given up
             }
         }
     }
@@ -7973,6 +8025,25 @@ class MusicService :
         runCatching { endedQueueWakeLock?.takeIf { it.isHeld }?.release() }
     }
 
+    /**
+     * Row 2270: a failed player is IDLE, where ExoPlayer drops its own wake lock, and [playbackKeepAlive] ends 12 s after the sound:
+     * with the screen off the CPU slept through the wait before the next try, and the music stayed stopped until he unlocked.
+     * Always with its own limit (rule 7).
+     */
+    private val errorRecoveryWakeLock by lazy {
+        getSystemService(android.os.PowerManager::class.java)
+            ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Aura:ErrorRecovery")
+            ?.apply { setReferenceCounted(false) }
+    }
+
+    private fun holdErrorRecoveryAwake() {
+        runCatching { errorRecoveryWakeLock?.acquire(ERROR_RECOVERY_AWAKE_MS) }
+    }
+
+    internal fun releaseErrorRecoveryAwake() {
+        runCatching { errorRecoveryWakeLock?.takeIf { it.isHeld }?.release() }
+    }
+
     /** Row 2136: the queue playing ended with nothing to go on with. */
     internal fun noteQueueEndedEmpty() {
         // A Next with nothing ahead asks for songs too, with the music still playing: that is no stop.
@@ -9861,6 +9932,8 @@ class MusicService :
                 val before = last
                 last = id?.let { it to liked }
                 if (id != null && liked && before?.first == id && !before.second) learnStrongSign(id, true, strongSignAllowed())
+                // Row 2251: the like taken back while it plays: leaving it counts again.
+                if (id != null && !liked && before?.first == id && before.second && listenLearning.favouredId == id) listenLearning.favouredId = null
             }
         }
         scope.launch { iad1tya.echo.music.reco.SoftLikeLog.strong.collect { id -> learnStrongSign(id, true, strongSignAllowed()) } }
@@ -10653,6 +10726,10 @@ class MusicService :
     @Volatile
     internal var lastAutoDjMixAtMs: Long = 0L
 
+    /** Row 2254: when the first NEXT key of the car was ignored in that window; main thread, 0 = none yet. */
+    @Volatile
+    internal var carKeyIgnoredAtMs: Long = 0L
+
     /** Row 1950 (fresh review): the song that transition brought in; the window holds only while it is still the one playing. */
     @Volatile
     internal var lastAutoDjMixId: String? = null
@@ -10670,6 +10747,12 @@ class MusicService :
         fun idAt(index: Int): String? =
             if (index == C.INDEX_UNSET || index !in 0 until player.mediaItemCount) null else player.getMediaItemAt(index).mediaId
         return idAt(player.nextMediaItemIndex) == endedId && idAt(player.previousMediaItemIndex) != endedId
+    }
+
+    /** Row 2253: the song change just made went to the song right after [endedId] in play order (shuffle-aware). */
+    private fun movedOnFrom(endedId: String?): Boolean {
+        val before = player.previousMediaItemIndex
+        return endedId != null && before in 0 until player.mediaItemCount && player.getMediaItemAt(before).mediaId == endedId
     }
 
     private fun noteLiveListen(item: MediaItem) {
@@ -10773,6 +10856,8 @@ class MusicService :
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
         } else if (carKeyChange) {
             Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+        } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && skipIsNoJudgement(previousMediaId)) { // Rows 2251/2252
+            Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
         } else reason
         // Row 1904 (the learning watchdog's review): the gate's 30-day skip memory learned from the app's own moves (a song that failed
         // to load, a «No me gusta» skip) and with the history paused, as a guest or casting; the same rule as every other learner now.
@@ -10850,6 +10935,10 @@ class MusicService :
         run {
             val autoMeta = player.currentMetadata
             val autoRadio = (currentQueue as? YouTubeQueue)?.automaticRadio == true
+            // Row 2253: «Anterior» or a tap on a song of the queue asked for this one; only a song the queue moved on to is skipped.
+            // The app's own jumps (a song that failed, an artist in «No recomendar») are not his.
+            val askedForByUser = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !movedOnFrom(previousMediaId) &&
+                consecutivePlaybackErr == 0 && previousMediaId?.let { it in notRecommendedSkipped } != true
             // SKIP-STORM GUARD (owner crash report 2026-09-10 18:10, OutOfMemoryError): a radio batch
             // hydrated without musicVideoType made this rule skip 50+ tracks in ~4 s — every skip is a
             // transition that fires preload, video prefetch, lyrics and loudness work, and the pile of
@@ -10857,6 +10946,7 @@ class MusicService :
             // proof of a non-music upload: after MAX_CONSECUTIVE_NO_MUSIC_SKIPS in a row, play the track.
             if (
                 autoRadio &&
+                !askedForByUser &&
                 autoMeta != null &&
                 autoMeta.musicVideoType == null &&
                 !autoMeta.id.isLocalMediaId() &&
@@ -11727,6 +11817,8 @@ class MusicService :
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        heardSoFarMs() // Row 2250: a pause stops the learners' clock, playing starts it
+        if (isPlaying) releaseErrorRecoveryAwake() // row 2270
         updateBitPerfectPlayback() // row 902
         if (isPlaying) ageGatePrompt.value = null // owner 2026-12-21: the age-gated song plays after all, nothing to ask
         // A rebuilt video→audio exit has finished the moment audio is audible again (soft exits log themselves).
@@ -12228,6 +12320,7 @@ class MusicService :
                 ownStopPause = expectingOwnStopPause,
                 pausedByVolumeMute = isPausedByVolumeMute,
             )
+            if (deliberatePause) releaseErrorRecoveryAwake() // row 2270
             // Row 2136: a pause while the queue looks for songs at its end is respected when they land; Play goes on with them.
             if (deliberatePause && player.playbackState == Player.STATE_ENDED) {
                 noteQueueEndedEmpty()
@@ -12249,6 +12342,7 @@ class MusicService :
                 expectingOwnFocusPause = false
             } else {
                 wasPlayingBeforeAudioFocusLoss = false
+                if (focusLossFading) endFocusFade()
             }
         } else {
             expectingOwnStopPause = false
@@ -13225,6 +13319,7 @@ class MusicService :
         offlineFromLoadedState.value = false
         // Registry 763: the user's play intent, read before any handling below can pause or re-prepare.
         val wasPlayWhenReady = player.playWhenReady
+        if (wasPlayWhenReady) holdErrorRecoveryAwake() // row 2270
         val mediaId = player.currentMediaItem?.mediaId
         Timber.tag(TAG).w(error, "Player error occurred for ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)}: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
@@ -14192,7 +14287,9 @@ class MusicService :
         if (crossfadeEnabled && !highPerformanceModeHint) {
             val dur = player.duration
             if (dur != C.TIME_UNSET && dur > crossfadeDuration) {
-                val preloadAt = dur - crossfadeDuration.toLong() - CROSSFADE_PRELOAD_LEAD_MS
+                // Row 2230: the same lead the blend's preload uses (longer before a cloud song still to be fetched).
+                val preloadAt = dur - crossfadeDuration.toLong() -
+                    CrossfadePlanning.preloadLeadMs(nextIsUncachedCloud(), CROSSFADE_PRELOAD_LEAD_MS)
                 if (player.currentPosition >= preloadAt - INSTANT_VIDEO_CROSSFADE_MARGIN_MS) return
             }
         }
@@ -14916,9 +15013,12 @@ class MusicService :
                     /** Row 1229: player.volume × the phone-speaker cap, set on the AudioTrack (after its buffer). */
                     private val speakerCapVolume = iad1tya.echo.music.playback.audio.SpeakerVolumeCap.SinkVolume()
 
+                    /** Row 2240: the phone-speaker cap times the focus duck. */
+                    private fun sinkGain(): Float = speakerVolumeCapGain * focusDuckLevel
+
                     /** Row 1229: called by this thread's own sink calls (every render loop while playing); no timer. */
                     private fun followSpeakerCap() {
-                        speakerCapVolume.onTick(speakerVolumeCapGain, android.os.SystemClock.elapsedRealtime())
+                        speakerCapVolume.onTick(sinkGain(), android.os.SystemClock.elapsedRealtime())
                             ?.let { super.setVolume(it) }
                     }
 
@@ -15338,7 +15438,7 @@ class MusicService :
                     }
 
                     override fun play() {
-                        speakerCapVolume.onStart(speakerVolumeCapGain)?.let { super.setVolume(it) } // row 1229
+                        speakerCapVolume.onStart(sinkGain())?.let { super.setVolume(it) } // row 1229
                         super.play()
                     }
 
@@ -16076,6 +16176,7 @@ class MusicService :
         musicRequestFillJob = null
         playbackKeepAlive.release()
         releaseEndedQueueAwake()
+        releaseErrorRecoveryAwake()
         lyricsSessionPlayer?.detach() // owner 2026-12-21: its line timer and listeners must not outlive the player
         lyricsSessionPlayer = null
         // Identity-guarded inside the bridge: a service that has already been replaced must not
@@ -16449,7 +16550,9 @@ class MusicService :
                 // Row 1229 (review 5): while casting, Aura's music is not on the phone speaker (offload veto and its reason).
                 castConnectionHandler?.isCasting?.let { casting ->
                     scope.launch { casting.collect { speakerVolumeCap.onCastingChanged(it) } }
+                    scope.launch { casting.collect { heardSoFarMs() } } // Row 2250
                 }
+                castConnectionHandler?.castIsPlaying?.let { playing -> scope.launch { playing.collect { heardSoFarMs() } } } // Row 2250
                 timber.log.Timber.d("Google Cast initialized")
             } catch (e: Exception) {
                 timber.log.Timber.e(e, "Failed to initialize Google Cast")
@@ -16520,7 +16623,8 @@ class MusicService :
                 old.mediaId in recentlyFailedSongs || old.mediaId in dislikeHandledHere || PlaybackOfflineSession.isActive ||
                 old.mediaId in notRecommendedSkipped ||
                 // Row 1950: the car's NEXT key (media3 reports this seek before the song change that reads the mark).
-                (carKeysPending > 0 && CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())),
+                (carKeysPending > 0 && CarKeyChange.changedByKey(carKeyNextAtMs, android.os.SystemClock.elapsedRealtime())) ||
+                skipIsNoJudgement(old.mediaId), // Rows 2251/2252
             historyPaused = pauseListenHistoryHint,
             listenTogetherGuest = ::listenTogetherManager.isInitialized &&
                 listenTogetherManager.isInRoom && !listenTogetherManager.isHost,
@@ -16529,12 +16633,12 @@ class MusicService :
         )
         if (!iad1tya.echo.music.reco.QuickSkipLog.isUserQuickSkip(facts)) return
         // Row 1905: a try while browsing counts at half weight in this long-term log (every second one).
-        // The same kind learnListening gives it (its clock, not the position: a pause or a slow start would differ).
+        // The same kind learnListening gives it (its clock, not the position: a seek inside the song would differ).
         val burst = listenLearning.burst
         val burstBefore = burst.streakBefore(old.mediaId)
         val burstKind = burst.countedKind(old.mediaId) ?: if (listenLearning.current?.id == old.mediaId) {
             iad1tya.echo.music.reco.BrowseBurst.kindOf(
-                burstBefore, userSkip = true, natural = false, heardMs = android.os.SystemClock.elapsedRealtime() - listenLearning.startedAt,
+                burstBefore, userSkip = true, natural = false, heardMs = heardSoFarMs() - listenLearning.startedHeardMs,
             )
         } else null
         if (burstKind == iad1tya.echo.music.reco.BrowseBurst.Kind.BURST_SKIP && !iad1tya.echo.music.reco.BrowseBurst.keepsHalf(burstBefore)) return
@@ -16709,6 +16813,9 @@ class MusicService :
         private const val ENDED_QUEUE_LOOK_MS = 45_000L
         // One-shot delay before the dead-end safety re-check (covers a stable network that never re-emits).
         private const val DEAD_END_RECHECK_MS = 45_000L
+
+        /** Row 2270: covers the longest wait before a retry (30 s; 45 s at the dead end) and the start of the try after it. */
+        private const val ERROR_RECOVERY_AWAKE_MS = 60_000L
         // How early (ms before the fade) to build + buffer the incoming player so the crossfade has no gap.
         // 15s gives slow Lossless/resolve paths enough runway to reach READY before the fade window.
         internal const val CROSSFADE_PRELOAD_LEAD_MS = 15000L

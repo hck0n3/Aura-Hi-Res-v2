@@ -74,7 +74,7 @@ class TvLinkGuardTest {
         assertTrue(screen.contains("var phase by remember(initialCode) { mutableStateOf<SendPhase>(SendPhase.Idle) }"))
         assertTrue(screen.contains("LaunchedEffect(initialCode) { if (signedIn && TvLinkCode.normalize(input) != null && initialCode != null) check() }"))
         assertFalse(screen.substringAfter("fun TvLinkSendScreen(").contains("LaunchedEffect(Unit)"))
-        assertTrue("the camera reopens the same entry", main("MainActivity.kt").contains("navController.navigate(\"settings/accounts/tv_link_send?code=\$normalized\") { launchSingleTop = true }"))
+        assertTrue("the camera reopens the same entry", main("ui/utils/NavControllerUtils.kt").substringAfter("fun NavController.navigateToReentryTarget(").contains("launchSingleTop = true"))
     }
 
     @Test
@@ -88,9 +88,33 @@ class TvLinkGuardTest {
         val branch = activity.substringAfter("if (uri.scheme == \"echomusic\" && uri.host.equals(\"tvlogin\", ignoreCase = true)) {")
             .substringBefore("\n            return\n        }")
         assertTrue(branch.contains("TvLinkCode.fromLink(uri.toString())"))
-        assertTrue(branch.contains("navController.navigate(\"settings/accounts/tv_link_send?code=\$normalized\")"))
+        assertTrue(branch.contains("noticeRoute.value = \"settings/accounts/tv_link_send?code=\$normalized\""))
         assertFalse(branch.contains("TvLinkRelay"))
         assertTrue(read("app/src/main/AndroidManifest.xml").contains("<data android:host=\"tvlogin\" />"))
+    }
+
+    @Test
+    fun `row 2280, a scanned QR opens its window over the player and from a closed app, and never says TV`() {
+        val activity = main("MainActivity.kt")
+        val links = activity.substringAfter("private fun handleDeepLinkIntent(")
+        for (host in listOf("tvlogin", "cloud-signin")) {
+            val branch = links.substringAfter("uri.host.equals(\"$host\", ignoreCase = true)) {").substringBefore("\n            return\n        }")
+            assertTrue("$host goes through the opener", branch.contains("noticeRoute.value = \"settings/"))
+            assertFalse("$host never navigates under the player", branch.contains("navController."))
+        }
+        val opener = activity.substringAfter("noticeRoute.collect { target ->").substringBefore("noticeRoute.compareAndSet(target, null)")
+        val graph = opener.indexOf("navController.currentBackStackEntryFlow.first()")
+        val player = opener.indexOf("sheetForNotice.collapseAfterNavigate()")
+        assertTrue("waits for the graph, then the player steps aside", graph >= 0 && player > graph)
+        assertTrue(opener.indexOf("navigateToReentryTarget(target)") > player)
+        assertTrue("a new QR never brings back an older one's saved page", main("ui/utils/NavControllerUtils.kt").contains("restoreState = !route.startsWith(\"settings/\")"))
+        val text = Regex("<string name=\"(tvlink_[a-z_]+|qr_[a-z_]+)\">([^<]*)</string>")
+        for (file in listOf("values/strings.xml", "values-es/strings.xml", "values/qr_strings.xml", "values-es/qr_strings.xml", "values-es-rUS/qr_strings.xml")) {
+            val texts = text.findAll(read("app/src/main/res/$file")).toList()
+            assertTrue(file, texts.isNotEmpty())
+            for (t in texts) assertFalse("$file: ${t.value}", Regex("\\bTV\\b").containsMatchIn(t.groupValues[2]))
+        }
+        assertTrue(read("app/src/main/res/values-es/strings.xml").contains("<string name=\"tvlink_send_title\">Agregar nuevo dispositivo</string>"))
     }
 
     @Test
@@ -141,9 +165,9 @@ class TvLinkGuardTest {
 
     @Test
     fun `both privacy policies say what the TV sign-in sends`() {
-        assertTrue(read("PRIVACIDAD.md").contains("| Salas de Aura: **Iniciar sesión en la TV** |"))
-        assertTrue(read("PRIVACY_POLICY.md").contains("| Aura rooms: **Sign in on the TV** |"))
-        assertTrue(read("PRIVACIDAD.md").contains("Solo salen de tu dispositivo si tú envías tu sesión de Google a tu TV"))
-        assertTrue(read("PRIVACY_POLICY.md").contains("They only leave your device if you send your Google session to your TV"))
+        assertTrue(read("PRIVACIDAD.md").contains("| Salas de Aura: **Agregar nuevo dispositivo** |"))
+        assertTrue(read("PRIVACY_POLICY.md").contains("| Aura rooms: **Add a new device** |"))
+        assertTrue(read("PRIVACIDAD.md").contains("Solo salen de tu dispositivo si tú envías tu sesión de Google a tu otro dispositivo"))
+        assertTrue(read("PRIVACY_POLICY.md").contains("They only leave your device if you send your Google session to your other device"))
     }
 }

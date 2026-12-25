@@ -36,6 +36,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.podcast.PodcastEpisode
+import iad1tya.echo.music.podcast.PodcastRegionByLocation
 import iad1tya.echo.music.podcast.PodcastShow
 import iad1tya.echo.music.podcast.toMediaMetadata
 import iad1tya.echo.music.ui.newui.AuraIcons
@@ -214,14 +215,14 @@ private fun TvPodcastCatalogue(
 }
 
 /**
- * The region of the charts as the phone page's list («Región de los podcasts»: Estados Unidos, then every country). OK sets it
- * (the charts reload, as on the phone) and goes back to the shelves; the remote starts on the current one.
+ * The region of the charts as the phone page's list («Región de los podcasts»: «Según tu ubicación», Estados
+ * Unidos, then every country). OK sets it (the charts reload, as on the phone) and goes back to the shelves; the remote starts on the current one.
  */
 @Composable
 private fun TvPodcastRegionPage(viewModel: PodcastViewModel, onDone: () -> Unit) {
-    val region by viewModel.region.collectAsState()
+    val region by viewModel.pickedRegion.collectAsState()
     val regions = remember {
-        (listOf("us" to "Estados Unidos") + CountryCodeToName.toList().map { it.first.lowercase() to it.second })
+        (listOf(PodcastRegionByLocation, "us" to "Estados Unidos") + CountryCodeToName.toList().map { it.first.lowercase() to it.second })
             .distinctBy { it.first }
     }
     val start = remember { regions.indexOfFirst { it.first == region }.coerceAtLeast(0) }

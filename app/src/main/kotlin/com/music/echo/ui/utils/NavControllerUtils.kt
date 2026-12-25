@@ -28,7 +28,9 @@ fun NavController.navigateToReentryTarget(route: String) {
     } else {
         navigate(route) {
             launchSingleTop = true
-            restoreState = true
+            // Row 2280 (review): a settings page is opened for itself. Restoring what a tab change saved could bring back an older
+            // QR's code, or whatever page was on top of it.
+            restoreState = !route.startsWith("settings/")
         }
     }
 }

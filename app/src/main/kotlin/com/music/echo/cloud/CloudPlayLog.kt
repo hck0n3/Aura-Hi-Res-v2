@@ -21,6 +21,18 @@ internal object CloudPlayLog {
         Timber.tag("Cloud").w("CLOUD_OPEN_FAIL %s http=%d ms=%d", CloudLogLabel.of(root), http, waitedMs)
     }
 
+    /**
+     * Owner 2026-12-24 («le cuesta bastante en empezar a reproducir»): how long a cloud song took to reach its serve ([resolveMs]:
+     * the daemon and serve, 0 when ready) and its first answer ([openMs]). Times only.
+     */
+    fun resolved(resolveMs: Long) {
+        Timber.tag("Cloud").i("CLOUD_RESOLVE ms=%d", resolveMs)
+    }
+
+    fun opened(openMs: Long) {
+        Timber.tag("Cloud").i("CLOUD_OPEN_OK ms=%d", openMs)
+    }
+
     /** A cloud song's open refused before the network: [label] is one of a fixed few (no path, no URL). */
     fun notOpened(label: String) {
         Timber.tag("Cloud").w("CLOUD_OPEN_FAIL %s", label)

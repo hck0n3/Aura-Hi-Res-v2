@@ -182,7 +182,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 31 | `settings/accounts` | `AccountsScreen` | `:342` | sí |
 | 31b | `settings/accounts/subscription_cleanup` | `SubscriptionCleanupScreen` (fila 813) | NavigationBuilder | sí (Ajustes ▸ Cuentas, con sesión iniciada) |
 | 31c | `settings/accounts/tv_link_receive` | `TvLinkReceiveScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Iniciar sesión con el móvil», en la TV o sin sesión) |
-| 31d | `settings/accounts/tv_link_send?code={code}` | `TvLinkSendScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Iniciar sesión en la TV», con sesión; y el QR `echomusic://tvlogin?c=…` leído con la cámara) |
+| 31d | `settings/accounts/tv_link_send?code={code}` | `TvLinkSendScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Agregar nuevo dispositivo», con sesión; y el QR `echomusic://tvlogin?c=…` leído con la cámara) |
 | 32 | `settings/lastfm` | `LastFMSettingsScreen` | `:346` | sí |
 | **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** 33 | `settings/qobuz` | `QobuzSettingsScreen` | `:350` | sí |
 | 34 | `settings/appearance` | `AppearanceSettings` | `:354` | sí |
@@ -3708,7 +3708,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AccountsScreen.
 | Finalizar sesión / Cuenta (botón YouTube) | Ajustes > Cuentas | AccountsScreen.kt:188 | destructiva / acción primaria | rara | «Finalizar sesión» si `ytLoggedIn`, si no «Cuenta» (login) |
 | Revisar suscripciones — desc. «Encuentra y quita las suscripciones de YouTube que probablemente no hiciste tú» — grupo «YouTube Music» (NUEVA, fila 813) | Ajustes > Cuentas | AccountsScreen.kt:203-209 | navegación (`settings/accounts/subscription_cleanup`) | rara | solo si `ytLoggedIn` |
 | **Iniciar sesión con el móvil** — desc. «Muestra un código QR: tu móvil te envía su sesión, sin escribir la contraseña en la TV» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras «Revisar suscripciones») | navegación (`settings/accounts/tv_link_receive`) | rara | sin sesión iniciada, o en la forma TV (`rememberIsTvShell`, fila 895) |
-| **Iniciar sesión en la TV** — desc. «Envía la sesión de este móvil a una TV que muestre un código de Aura» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras la anterior) | navegación (`settings/accounts/tv_link_send`) | rara | solo si `ytLoggedIn` |
+| **Agregar nuevo dispositivo** — desc. «Escanea el QR que muestra Aura en tu otro dispositivo, o escribe su código» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras la anterior) | navegación (`settings/accounts/tv_link_send`) | rara | solo si `ytLoggedIn` |
 | Fila Spotify — grupo «Spotify» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:215 | navegación | ocasional | siempre |
 | Conectar / Finalizar sesión (botón Spotify) | Ajustes > Cuentas | AccountsScreen.kt:243 | acción primaria / destructiva | rara | según estado de sesión |
 | Fila Last.fm — grupo «Last.fm» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:269 | navegación | ocasional | siempre |
@@ -3761,7 +3761,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/TvLinkScreens.k
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Atrás (tap) | Iniciar sesión con el móvil | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
-| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR con la cámara. O abre Ajustes ▸ Cuentas ▸ Iniciar sesión en la TV y escribe el código.» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
+| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR con la cámara. O abre Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo y escribe el código.» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | QR (`echomusic://tvlogin?c=…`) y el código en texto `ABCDE-FGHJK-…` | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | Estado: «Conectando…» / «Esperando a tu móvil…» / «Sesión recibida de «X». Iniciando sesión…» / «El código caducó.» / «Este código ya se usó.» / «Se perdió la conexión.» / «No se pudo comprobar la sesión…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | según el estado |
 | **Reconectar** | Iniciar sesión con el móvil | TvLinkScreens.kt | acción primaria | rara | solo si se perdió la conexión (mismo código) |
@@ -3769,20 +3769,20 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/TvLinkScreens.k
 | Texto «El código sirve una sola vez y caduca en 2 minutos. Solo esta TV puede abrir lo que envía tu móvil…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | Aviso (toast) «Sesión iniciada con la de «X»» y vuelve a Cuentas (solo si esta pantalla sigue delante: si el usuario ya salió, no se cierra otra) | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | rara | al validarse la sesión |
 
-## 18.16b3 Ajustes > Cuentas > Iniciar sesión en la TV — `settings/accounts/tv_link_send?code={code}` (NUEVA, fila 907)
+## 18.16b3 Ajustes > Cuentas > Agregar nuevo dispositivo — `settings/accounts/tv_link_send?code={code}` (NUEVA, fila 907)
 
 Archivo: `TvLinkScreens.kt` (`TvLinkSendScreen`). El móvil escribe el código (o llega del QR leído con la cámara: `MainActivity` solo abre esta pantalla con el código puesto) y antes de enviar nada enseña qué aparato lo pide.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Atrás (tap) | Iniciar sesión en la TV | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
-| «Inicia sesión con tu cuenta de Google» + **Iniciar sesión** (abre `login`) | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria | rara | sin sesión en este móvil |
-| Texto «En la TV, abre Ajustes ▸ Cuentas ▸ Iniciar sesión con el móvil; luego escanea su QR…» | Iniciar sesión en la TV | TvLinkScreens.kt | informativo | — | con sesión |
-| Campo «Código que muestra la TV» (guiones solos cada cinco letras) | Iniciar sesión en la TV | TvLinkScreens.kt | campo de texto | rara | con sesión |
-| **Continuar** / «Comprobando el código…» | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria | rara | con un código completo; al abrir desde el QR se comprueba solo |
-| ««X» quiere iniciar sesión con tu cuenta de Google. Envía la sesión solo si ese aparato es tuyo y lo tienes delante.» + **Enviar sesión** / **Cancelar** | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria / secundaria | rara | tras comprobar el código; es el ÚNICO sitio que envía la sesión |
-| «Sesión enviada a «X».» / «Sesión lista para «X»: la TV la recibe en cuanto se reconecte…» | Iniciar sesión en la TV | TvLinkScreens.kt | informativo | rara | tras enviar |
-| Errores en rojo: «Ninguna TV espera con ese código…» / «Ese código no coincide con el de la TV.» / «Ese código ya se usó…» / «No se pudo conectar con el servidor de Aura…» + **Continuar** (reintenta) | Iniciar sesión en la TV | TvLinkScreens.kt | informativo / acción primaria | rara | si falla |
+| Atrás (tap) | Agregar nuevo dispositivo | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
+| «Inicia sesión con tu cuenta de Google» + **Iniciar sesión** (abre `login`) | Agregar nuevo dispositivo | TvLinkScreens.kt | acción primaria | rara | sin sesión en este móvil |
+| Texto «En el dispositivo nuevo, abre Ajustes ▸ Cuentas ▸ Iniciar sesión con el móvil; luego escanea su QR…» | Agregar nuevo dispositivo | TvLinkScreens.kt | informativo | — | con sesión |
+| Campo «Código del dispositivo nuevo» (guiones solos cada cinco letras) | Agregar nuevo dispositivo | TvLinkScreens.kt | campo de texto | rara | con sesión |
+| **Continuar** / «Comprobando el código…» | Agregar nuevo dispositivo | TvLinkScreens.kt | acción primaria | rara | con un código completo; al abrir desde el QR se comprueba solo |
+| ««X» quiere iniciar sesión con tu cuenta de Google. Envía la sesión solo si ese aparato es tuyo y lo tienes delante.» + **Enviar sesión** / **Cancelar** | Agregar nuevo dispositivo | TvLinkScreens.kt | acción primaria / secundaria | rara | tras comprobar el código; es el ÚNICO sitio que envía la sesión |
+| «Sesión enviada a «X».» / «Sesión lista para «X»: la recibe en cuanto se reconecte…» | Agregar nuevo dispositivo | TvLinkScreens.kt | informativo | rara | tras enviar |
+| Errores en rojo: «Ningún dispositivo espera con ese código…» / «Ese código no coincide con el del otro dispositivo.» / «Ese código ya se usó…» / «No se pudo conectar con el servidor de Aura…» + **Continuar** (reintenta) | Agregar nuevo dispositivo | TvLinkScreens.kt | informativo / acción primaria | rara | si falla |
 | Aviso (toast) «Ese QR no es un código de TV válido» | Fuera de la app → Aura | `MainActivity.kt` (rama `tvlogin`) | informativo | rara | QR `echomusic://tvlogin` con un código incompleto |
 
 ## 18.16c Ajustes ▸ Cuentas y sincronización ▸ Nube (OneDrive y Dropbox) — `settings/cloud` (NUEVA, fila 890)
@@ -4455,7 +4455,7 @@ desde dónde se abra (`isQueueTrigger`).
 | **Compilación con `-Pnosub=true`** | La puerta de licencia entera se salta (`license/LicenseGate.kt:21-24`) |
 | **Pantalla ancha / tablet / plegable abierto** | Aparecen el rail lateral, el panel «Sonando ahora» y el reproductor dividido con la cola en el panel izquierdo |
 | **TV o coche** | Anillos de foco por todas partes, foco inicial en reproducir/pausar, los controles de vídeo **no se auto-ocultan**, y la pulsación larga en «Buscar» del rail abre Reconocer |
-| **Modo TV** (Ajustes ▸ Apariencia ▸ «Tipo de aparato» = TV, o Android TV real en Automático; fila 895) | **Desde 2026-12-03:** barra de arriba al estilo de Spotify en Google TV (Inicio · Buscar · Novedades · Tu biblioteca · Juntos, chip de «lo que suena» —desde 2026-12-08 arriba a la derecha, justo antes de «Suscripción Pro»/el avatar, por orden del dueño; antes a la izquierda—, «Suscripción Pro» en demo y el avatar con el menú de Aura) y las pantallas de `ui/tv`, sin barra de abajo ni minirreproductor, reproductor a pantalla completa bajo la barra (nunca dividido; ver el anexo del modo TV). Antes: riel lateral con etiquetas y «Ajustes» en vez de la barra/cápsula, reproductor a pantalla completa (nunca dividido) y, además, todo lo de «TV o coche» de la fila anterior aunque el aparato tenga pantalla táctil |
+| **Modo TV** (Ajustes ▸ Apariencia ▸ «Tipo de aparato» = TV, o Android TV real en Automático; fila 895) | **Desde 2026-12-03:** barra de arriba al estilo de Spotify en Google TV (Inicio · Buscar · Novedades · Tu biblioteca · Juntos, chip de «lo que suena» —desde 2026-12-24 arriba a la izquierda, como en Spotify, por orden del dueño (fila 2260); entre el 2026-12-08 y esa fecha, a la derecha—, «Suscripción Pro» en demo y el avatar con el menú de Aura) y las pantallas de `ui/tv`, sin barra de abajo ni minirreproductor, reproductor a pantalla completa bajo la barra (nunca dividido; ver el anexo del modo TV). Antes: riel lateral con etiquetas y «Ajustes» en vez de la barra/cápsula, reproductor a pantalla completa (nunca dividido) y, además, todo lo de «TV o coche» de la fila anterior aunque el aparato tenga pantalla táctil |
 | **Picture-in-Picture** | Vista limpia con solo título y artista, y 3 controles remotos |
 | **Android 12+ y gama media/alta** | Es el único caso en que el efecto Liquid Glass es elegible |
 | **Android 13+** | Petición de permiso de notificaciones al arrancar |
@@ -5773,7 +5773,7 @@ Código nuevo: `ui/tv/` (`TvShell.kt`, `TvDesign.kt`, `TvComponents.kt`, `TvTile
 | Minirreproductor (abajo, a la derecha del riel) | No hay minirreproductor en la TV: chip de «lo que suena» de la barra |
 | Reproductor ancho / dividido (panel derecho, 2026-12-01) | Reproductor a pantalla completa bajo la barra: portada, título, artista, «Guardado/Guardar» (me gusta), barra de progreso con tiempo y «-restante» (← / → adelanta o atrasa 10 s; se actualiza cada medio segundo, cada segundo con «Modo alto rendimiento», como el reproductor Aura), anterior, siguiente, aleatorio (con la pregunta de la memoria), repetir; píldoras «Letra», «Cola», «Vídeo»/«Música» (en los mismos términos que el chip), «Información» y «Más opciones» |
 | Reproductor ▸ «Pantalla · Portada / Letra / Vídeo» | Píldoras «Letra» y «Vídeo» del reproductor de la TV |
-| Reproductor de la TV ▸ vídeo sonando *(NUEVO 2026-12-08)* | A los 5 s sin pulsar el mando, con el vídeo sonando y nada encima (letra, cola, «Información», menús), se desvanecen los controles, el degradado de abajo y las pestañas, «Suscripción Pro» y el avatar de la barra; queda el chip de «lo que suena» con título, artista y las barras animadas. Cualquier tecla lo devuelve todo y esa primera pulsación no hace nada más (Atrás tampoco cierra el reproductor). Nada se quita: solo se dibuja transparente (`ui/tv/TvVideoChrome.kt`) |
+| Reproductor de la TV ▸ vídeo sonando *(NUEVO 2026-12-08)* | A los 5 s sin pulsar el mando, con el vídeo sonando y nada encima (letra, cola, «Información», menús), se desvanecen los controles, el degradado de abajo y la barra de arriba entera; desde 2026-12-24 (fila 2261) aparece abajo a la izquierda una tarjeta con la portada, el título, el artista y las barras animadas, solo con vídeo (antes quedaba el chip de arriba). Cualquier tecla lo devuelve todo y esa primera pulsación no hace nada más (Atrás tampoco cierra el reproductor). Nada se quita: solo se dibuja transparente (`ui/tv/TvVideoChrome.kt`) |
 | Reproductor ▸ menú ⋮ (temporizador, ecualizador, velocidad, añadir a lista, descargar, compartir, Ir a artista/álbum, Modo ambiente, salida de audio, Escuchar juntos…) | Reproductor de la TV ▸ «Más opciones» (el MISMO `PlayerMenuHost`) |
 | Reproductor ▸ cola (barra de la cola, reordenar, quitar, radio, letra) | Reproductor de la TV ▸ «Cola» (la MISMA hoja `QueueHost`) |
 | Reproductor ▸ Cast / otro de mis aparatos sonando | El reproductor de la TV controla el aparato remoto como el Aura (reproducir/pausar/buscar posición) |
@@ -5858,7 +5858,7 @@ código de emparejamiento y `completeLogin` no cambian.
 |---|---|---|
 | QR | Imagen de 240 dp con margen fino | Tarjeta blanca redondeada, QR dibujado en vectores (nítido a cualquier tamaño), margen de 4 módulos, corrección de errores H y la marca de Aura en el centro (22 % del ancho) |
 | Código en texto | Una línea `ABCDE-FGHJK-…` | «¿Sin cámara? Escribe este código» y los cinco grupos grandes y separados en dos líneas |
-| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR…» | Un párrafo | Título **«Inicia sesión con tu teléfono»** y tres pasos numerados: 1 abre la cámara (o Aura ▸ Ajustes ▸ Cuentas ▸ Iniciar sesión en la TV), 2 escanea o escribe el código, 3 confirma con «Configurar la TV». Misma información |
+| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR…» | Un párrafo | Título **«Inicia sesión con tu teléfono»** y tres pasos numerados: 1 abre la cámara (o Aura ▸ Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo), 2 escanea o escribe el código, 3 confirma en el teléfono con el botón que aparece. Misma información |
 | Marca | — | Logo y «Aura Hi-Res» encima del título |
 | Estado | Texto | Punto de color + texto; el punto late suave solo mientras espera, con la pantalla delante y sin «Modo alto rendimiento». Al terminar dice «Listo» |
 | Caducidad | Solo en el texto de privacidad | Además «Caduca a las HH:MM» junto al estado mientras espera (hora calculada una vez por código; sin cuenta atrás) |
@@ -7959,6 +7959,44 @@ que tú creas que haga falta». Sustituye a la lista única de canciones (`AuraC
   tuya; la primera vez, la hoja «¿Qué cambia frente al aleatorio?». Después, la misma pregunta de vuelta. Las demás colecciones barajan directamente.
 - **Canción sugerida**: su marca, su motivo, «Quitar sugerencia» y «Añadir a Canciones que me gustan», que le da «me gusta».
 - Avisos nuevos: «Mezcla inteligente: las canciones nuevas van marcadas en la cola.» y «Ya escuchaste todas: suenan canciones nuevas que encajan.»
+
+## Anexo 2026-12-24 (fila 2220): Podcasts según el país — se añade, no se quita nada
+
+| Dónde | Qué |
+|---|---|
+| Podcasts ▸ «Lo más escuchado en: <país>» (móvil, diseño anterior y TV) | La lista de regiones empieza por **«Según tu ubicación»** (la opción de fábrica, marcada mientras no se elija otra); los países siguen debajo, y elegir uno se conserva como antes. |
+
+## Anexo 2026-12-24 (fila 2223): «Pedir música» ▸ «Ver en el reproductor» — se añade, no se quita nada
+
+- **Botón flotante «Ver en el reproductor»** (página de Inicio B en el móvil y hoja de «Pedir música»; no en la TV): aparece cuando hay
+  un resultado y suena música, encima del campo de escribir (página) o al pie de la hoja. Es una píldora con el cristal líquido de la barra
+  del reproductor; al tocarla se cierra la página o la hoja y se abre el reproductor. Se oculta mientras se escribe en el campo.
+- Sigue igual: tocar la portada grande de la página también abre el reproductor.
+
+### Anexo 2026-12-24 (fila 2224)
+
+- **Pedir música ▸ sugerencias al escribir:** además de artistas y canciones del nombre que se escribe, siguen tras el espacio, tras elegir un artista sugieren sus canciones, y al describir un momento ofrecen hasta 3 ideas para completar la frase (icono ✨). No se quita nada.
+
+## Anexo 2026-12-24 (fila 1786): cada disco una sola vez en la página del artista
+
+Dueño: «no debe de haber nada repetido», y eligió en la tarjeta «Solo el álbum, una vez». Cambia, a sabiendas del dueño, lo que se ve:
+- **Sencillos y EP** (página, TV y su «Ver todos»): ya no muestra un EP o sencillo que se llama exactamente igual que uno de sus álbumes (sin el « - EP»/« - Single» de la tienda) y es de la misma época (un año de diferencia como mucho). Una versión distinta en el nombre (con invitado, acústica, en vivo, remix) o un sencillo años después sigue. Si el estante se queda vacío desaparece, salvo que tenga «Ver todos».
+- **«Álbumes imprescindibles»** (corregido el mismo día, segundo mensaje del dueño: en la beta1 había desaparecido): se ve siempre que Apple lo tenga, antes de Álbumes como en Apple Music, y lo que muestra sale del estante de **Álbumes** (no al revés). Si Álbumes se queda vacío no se dibuja, salvo que tenga «Ver todos» con más; el «Ver todos» de Álbumes sigue listando la discografía entera.
+
+## Anexo 2026-12-24 (filas 2263 y 2264): en la TV, los accesos de Inicio y «Pedir música» con el diseño A — orden del dueño (no se quitó ni se ocultó nada; móvil y tableta, igual)
+
+| Dónde | Qué hay ahora | Código |
+|---|---|---|
+| Modo TV ▸ Inicio ▸ Acceso rápido | Una fila que se desliza con el mando: «Pedir música» (tarjeta ancha con la chispa, su frase, el campo y el micrófono dibujados; giro mientras busca), «Canciones que me gustan», «Descargado», «Mi top» y «Aleatorio» (cada una con su color y una portada tuya asomando) y las fijadas (con su portada entera y su nombre). Mismos destinos, misma pulsación larga en las fijadas. El título grande de arriba y el fondo siguen también a estas tarjetas. Sustituye a las baldosas grises de los anexos T9 y siguientes. | `ui/tv/TvHomeScreen.kt` (`tv_home_quick`), `ui/tv/TvPosterCards.kt`, `TvQuickTile`, `TvMusicRequestTile` |
+| Modo TV ▸ «Pedir música» (OK) | Una sola columna en vez de dos. Arriba: «¿Qué quieres escuchar?» (deja su sitio cuando ya hay algo pedido), el campo con el micrófono y «Empezar» dentro, y «Todo / Conocido / Descubrir». Debajo, en una lista: la búsqueda y «Cancelar», «No encontré nada…», el resultado (los ajustes «Más movida»…, «Sonando» / «Otra opción», ✕, «Entendí: …», «Pequeña / Grande», las canciones con su porqué, ✕ por canción, «Ver las N», «Guardar como lista»), «Ideas para ahora» (las mismas sugerencias, en tarjetas de color) y «Pedir de nuevo» (cada una con su ✕, y «Borrar todo»). La frase «Describe un momento…» queda en la tarjeta de Inicio. | `ui/tv/TvMusicRequest.kt` |
+
+### Anexo 2026-12-24 (fila 2225)
+
+- **Pedir música ▸ Pedir de nuevo:** en la página, tarjetas con portadas que se deslizan de lado (antes filas); se guardan al cerrar la app (hasta 30). Siguen tocar para repetir, ✕ por petición y «Borrar historial»; nuevo «Deshacer» tras quitar una. En la hoja, las mismas filas con el mosaico de portadas.
+
+### Anexo 2026-12-24 (fila 2281)
+
+- **Modo TV ▸ barra de arriba ▸ Novedades:** solo sale con la sesión de YouTube Music iniciada (orden del dueño: «Solo con sesión iniciada»). Sin sesión, la barra es Inicio · Buscar · Tu biblioteca, y un aviso de estrenos abre Inicio. Móvil y tableta, igual que antes.
 
 ## Anexo 2026-12-25: «Compartir Aura Hi-Res» comparte Aura para Android, Windows, Mac y Linux
 
