@@ -5186,7 +5186,7 @@ class MusicService :
         setFocusDuck(AudioFocusPolicy.duckGain(focusChange, focusDuckGain)) // rows 1509, 1516
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
-            if (softFocusChanges && player.isPlaying) fadeOutThenPauseForFocus()
+            if (softFocusChanges && (player.isPlaying || fadingPlayer?.isPlaying == true)) fadeOutThenPauseForFocus()
             else if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()
         }
         // Row 2240: a duck never touched the player's volume, so its end does not either (a fade in course owns it).
@@ -5204,7 +5204,11 @@ class MusicService :
 
                     if (castConnectionHandler?.isCasting?.value != true) {
                         Timber.tag(TAG).i("START_CAUSE=focus_resume")
-                        if (softFocusChanges) fadeInOnManualChange()
+                        if (softFocusChanges && !fidelityModeHint) {
+                            focusDuckJob?.cancel()
+                            focusDuckLevel = 0f
+                            focusDuckJob = scope.launch { glideFocusDuck(focusDuckGain) }
+                        }
                         player.play()
                     }
                     wasPlayingBeforeAudioFocusLoss = false

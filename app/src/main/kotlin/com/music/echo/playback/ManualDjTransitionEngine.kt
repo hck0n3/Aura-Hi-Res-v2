@@ -34,8 +34,8 @@ internal fun MusicService.tryManualDjChange(
     changesSong: () -> Boolean,
     newQueue: Boolean = false,
     landed: () -> Boolean = { true },
-    action: () -> Unit,
     requested: Boolean = false,
+    action: () -> Unit,
 ): Boolean {
     if (commitPendingManualChange()) return false
     // Row 1501: a new list is loading behind the song that still plays; a skip on the copy it replaces is not run.
@@ -212,7 +212,7 @@ internal fun MusicService.manualSongChange(
     landed: () -> Boolean = { true },
     action: () -> Unit,
 ) {
-    if (!tryManualDjChange(changesSong, newQueue, landed, action)) action()
+    if (!tryManualDjChange(changesSong, newQueue, landed, action = action)) action()
 }
 
 /**
@@ -285,7 +285,7 @@ internal fun MusicService.playRequestedList(queue: Queue, playWhenReady: Boolean
         crossfadeHurry = true // row 1593: the blend under way ends first, in ~320 ms
         scope.launch {
             running.join()
-            playRequestedList(queue, playWhenReady)
+            playRequestedList(queue, playWhenReady && player.playWhenReady) // row 1375: paused meanwhile, it loads paused
         }
         return
     }
