@@ -1,6 +1,6 @@
 # Privacy Policy — Aura Hi-Res v2
 
-**Version:** 9 · **Effective date:** December 17, 2026
+**Version:** 10 · **Effective date:** December 26, 2026
 
 This is the English translation of the privacy policy of **Aura Hi-Res v2** (the "App"). The primary version is the Spanish one, [PRIVACIDAD.md](PRIVACIDAD.md); if the two differ, the Spanish version prevails. It expands on clause 11 of the [Terms and Conditions](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md) (in Spanish).
 
@@ -33,7 +33,7 @@ We run four online services on Cloudflare's infrastructure: the licence server (
 
 | Service | What it receives | When | How long it is kept |
 |---|---|---|---|
-| **Licences** | Your licence key and a technical device identifier (ANDROID_ID, or a random one if it is unavailable). If you type it, the purchase e-mail, which is **compared** with Gumroad's and **not stored** on the server. | Always: when starting the demo, activating the licence and opening the App. | The link between your key and your devices (with the last-use date), for as long as your licence exists. The demo record of each device is kept so the demo does not restart when data is cleared. |
+| **Licences** | Your licence key and a technical device identifier (ANDROID_ID, or a random one if it is unavailable). If you type it, the purchase e-mail, which is **compared** with Gumroad's and **not stored** on the server. Encrypted fingerprints (SHA-256) of your Google account, never the account or its e-mail, to count how many people use the licence. | Always: when starting the demo, activating the licence and opening the App. | The link between your key and your devices (with the last-use date and those fingerprints), for as long as your licence exists. The demo record of each device is kept so the demo does not restart when data is cleared. |
 | **AI** (same server) | What each AI feature sends (section 4) and your IP address. | Only when you use an AI feature, or when lyrics translation reaches its last resort. | The content is not stored. The IP is kept for at most **48 hours**, only to limit the number of daily requests. |
 | **Aura services** (**on by default**; turned off in Settings ▸ Servicios Aura) | The request for the signed configuration (feature switches and notices), with no data about you. Artist names, to get their styles. Artist and album, to look up animated covers. For "Pedir música", an encrypted fingerprint (SHA-256) of the request and the list the AI proposed, **never the text you typed**. | While you use the App. | Artist styles: 30 days. Animated covers: 7 days. "Pedir música" answers: 3 days. These are shared caches that do not identify you. |
 | Aura services: **cloud backup** | Your backup (library and history), **encrypted on your device** with a key derived from a secret only you have. We cannot read it. | Only when you create one. | The **last 3** copies; older ones are deleted. |

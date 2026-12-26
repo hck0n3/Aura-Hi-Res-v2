@@ -1,6 +1,6 @@
 # Términos y Condiciones de Uso — Aura Hi-Res v2
 
-**Versión de los Términos: 5** · **Fecha de entrada en vigor: 4 de diciembre de 2026**
+**Versión de los Términos: 6** · **Fecha de entrada en vigor: 26 de diciembre de 2026**
 
 **Quién presta el servicio:** el desarrollador independiente de Aura Hi-Res v2, con residencia en Honduras (el "Desarrollador"). Contacto: aurahires@gmail.com.
 
@@ -131,7 +131,7 @@ La cancelación detiene los cargos futuros; usted conserva el acceso hasta el fi
 10.8. **Condiciones técnicas de la licencia.**
 
 - (a) La licencia se verifica en línea contra el servidor de licencias del Desarrollador al abrir la Aplicación. La Aplicación puede funcionar hasta 3 días sin conexión; pasado ese plazo necesita conectarse una vez para volver a verificarla.
-- (b) Si no escribe el correo de la compra, cada suscripción funciona en un solo dispositivo a la vez. Si al activarla escribe el correo con el que pagó, puede usarla en hasta 3 dispositivos.
+- (b) Si no escribe el correo de la compra, cada suscripción funciona en un solo dispositivo a la vez. Si al activarla escribe el correo con el que pagó, puede usarla en hasta 3 dispositivos suyos, o compartirla con una sola persona más; compartida, cada una de las dos la usa en un dispositivo. Cada cuenta de Google cuenta como una persona.
 - (c) Un dispositivo que deja de usarse durante 2 días se libera automáticamente, y la suscripción puede activarse en otro.
 - (d) La pantalla de activación lee el portapapeles del dispositivo, en el propio dispositivo, para detectar una clave de licencia que usted haya copiado y activarla sin que tenga que pegarla. Solo la clave detectada se envía al servidor de licencias; el resto del portapapeles no sale del dispositivo.
 - (e) Si un pago de renovación falla o la suscripción termina, el acceso se corta en la primera verificación posterior al final del período pagado, y se recupera solo al reactivar el pago.
@@ -155,7 +155,7 @@ Aclaración técnica, por transparencia (el código es público y menciona Fireb
 
 11.4. **Datos que reciben los servicios del Desarrollador.** El Desarrollador opera varios servicios en línea (sobre la infraestructura de Cloudflare). Reciben:
 
-- (a) **Servidor de licencias (siempre):** la clave de licencia, un identificador técnico del dispositivo (ANDROID_ID, o un identificador aleatorio si no está disponible) y, si usted lo escribe, el correo de la compra, que se compara con el de Gumroad y no se guarda en el servidor (sí en su dispositivo). Se conservan el vínculo entre la clave y sus dispositivos y el registro de demo de cada dispositivo. No se usan con fines publicitarios ni de elaboración de perfiles.
+- (a) **Servidor de licencias (siempre):** la clave de licencia, un identificador técnico del dispositivo (ANDROID_ID, o un identificador aleatorio si no está disponible) y, si usted lo escribe, el correo de la compra, que se compara con el de Gumroad y no se guarda en el servidor (sí en su dispositivo). También recibe unas huellas cifradas (SHA-256) de la cuenta de Google con la que inició sesión, nunca la cuenta ni su correo, para contar cuántas personas usan la licencia. Se conservan el vínculo entre la clave y sus dispositivos, con esas huellas, y el registro de demo de cada dispositivo. No se usan con fines publicitarios ni de elaboración de perfiles.
 - (b) **Servicios Aura (activados por defecto; se pueden desactivar en Ajustes ▸ Servicios Aura):** la Aplicación descarga una configuración firmada (interruptores de funciones y avisos) que no contiene datos suyos; envía nombres de artistas para obtener sus estilos y el artista y el álbum para buscar portadas animadas, que se guardan en una caché compartida sin datos que le identifiquen; y para "Pedir música", una huella cifrada (SHA-256) de la petición y la lista propuesta, nunca el texto escrito. Solo si usted lo usa: la **copia de seguridad en la nube**, cifrada en su dispositivo con una clave que el Desarrollador no tiene (se conservan las 3 últimas), y el **registro de diagnóstico**, que solo se envía cuando usted pulsa "Enviar registro" y se conserva 7 días.
 - (c) **Sincronización entre dispositivos:** se activa sola al activar la licencia con el correo de la compra (o al emparejar con un código) y se puede desactivar en Ajustes ▸ Sincronizar dispositivos. Guarda sus me gusta, no me gusta y nombres de listas, con el título, el artista y la portada de esas canciones; los nombres de sus dispositivos; y lo que está sonando (título, artista, portada y posición), para continuar en otro dispositivo. Su grupo se identifica con una huella cifrada; no guarda cuentas, cookies, el correo ni la clave.
 - (d) **Escuchar juntos:** solo al crear una sala o unirse a ella: el nombre que usted elija, el código de la sala y los datos de las canciones que suenan en ella. Una sala vacía se borra a los 5 minutos.
@@ -287,7 +287,7 @@ Este resumen es solo una ayuda de lectura. **No sustituye a las cláusulas anter
 - **3 días gratis, luego suscripción.** La demo es completa, no pide tarjeta y no se cobra sola. Después, para seguir usando la app oficial necesitas la suscripción: mensual (USD 3.74), trimestral (USD 10), semestral (USD 15) o anual (USD 24, unos USD 2 al mes), más impuestos. Se renueva sola al final de cada período hasta que la canceles.
 - **El pago no es para escuchar música.** Sostiene el desarrollo y los servicios del proyecto y te da acceso a la app oficial. No compras música, no es una donación y el código sigue siendo libre (GPL-3.0).
 - **Cancelar.** Cancela cuando quieras en Gumroad o escribiéndonos; sigues teniendo acceso hasta que termine el período pagado. **No hay reembolsos.** Desinstalar no cancela.
-- **Licencia.** Se verifica en línea; aguanta hasta 3 días sin conexión. Un dispositivo, o hasta 3 si activas con el correo de la compra.
+- **Licencia.** Se verifica en línea; aguanta hasta 3 días sin conexión. Un dispositivo, o hasta 3 tuyos si activas con el correo de la compra. También puedes compartirla con una persona más: un dispositivo cada quien.
 - **Tus cuentas se quedan en tu teléfono.** Tus sesiones de YouTube o Spotify no salen de tu dispositivo. Lo que sí sale: las peticiones a los servicios de música, la verificación de tu licencia, los Servicios Aura (activados por defecto, se pueden apagar), la sincronización entre tus dispositivos si activas con el correo, la traducción de letras y de la información de artistas y álbumes (activadas por defecto) y las funciones de IA que uses. No vendemos tus datos ni mostramos anuncios.
 - **Hecha con ayuda de IA.** El desarrollador usa herramientas de IA para programar y redactar, y revisa lo que entra. Dentro de la app, las funciones de IA solo envían lo que se explica en la cláusula 20.
 - **El código es libre (GPL-3.0).** Puedes ver, estudiar y modificar el código fuente. La marca "Aura" y los servidores del proyecto, no.

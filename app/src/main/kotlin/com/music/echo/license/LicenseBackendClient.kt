@@ -8,6 +8,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.content.TextContent
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -24,28 +26,52 @@ class LicenseBackendClient(
     private val http: HttpClient = HttpClient(OkHttp),
 ) {
     /** A verification plus whether the Worker confirmed the typed email (row 531: only then do the buyer's devices pair by themselves). */
-    data class Result(val status: LicenseStatus, val emailVerified: Boolean, val masterKey: Boolean = false)
+    data class Result(
+        val status: LicenseStatus,
+        val emailVerified: Boolean,
+        val masterKey: Boolean = false,
+        val canShareMaster: Boolean = false,
+        val sharedNow: Boolean = false,
+        val ownDevices: Int = 1,
+    )
 
     /**
      * [email] is the purchase email, optional: with it (and when it matches the one on the Gumroad purchase) the Worker lets
      * the same key run on up to its device limit; without it the key keeps working on ONE device, exactly as before.
+     * [person] is [LicensePerson.tags] (empty: nobody signed in; null: not known). [share] keeps a place for one more person and
+     * lets go of this person's other devices.
      */
     suspend fun verify(licenseKey: String, deviceId: String, email: String? = null): LicenseStatus =
         verifyDetailed(licenseKey, deviceId, email).status
 
-    suspend fun verifyDetailed(licenseKey: String, deviceId: String, email: String? = null): Result =
+    suspend fun verifyDetailed(
+        licenseKey: String,
+        deviceId: String,
+        email: String? = null,
+        person: List<String>? = null,
+        share: Boolean = false,
+    ): Result =
         try {
             val payload = buildJsonObject {
                 put("license_key", licenseKey)
                 put("device_id", deviceId)
                 if (!email.isNullOrBlank()) put("email", email.trim())
+                if (person != null) put("person", JsonArray(person.map(::JsonPrimitive)))
+                if (share) put("share", true)
             }.toString()
             val body = http.post(VERIFY_URL) {
                 setBody(TextContent(payload, ContentType.Application.Json))
             }.bodyAsText()
             val status = LicenseStatusParser.parse(body)
             val active = status == LicenseStatus.ACTIVE
-            Result(status, active && LicenseStatusParser.emailVerified(body), active && LicenseStatusParser.masterKey(body))
+            Result(
+                status,
+                active && LicenseStatusParser.emailVerified(body),
+                active && LicenseStatusParser.masterKey(body),
+                canShareMaster = active && LicenseStatusParser.canShareMaster(body),
+                sharedNow = active && LicenseStatusParser.sharedNow(body),
+                ownDevices = LicenseStatusParser.ownDevices(body),
+            )
         } catch (e: Exception) {
             Result(LicenseStatus.NETWORK_ERROR, false)
         }

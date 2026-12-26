@@ -5,6 +5,13 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
+import iad1tya.echo.music.utils.dataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -25,6 +32,8 @@ object LicenseManager {
     private const val KEY_EMAIL = "purchase_email"
     private const val KEY_EMAIL_SEALED = "purchase_email_sealed"
     private const val KEY_MASTER = "master_key"
+    private const val KEY_MASTER_CAN_SHARE = "master_can_share"
+    private const val KEY_SHARED = "blocked_by_share"
 
     /** Last resolved gate state, cached so re-verification can happen in the background without
      *  flashing the "verificando licencia" screen every time the app opens. */
@@ -149,6 +158,43 @@ object LicenseManager {
         prefs(context).edit().putBoolean(KEY_MASTER, master).apply()
     }
 
+    /** Blocked because two people share the license, each on one device ([DeviceBlockedScreen]). */
+    fun blockedByShare(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARED, false)
+
+    /**
+     * Whether «Es de otra persona» is offered. Owner 2026-12-26: whoever was activated with a master key cannot pass it on; the key is
+     * the same for all, so the Worker tells its owner by the Google account. Never known yet: not offered.
+     */
+    fun mayShare(context: Context): Boolean =
+        storedKey(context) != null && (!isMasterKey(context) || prefs(context).getBoolean(KEY_MASTER_CAN_SHARE, false))
+
+    /** The account in use as the server counts people, or null for a guest, who is here on the owner's license. */
+    private suspend fun person(context: Context, key: String): List<String>? =
+        if (iad1tya.echo.music.utils.GuestProfile.active) null else LicensePerson.current(context, key)
+
+    /** Every time another Google account comes in while the app is open. */
+    fun accountChanges(context: Context): Flow<List<String>> =
+        context.dataStore.data
+            .map { prefs -> storedKey(context)?.let { LicensePerson.of(prefs, it) }.orEmpty() }
+            .distinctUntilChanged()
+            .drop(1)
+            .filter { it.isNotEmpty() && !iad1tya.echo.music.utils.GuestProfile.active }
+            .flowOn(Dispatchers.IO)
+
+    /** What the server says before sharing: null without an answer it can be decided on. */
+    suspend fun shareInfo(context: Context): LicenseBackendClient.Result? = withContext(Dispatchers.IO) {
+        val key = storedKey(context) ?: return@withContext null
+        verifyStoredDetailed(context, key).takeIf { it.status == LicenseStatus.ACTIVE }
+    }
+
+    /** Keeps a place for one more person and lets go of this person's other devices. False: nothing changed, nothing may be sent. */
+    suspend fun share(context: Context): Boolean = withContext(Dispatchers.IO) {
+        val key = storedKey(context) ?: return@withContext false
+        if (isMasterKey(context)) return@withContext mayShare(context)
+        val email = storedEmail(context) ?: return@withContext false
+        backend.verifyDetailed(key, DeviceId.get(context), email, person(context, key), share = true).status == LicenseStatus.ACTIVE
+    }
+
     /** The stored key, to prefill the entry screen when a blocked device is asked for the purchase email. */
     fun storedKey(context: Context): String? = load(context).subscriptionKey
 
@@ -214,15 +260,27 @@ object LicenseManager {
      * email on Gumroad), fall back to the key alone: the device keeps the ONE-device behavior of always instead of getting
      * locked out for a thing the user cannot see.
      */
-    private suspend fun verifyStored(context: Context, key: String): LicenseStatus {
+    private suspend fun verifyStored(context: Context, key: String): LicenseStatus = verifyStoredDetailed(context, key).status
+
+    private suspend fun verifyStoredDetailed(context: Context, key: String): LicenseBackendClient.Result {
         val email = storedEmail(context)
-        val first = backend.verifyDetailed(key, DeviceId.get(context), email)
-        val result = if (first.status == LicenseStatus.EMAIL_MISMATCH) backend.verifyDetailed(key, DeviceId.get(context), null) else first
+        val person = person(context, key)
+        val first = backend.verifyDetailed(key, DeviceId.get(context), email, person)
+        val result = if (first.status == LicenseStatus.EMAIL_MISMATCH) backend.verifyDetailed(key, DeviceId.get(context), null, person) else first
         // Row 851: a device that stored an email with a master key before the owner's order stops pairing by it from here on.
         if (result.status == LicenseStatus.ACTIVE) {
             saveMaster(context, MasterKeyPolicy.markAfterActive(isMasterKey(context), result.masterKey, sameKey = true))
         }
-        return result.status
+        saveSharing(context, result)
+        return result
+    }
+
+    private fun saveSharing(context: Context, result: LicenseBackendClient.Result) {
+        if (result.status == LicenseStatus.NETWORK_ERROR) return
+        prefs(context).edit()
+            .putBoolean(KEY_SHARED, result.status == LicenseStatus.DEVICE_SHARED)
+            .putBoolean(KEY_MASTER_CAN_SHARE, result.canShareMaster)
+            .apply()
     }
 
     private fun save(context: Context, state: LicenseLogic.State) {
@@ -268,7 +326,7 @@ object LicenseManager {
             // Cannot reach here from verifyStored (it falls back to the key alone); if it ever did, the safe reading is
             // the one-device rule, not "unverified" (which would hand out the offline grace window).
             LicenseStatus.EMAIL_MISMATCH -> LicenseLogic.VerifyOutcome.DEVICE_MISMATCH
-            LicenseStatus.DEVICE_MISMATCH -> LicenseLogic.VerifyOutcome.DEVICE_MISMATCH
+            LicenseStatus.DEVICE_MISMATCH, LicenseStatus.DEVICE_SHARED -> LicenseLogic.VerifyOutcome.DEVICE_MISMATCH
             LicenseStatus.NETWORK_ERROR -> LicenseLogic.VerifyOutcome.UNVERIFIED
         }
 
@@ -318,7 +376,7 @@ object LicenseManager {
             val key = rawKey.trim()
             if (key.isEmpty()) return@withContext LicenseStatus.INVALID_KEY
             val email = rawEmail?.trim()?.takeIf { it.isNotEmpty() }
-            val result = backend.verifyDetailed(key, DeviceId.get(context), email)
+            val result = backend.verifyDetailed(key, DeviceId.get(context), email, person(context, key))
             if (result.status == LicenseStatus.ACTIVE) {
                 val now = System.currentTimeMillis()
                 val sameKey = load(context).subscriptionKey == key
@@ -327,6 +385,7 @@ object LicenseManager {
                 // The email is kept when the Worker confirmed it (`email_ok`) against the Gumroad purchase, or for a master key (row 851:
                 // never paired by, only the cloud backup secret). With an old Worker or no email nothing is kept, so nothing pairs by itself.
                 saveEmail(context, MasterKeyPolicy.emailToKeep(email, result.emailVerified, isMasterKey(context)))
+                saveSharing(context, result)
             }
             result.status
         }

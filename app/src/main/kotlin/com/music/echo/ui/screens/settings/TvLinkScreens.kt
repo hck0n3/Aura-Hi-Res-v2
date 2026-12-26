@@ -41,6 +41,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -369,7 +370,8 @@ internal fun hasHingeSensor(context: Context): Boolean {
 private sealed interface SendPhase {
     data object Idle : SendPhase
     data object Checking : SendPhase
-    class Confirm(val code: String, val device: String, val tvKey: ByteArray) : SendPhase
+    /** [ownDevices]: asked before sharing, when it lets go of that many devices but this one. [refused]: why it cannot be shared. */
+    class Confirm(val code: String, val device: String, val tvKey: ByteArray, val ownDevices: Int? = null, val refused: Int? = null) : SendPhase
     data class Sending(val code: String, val device: String) : SendPhase
     data class Sent(val device: String, val delivered: Boolean) : SendPhase
     data class Failed(val why: TvLinkRelay.Failure) : SendPhase
@@ -436,12 +438,17 @@ fun TvLinkSendScreen(
                 }
                 SendPhase.Checking -> Text(stringResource(R.string.tvlink_checking))
                 is SendPhase.Confirm -> {
-                    Text(stringResource(R.string.tvlink_confirm, p.device), style = MaterialTheme.typography.titleMedium)
+                    if (p.ownDevices == null) Text(stringResource(R.string.tvlink_confirm, p.device), style = MaterialTheme.typography.titleMedium)
                     // Owner 2026-12-26 (card «Preguntar de quién es el aparato»): somebody else's device gets the license alone, never this
                     // phone's Google session nor its sync room.
                     val send = { mine: Boolean ->
                         phase = SendPhase.Sending(p.code, p.device)
                         scope.launch {
+                            // The place of the other person first: without it their device would be turned away.
+                            if (!mine && !LicenseManager.share(context)) {
+                                phase = SendPhase.Failed(TvLinkRelay.Failure.NETWORK)
+                                return@launch
+                            }
                             val prefs = context.dataStore.data.first()
                             // Owner 2026-12-03: the TV also joins this phone's connected devices (its sync room).
                             val pairing = if (!mine) iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None else iad1tya.echo.music.tvlink.TvLinkPairing.plan(
@@ -477,15 +484,55 @@ fun TvLinkSendScreen(
                             }
                         }
                     }
+                    // Owner 2026-12-26: shared, each person has one device. Whoever has more is told before any of theirs stops.
+                    val askToShare = {
+                        phase = SendPhase.Checking
+                        scope.launch {
+                            val info = LicenseManager.shareInfo(context)
+                            fun confirm(ownDevices: Int? = null, refused: Int? = null) = SendPhase.Confirm(p.code, p.device, p.tvKey, ownDevices, refused)
+                            when {
+                                info == null -> phase = SendPhase.Failed(TvLinkRelay.Failure.NETWORK)
+                                info.masterKey && !info.canShareMaster -> phase = confirm()
+                                info.masterKey -> send(false)
+                                !info.emailVerified -> phase = confirm(refused = R.string.tvlink_share_needs_email)
+                                info.sharedNow -> phase = confirm(refused = R.string.tvlink_share_already)
+                                info.ownDevices > 1 -> phase = confirm(ownDevices = info.ownDevices)
+                                else -> send(false)
+                            }
+                        }
+                    }
+                    if (p.ownDevices != null) {
+                        val others = p.ownDevices - 1
+                        Text(
+                            stringResource(R.string.tvlink_share_in_use, p.ownDevices),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(stringResource(R.string.tvlink_share_title), style = MaterialTheme.typography.titleMedium)
+                        Text(pluralStringResource(R.plurals.tvlink_share_warning, others, others), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.tvlink_share_back), style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = { ActionLog.tap(ActionId.TVLINK_SHARE_CONFIRM); send(false) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.tvlink_share_confirm))
+                        }
+                        AuraOutlinedButton(
+                            onClick = { ActionLog.tap(ActionId.TVLINK_SHARE_CANCEL); phase = SendPhase.Confirm(p.code, p.device, p.tvKey) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.tvlink_share_cancel)) }
+                        return@TvLinkScaffold
+                    }
                     Button(onClick = { ActionLog.tap(ActionId.TVLINK_SEND); send(true) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.tvlink_send))
                     }
                     Text(stringResource(R.string.tvlink_send_mine_desc), style = MaterialTheme.typography.bodySmall)
-                    if (licenseKey != null) {
-                        AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); send(false) }, modifier = Modifier.fillMaxWidth()) {
+                    if (LicenseManager.mayShare(context)) {
+                        AuraOutlinedButton(
+                            onClick = { ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); askToShare() },
+                            enabled = p.refused == null,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             Text(stringResource(R.string.tvlink_send_other))
                         }
-                        Text(stringResource(R.string.tvlink_send_other_desc), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(p.refused ?: R.string.tvlink_send_other_desc), style = MaterialTheme.typography.bodySmall)
                     }
                     AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_CANCEL); phase = SendPhase.Idle }) { Text(stringResource(android.R.string.cancel)) }
                 }

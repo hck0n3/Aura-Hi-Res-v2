@@ -159,7 +159,7 @@ test("verify: email_ok on a normal purchase only when the email matched Gumroad"
 });
 
 // --- people (owner 2026-12-26): one person, 3 devices; shared, two people with one device each ---
-const A = "a".repeat(32), B = "b".repeat(32), C = "c".repeat(32);
+const [A, B, C] = ["a", "b", "c"].map((x) => [x.repeat(32)]);
 const buyer = (e, device_id, person, extra = {}) =>
   verify(e, { license_key: "K", device_id, email: "buyer@mail.com", person, ...extra });
 const activeEnv = () => { gumroad({ email: "buyer@mail.com" }); return env(); };
@@ -184,7 +184,7 @@ test("people: a friend cannot join while the owner has two devices, before or af
   await buyer(e, "a1", A);
   await buyer(e, "a2", A);
   assert.equal((await buyer(e, "b1", B)).reason, "shared");
-  assert.equal((await buyer(e, "b1", "")).status, "active"); // not signed in yet: it could be the owner's third
+  assert.equal((await buyer(e, "b1", [])).status, "active"); // not signed in yet: it could be the owner's third
   assert.equal((await buyer(e, "b1", B)).reason, "shared");
   assert.equal((await buyer(e, "a1", A)).status, "active");
   assert.equal((await buyer(e, "a2", A)).status, "active");
@@ -196,7 +196,7 @@ test("people: sharing frees the owner's other devices and keeps the place for th
   assert.deepEqual(ids(e), ["a1"]);
   assert.equal((await buyer(e, "a2", A)).reason, "shared"); // the freed ones cannot take it back first
   assert.equal((await verify(e, { license_key: "K", device_id: "a3", email: "buyer@mail.com" })).reason, "shared"); // old app
-  assert.equal((await buyer(e, "b1", "")).status, "active");
+  assert.equal((await buyer(e, "b1", [])).status, "active");
   assert.equal((await buyer(e, "a2", A)).reason, "shared");
   assert.equal((await buyer(e, "b1", B)).status, "active");
   assert.equal((await buyer(e, "a1", A)).status, "active");
@@ -236,7 +236,7 @@ test("people: updating the app does not throw out a device that was already in",
 test("people: a malformed person counts as an old app, and the master key stays unlimited", async () => {
   const e = activeEnv();
   e.MASTER_KEYS = "M";
-  assert.equal((await buyer(e, "a1", "someone@mail.com")).status, "active");
+  assert.equal((await buyer(e, "a1", ["someone@mail.com"])).status, "active");
   assert.ok(!e.store.get("K").includes("someone"));
   for (const [id, p] of [["m1", A], ["m2", B], ["m3", C], ["m4", A]]) {
     assert.deepEqual(await verify(e, { license_key: "M", device_id: id, person: p }), { status: "active", master: true });
@@ -246,5 +246,40 @@ test("people: the answer says how many devices are in use, so sharing can warn f
   const e = activeEnv();
   assert.equal((await buyer(e, "a1", A)).devices, 1);
   assert.equal((await buyer(e, "a2", A)).devices, 2);
-  assert.equal((await buyer(e, "a1", A, { share: true })).devices, 1);
+  assert.deepEqual(await buyer(e, "a1", A, { share: true }), { status: "active", email_ok: true, devices: 1 });
+  await buyer(e, "b1", B);
+  assert.deepEqual(await buyer(e, "a1", A), { status: "active", email_ok: true, devices: 1, shared: true });
+});
+test("people: one name in common is the same person, whatever Google left out", async () => {
+  const e = activeEnv();
+  const [mail, handle, channel] = ["1", "2", "3"].map((x) => x.repeat(32));
+  assert.equal((await buyer(e, "a1", [mail, handle])).status, "active");
+  assert.equal((await buyer(e, "a2", [handle, channel])).status, "active");
+  assert.equal((await buyer(e, "a3", [mail])).status, "active");
+  assert.equal((await buyer(e, "a1", [channel])).status, "device_mismatch"); // nothing ties it to a1 itself
+});
+test("people: signed out for a moment, a device keeps what was known of it", async () => {
+  const e = activeEnv();
+  await buyer(e, "a1", A);
+  await buyer(e, "a1", []);
+  assert.equal((await buyer(e, "b1", B)).status, "active");
+  assert.equal((await buyer(e, "a2", A)).reason, "shared");
+});
+test("people: a device in use before the rule keeps its place even if it updates signed out", async () => {
+  const e = activeEnv();
+  for (const id of ["a1", "a2", "b1"]) await verify(e, { license_key: "K", device_id: id, email: "buyer@mail.com" });
+  await buyer(e, "b1", []);
+  await buyer(e, "a1", A);
+  await buyer(e, "a2", A);
+  assert.equal((await buyer(e, "b1", B)).status, "active");
+});
+test("master: only the owner's Google account is offered to share it (owner 2026-12-26)", async () => {
+  const { createHash } = await import("node:crypto");
+  const tag = (mail) => createHash("sha256").update(`aura-person:M|mail:${mail}`).digest("hex").slice(0, 32);
+  const ask = (e, person) => verify(e, { license_key: "M", device_id: "m1", person });
+  const e = env({ MASTER_KEYS: "M", MASTER_OWNERS: "Owner@Mail.com, second@mail.com" });
+  assert.equal((await ask(e, [tag("owner@mail.com")])).can_share, true);
+  assert.equal((await ask(e, [C[0], tag("second@mail.com")])).can_share, true);
+  for (const p of [[tag("friend@mail.com")], [], undefined]) assert.equal((await ask(e, p)).can_share, undefined);
+  assert.equal((await ask(env({ MASTER_KEYS: "M" }), [tag("owner@mail.com")])).can_share, undefined);
 });

@@ -342,6 +342,10 @@ fun SubscriptionEntryScreen(
                         "Esta licencia ya está activa en el máximo de equipos. Espera unos días a que se libere alguno."
                     }
                 }
+                LicenseStatus.DEVICE_SHARED -> {
+                    statusColor = Color(0xFFFFB74D)
+                    status = "Esta licencia ya la usan dos personas, con un equipo cada una. Un equipo libera su lugar tras 2 días sin usar Aura."
+                }
                 LicenseStatus.EMAIL_MISMATCH -> {
                     statusColor = Color(0xFFFFB74D)
                     status = "Ese correo no es el de la compra de la licencia. Revisa que sea el mismo con el que pagaste."
@@ -412,7 +416,7 @@ fun SubscriptionEntryScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("Correo de la compra (opcional)") },
-            supportingText = { Text("Con el mismo correo puedes usar la licencia en hasta 3 equipos.") },
+            supportingText = { Text("Con ese correo puedes usar 3 equipos tuyos, o compartirla con una persona más: 1 equipo cada quien.") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             shape = AuraShapes.Card,
             colors = OutlinedTextFieldDefaults.colors(
@@ -518,6 +522,21 @@ fun NeedsConnectionScreen(onRetry: () -> Unit) {
         hint = "Necesitamos verificar tu suscripción. Conéctate a internet para continuar.",
     ) {
         PrimaryButton("Reintentar", onClick = onRetry)
+    }
+}
+
+/** Owner 2026-12-26: two people share the license, one device each, and this one does not fit. */
+@Composable
+fun DeviceSharedScreen(onRetry: () -> Unit) {
+    val context = LocalContext.current
+    LicenseScaffold(
+        subtitle = "Esta licencia está compartida",
+        hint = "La usan dos personas, con un equipo cada una. Para usar Aura aquí, deja de usarla 2 días en tu otro equipo " +
+            "o suscríbete.",
+    ) {
+        PrimaryButton("Suscribirme desde $SUBSCRIPTION_PRICE", onClick = { openGumroad(context) })
+        Spacer(Modifier.height(12.dp))
+        SecondaryOutlinedButton("Reintentar", onClick = onRetry)
     }
 }
 

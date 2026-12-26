@@ -35,12 +35,12 @@ class AboutScreenStaleTextGuardTest {
         assertTrue(
             about.contains(
                 "Con solo la clave funciona en un equipo a la vez; si además escribes el correo con el que la compraste, " +
-                    "puedes usarla en hasta 3 equipos.",
+                    "puedes usarla en hasta 3 equipos tuyos, o compartirla con una persona más, con 1 equipo cada quien.",
             ),
         )
         // The activation screen promises the same number.
         val screens = main("license/LicenseScreens.kt")
-        assertTrue(screens.contains("Con el mismo correo puedes usar la licencia en hasta 3 equipos."))
+        assertTrue(screens.contains("Con ese correo puedes usar 3 equipos tuyos, o compartirla con una persona más: 1 equipo cada quien."))
     }
 
     @Test

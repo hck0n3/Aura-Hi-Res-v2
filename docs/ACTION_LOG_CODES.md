@@ -2442,7 +2442,9 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.TVLINK.LOGIN` | «Iniciar sesión» en el móvil sin sesión, desde «Iniciar sesión en la TV» |
 | `UI.TVLINK.CONTINUE` | «Continuar» tras escribir o escanear el código de la TV (también «reintentar») |
 | `UI.TVLINK.SEND` | «Es mío»: enviar la sesión, la licencia y la biblioteca al aparato confirmado |
-| `UI.TVLINK.SEND_LICENSE` | «Es de otra persona»: enviar solo la licencia |
+| `UI.TVLINK.SEND_LICENSE` | «Es de otra persona»: compartir solo la licencia (pregunta antes si hay otros equipos en uso) |
+| `UI.TVLINK.SHARE_CONFIRM` | «Compartir y usar solo este» en el aviso de compartir la licencia |
+| `UI.TVLINK.SHARE_CANCEL` | «No compartir» en ese aviso |
 | `UI.TVLINK.CANCEL` | «Cancelar» en la confirmación del envío |
 | `UI.TVLINK.SETUP_SKIP` | «Configurar sin el móvil» en el primer arranque de la TV (sigue a las pantallas de licencia) |
 | `UI.TVLINK.SETUP_ON_DEVICE` | «Iniciar sesión en este dispositivo» en el primer arranque de la tablet (sigue a las pantallas de licencia y a «Conecta tu música») |

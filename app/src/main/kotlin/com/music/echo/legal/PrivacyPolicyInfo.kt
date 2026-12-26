@@ -11,7 +11,7 @@ object PrivacyPolicyInfo {
      * actualizada» notice to everyone who read an older one (LegalNotices.policyNoticeOwed); LegalVersionsGuardTest keeps it
      * equal to the documents.
      */
-    const val POLICY_VERSION = 9
+    const val POLICY_VERSION = 10
 
     /** The primary (Spanish) version. */
     const val ASSET_ES = "legal/PRIVACIDAD.md"

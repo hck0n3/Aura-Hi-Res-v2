@@ -74,7 +74,7 @@ class PaymentScreenTextsGuardTest {
         assertEquals("one Gumroad product link", 1, Regex("GUMROAD_URL = ").findAll(src).count())
         // Owner 2026-12-21: the same three Gumroad buttons, plus the welcome screen's «Suscribirme», which opens the
         // checkout as soon as the key screen shows (so the key is still caught on return); every one lands on the checkout.
-        assertEquals("three Gumroad buttons and the direct open", 4, Regex("openGumroad\\(context\\)").findAll(src).count())
+        assertEquals("three Gumroad buttons, the shared-license one and the direct open", 5, Regex("openGumroad\\(context\\)").findAll(src).count())
         assertTrue("straight to the checkout", src.contains("Uri.parse(\"\$GUMROAD_URL?wanted=true\")"))
         assertTrue(src.contains("PrimaryButton(\"Suscribirme (eliges el plan al pagar)\", onClick = onSubscribe)"))
     }
@@ -89,8 +89,8 @@ class PaymentScreenTextsGuardTest {
     }
 
     @Test fun theTermsListTheFourPeriodsAndAskForAcceptanceAgain() {
-        assertTrue(terms.contains("**Versión de los Términos: 5**"))
-        assertTrue(termsInfo.contains("const val TERMS_VERSION = 5"))
+        assertTrue(terms.contains("**Versión de los Términos: 6**"))
+        assertTrue(termsInfo.contains("const val TERMS_VERSION = 6"))
         assertTrue(
             terms.contains(
                 "**mensual, USD 3.74 al mes; trimestral, USD 10 cada 3 meses; semestral, USD 15 cada 6 meses; anual, USD 24 al año**",

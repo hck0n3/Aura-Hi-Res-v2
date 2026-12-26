@@ -1,0 +1,40 @@
+package iad1tya.echo.music.license
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import iad1tya.echo.music.constants.AccountChannelHandleKey
+import iad1tya.echo.music.constants.AccountEmailKey
+import iad1tya.echo.music.constants.DataSyncIdKey
+import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.isLoggedCookie
+import java.security.MessageDigest
+import kotlinx.coroutines.flow.first
+
+/**
+ * Whose device this is, as the license server counts people (owner 2026-12-26): one person has up to three devices, and a shared
+ * license is two people with one device each. A person is a Google account.
+ *
+ * The server gets tags, never the email or the handle: each is hashed with the license key. `crates/license/src/person.rs` in Aura PC
+ * writes the same text; the two must agree, or one person's phone and computer would count as two people.
+ */
+object LicensePerson {
+    /** All the names that outlive a session go, as Google leaves some out: one in common is the same person. The email goes first. */
+    fun tags(licenseKey: String, email: String?, dataSyncId: String?, handle: String?): List<String> =
+        listOfNotNull(tag(licenseKey, "mail", email), tag(licenseKey, "sync", dataSyncId), tag(licenseKey, "handle", handle))
+
+    private fun tag(licenseKey: String, kind: String, raw: String?): String? {
+        val value = raw.orEmpty().substringBefore("||").trim().lowercase()
+        if (value.isEmpty() || value == "undefined" || value == "null") return null
+        return MessageDigest.getInstance("SHA-256").digest("aura-person:${licenseKey.trim()}|$kind:$value".toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32)
+    }
+
+    /** The account in use; empty with nobody signed in. */
+    suspend fun current(context: Context, licenseKey: String): List<String> = of(context.dataStore.data.first(), licenseKey)
+
+    fun of(prefs: Preferences, licenseKey: String): List<String> {
+        if (!isLoggedCookie(prefs[InnerTubeCookieKey].orEmpty())) return emptyList()
+        return tags(licenseKey, prefs[AccountEmailKey], prefs[DataSyncIdKey], prefs[AccountChannelHandleKey])
+    }
+}

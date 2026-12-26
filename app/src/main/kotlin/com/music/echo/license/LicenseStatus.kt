@@ -9,6 +9,9 @@ import kotlinx.serialization.json.jsonPrimitive
 enum class LicenseStatus {
     ACTIVE, ENDED, INVALID_KEY, DEVICE_MISMATCH, NETWORK_ERROR,
 
+    /** Two people share the license and this device is one too many: each has one. */
+    DEVICE_SHARED,
+
     /** The email typed in the app is not the one that bought the license (row 530). Only a Worker that knows about
      *  emails answers this, and only to a request that carried one. */
     EMAIL_MISMATCH,
@@ -35,12 +38,25 @@ object LicenseStatusParser {
             false
         }
 
+    /** The account of this device may hand a master key to somebody else: only its owner's (owner 2026-12-26). */
+    fun canShareMaster(body: String): Boolean = field(body, "can_share") == "true"
+
+    /** Another person is using the license already. */
+    fun sharedNow(body: String): Boolean = field(body, "shared") == "true"
+
+    /** How many devices this person uses the license on, this one included. An old Worker does not say: 1. */
+    fun ownDevices(body: String): Int = field(body, "devices")?.toIntOrNull() ?: 1
+
+    private fun field(body: String, name: String): String? =
+        runCatching { json.parseToJsonElement(body).jsonObject[name]?.jsonPrimitive?.contentOrNull }.getOrNull()
+
     fun parse(body: String): LicenseStatus =
         try {
             when (json.parseToJsonElement(body).jsonObject["status"]?.jsonPrimitive?.contentOrNull) {
                 "active" -> LicenseStatus.ACTIVE
                 "ended" -> LicenseStatus.ENDED
-                "device_mismatch" -> LicenseStatus.DEVICE_MISMATCH
+                "device_mismatch" ->
+                    if (field(body, "reason") in setOf("shared", "people_limit")) LicenseStatus.DEVICE_SHARED else LicenseStatus.DEVICE_MISMATCH
                 "email_mismatch" -> LicenseStatus.EMAIL_MISMATCH
                 "invalid" -> LicenseStatus.INVALID_KEY
                 else -> LicenseStatus.NETWORK_ERROR

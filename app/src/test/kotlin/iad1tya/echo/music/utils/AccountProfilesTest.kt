@@ -298,6 +298,6 @@ class AccountProfilesTest {
             "if (!mine) iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None else", "takeIf { mine && isLoggedCookie(it) }",
             "visitorData = if (mine)", "dataSyncId = if (mine)", "syncServer = if (mine)",
         )) assertTrue(own, send.contains(own))
-        assertTrue(screen.contains("ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); send(false)"))
+        assertTrue(screen.contains("ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); askToShare()"))
     }
 }

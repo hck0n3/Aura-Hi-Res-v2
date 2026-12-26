@@ -8,8 +8,9 @@ const INACTIVITY_MS = 2 * 24 * 60 * 60 * 1000; // auto-release after 2 days idle
 // MAX_DEVICES del Worker, sin tocar la app.
 const DEFAULT_MAX_DEVICES = 3;
 // Reparto por persona (pedido del dueño 2026-12-26): una sola persona usa hasta MAX_DEVICES equipos; compartida, como máximo dos
-// personas con UN equipo cada una. La app manda `person`, una huella opaca (nunca el correo ni la cuenta): "" = la app sabe de
-// personas pero aún no hay sesión; sin el campo = app antigua, que sigue contando como siempre.
+// personas con UN equipo cada una. La app manda `person`, las huellas opacas de su cuenta de Google (correo, usuario, canal…: Google no
+// siempre los da todos, así que UNA en común ya es la misma persona; nunca viajan en claro). [] = la app sabe de personas pero aún
+// no hay sesión; sin el campo = app antigua, que sigue contando como siempre.
 const MAX_PEOPLE = 2;
 // Al compartir, el lugar de la otra persona queda guardado este tiempo aunque aún no haya entrado.
 const SHARE_HOLD_MS = 24 * 60 * 60 * 1000;
@@ -75,7 +76,11 @@ export default {
       // 2026-11-24 (fila 850): nunca empareja por correo. El correo escrito no se puede comprobar y quien conociera la clave y el
       // correo de otro entraba en su grupo; por eso nunca lleva `email_ok` (ninguna app empareja por él) y `master: true` avisa
       // a la app nueva para que deje de emparejar sola con un correo guardado (lo guarda solo para la copia en la nube, fila 851). Se empareja con un código escrito.
-      return json({ status: "active", master: true });
+      // Orden del dueño 2026-12-26: quien fue activado con la clave maestra no puede pasarla a otra persona. La clave es la misma
+      // para todos, así que el dueño se distingue por su cuenta de Google: MASTER_OWNERS (secreto del Worker) lleva sus correos.
+      // Sin ese secreto nadie comparte. `can_share` solo decide si la app OFRECE compartir; no limita equipos.
+      const canShare = await isMasterOwner(env.MASTER_OWNERS, licenseKey, parsePerson(body.person));
+      return json(canShare ? { status: "active", master: true, can_share: true } : { status: "active", master: true });
     }
 
     const gum = await verifyGumroad(env.PRODUCT_ID, licenseKey);
@@ -103,8 +108,9 @@ export default {
         await env.LICENSES.put(licenseKey, JSON.stringify(decision.binding));
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas ni tienen límite.
-        // `devices`: cuántos equipos activos hay contando este, para que quien comparte sepa si va a soltar otros.
-        return json(emailOk ? { status: "active", email_ok: true, devices: decision.binding.devices.length } : { status: "active" });
+        if (!emailOk) return json({ status: "active" });
+        // Para el teléfono que va a compartir: cuántos equipos son suyos (contando este) y si ya hay otra persona dentro.
+        return json({ status: "active", email_ok: true, devices: decision.own, ...(decision.shared ? { shared: true } : {}) });
       }
       return json({ status: "device_mismatch", reason: decision.reason });
     } catch (e) {
@@ -137,10 +143,28 @@ function parseBinding(raw) {
   return [];
 }
 
+const MAX_NAMES = 8;
 function parsePerson(v) {
-  if (v === "") return "";
-  return typeof v === "string" && /^[0-9a-f]{32}$/.test(v) ? v : undefined;
+  if (!Array.isArray(v)) return undefined;
+  return v.filter((n) => typeof n === "string" && /^[0-9a-f]{32}$/.test(n)).slice(0, MAX_NAMES);
 }
+
+// La misma huella que calculan las apps para un correo de Google (`license/LicensePerson.kt`, `crates/license/src/person.rs`).
+async function mailTag(licenseKey, email) {
+  const bytes = new TextEncoder().encode(`aura-person:${licenseKey}|mail:${email}`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+async function isMasterOwner(owners, licenseKey, person) {
+  if (!person || !person.length) return false;
+  const emails = (owners || "").split(",").map(normalizeEmail).filter(Boolean);
+  const tags = await Promise.all(emails.map((e) => mailTag(licenseKey, e)));
+  return same(tags, person);
+}
+
+const known = (d) => Array.isArray(d.p) && d.p.length > 0;
+const same = (a, b) => a.some((n) => b.includes(n));
 
 function parseHold(raw) {
   try {
@@ -159,20 +183,22 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
   const mine = live.find((d) => d.id === deviceId);
   let others = live.filter((d) => d.id !== deviceId);
   let hold = now - heldAt <= SHARE_HOLD_MS ? heldAt : 0;
+  const signedIn = !!person && person.length > 0;
   // Una app antigua, o sin sesión en este momento, no borra lo que ya se sabía de este equipo.
-  const p = person || (mine && mine.p) || person;
+  const p = signedIn || !mine ? person : mine.p;
+  const isOther = (d) => signedIn && known(d) && !same(d.p, p);
 
   if (share) {
     // Quien ya comparte conserva a la otra persona; sus propios equipos (y los de dueño desconocido) se sueltan.
-    others = p ? others.filter((d) => d.p && d.p !== p).slice(-1) : [];
+    others = others.filter(isOther).slice(-1);
     hold = others.length ? 0 : now;
   } else if (limit > 1 || !mine) {
-    const settled = mine && (mine.p === undefined || p === mine.p);
+    const settled = mine && (mine.p === undefined || !signedIn || same(mine.p, p));
     if (!settled) {
       const reason = refusal(others, p, limit, hold);
       if (reason) return { allowed: false, reason };
     }
-    if (p && others.some((d) => d.p && d.p !== p)) hold = 0; // la otra persona ya entró
+    if (others.some(isOther)) hold = 0; // la otra persona ya entró
   }
 
   const me = { id: deviceId, last_seen: now };
@@ -180,19 +206,26 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
   // Los equipos inactivos se sueltan; los activos se conservan (un equipo que entra SIN correo no echa a los demás).
   const binding = { devices: [...others, me].slice(-10), device_id: deviceId, last_seen: now };
   if (hold) binding.share_at = hold;
-  return { allowed: true, binding };
+  const guests = others.filter(isOther).length;
+  return { allowed: true, binding, own: others.length - guests + 1, shared: guests > 0 };
 }
 
 // Por qué no cabe un equipo de la persona `p` junto a `others`, o null si cabe.
 function refusal(others, p, limit, hold) {
   if (others.length >= limit) return "device_limit";
   if (limit === 1) return null;
-  const people = new Set(others.map((d) => d.p).filter(Boolean));
-  if (p) people.add(p);
-  if (people.size > MAX_PEOPLE) return "people_limit";
-  if (people.size === MAX_PEOPLE) return others.length >= MAX_PEOPLE || others.some((d) => d.p === p) ? "shared" : null;
+  // Personas distintas entre los equipos con sesión, contando a la que entra.
+  const people = [];
+  for (const names of [...others.filter(known).map((d) => d.p), ...(p && p.length ? [p] : [])]) {
+    const i = people.findIndex((q) => same(q, names));
+    if (i < 0) people.push(names);
+    else people[i] = [...people[i], ...names];
+  }
+  const mineToo = !!p && others.some((d) => known(d) && same(d.p, p));
+  if (people.length > MAX_PEOPLE) return "people_limit";
+  if (people.length === MAX_PEOPLE) return others.length >= MAX_PEOPLE || mineToo ? "shared" : null;
   // Lugar guardado para la otra persona: cabe ella (o quien aún no inició sesión), no otro equipo de quien comparte.
-  if (hold && others.length && (others.length >= MAX_PEOPLE || p === undefined || others.some((d) => d.p === p))) return "shared";
+  if (hold && others.length && (others.length >= MAX_PEOPLE || p === undefined || mineToo)) return "shared";
   return null;
 }
 

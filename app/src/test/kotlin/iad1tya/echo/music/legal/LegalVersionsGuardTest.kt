@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Owner 2026-12-04: everyone accepts the Terms again on version 5 (the information translation and the privacy policy v8).
+ * Owner 2026-12-04: everyone accepts the Terms again on version 5 (the information translation and the privacy policy v8). 2026-12-26, version 6: the license is counted by person.
  * The constant that re-shows the acceptance screen and the version the document states must be the same number, and a
  * re-acceptance must keep the build of the first one (WelcomeFlow's marker of an install that predates the welcome).
  */
@@ -20,22 +20,22 @@ class LegalVersionsGuardTest {
         Regex("""const val $name = (\d+)""").find(source)?.groupValues?.get(1)?.toInt() ?: error("$name not found")
 
     @Test
-    fun `the terms are version 5, in the constant and in the document`() {
+    fun `the terms are version 6, in the constant and in the document`() {
         val version = constant(text("app/src/main/kotlin/com/music/echo/legal/TermsInfo.kt"), "TERMS_VERSION")
-        assertEquals(5, version)
+        assertEquals(6, version)
         val header = text("app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md").lines().first { it.startsWith("**Versión de los Términos:") }
-        assertEquals("**Versión de los Términos: 5** · **Fecha de entrada en vigor: 4 de diciembre de 2026**", header)
+        assertEquals("**Versión de los Términos: 6** · **Fecha de entrada en vigor: 26 de diciembre de 2026**", header)
     }
 
     @Test
     fun `the policy version constant is the one both policy documents and their in-app copies state`() {
         val version = constant(text("app/src/main/kotlin/com/music/echo/legal/PrivacyPolicyInfo.kt"), "POLICY_VERSION")
-        assertEquals(9, version)
+        assertEquals(10, version)
         for (path in listOf("PRIVACIDAD.md", "app/src/main/assets/legal/PRIVACIDAD.md")) {
-            assertTrue(path, text(path).contains("**Versión:** $version · **Fecha de entrada en vigor:** 17 de diciembre de 2026"))
+            assertTrue(path, text(path).contains("**Versión:** $version · **Fecha de entrada en vigor:** 26 de diciembre de 2026"))
         }
         for (path in listOf("PRIVACY_POLICY.md", "app/src/main/assets/legal/PRIVACY_POLICY.md")) {
-            assertTrue(path, text(path).contains("**Version:** $version · **Effective date:** December 17, 2026"))
+            assertTrue(path, text(path).contains("**Version:** $version · **Effective date:** December 26, 2026"))
         }
     }
 

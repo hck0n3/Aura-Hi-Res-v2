@@ -1,6 +1,6 @@
 # Política de privacidad — Aura Hi-Res v2
 
-**Versión:** 9 · **Fecha de entrada en vigor:** 17 de diciembre de 2026
+**Versión:** 10 · **Fecha de entrada en vigor:** 26 de diciembre de 2026
 
 Esta es la versión principal de la política de privacidad de **Aura Hi-Res v2** (la "aplicación"). La traducción al inglés está en [PRIVACY_POLICY.md](PRIVACY_POLICY.md); si las dos no coinciden, prevalece esta versión en español. Completa la cláusula 11 de los [Términos y Condiciones](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md).
 
@@ -33,7 +33,7 @@ Operamos cuatro servicios en línea sobre la infraestructura de Cloudflare: el s
 
 | Servicio | Qué recibe | Cuándo | Cuánto tiempo se conserva |
 |---|---|---|---|
-| **Licencias** | Tu clave de licencia y un identificador técnico del dispositivo (ANDROID_ID, o uno aleatorio si no está disponible). Si lo escribes, el correo de la compra, que se **compara** con el de Gumroad y **no se guarda** en el servidor. | Siempre: al iniciar la demo, al activar la licencia y al abrir la aplicación. | El vínculo entre tu clave y tus dispositivos (con la fecha de último uso), mientras exista tu licencia. El registro de demo de cada dispositivo se conserva para que la demo no se reinicie al borrar los datos. |
+| **Licencias** | Tu clave de licencia y un identificador técnico del dispositivo (ANDROID_ID, o uno aleatorio si no está disponible). Si lo escribes, el correo de la compra, que se **compara** con el de Gumroad y **no se guarda** en el servidor. Unas huellas cifradas (SHA-256) de tu cuenta de Google, nunca la cuenta ni su correo, para contar cuántas personas usan la licencia. | Siempre: al iniciar la demo, al activar la licencia y al abrir la aplicación. | El vínculo entre tu clave y tus dispositivos (con la fecha de último uso y esas huellas), mientras exista tu licencia. El registro de demo de cada dispositivo se conserva para que la demo no se reinicie al borrar los datos. |
 | **IA** (el mismo servidor) | Lo que envía cada función de IA (apartado 4) y tu dirección IP. | Solo cuando usas una función de IA, o cuando la traducción de letras llega a su último recurso. | El contenido no se guarda. La IP se guarda un máximo de **48 horas**, solo para limitar el número de peticiones diarias. |
 | **Servicios Aura** (**activados por defecto**; se apagan en Ajustes ▸ Servicios Aura) | La petición de configuración firmada (interruptores de funciones y avisos), sin datos tuyos. Nombres de artistas, para obtener sus estilos. Artista y álbum, para buscar portadas animadas. En "Pedir música", una huella cifrada (SHA-256) de la petición y la lista que propuso la IA, **nunca el texto que escribiste**. | Mientras usas la aplicación. | Estilos de artista: 30 días. Portadas animadas: 7 días. Respuestas de "Pedir música": 3 días. Son cachés compartidas que no te identifican. |
 | Servicios Aura: **copia en la nube** | Tu copia de seguridad (biblioteca e historial), **cifrada en tu dispositivo** con una clave derivada de un secreto que solo tú tienes. No podemos leerla. | Solo cuando la creas. | Las **3 últimas** copias; las anteriores se borran. |

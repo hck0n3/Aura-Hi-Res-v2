@@ -48,6 +48,11 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
     // The opening check leaves a restored key screen open (it is only ever true here after the app was killed and recreated).
     LaunchedEffect(Unit) { refresh(closeEntry = false) }
 
+    // Whoever signs in may be the other person of a shared license: the server is told at once, not at the next opening.
+    LaunchedEffect(Unit) {
+        LicenseManager.accountChanges(context).collect { refresh(closeEntry = false) }
+    }
+
     if (showEntry) {
         SubscriptionEntryScreen(
             onActivated = { refresh() },
@@ -83,6 +88,8 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
         )
         AppState.SUBSCRIPTION_EXPIRED -> RenewScreen(onActivated = { refresh() })
         AppState.NEEDS_CONNECTION -> NeedsConnectionScreen(onRetry = { refresh() })
-        AppState.DEVICE_BLOCKED -> DeviceBlockedScreen(onRetry = { refresh() }, onEnterEmail = { showEntry = true })
+        AppState.DEVICE_BLOCKED ->
+            if (LicenseManager.blockedByShare(context)) DeviceSharedScreen(onRetry = { refresh() })
+            else DeviceBlockedScreen(onRetry = { refresh() }, onEnterEmail = { showEntry = true })
     }
 }

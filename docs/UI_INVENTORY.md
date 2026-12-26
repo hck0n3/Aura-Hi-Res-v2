@@ -462,7 +462,7 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:291-294` | acción primaria | rara | **solo en `FIRST_RUN`** |
 | «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:382-383` | informativo | rara | siempre |
 | **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:385-392` | acción primaria | rara | siempre |
-| **«Correo de la compra (opcional)»** *(campo, teclado de correo)* + «Con el mismo correo puedes usar la licencia en hasta 3 equipos.» (fila 530) | Alta de suscripción | `license/LicenseScreens.kt:409-416` | acción secundaria | rara | siempre |
+| **«Correo de la compra (opcional)»** *(campo, teclado de correo)* + «Con ese correo puedes usar 3 equipos tuyos, o compartirla con una persona más: 1 equipo cada quien.» (filas 530 y 2296) | Alta de suscripción | `license/LicenseScreens.kt:409-416` | acción secundaria | rara | siempre |
 | **«Activar»** / «Verificando…» | Alta de suscripción | `license/LicenseScreens.kt:435-440` | acción primaria | rara | habilitado solo con la clave escrita |
 | Lista de planes: «Mensual: US$3.74 al mes + impuestos» / «Trimestral: US$10 cada 3 meses + impuestos (US$3.33 al mes)» / «Semestral: US$15 cada 6 meses + impuestos (US$2.50 al mes)» | Alta de suscripción | `license/LicenseScreens.kt:443` | informativo | rara | siempre |
 | «Anual: US$24 al año + impuestos (US$2 al mes, casi a mitad de precio)» *(destacado en turquesa)* | Alta de suscripción | `license/LicenseScreens.kt:453` | informativo | rara | siempre |
@@ -8039,3 +8039,10 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | Modo TV ▸ Tu biblioteca | Los mismos accesos en tarjetas de color, cinco por fila; debajo, «Tu música» con seis por fila, y detrás la foto de un artista tuyo. Descargado, Mi Top y Álbumes favoritos van junto a «Canciones que me gustan». Mismos chips y «Gestionar» | `TvLibraryScreen.kt` |
 | Modo TV ▸ un género o estado de ánimo | La página toma su color, con sus portadas en abanico y un estante por pantalla | `TvBrowseScreens.kt` |
 | Modo TV ▸ barra de arriba y menús | De cristal; la pestaña abierta, en blanco. Mismas opciones | `TvShell.kt`, `TvMenuHost.kt` |
+
+## Anexo 2026-12-26 (fila 2296): compartir la licencia con otra persona (diseño aprobado por el dueño)
+
+| Dónde | Qué hay ahora | Código |
+|---|---|---|
+| Agregar nuevo dispositivo ▸ «Es de otra persona» | Si quien comparte usa más equipos, pregunta antes: «Estás usando N equipos», «Compartir y usar solo este» y «No compartir». Si ya comparte con alguien, o activó sin el correo de la compra, el botón queda apagado y dice por qué. Con Aura Master solo sale en la cuenta del dueño | `TvLinkScreens.kt` |
+| Pantalla nueva «Esta licencia está compartida» | En el equipo que no cabe: «Suscribirme desde US$3.74» y «Reintentar» | `license/LicenseScreens.kt` (`DeviceSharedScreen`) |

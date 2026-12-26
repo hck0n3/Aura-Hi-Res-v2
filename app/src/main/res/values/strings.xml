@@ -1015,14 +1015,25 @@
     <string name="tvlink_checking">Checking the code…</string>
     <string name="tvlink_confirm">“%1$s” wants to be set up from this phone. Whose device is it?</string>
     <string name="tvlink_send">It\'s mine</string>
-    <string name="tvlink_send_mine_desc">It gets your Google account, your Aura license and your library.</string>
+    <string name="tvlink_send_mine_desc">It gets your Google account, your license and your library. You can use Aura on 3 devices of your own.</string>
     <string name="tvlink_send_other">It belongs to someone else</string>
     <string name="account_library_title">Is this library yours?</string>
     <string name="account_library_in_use">This device already has a library, and Aura cannot tell which Google account it belongs to. If it is not yours, you start with an empty one and this one is kept for its owner.</string>
     <string name="account_library_waiting">Another library is kept on this device, and Aura cannot tell which Google account it belongs to. If it is not yours, it stays kept for its owner.</string>
     <string name="account_library_mine">It\'s mine</string>
     <string name="account_library_other">It\'s not mine</string>
-    <string name="tvlink_send_other_desc">It gets your Aura license only. They sign in with their own Google account and see nothing of yours.</string>
+    <string name="tvlink_send_other_desc">It gets your license only. They sign in with their own account and see nothing of yours. Once shared, each of you uses 1 device.</string>
+    <string name="tvlink_share_in_use">You are using %1$d devices</string>
+    <string name="tvlink_share_title">Share your license with someone else?</string>
+    <plurals name="tvlink_share_warning">
+        <item quantity="one">You will only be able to use Aura on this device. Your other device will stop playing, but nothing on it is deleted.</item>
+        <item quantity="other">You will only be able to use Aura on this device. Your other %1$d devices will stop playing, but nothing on them is deleted.</item>
+    </plurals>
+    <string name="tvlink_share_back">If the other person stops using Aura for 2 days, you get your 3 devices back.</string>
+    <string name="tvlink_share_confirm">Share and use only this one</string>
+    <string name="tvlink_share_cancel">Don\'t share</string>
+    <string name="tvlink_share_already">You already share your license with one person, which is the most it allows. Their place is free after 2 days without using Aura.</string>
+    <string name="tvlink_share_needs_email">This license was activated without the purchase email, so it works on one device only and cannot be shared.</string>
     <string name="tvlink_license_on">Aura license activated on this device</string>
     <string name="tvlink_license_failed">The license could not be activated on this device; you can enter it by hand</string>
     <string name="tvlink_setup_title">Set up Aura with your phone</string>
