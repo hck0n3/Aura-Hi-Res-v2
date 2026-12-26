@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.music.innertube.YouTube
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.tv.TvArtistPageCache
 import iad1tya.echo.music.ui.tv.tvFetchesArtistPhoto
 import iad1tya.echo.music.utils.AppForeground
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -45,27 +47,27 @@ internal sealed interface VideoSongCover {
 private const val VIDEO_COVER_PAGE_WAIT_MS = 3_000L
 
 /**
- * The album's cover (the library's album row, else its YouTube Music album page), else the artist's photo (the library's artist
- * row, else the artist page shared with the TV and the artist bubbles); each candidate only if [isSizableCover]. Both ids null =
- * [VideoSongCover.None] at once, with no work. [pages] false (Lean mode): the library only. Pages are asked once per album / artist
- * per run, only with the app on screen; a failed one is asked again after [CanvasAlbumMemo.TIMED_OUT_TTL_MS]. Nothing is logged.
+ * The album's cover (the library's album row, else its YouTube Music album page), else the song's cover in Apple's store
+ * ([AppleSongCover]), else the artist's photo (the library's artist row, else the artist page shared with the TV and the artist
+ * bubbles); each candidate only if [isSizableCover] or Apple's own. All three null = [VideoSongCover.None] at once, with no work.
+ * [pages] false (Lean mode): the library only. Pages are asked once per album / song / artist per run, only with the app on screen; a failed one is asked again after [CanvasAlbumMemo.TIMED_OUT_TTL_MS]. Nothing is logged.
  * A cover seen before starts from its last answer (never [VideoSongCover.Pending] again); see [VideoSongCoverCache.settled].
  */
 @Composable
-internal fun rememberVideoSongCover(albumId: String?, artistId: String?, pages: Boolean): VideoSongCover {
+internal fun rememberVideoSongCover(albumId: String?, artistId: String?, song: MediaMetadata?, pages: Boolean): VideoSongCover {
     val database = LocalDatabase.current
     val album = albumId?.takeIf { it.isNotBlank() }
     val artist = artistId?.takeIf { it.isNotBlank() }
-    var answer by remember(album, artist, pages) {
+    var answer by remember(album, artist, song?.id, pages) {
         mutableStateOf(
-            if (album == null && artist == null) VideoSongCover.None
-            else VideoSongCoverCache.answered(album, artist, pages) ?: VideoSongCover.Pending,
+            if (album == null && artist == null && song == null) VideoSongCover.None
+            else VideoSongCoverCache.answered(album, artist, song?.id, pages) ?: VideoSongCover.Pending,
         )
     }
-    LaunchedEffect(album, artist, pages) {
-        if (album == null && artist == null) return@LaunchedEffect
-        if (VideoSongCoverCache.settled(album, artist, pages)) return@LaunchedEffect
-        answer = VideoSongCoverCache.resolve(database, album, artist, pages) {
+    LaunchedEffect(album, artist, song?.id, pages) {
+        if (album == null && artist == null && song == null) return@LaunchedEffect
+        if (VideoSongCoverCache.settled(album, artist, song?.id, pages)) return@LaunchedEffect
+        answer = VideoSongCoverCache.resolve(database, album, artist, song, pages) {
             // A cover already showing its last answer keeps it while the pages are asked again.
             if (answer == VideoSongCover.Pending) answer = VideoSongCover.Searching
             AppForeground.visible.first { it }
@@ -82,6 +84,7 @@ internal object VideoSongCoverCache {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val albumRequests = ConcurrentHashMap<String, Deferred<PageAnswer>>()
+    private val appleRequests = ConcurrentHashMap<String, Deferred<PageAnswer>>()
     private val failedAt = ConcurrentHashMap<String, Long>()
 
     /** [answer] ([VideoSongCover.Found] or [VideoSongCover.None]); [real] = a real answer, else one «for now» stamped [at]. */
@@ -90,11 +93,12 @@ internal object VideoSongCoverCache {
     private val answers = ConcurrentHashMap<String, Memo>()
 
     /** Lean mode's library-only answers are kept apart, so leaving Lean mode asks the pages. */
-    private fun key(albumId: String?, artistId: String?, pages: Boolean) =
-        "${albumId.orEmpty()}|${artistId.orEmpty()}|${if (pages) "" else "lean"}"
+    private fun key(albumId: String?, artistId: String?, songId: String?, pages: Boolean) =
+        "${albumId.orEmpty()}|${artistId.orEmpty()}|${songId.orEmpty()}|${if (pages) "" else "lean"}"
 
     /** This run's last answer for the cover (real or «for now»), or null when never resolved. */
-    fun answered(albumId: String?, artistId: String?, pages: Boolean): VideoSongCover? = answers[key(albumId, artistId, pages)]?.answer
+    fun answered(albumId: String?, artistId: String?, songId: String?, pages: Boolean): VideoSongCover? =
+        answers[key(albumId, artistId, songId, pages)]?.answer
 
     /**
      * Nothing to ask again: a real answer, or one «for now» (a page failed, was not in time, or is waiting out its retry) younger
@@ -102,8 +106,8 @@ internal object VideoSongCoverCache {
      * Lean mode's «none» is never settled: the cover shows it at once and reads the library again (local, no network), so a photo
      * saved meanwhile (the artist page opened) appears.
      */
-    fun settled(albumId: String?, artistId: String?, pages: Boolean): Boolean {
-        val key = key(albumId, artistId, pages)
+    fun settled(albumId: String?, artistId: String?, songId: String?, pages: Boolean): Boolean {
+        val key = key(albumId, artistId, songId, pages)
         val memo = answers[key] ?: return false
         // A page that was not in time and answered afterwards: the next appearance asks again (it is then cached, no new request).
         if (lateAnswers.remove(key)) return false
@@ -116,6 +120,7 @@ internal object VideoSongCoverCache {
         database: MusicDatabase,
         albumId: String?,
         artistId: String?,
+        song: MediaMetadata?,
         pages: Boolean,
         beforeNetwork: suspend () -> Unit,
     ): VideoSongCover {
@@ -140,11 +145,11 @@ internal object VideoSongCoverCache {
                 complete = false
                 if (answer === FAILED) failedAt[page] = SystemClock.elapsedRealtime()
                 // Not in time: the request goes on in its own scope; if it then answers, the «for now» answer gives way.
-                else scope.launch { if (fetch() !== FAILED) lateAnswers.add(key(albumId, artistId, pages)) }
+                else scope.launch { if (fetch() !== FAILED) lateAnswers.add(key(albumId, artistId, song?.id, pages)) }
                 return null
             }
             failedAt.remove(page)
-            return answer.url?.takeIf(::isSizableCover)
+            return answer.url?.takeIf { isSizableCover(it) || AppleSongCover.isAppleCover(it) }
         }
 
         val url = run {
@@ -152,6 +157,11 @@ internal object VideoSongCoverCache {
                 withContext(Dispatchers.IO) { database.album(albumId).first()?.album?.thumbnailUrl }
                     ?.takeIf(::isSizableCover)?.let { return@run it }
                 ask("album:$albumId", albumId.startsWith("MPREb")) { albumPage(albumId) }?.let { return@run it }
+            }
+            if (song != null) {
+                ask("apple:${song.id}", song.title.isNotBlank()) { appleCover(database, song) }?.let { return@run it }
+                // The artist's page keeps its whole wait.
+                deadline = 0L
             }
             if (artistId != null) {
                 withContext(Dispatchers.IO) { database.artist(artistId).first()?.artist?.thumbnailUrl }
@@ -163,7 +173,7 @@ internal object VideoSongCoverCache {
         val answer = url?.let { VideoSongCover.Found(it) } ?: VideoSongCover.None
         // Lean mode (no pages): only a library HIT is final.
         val real = if (pages) complete else answer is VideoSongCover.Found
-        answers[key(albumId, artistId, pages)] = Memo(answer, real = real, at = SystemClock.elapsedRealtime())
+        answers[key(albumId, artistId, song?.id, pages)] = Memo(answer, real = real, at = SystemClock.elapsedRealtime())
         return answer
     }
 
@@ -176,6 +186,24 @@ internal object VideoSongCoverCache {
             }
         }
         return request.await().also { if (it === FAILED) albumRequests.remove(albumId, request) }
+    }
+
+    /** ONE search per song per run, like [albumPage]. A song played from Inicio brings no length: the library's, once it sounds. */
+    private suspend fun appleCover(database: MusicDatabase, song: MediaMetadata): PageAnswer {
+        val request = appleRequests.computeIfAbsent(song.id) {
+            scope.async {
+                runCatching {
+                    val names = AppleSongCover.names(song.title, song.artists.firstOrNull()?.name)
+                    val found = AppleSongCover.find(names, song.album?.title, canvasStorefront()) {
+                        song.duration.takeIf { it > 0 } ?: withTimeoutOrNull(VIDEO_COVER_PAGE_WAIT_MS) {
+                            database.song(song.id).mapNotNull { row -> row?.song?.duration?.takeIf { it > 0 } }.first()
+                        }
+                    }
+                    if (found.complete) PageAnswer(found.cover?.url) else FAILED
+                }.getOrDefault(FAILED)
+            }
+        }
+        return request.await().also { if (it === FAILED) appleRequests.remove(song.id, request) }
     }
 
     /** The artist page the TV and the artist bubbles share ([TvArtistPageCache], which spaces a failed one's retry the same way). */

@@ -1057,13 +1057,14 @@ private fun ThumbnailItem(
                 val isVideoCover = item.metadata?.isVideoSong == true ||
                     (item.mediaId == currentMediaId && currentIsVideoSong)
 
-                // Row 1036 (owner 2026-12-09): a video whose only art is a frame of the video shows its album's cover, else its
-                // artist's photo ([rememberVideoSongCover]); none = the frame, as before. Never with Data Saver (rows 989/993); in Lean
-                // mode (registry 395) the library only, no page requests.
+                // Row 1036 (owner 2026-12-09): a video whose only art is a frame of the video shows its album's cover, else (row 2282)
+                // its cover in Apple's store, else its artist's photo ([rememberVideoSongCover]); none = the frame, as before. Never
+                // with Data Saver (rows 989/993); in Lean mode (registry 395) the library only, no page requests.
                 val frameOnly = isVideoCover && isVideoFrameCover(songArtworkUri) && !dataSaverForCover
                 val videoSongCover = rememberVideoSongCover(
                     albumId = item.metadata?.album?.id?.takeIf { frameOnly },
                     artistId = item.metadata?.artists?.firstOrNull()?.id?.takeIf { frameOnly },
+                    song = item.metadata?.takeIf { frameOnly },
                     pages = !iad1tya.echo.music.utils.LeanMode.isOn(),
                 )
                 val artworkUriToUse = (videoSongCover as? VideoSongCover.Found)?.url ?: songArtworkUri
