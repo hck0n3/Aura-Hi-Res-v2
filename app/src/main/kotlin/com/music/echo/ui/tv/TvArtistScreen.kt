@@ -253,7 +253,7 @@ internal fun TvArtistScreen(
                     .fillMaxHeight()
                     .padding(start = TvSpacing.Edge, end = 24.dp, bottom = TvSpacing.Edge),
             ) {
-                Text(name, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TvFitText(name, TvType.Title, lines = 2)
                 // Row 997: «489 M oyentes mensuales» (behind «Oyentes mensuales»); else the subscribers, named as such.
                 val meta = iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage)?.takeIf { showMonthlyListeners }
                     ?.let { stringResource(R.string.artist_monthly_listeners, it) }
@@ -426,12 +426,9 @@ internal fun TvArtistScreen(
                         val coverShelf = auraArtistShelfKind(section)
                         item(key = "section_" + sectionKeys[shelf.index]) {
                             Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
-                                Text(
+                                TvFitText(
                                     text = section.title,
                                     style = TvType.Shelf,
-                                    color = TvColors.OnGround,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
                                 )
                                 LazyRow(

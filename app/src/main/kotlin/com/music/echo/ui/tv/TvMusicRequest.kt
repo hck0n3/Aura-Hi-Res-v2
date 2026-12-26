@@ -1233,12 +1233,10 @@ private fun TvRequestSongRow(
                 overflow = TextOverflow.Ellipsis,
                 autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 16.sp),
             )
-            Text(
+            TvFitText(
                 text = iad1tya.echo.music.ui.newui.musicRequestArtistLine(song, reason),
                 style = TvType.TrackSubtitle,
                 color = TvColors.OnGroundMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         if (active) {

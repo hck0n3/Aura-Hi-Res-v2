@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta10 — La búsqueda vuelve a responder siempre
+# Aura Hi-Res v2.0.80-beta11 — Nombres completos en la TV
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 10 — lo nuevo
+## Beta 11 — lo nuevo
+
+- 1. **TV:** los nombres largos se ven completos en todas las páginas.
+
+## Beta 10
 
 - 1. **Búsqueda:** siempre te da resultados, aunque tu sesión de YouTube haya caducado, en el teléfono, la TV y Pedir música.
 - 2. **Videos sin paradas:** ya no se detienen a la mitad cuando YouTube cambia el enlace.
