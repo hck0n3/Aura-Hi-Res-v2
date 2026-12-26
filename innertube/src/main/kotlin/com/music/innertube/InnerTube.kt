@@ -33,6 +33,7 @@ import kotlinx.serialization.json.Json
 import java.net.Proxy
 import java.io.IOException
 import kotlinx.coroutines.delay
+import timber.log.Timber
 import java.util.*
 import kotlin.io.encoding.Base64
 
@@ -48,6 +49,20 @@ import kotlin.io.encoding.Base64
  */
 fun retryableInnerTubeError(error: Throwable): Boolean =
     error is IOException || error is ServerResponseException
+
+/**
+ * Row 2300: [request] with the account, and without it when YouTube refuses the account's session (an expired cookie answers 401 to
+ * everything that names the account). Without an account to sign with, it is asked once, as a guest. Offline is not a refusal.
+ */
+suspend fun <T> accountOrGuest(withAccount: Boolean, request: suspend (login: Boolean) -> T): T {
+    if (!withAccount) return request(false)
+    return try {
+        request(true)
+    } catch (refused: ResponseException) {
+        Timber.w("ACCOUNT_REFUSED status=%d, asking as a guest", refused.response.status.value)
+        request(false)
+    }
+}
 
 /**
  * Provide access to InnerTube endpoints.
@@ -255,20 +270,18 @@ class InnerTube {
         // Row 997: an ANONYMOUS search the user did not type (no cookie, SAPISIDHASH or onBehalfOfUser; visitorData kept, as
         // [browse]'s noLogin), so it never reaches their search history or recommendations. The user's own searches keep login.
         noLogin: Boolean = false,
-    ) = withRetry {
+    ) = accountOrGuest(withAccount = !noLogin && cookie != null) { login -> withRetry {
         httpClient.post("search") {
             // Always attempt login on search so a logged-in user gets the same personalized
-            // ranking as the official YouTube Music app. ytClient only appends the cookie +
-            // SAPISIDHASH Authorization header when a cookie is actually present, and toContext
-            // only sets onBehalfOfUser when dataSyncId is non-null — so this degrades cleanly to
-            // an unauthenticated guest request when the user is not logged in.
-            ytClient(client, setLogin = !noLogin)
+            // ranking as the official YouTube Music app. onBehalfOfUser goes only with the cookie:
+            // alone, YouTube answers 401 (row 2300).
+            ytClient(client, setLogin = login)
             setBody(
                 SearchBody(
                     context = client.toContext(
                         locale,
                         visitorData,
-                        if (noLogin) null else dataSyncId
+                        if (login) dataSyncId else null
                     ),
                     query = query,
                     params = params
@@ -277,7 +290,7 @@ class InnerTube {
             parameter("continuation", continuation)
             parameter("ctoken", continuation)
         }
-    }
+    } }
 
     suspend fun player(
         client: YouTubeClient,
