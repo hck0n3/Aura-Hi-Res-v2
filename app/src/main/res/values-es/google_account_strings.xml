@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="google_account_title">Entra con tu cuenta de Google</string>
+    <string name="google_account_body">Así Aura trae tus listas, tus artistas y tus me gusta, y te recomienda música a tu gusto.</string>
+    <string name="google_account_sign_in">Iniciar sesión con Google</string>
+    <string name="google_account_from_phone">Usar una cuenta de este teléfono</string>
+    <string name="google_account_playback_blocked">Aura necesita tu cuenta de Google para reproducir. Abre Aura e inicia sesión.</string>
+    <string name="google_account_phone_without">Tu teléfono no tiene una cuenta de Google iniciada en Aura. Inicia sesión allí y escanea el código nuevo.</string>
+</resources>

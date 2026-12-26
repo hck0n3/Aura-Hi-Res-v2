@@ -99,7 +99,8 @@ el paquete Kotlin es `iad1tya.echo.music` pero la carpeta en disco es `com/music
 ```
 TermsGate            (legal/TermsScreens.kt:99)     ← bloquea TODA la app si no se han aceptado los términos
   └─ LicenseGate     (license/LicenseGate.kt:19)    ← bloquea TODA la app según el estado de la licencia
-       └─ echomusicApp                              (MainActivity.kt:588)
+       └─ GoogleAccountGate (ui/screens/GoogleAccountGate.kt) ← bloquea TODA la app sin una cuenta de Google (dueño 2026-12-26)
+            └─ echomusicApp                              (MainActivity.kt:588)
             └─ Scaffold
                  ├─ topBar    = TopAppBar                     (MainActivity.kt:1224-1347)
                  ├─ bottomBar = BottomSheetPlayer + FloatingNavigationToolbar   (móvil, :1375-1436)
@@ -473,6 +474,18 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | «Suscripción vencida» + «Tu suscripción no está activa. Renuévala para seguir usando Aura…» (`:489`) + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:488`, `:495`, `:497-510` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
 | «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:517-520` | acción primaria | rara | solo `NEEDS_CONNECTION` |
 | «Suscripción en otro equipo» + explicación (un equipo sin correo, hasta 3 con el correo de la compra) + **«Escribir el correo de la compra»** + **«Reintentar»** + **«Suscribirme (mensual, trimestral, semestral o anual: US$24 al año, renovación automática)»** | Equipo bloqueado | `license/LicenseScreens.kt:528-531`, `:533`, `:535`, `:537-542` | acción primaria | rara | solo `DEVICE_BLOCKED` |
+
+### 1.11 bis Cuenta de Google obligatoria (`GoogleAccountGate`, dueño 2026-12-26)
+
+Detrás de la licencia y en lugar de toda la app mientras no haya una sesión de Google guardada. No pregunta nada a la red:
+quien ya entró sigue entrando sin conexión. El modo invitado pasa con la cuenta del dueño. Diseño «1. Cine», igual que Aura PC.
+
+| Nombre (ES) | Dónde | Tipo |
+|---|---|---|
+| «Entra con tu cuenta de Google» | título (teléfono y tablet; en TV y coche, sobre el QR) | informativo |
+| «Iniciar sesión con Google» | abre `YouTubeLoginActivity` | acción |
+| «Usar una cuenta de este teléfono» | lo mismo, con la lista de cuentas del teléfono ya abierta | acción |
+| «Iniciar sesión en este dispositivo» | TV y coche, bajo el QR: abre `YouTubeLoginActivity` | acción |
 
 ## 1.12 Bienvenida nueva (fila 871): Términos → Permisos → Licencia/demo → «Conecta tu música» → Listo
 
@@ -5773,7 +5786,7 @@ Código nuevo: `ui/tv/` (`TvShell.kt`, `TvDesign.kt`, `TvComponents.kt`, `TvTile
 | Minirreproductor (abajo, a la derecha del riel) | No hay minirreproductor en la TV: chip de «lo que suena» de la barra |
 | Reproductor ancho / dividido (panel derecho, 2026-12-01) | Reproductor a pantalla completa bajo la barra: portada, título, artista, «Guardado/Guardar» (me gusta), barra de progreso con tiempo y «-restante» (← / → adelanta o atrasa 10 s; se actualiza cada medio segundo, cada segundo con «Modo alto rendimiento», como el reproductor Aura), anterior, siguiente, aleatorio (con la pregunta de la memoria), repetir; píldoras «Letra», «Cola», «Vídeo»/«Música» (en los mismos términos que el chip), «Información» y «Más opciones» |
 | Reproductor ▸ «Pantalla · Portada / Letra / Vídeo» | Píldoras «Letra» y «Vídeo» del reproductor de la TV |
-| Reproductor de la TV ▸ vídeo sonando *(NUEVO 2026-12-08)* | A los 5 s sin pulsar el mando, con el vídeo sonando y nada encima (letra, cola, «Información», menús), se desvanecen los controles, el degradado de abajo y la barra de arriba entera; desde 2026-12-24 (fila 2261) aparece abajo a la izquierda una tarjeta con la portada, el título, el artista y las barras animadas, solo con vídeo (antes quedaba el chip de arriba). Cualquier tecla lo devuelve todo y esa primera pulsación no hace nada más (Atrás tampoco cierra el reproductor). Nada se quita: solo se dibuja transparente (`ui/tv/TvVideoChrome.kt`) |
+| Reproductor de la TV ▸ vídeo sonando *(NUEVO 2026-12-08)* | A los 5 s sin pulsar el mando, con el vídeo sonando y nada encima (letra, cola, «Información», menús), se desvanecen los controles, el degradado de abajo y la barra de arriba entera; desde 2026-12-24 (fila 2261) aparece abajo a la izquierda la portada con el título y el artista, solo con vídeo (antes quedaba el chip de arriba); desde 2026-12-26, en pequeño, pegado a la esquina, sin caja ni barras animadas y con el título siempre entero (elegido por el dueño). Cualquier tecla lo devuelve todo y esa primera pulsación no hace nada más (Atrás tampoco cierra el reproductor). Nada se quita: solo se dibuja transparente (`ui/tv/TvVideoChrome.kt`) |
 | Reproductor ▸ menú ⋮ (temporizador, ecualizador, velocidad, añadir a lista, descargar, compartir, Ir a artista/álbum, Modo ambiente, salida de audio, Escuchar juntos…) | Reproductor de la TV ▸ «Más opciones» (el MISMO `PlayerMenuHost`) |
 | Reproductor ▸ cola (barra de la cola, reordenar, quitar, radio, letra) | Reproductor de la TV ▸ «Cola» (la MISMA hoja `QueueHost`) |
 | Reproductor ▸ Cast / otro de mis aparatos sonando | El reproductor de la TV controla el aparato remoto como el Aura (reproducir/pausar/buscar posición) |

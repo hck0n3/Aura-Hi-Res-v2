@@ -358,7 +358,7 @@ fun AuraQueue(
     // go black together.
     val ground = rememberAuraGround(
         mediaId = mediaMetadata?.id,
-        thumbnailUrl = mediaMetadata?.thumbnailUrl,
+        thumbnailUrl = iad1tya.echo.music.ui.player.PlayingSongCover.of(mediaMetadata),
         styleOverride = playerBackground,
     )
 

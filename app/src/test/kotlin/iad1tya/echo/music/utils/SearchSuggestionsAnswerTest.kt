@@ -1,8 +1,9 @@
-package com.music.innertube.pages
+package iad1tya.echo.music.utils
 
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.response.GetSearchSuggestionsResponse
+import com.music.innertube.pages.SearchSuggestionPage
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals

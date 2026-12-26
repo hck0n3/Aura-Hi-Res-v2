@@ -619,7 +619,7 @@ private fun TvMusicRequestContent(
                                 onClick = {
                                     ActionLog.tap(ActionId.REQ_SONG)
                                     // From this song, with the request's own queue and context.
-                                    playerConnection?.playQueue(
+                                    playerConnection?.playRequestedList(
                                         ListQueue(
                                             title = last.title,
                                             items = last.songs.map { it.toMediaItem() },
@@ -696,7 +696,7 @@ private fun TvMusicRequestContent(
                                     onClick = {
                                         ActionLog.tap(ActionId.REQ_ALT_SONG)
                                         val altContext = contextForAlternate() ?: return@TvRequestSongRow
-                                        playerConnection?.playQueue(
+                                        playerConnection?.playRequestedList(
                                             ListQueue(
                                                 title = last.title,
                                                 items = alternate.songs.map { it.toMediaItem() },
@@ -725,7 +725,7 @@ private fun TvMusicRequestContent(
                                             onClick = {
                                                 ActionLog.tap(ActionId.REQ_ALT_PLAY)
                                                 val altContext = contextForAlternate() ?: return@TvPillButton
-                                                playerConnection?.playQueue(
+                                                playerConnection?.playRequestedList(
                                                     ListQueue(
                                                         title = last.title,
                                                         items = alternate.songs.map { it.toMediaItem() },

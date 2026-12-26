@@ -13,6 +13,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.extensions.toEnum
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -48,6 +49,21 @@ val Context.dataStore: DataStore<Preferences>
 internal suspend fun Context.seedGuestSettings() {
     val owner = applicationContext.rawSettingsDataStore.data.first()
     applicationContext.rawGuestSettingsDataStore.updateData { GuestProfile.guestCopyOf(owner) }
+}
+
+/** Guest mode only: whether the owner's profile has a Google account. It is stored encrypted, so only that it is there is read. */
+internal suspend fun Context.ownerHasGoogleAccount(): Boolean =
+    !applicationContext.rawSettingsDataStore.data.first()[InnerTubeCookieKey].isNullOrEmpty()
+
+/**
+ * [googleAccountMissing] with the two cases the decrypted [cookie] cannot tell: a session that is stored but that the Keystore
+ * could not open this time (it reads as empty) is still an account, and a guest needs the owner's.
+ */
+internal suspend fun Context.confirmGoogleAccountMissing(cookie: String?): Boolean = when {
+    GuestProfile.active -> !ownerHasGoogleAccount()
+    isLoggedCookie(cookie) -> false
+    else -> applicationContext.rawSettingsDataStore.data.first()[InnerTubeCookieKey]
+        .let { it.isNullOrEmpty() || SecretCrypto.decryptOrNull(it) != null }
 }
 
 // HALLAZGO-060 (diferido de la fila 178) + auditoría de latencia de entrada: snapshot de proceso

@@ -143,6 +143,7 @@ class YouTubeLoginActivity : ComponentActivity() {
             webView.loadUrl(youTubeServiceLoginUrl())
         }
         startJarWatcher()
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_PICK_ACCOUNT, false)) launchAccountPicker()
     }
 
     // Two rows so the labels never overlap: back + title, then the two secondary actions.
@@ -199,11 +200,12 @@ class YouTubeLoginActivity : ComponentActivity() {
         tryCompleteWithCookie(CookieManager.getInstance().getCookie(url))
     }
 
-    private fun tryCompleteWithCookie(cookie: String?) {
+    /** A [typed] cookie proves nothing until YouTube accepts it, and a stored one opens the app (GoogleAccountGate). */
+    private fun tryCompleteWithCookie(cookie: String?, typed: Boolean = false) {
         if (!shouldCompleteLogin(cookie, completed)) return
         completed = true
         val sessionCookie = cookie!!
-        applicationScope.launch { dataStore.edit { it[InnerTubeCookieKey] = sessionCookie } }
+        if (!typed) applicationScope.launch { dataStore.edit { it[InnerTubeCookieKey] = sessionCookie } }
         completeLogin(applicationContext, syncUtils, sessionCookie, { visitorData }, { dataSyncId }) { ok ->
             if (isFinishing || isDestroyed) return@completeLogin
             if (ok) {
@@ -259,7 +261,7 @@ class YouTubeLoginActivity : ComponentActivity() {
             .setTitle(R.string.login_manual_cookie_title)
             .setMessage(R.string.login_manual_cookie_body)
             .setView(input)
-            .setPositiveButton(R.string.login_manual_cookie_apply) { _, _ -> tryCompleteWithCookie(input.text.toString().trim()) }
+            .setPositiveButton(R.string.login_manual_cookie_apply) { _, _ -> tryCompleteWithCookie(input.text.toString().trim(), typed = true) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -301,4 +303,9 @@ class YouTubeLoginActivity : ComponentActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        /** Open the phone's own account list right away, over the page. */
+        const val EXTRA_PICK_ACCOUNT = "pick_account"
+    }
 }
