@@ -216,7 +216,7 @@ class YouTubeLoginActivity : ComponentActivity() {
         if (!typed) applicationScope.launch {
             if (iad1tya.echo.music.utils.AccountProfiles.isUnclaimed(applicationContext)) dataStore.edit { it[InnerTubeCookieKey] = sessionCookie }
         }
-        completeLogin(applicationContext, syncUtils, sessionCookie, { visitorData }, { dataSyncId }) { ok ->
+        completeLogin(applicationContext, syncUtils, sessionCookie, { visitorData }, { dataSyncId }, onDeclined = { finish() }) { ok ->
             if (isFinishing || isDestroyed) return@completeLogin
             if (ok) {
                 finish()

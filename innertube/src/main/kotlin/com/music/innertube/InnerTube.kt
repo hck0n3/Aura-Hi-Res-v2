@@ -184,7 +184,13 @@ class InnerTube {
         }
     }
 
-    private fun HttpRequestBuilder.ytClient(client: YouTubeClient, setLogin: Boolean = false) {
+    /** [cookie], [visitorData]: the session in use, or another one for this request alone ([accountMenu]). */
+    private fun HttpRequestBuilder.ytClient(
+        client: YouTubeClient,
+        setLogin: Boolean = false,
+        cookie: String? = this@InnerTube.cookie,
+        visitorData: String? = this@InnerTube.visitorData,
+    ) {
         contentType(ContentType.Application.Json)
         headers {
             append("X-Goog-Api-Format-Version", "1")
@@ -202,6 +208,7 @@ class InnerTube {
                         append("X-Goog-AuthUser", "0")
                         append("X-Youtube-Bootstrap-Logged-In", "true")
                     }
+                    val cookieMap = if (cookie == this@InnerTube.cookie) this@InnerTube.cookieMap else parseCookieString(cookie)
                     if ("SAPISID" !in cookieMap) return@let
                     val currentTime = System.currentTimeMillis() / 1000
                     val sapisidHash = sha1("$currentTime ${cookieMap["SAPISID"]} $origin")
@@ -563,9 +570,14 @@ class InnerTube {
 
     // HALLAZGO-028: the post-login 500 backendError clears within ~1-2 s as the Google
     // session propagates, so this one endpoint retries on a slower clock than the default.
-    suspend fun accountMenu(client: YouTubeClient) = withRetry(initialDelay = 1000L) {
+    suspend fun accountMenu(
+        client: YouTubeClient,
+        cookie: String? = this.cookie,
+        visitorData: String? = this.visitorData,
+        dataSyncId: String? = this.dataSyncId,
+    ) = withRetry(initialDelay = 1000L) {
         httpClient.post("account/account_menu") {
-            ytClient(client, setLogin = true)
+            ytClient(client, setLogin = true, cookie = cookie, visitorData = visitorData)
             setBody(AccountMenuBody(client.toContext(locale, visitorData, dataSyncId)))
         }
     }

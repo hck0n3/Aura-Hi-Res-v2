@@ -27,7 +27,6 @@ import iad1tya.echo.music.utils.shouldRescueHandshake
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -104,6 +103,7 @@ internal fun youTubeServiceLoginUrl(emailHint: String? = null): String {
  *
  * [pairing] is what else must be stored with the account, in the settings of its own library (the phone's sync room, tvlink).
  * An account that is not the library's opens in its own ([AccountProfiles]): the app restarts and [onFinished] is not called.
+ * [onDeclined], when given, answers instead of it when the person leaves the question of whose the library is without an answer.
  *
  * Returns false (and never calls [onFinished]) when another completion is already running.
  */
@@ -114,6 +114,7 @@ internal fun completeLogin(
     visitorDataOf: () -> String,
     dataSyncIdOf: () -> String,
     pairing: (MutablePreferences) -> Unit = {},
+    onDeclined: (() -> Unit)? = null,
     onFinished: ((Boolean) -> Unit)?,
 ): Boolean {
     if (!loginCompletionRunning.compareAndSet(false, true)) return false
@@ -133,21 +134,9 @@ internal fun completeLogin(
             val visitorData = visitorDataOf()
             val dataSyncId = dataSyncIdOf()
 
-            val (oldCookie, oldDataSyncId, oldVisitorData) = Triple(YouTube.cookie, YouTube.dataSyncId, YouTube.visitorData)
-            // The library in use may be another account's: its requests go back to its own session.
-            fun restoreSession() {
-                YouTube.cookie = oldCookie
-                YouTube.dataSyncId = oldDataSyncId
-                YouTube.visitorData = oldVisitorData
-            }
-
-            YouTube.cookie = cookie
-            YouTube.dataSyncId = dataSyncId
-            YouTube.visitorData = visitorData
-
-            Timber.d("Login: YouTube object initialized, validating...")
-
-            YouTube.accountInfo().onSuccess { info ->
+            // The library open now may be another account's, and a sync of it under way: until it is known whose this session is, it is
+            // used for this question alone and never put in use.
+            YouTube.accountInfoOf(cookie, visitorData, dataSyncId).onSuccess { info ->
                 val storeSession: (MutablePreferences) -> Unit = { prefs ->
                     prefs[InnerTubeCookieKey] = cookie
                     if (visitorData.isNotEmpty()) prefs[VisitorDataKey] = visitorData
@@ -157,22 +146,22 @@ internal fun completeLogin(
                     prefs[AccountChannelHandleKey] = info.channelHandle.orEmpty()
                     pairing(prefs)
                 }
-                // Another account than the library's: it opens in its own, and the app restarts there. While the person is asked
-                // whose a library is, the one in use goes on with its own session.
+                // Another account than the library's: it opens in its own, and the app restarts there.
                 val arriving = AccountProfiles.namesOf(cookie, info.channelHandle, info.email, info.name, dataSyncId)
-                if (context.dataStore.data.first()[InnerTubeCookieKey] != cookie) restoreSession()
-                val library = runCatching { AccountProfiles.libraryOf(context, arriving) }
-                    .onFailure { Timber.w("Login: the account's library could not be told: %s", it.javaClass.simpleName) }.getOrNull()
+                val told = runCatching { AccountProfiles.libraryOf(context, arriving) }
+                    .onFailure { Timber.w("Login: the account's library could not be told: %s", it.javaClass.simpleName) }
+                val library = told.getOrNull()
                 if (library?.inUse != true) {
                     if (library != null) {
                         runCatching { AccountProfiles.handOver(context, library.profile, arriving, storeSession) }
                             .onFailure { Timber.w("Login: the account's own library could not be prepared: %s", it.javaClass.simpleName) }
                     }
-                    withContext(Dispatchers.Main) { onFinished?.invoke(false) }
+                    val declined = told.isSuccess && library == null
+                    withContext(Dispatchers.Main) { if (declined && onDeclined != null) onDeclined() else onFinished?.invoke(false) }
                     return@launch
                 }
                 YouTube.cookie = cookie
-                YouTube.dataSyncId = dataSyncId
+                if (dataSyncId.isNotEmpty()) YouTube.dataSyncId = dataSyncId
                 YouTube.visitorData = visitorData
 
                 runCatching {
@@ -185,7 +174,6 @@ internal fun completeLogin(
                 }
 
                 context.dataStore.edit { storeSession(it) }
-                if (dataSyncId.isEmpty()) YouTube.dataSyncId = oldDataSyncId
                 AccountProfiles.remember(context)
                 // Row 808 (H13): the import lists switch to this account now, before any writer (a Follow tap, the sync screen) edits
                 // them as if they were still the previous account's.
@@ -195,7 +183,6 @@ internal fun completeLogin(
                 Timber.d("Login: Successfully logged in as ${info.name}")
                 withContext(Dispatchers.Main) { onFinished?.invoke(true) }
             }.onFailure {
-                if (context.dataStore.data.first()[InnerTubeCookieKey] != cookie) restoreSession()
                 Timber.e(it, "Login: Authentication validation failed")
                 reportException(it)
                 withContext(Dispatchers.Main) { onFinished?.invoke(false) }
