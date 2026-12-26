@@ -199,7 +199,8 @@ internal fun AuraSettingsIndexHost(
     var checkoutPending by rememberSaveable { mutableStateOf(false) }
     // Each tap is a fresh key screen in the right pane, so a second tap with the pane already open opens the payment again.
     var subscribeTap by rememberSaveable { mutableStateOf(0) }
-    val subState = remember { LicenseManager.lastResolvedState(context) }
+    val licenseChange by LicenseManager.resolvedChanges.collectAsState()
+    val subState = remember(licenseChange) { LicenseManager.lastResolvedState(context) }
     val showSubscribeEntry = BuildConfig.REQUIRE_SUBSCRIPTION &&
         subState != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE
     BackHandler(showSubscribe) { showSubscribe = false }

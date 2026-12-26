@@ -1173,7 +1173,7 @@
     <string name="device_sync_auto">Emparejar con mi licencia</string>
     <string name="device_sync_auto_desc">Los dispositivos con la misma licencia y el mismo correo de compra se emparejan solos</string>
     <string name="device_sync_auto_need_email">Escribe el correo de la compra al activar tu licencia para emparejar solo, o usa un código</string>
-    <string name="device_sync_auto_master_key">Con una clave maestra los aparatos no se emparejan solos: usa un código de emparejamiento</string>
+    <string name="device_sync_auto_master_key">Usa un código de emparejamiento para unir tus aparatos</string>
     <string name="device_sync_server_default">Servidor de Aura (predeterminado)</string>
     <string name="device_sync_library">Sincronizar me gusta, no me gusta y listas</string>
     <string name="device_sync_library_desc">Se mantienen iguales en tus dispositivos por el servidor, al momento o cuando se conecten. Mientras estén conectados, tu cuenta de Google no los sincroniza</string>

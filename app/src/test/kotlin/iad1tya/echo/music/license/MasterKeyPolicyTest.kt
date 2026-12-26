@@ -111,6 +111,33 @@ class MasterKeyPolicyTest {
         assertEquals("code:ABC", BackupCrypto.secretFor("ABC", "MASTER-KEY", "owner@mail.com"))
     }
 
+    /** Registry row 2297: «no tiene que salir que está en demo… no tiene que decir nada, como si estuviera con licencia oficial». */
+    @Test
+    fun `an activation ends the trial everywhere at once`() {
+        val manager = read("$main/license/LicenseManager.kt")
+        val activate = manager.substringAfter("suspend fun activateSubscription(").substringBefore("suspend fun reverify(")
+        assertTrue(activate.contains("saveResolved(context, LicenseLogic.AppState.SUBSCRIPTION_ACTIVE)"))
+        val evaluate = manager.substringAfter("suspend fun evaluate(").substringBefore("suspend fun activateSubscription(")
+        val trialAnswer = evaluate.indexOf("backend.fetchDemo(")
+        assertTrue(evaluate.indexOf("if (load(context).subscriptionKey != null) return@withContext evaluate(context)") > trialAnswer)
+        for (screen in listOf("ui/newui/AuraSettingsScreen.kt" to "remember(licenseChange)", "ui/tv/TvShell.kt" to "remember(showSubscribe, licenseChange)")) {
+            val code = read("$main/${screen.first}")
+            assertTrue(code.contains("LicenseManager.resolvedChanges.collectAsState()"))
+            assertTrue(code.contains(screen.second))
+        }
+    }
+
+    @Test
+    fun `no text shown names the master key`() {
+        for (dir in listOf("values", "values-es", "values-es-rUS")) {
+            for (file in listOf("strings.xml", "echo_strings.xml")) {
+                val path = "app/src/main/res/$dir/$file"
+                val text = runCatching { read(path) }.getOrNull() ?: continue
+                assertFalse(path, Regex("(?i)>[^<]*(aura master|master key|clave maestra)").containsMatchIn(text))
+            }
+        }
+    }
+
     @Test
     fun `the license manager marks the key from every ACTIVE answer and the screen says why it does not pair`() {
         val manager = read("$main/license/LicenseManager.kt")
@@ -124,6 +151,6 @@ class MasterKeyPolicyTest {
         val settings = read("$main/ui/screens/settings/integrations/DeviceSyncSettings.kt")
         assertTrue(settings.contains("masterKey -> stringResource(R.string.device_sync_auto_master_key)"))
         val es = read("app/src/main/res/values-es/echo_strings.xml")
-        assertTrue(es.contains("Con una clave maestra los aparatos no se emparejan solos: usa un código de emparejamiento"))
+        assertTrue(es.contains("Usa un código de emparejamiento para unir tus aparatos"))
     }
 }

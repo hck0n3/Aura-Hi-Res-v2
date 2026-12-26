@@ -190,7 +190,7 @@ fun DeviceSyncSettings(
         is DeviceSyncHub.LibraryStatus.Synced -> stringResource(R.string.device_sync_lib_synced, s.known, s.pending)
         is DeviceSyncHub.LibraryStatus.Failed -> stringResource(R.string.device_sync_lib_failed, s.reason)
     }
-    // Row 851: a master key never pairs by email; the screen says so instead of asking for the purchase email.
+    // Row 851: a master key never pairs by email; the screen asks for a code (never naming the key, row 2297) instead of asking for the purchase email.
     val masterKey = remember(pairedBy) { iad1tya.echo.music.license.LicenseManager.isMasterKey(context) }
     val pairedText = when (pairedBy) {
         DeviceSyncHub.PairedBy.License -> stringResource(R.string.device_sync_paired_license)

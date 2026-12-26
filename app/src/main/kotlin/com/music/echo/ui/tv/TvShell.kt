@@ -153,8 +153,9 @@ private fun TvShellChromeContent(
     val context = LocalContext.current
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showSubscribe by rememberSaveable { mutableStateOf(false) }
-    // Read-only: the state the licence gate last resolved, re-read when «Suscripción Pro» closes (an activation hides the pill).
-    val showPro = remember(showSubscribe) {
+    // Read-only: the state the licence gate last resolved, re-read when it changes (an activation, also by the phone's QR, hides the pill).
+    val licenseChange by LicenseManager.resolvedChanges.collectAsState()
+    val showPro = remember(showSubscribe, licenseChange) {
         tvShowsProPill(BuildConfig.REQUIRE_SUBSCRIPTION, LicenseManager.lastResolvedState(context))
     }
     val playerOpen by remember(playerState) { derivedStateOf { !playerState.isCollapsed && !playerState.isDismissed } }

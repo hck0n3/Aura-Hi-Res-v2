@@ -7,11 +7,14 @@ import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
@@ -57,8 +60,15 @@ object LicenseManager {
         return last == LicenseLogic.AppState.SUBSCRIPTION_EXPIRED || last == LicenseLogic.AppState.DEVICE_BLOCKED
     }
 
+    private val _resolvedChanges = MutableStateFlow(0)
+
+    /** Moves when [lastResolvedState] does, so nothing on screen keeps announcing a trial after an activation. */
+    val resolvedChanges: StateFlow<Int> = _resolvedChanges
+
     private fun saveResolved(context: Context, s: LicenseLogic.AppState) {
+        val changed = lastResolvedState(context) != s
         prefs(context).edit().putString(KEY_LAST_STATE, s.name).apply()
+        if (changed) _resolvedChanges.update { it + 1 }
     }
 
     private val backend = LicenseBackendClient()
@@ -342,6 +352,8 @@ object LicenseManager {
             // start time; offline we keep whatever local state we have (offline grace).
             if (isOnline(context)) {
                 val demo = backend.fetchDemo(DeviceId.get(context), start = false)
+                // Activated while the server answered (the phone's QR): the trial has nothing to say any more.
+                if (load(context).subscriptionKey != null) return@withContext evaluate(context)
                 if (demo != null && demo.hasDemo) {
                     val elapsed = (demo.serverTime - demo.startedAt).coerceAtLeast(0L)
                     val serverStart = now - elapsed
@@ -358,6 +370,8 @@ object LicenseManager {
 
         val outcome = if (isOnline(context)) {
             val status = verifyStored(context, key)
+            // Another key was activated meanwhile: this answer is about the old one.
+            if (load(context).subscriptionKey.let { it != null && it != key }) return@withContext evaluate(context)
             if (status == LicenseStatus.ACTIVE) {
                 state = LicenseLogic.withVerifiedNow(state, now)
                 save(context, state)
@@ -385,6 +399,8 @@ object LicenseManager {
                 // never paired by, only the cloud backup secret). With an old Worker or no email nothing is kept, so nothing pairs by itself.
                 saveEmail(context, MasterKeyPolicy.emailToKeep(email, result.emailVerified, isMasterKey(context)))
                 saveSharing(context, result)
+                // Not every way in goes back through the gate (the QR, Ajustes, the TV's pill).
+                saveResolved(context, LicenseLogic.AppState.SUBSCRIPTION_ACTIVE)
             }
             result.status
         }

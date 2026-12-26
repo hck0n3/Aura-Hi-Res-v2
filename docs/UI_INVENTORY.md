@@ -5322,7 +5322,7 @@ Textos de `values-es`. Los toasts de entrar y salir de la sesión sin conexión 
 
 | Dónde | Qué hay ahora | Fila del registro |
 |---|---|---|
-| Ajustes ▸ Sincronizar dispositivos ▸ «Emparejamiento» (descripción, solo con «Emparejar con mi licencia» encendido y sin código) | Con una clave maestra dice «Con una clave maestra los aparatos no se emparejan solos: usa un código de emparejamiento» en vez de pedir el correo de la compra. Con licencia de Gumroad, igual que antes. El interruptor, el código, el QR y todo lo demás siguen igual | 851 |
+| Ajustes ▸ Sincronizar dispositivos ▸ «Emparejamiento» (descripción, solo con «Emparejar con mi licencia» encendido y sin código) | Con una clave maestra dice «Usa un código de emparejamiento para unir tus aparatos» (sin nombrar la clave, fila 2297) en vez de pedir el correo de la compra. Con licencia de Gumroad, igual que antes. El interruptor, el código, el QR y todo lo demás siguen igual | 851 |
 
 ## Anexo 2026-11-25 (fila 853): el aviso «Sin conexión» sale en cuanto el aparato pierde la red (no se quitó ni se ocultó nada)
 
