@@ -5,7 +5,8 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 ## Beta 10 — lo nuevo
 
 - 1. **Búsqueda:** siempre te da resultados, aunque tu sesión de YouTube haya caducado, en el teléfono, la TV y Pedir música.
-- 2. **Buscar en la TV:** los resultados empiezan desde arriba y los nombres largos se ven completos.
+- 2. **Videos sin paradas:** ya no se detienen a la mitad cuando YouTube cambia el enlace.
+- 3. **Buscar en la TV:** los resultados empiezan desde arriba y los nombres largos se ven completos.
 
 ## Beta 9
 
