@@ -106,7 +106,7 @@ class TvVideoPickGuardTest {
                 "if (tvPicksVideo(song.isVideoSong, song.id)) {",
                 "is SongItem -> auraArtistSectionPlaySong(scope, playerConnection, section.musicVideos, item, TvPlayerOpen::request)",
             ),
-            // Row 2299: a videos shelf goes through [tvPlayArtistVideo], which opens the video the same way.
+            // Row 2302: a videos shelf goes through [tvPlayArtistVideo], which opens the video the same way.
             "ui/tv/TvArtistScreen.kt" to listOf("tvPlayArtistVideo("),
             "ui/tv/TvVideoPick.kt" to listOf(
                 "if (musicVideos || tvPicksVideo(video.isVideoSong, video.id)) tvPlayVideo(scope, playerConnection, video.id, play) else play()",

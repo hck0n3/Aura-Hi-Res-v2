@@ -51,4 +51,24 @@ class TvSearchResultsFocusGuardTest {
         assertTrue(search.contains("modifier = Modifier.tvTop(memory, yt.id == firstGridId),"))
         assertTrue("a Todo with only podcasts marks the podcasts shelf as the top", search.contains(".tvTop(memory, firstShown == -1)"))
     }
+
+    /** Row 2298: podcasts answer from another service, often first; alone in the list they held it, and the remote, at its end. */
+    @Test
+    fun `row 2298 - the podcasts wait for the results they go under`() {
+        val shelf = search.indexOf("item(key = \"tv_result_podcasts\")")
+        assertTrue("the podcasts shelf moved: update this test", shelf >= 0)
+        val gate = search.substring(search.lastIndexOf("val podcasts = viewModel.podcastResults", shelf), shelf)
+        assertTrue(gate.contains("if (summary != null && podcasts.isNotEmpty()) {"))
+    }
+
+    /** Row 2299: «los títulos no los quiero recortados»: a card's name and its second line shrink, they never end in «…». */
+    @Test
+    fun `row 2299 - a card and the results title never cut a name`() {
+        val components = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/TvComponents.kt").readText()
+        val start = components.indexOf("internal fun TvCard(")
+        val card = components.substring(start, components.indexOf("internal fun TvIconPlate(", start))
+        assertFalse(card.contains("Ellipsis"))
+        assertTrue(card.contains("TvFitText(tile.title, TvType.CardTitle, Modifier.fillMaxWidth().heightIn(max = TvLargeCardTitleHeight), min = 8.sp, lines = 3, align = align)"))
+        assertFalse(search.contains("Ellipsis"))
+    }
 }

@@ -227,6 +227,9 @@ internal val TvTopBarHeight: Dp = 76.dp
 /** Square card of a shelf and of the library grid (03095f75: 105 dp · ed4f14b0: 104 · 246e0c50: 103 · be060cbc: 104). */
 internal val TvCardWidth: Dp = 106.dp
 
+/** The room under a small card for its name and its second line. */
+internal val TvCardTextHeight: Dp = 54.dp
+
 /** A round button: actions of a page, the player's transport (7a284efa: 36 dp · 246e0c50: 34 · 8bb8c7a7: 38). */
 internal val TvCircleSize: Dp = 38.dp
 

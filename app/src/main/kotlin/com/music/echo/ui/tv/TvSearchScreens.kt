@@ -74,7 +74,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -555,12 +554,9 @@ internal fun TvSearchResultScreen(
             .tvGround()
             .tvCoverWash(wash),
     ) {
-        Text(
+        TvFitText(
             text = viewModel.query,
             style = TvType.Title,
-            color = TvColors.OnGround,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp, bottom = 8.dp),
         )
         LazyRow(
@@ -624,8 +620,9 @@ internal fun TvSearchResultScreen(
                         }
                     }
                 }
+                // The podcasts often answer first: drawn alone, the list stayed on them (its last row) when the results came above.
                 val podcasts = viewModel.podcastResults
-                if (podcasts.isNotEmpty()) {
+                if (summary != null && podcasts.isNotEmpty()) {
                     item(key = "tv_result_podcasts") {
                         TvShelf(
                             title = stringResource(R.string.podcasts),

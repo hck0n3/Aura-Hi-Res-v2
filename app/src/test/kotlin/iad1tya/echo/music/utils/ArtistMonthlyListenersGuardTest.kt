@@ -125,8 +125,9 @@ class ArtistMonthlyListenersGuardTest {
         assertTrue(youTube.contains("innerTube.search(WEB_REMIX, query, filter.value, noLogin = anonymous)"))
         val innerSearch = innertube("InnerTube.kt").substringAfter("suspend fun search(").substringBefore("suspend fun ")
         assertTrue(innerSearch.contains("noLogin: Boolean = false,"))
-        assertTrue(innerSearch.contains("ytClient(client, setLogin = !noLogin)"))
-        assertTrue(innerSearch.contains("if (noLogin) null else dataSyncId"))
+        assertTrue(innerSearch.contains("accountOrGuest(withAccount = !noLogin && cookie != null) { login ->"))
+        assertTrue(innerSearch.contains("ytClient(client, setLogin = login)"))
+        assertTrue(innerSearch.contains("if (login) dataSyncId else null"))
         assertTrue(ask.indexOf("pageCount(page)") in download until spotify)
         // The page downloaded is kept for the artist page (row 992), and only so many a day on mobile data.
         assertTrue(resolver.substringAfter("private fun takeDownload(").substringBefore("private suspend fun download(")
