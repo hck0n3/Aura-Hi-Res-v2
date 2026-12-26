@@ -12,8 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import iad1tya.echo.music.models.MediaMetadata
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.draw.scale
-import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,9 +27,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,8 +57,11 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -698,11 +702,9 @@ private fun TvNowPlaying(
         if (showVideo && meta != null) {
             TvVideoTitleCard(
                 meta = meta,
-                animate = TvVideoChrome.hidden && effectiveIsPlaying && appInForeground,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .graphicsLayer { alpha = 1f - chromeAlpha.value }
-                    .padding(start = TvSpacing.Edge, bottom = TvSpacing.Edge),
+                    .graphicsLayer { alpha = 1f - chromeAlpha.value },
             )
         }
 
@@ -829,47 +831,62 @@ private fun TvPlayerScrims() {
 
 /**
  * What plays, at the bottom left of a video once its controls have faded out (owner 2026-12-24, with a photo: «a donde quiero que
- * salga el título solo cuando uno esté reproduciendo video»): cover, title, artist and the level bars. Only drawn: it never takes
- * the remote, and the screen reader has the player's own title.
+ * salga el título solo cuando uno esté reproduciendo video»; 2026-12-26: «discreto, más pequeño, más abajo y más pegado a la
+ * izquierda», design «Portada pequeña»): a small cover, the title and the artist in the corner, no box, over a soft shade. The
+ * title is never cut: a long one takes another line. Only drawn: it never takes the remote, and the screen reader has the
+ * player's own title.
  */
 @Composable
-private fun TvVideoTitleCard(meta: MediaMetadata, animate: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+private fun TvVideoTitleCard(meta: MediaMetadata, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.BottomStart,
         modifier = modifier
             .clearAndSetSemantics { }
-            .width(TvVideoTitleCardWidth)
-            .clip(shape)
-            .background(TvColors.Ground.copy(alpha = 0.72f))
-            .border(1.dp, TvColors.OnGround.copy(alpha = 0.14f), shape)
-            .padding(8.dp),
+            .width(TvVideoTitleShadeWidth)
+            .heightIn(min = TvVideoTitleShadeHeight)
+            .drawWithCache {
+                // A quarter of an ellipse from the corner: a circle as wide as the box, flattened to its height.
+                val corner = Offset(0f, size.height)
+                val shade = Brush.radialGradient(
+                    0f to Color.Black.copy(alpha = 0.72f),
+                    0.63f to Color.Black.copy(alpha = 0.35f),
+                    1f to Color.Transparent,
+                    center = corner,
+                    radius = size.width,
+                )
+                onDrawBehind {
+                    scale(scaleX = 1f, scaleY = size.height / size.width, pivot = corner) {
+                        drawRect(shade, topLeft = Offset(0f, size.height - size.width), size = Size(size.width, size.width))
+                    }
+                }
+            }
+            .padding(start = 20.dp, bottom = 16.dp),
     ) {
-        AuraCover(
-            thumbnailUrl = meta.thumbnailUrl,
-            size = 56.dp,
-            seed = meta.id,
-            shape = RoundedCornerShape(10.dp),
-            decodeTo = TV_CARD_DECODE_PX,
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(meta.title, style = TvType.TrackTitle, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = meta.artists.joinToString { it.name },
-                style = TvType.TrackSubtitle,
-                color = TvColors.OnGroundMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = TvVideoTitleCardWidth)) {
+            AuraCover(
+                thumbnailUrl = meta.thumbnailUrl,
+                size = 34.dp,
+                seed = meta.id,
+                shape = RoundedCornerShape(6.dp),
+                decodeTo = TV_CARD_DECODE_PX,
             )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(meta.title, style = TvType.VideoTitle, color = TvColors.OnGround)
+                Text(
+                    text = meta.artists.joinToString { it.name },
+                    style = TvType.VideoArtist,
+                    color = TvColors.OnGround.copy(alpha = 0.75f),
+                )
+            }
         }
-        Spacer(Modifier.width(14.dp))
-        TvLevelGlyph(color = AuraPalette.Teal, animate = animate, modifier = Modifier.padding(end = 10.dp).scale(1.4f))
     }
 }
 
-/** The video's title card (the owner's photo of 2026-12-24: a third of the screen wide). */
-private val TvVideoTitleCardWidth = 310.dp
+/** The widest the video's title gets before it takes another line, and the shade behind it (owner's choice of 2026-12-26). */
+private val TvVideoTitleCardWidth = 320.dp
+private val TvVideoTitleShadeWidth = 520.dp
+private val TvVideoTitleShadeHeight = 150.dp
 
 /** How long the video's chrome takes to fade out or back in (TvVideoChrome). */
 private const val TV_VIDEO_CHROME_FADE_MS = 400
