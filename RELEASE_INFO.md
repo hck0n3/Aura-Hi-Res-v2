@@ -1,10 +1,11 @@
-# Aura Hi-Res v2.0.80-beta10 — Buscar en la TV empieza desde arriba
+# Aura Hi-Res v2.0.80-beta10 — La búsqueda vuelve a responder siempre
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
 ## Beta 10 — lo nuevo
 
-- 1. **Buscar en la TV:** los resultados empiezan desde arriba y los nombres largos se ven completos.
+- 1. **Búsqueda:** siempre te da resultados, aunque tu sesión de YouTube haya caducado, en el teléfono, la TV y Pedir música.
+- 2. **Buscar en la TV:** los resultados empiezan desde arriba y los nombres largos se ven completos.
 
 ## Beta 9
 
