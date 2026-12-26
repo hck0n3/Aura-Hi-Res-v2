@@ -4,7 +4,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Beta 10 — lo nuevo
 
-- 1. **Buscar en la TV:** los resultados empiezan desde arriba.
+- 1. **Buscar en la TV:** los resultados empiezan desde arriba y los nombres largos se ven completos.
 
 ## Beta 9
 
