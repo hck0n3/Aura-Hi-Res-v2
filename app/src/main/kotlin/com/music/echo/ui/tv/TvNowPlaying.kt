@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -841,7 +842,8 @@ private fun TvVideoTitleCard(meta: MediaMetadata, modifier: Modifier = Modifier)
         contentAlignment = Alignment.BottomStart,
         modifier = modifier
             .clearAndSetSemantics { }
-            .size(TvVideoTitleShadeWidth, TvVideoTitleShadeHeight)
+            .width(TvVideoTitleShadeWidth)
+            .heightIn(min = TvVideoTitleShadeHeight)
             .drawWithCache {
                 // A quarter of an ellipse from the corner: a circle as wide as the box, flattened to its height.
                 val corner = Offset(0f, size.height)

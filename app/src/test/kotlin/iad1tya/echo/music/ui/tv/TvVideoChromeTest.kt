@@ -84,6 +84,7 @@ class TvVideoChromeTest {
         // It never takes the remote.
         val card = player.substringAfter("private fun TvVideoTitleCard(").substringBefore("private val TvVideoTitleCardWidth")
         assertFalse("owner 2026-12-26: the title is never cut", card.contains("maxLines") || card.contains("Ellipsis"))
+        assertTrue("a long title makes it grow", card.contains(".heightIn(min = TvVideoTitleShadeHeight)"))
         assertFalse(card.contains("clickable") || card.contains("focusable") || card.contains("focusRequester"))
         // The top chip leaves with the bar: the title is never on screen twice.
         assertTrue(main("ui/tv/TvShell.kt").contains("Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value }) {"))
