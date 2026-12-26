@@ -16,6 +16,7 @@ import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.DislikeMatch
 import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.models.ItemsPage
 import iad1tya.echo.music.reco.SearchMemory
@@ -91,6 +92,8 @@ constructor(
     private val resultMemo =
         LiveSearchRules.MemoCache<SearchSummaryPage>(LiveSearchRules.RESULT_MEMO, LiveSearchRules.MEMO_TTL_MS)
 
+    private val artistPages = SearchArtistPages()
+
     // The cover already looked up for a chip's text (null = it names nothing with one): no text is asked twice.
     private val artMemory = object : LinkedHashMap<String, YTItem?>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, YTItem?>?) = size > ART_MEMORY
@@ -165,7 +168,7 @@ constructor(
         val learned = learned()
         // Another search (not a letter typed or deleted on the same one) starts on «Todo».
         if (!related && previous.key.isNotEmpty()) filter.value = null
-        val cachedSuggestions = suggestionMemo.get(memoKey)
+        val cachedSuggestions = suggestionMemo.get(memoKey)?.let { it.copy(items = withoutHidden(it.items, key)) }
         val cachedSummary = if (searchable) resultMemo.get(memoKey) else null
         publish(
             LiveSearchState(
@@ -173,6 +176,7 @@ constructor(
                 key = key,
                 history = if (related) previous.history else emptyList(),
                 suggestions = cachedSuggestions ?: previous.suggestions,
+                page = previous.page,
                 summary = cachedSummary ?: previous.summary,
                 summaryKey = if (cachedSummary != null) key else previous.summaryKey,
                 library = if (searchable) previous.library else emptyList(),
@@ -195,11 +199,13 @@ constructor(
                 cachedSuggestions ?: run {
                     delay(LiveSearchRules.SUGGESTION_DEBOUNCE_MS)
                     fetchSuggestions(text, key, flags)?.also { suggestionMemo.put(memoKey, it) }
+                        ?.let { it.copy(items = withoutHidden(it.items, key)) }
                 }
             }
             launch {
                 val answer = suggestions.await() ?: return@launch
                 update(key, flags) { it.copy(suggestions = answer) }
+                if (searchable) launch { loadPage(key, flags) }
                 loadArt(key, flags)
             }
             if (!searchable) return@coroutineScope
@@ -213,7 +219,7 @@ constructor(
     }
 
     private suspend fun fetchSuggestions(text: String, key: String, flags: Flags): LiveSuggestions? {
-        val result = YouTube.searchSuggestions(text)
+        val result = YouTube.searchSuggestions(text, asAccount = true)
         currentCoroutineContext().ensureActive()
         val answer = result.getOrNull() ?: return null
         return LiveSuggestions(
@@ -225,6 +231,28 @@ constructor(
                 .filterVideoSongs(flags.hideVideos)
                 .let { UnavailableSongs.playableOnly(it) },
         )
+    }
+
+    /**
+     * Row 2287: while typing, the artists in «No recomendar» are not suggested, as on the PC. One written whole ([key]) is searched on
+     * purpose, and stays.
+     */
+    private fun withoutHidden(items: List<YTItem>, key: String): List<YTItem> = hiddenArtists.value.let { (disliked, names) ->
+        items.filterNot { DislikeMatch.byDislikedArtist(disliked, it, names) && LiveSearchRules.key(it.title) != key }
+    }
+
+    /** The music of the best match's artist, for what the suggestions leave empty. */
+    private suspend fun loadPage(key: String, flags: Flags) {
+        val now = _state.value
+        val artistId = LiveSearchRules.pageArtist(now) ?: return
+        if (now.key != key || now.page?.artistId == artistId) return
+        val page = artistPages.of(artistId) ?: return
+        val fill = SearchPrediction.page(artistId, page) { items ->
+            UnavailableSongs.playableOnly(withoutHidden(items, key))
+                .filterExplicit(flags.hideExplicit)
+                .filterVideoSongs(flags.hideVideos)
+        }
+        update(key, flags) { it.copy(page = fill) }
     }
 
     private suspend fun loadSummary(text: String, key: String, memoKey: String, flags: Flags) {

@@ -149,7 +149,7 @@ class LiveSearchRulesTest {
         LiveSearchState(text = text, key = LiveSearchRules.key(text)).block()
 
     @Test
-    fun `the suggestion items are shown until the full search arrives, which replaces them`() {
+    fun `the suggestion items are shown at once, and the full search follows them (row 2287)`() {
         val provisional = state("queen") {
             copy(suggestions = LiveSuggestions("queen", listOf("queen bohemian rhapsody"), listOf(song("s1", "Bohemian Rhapsody"))))
         }
@@ -164,7 +164,8 @@ class LiveSearchRulesTest {
         val second = LiveSearchRules.view(full, hideVideos = false)
         assertFalse(second.provisional)
         assertFalse(second.stale)
-        assertEquals("UCq", second.sections.top?.id)
+        assertEquals("s1", second.sections.top?.id)
+        assertEquals(listOf("UCq"), second.sections.artists.map { it.id })
     }
 
     @Test

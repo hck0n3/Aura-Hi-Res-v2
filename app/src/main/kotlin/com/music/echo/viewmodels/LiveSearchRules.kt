@@ -239,37 +239,43 @@ object LiveSearchRules {
         sections.albums.forEach { key(it.title).takeIf(String::isNotEmpty)?.let(::add) }
     }
 
+    /** What was suggested, with what he opened before on top. */
+    private fun suggested(state: LiveSearchState): List<YTItem> =
+        state.suggestions?.items?.takeIf { it.isNotEmpty() }
+            ?.let { SearchMemory.promote(state.text, listOf(it), state.learned) }.orEmpty().flatten()
+
+    /** Whose page completes what was suggested for [state]. */
+    fun pageArtist(state: LiveSearchState): String? =
+        if (state.suggestions?.key != state.key) null else SearchPrediction.artistOf(suggested(state))
+
     /**
-     * What the panel draws for [state]. The results come from, in this order: this query's full search; this query's suggestion
-     * items (provisional, while the full search runs); an earlier [related] query's full search or items ([LiveSearchView.stale],
-     * kept on screen with a small progress indicator instead of a blank list). Nothing for one letter.
+     * What the panel draws for [state]. The results are this query's suggestion items ([SearchPrediction]; provisional while the
+     * full search runs) and then its full search; until either is in, an earlier [related] query's ([LiveSearchView.stale], kept on
+     * screen with a small progress indicator instead of a blank list). Nothing for one letter.
      */
     fun view(state: LiveSearchState, hideVideos: Boolean): LiveSearchView {
         if (state.key.isEmpty()) return LiveSearchView()
         val suggestions = state.suggestions
+        // Row 2287: the suggestions lead, as on the PC, and the full search follows them.
+        val predictedGroups = SearchPrediction.groups(suggested(state), state.page).ifEmpty { null }
         val summaryGroups = state.summary?.summaries?.map { it.items }
         var stale = false
         var provisional = false
-        val answered: List<List<YTItem>>? = when {
-            !isSearchable(state.text) -> null
-            summaryGroups != null && state.summaryKey == state.key -> summaryGroups
-            suggestions != null && suggestions.key == state.key && suggestions.items.isNotEmpty() -> {
-                provisional = true
-                listOf(suggestions.items)
+        val answered: List<List<YTItem>>? = if (!isSearchable(state.text)) null else {
+            val predicted = predictedGroups?.takeIf { suggestions?.key == state.key }
+            val full = summaryGroups?.takeIf { state.summaryKey == state.key }
+            if (predicted != null || full != null) {
+                provisional = full == null
+                predicted.orEmpty() + full.orEmpty()
+            } else if (state.failed) {
+                // Only while this query's full search runs: once it failed, an earlier query's results are not shown as its own.
+                null
+            } else {
+                val earlier = predictedGroups?.takeIf { related(suggestions?.key.orEmpty(), state.key) }.orEmpty() +
+                    summaryGroups?.takeIf { related(state.summaryKey, state.key) }.orEmpty()
+                stale = earlier.isNotEmpty()
+                earlier.ifEmpty { null }
             }
-
-            // Only while this query's full search runs: once it failed, an earlier query's results are not shown as its own.
-            !state.failed && summaryGroups != null && related(state.summaryKey, state.key) -> {
-                stale = true
-                summaryGroups
-            }
-
-            !state.failed && suggestions != null && related(suggestions.key, state.key) && suggestions.items.isNotEmpty() -> {
-                stale = true
-                listOf(suggestions.items)
-            }
-
-            else -> null
         }
         // Rows 2040, 2221: what he opened before on top, and his results first in each list.
         val groups = SearchMemory.promote(state.text, answered, state.learned)
@@ -282,12 +288,11 @@ object LiveSearchRules {
             else -> emptyList()
         }
         // The history rows above already offer those searches.
-        // Row 2221: what he uses keeps its chip although a result further down has the same name; under the top card it is not needed.
+        // Rows 2221, 2287: a suggestion keeps its chip although a result further down has the same name; under the top card it is not needed.
         val predicted = SearchMemory.predictions(state.text, state.learned)
         val onTop = shownKeys(Sections(top = sections.top, topSongs = sections.topSongs)) +
             setOfNotNull(sections.top?.let { key(SearchMemory.phrase(it)) })
-        val his = predicted.map { key(it.text) } - onTop
-        val shown = (shownKeys(sections) + onTop - his.toSet()) + state.history.map { key(it.query) }
+        val shown = onTop + state.history.map { key(it.query) }
         return LiveSearchView(
             sections = sections,
             stale = stale,
@@ -350,6 +355,8 @@ data class LiveSearchState(
     /** The 3 latest searches that start like [text] (each with its ✕ and ↖), live from the database. */
     val history: List<SearchHistory> = emptyList(),
     val suggestions: LiveSuggestions? = null,
+    /** What the page of the best match's artist adds to [suggestions]. */
+    val page: SearchPrediction.Page? = null,
     val summary: SearchSummaryPage? = null,
     val summaryKey: String = "",
     /** Library matches (songs, artists, albums, playlists) for [libraryKey]. */

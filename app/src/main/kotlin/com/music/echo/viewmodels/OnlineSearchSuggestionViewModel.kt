@@ -65,6 +65,8 @@ constructor(
     private val _viewState = MutableStateFlow(SearchSuggestionViewState())
     val viewState = _viewState.asStateFlow()
 
+    private val artistPages = SearchArtistPages()
+
     // The cover already looked up for a suggestion text (null = it names nothing with one): no text is asked twice.
     private val suggestionArtMemory = object : LinkedHashMap<String, YTItem?>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, YTItem?>?) = size > SUGGESTION_ART_MEMORY
@@ -142,25 +144,24 @@ constructor(
                                         if (parsedUrl != null) {
                                             null
                                         } else {
-                                            YouTube.searchSuggestions(query).getOrNull()
+                                            YouTube.searchSuggestions(query, asAccount = true).getOrNull()
                                         }
 
-                                    val suggested =
+                                    // Row 2287: the same answers, in the same order, as Aura PC.
+                                    val found = result
+                                        ?.recommendedItems
+                                        ?.distinctBy { it.id }
+                                        ?.let { shown(it, query, hideExplicit, hideVideoSongs) }
+                                        ?.let { SearchMemory.lift(query, it, learned) }
+                                        ?.let { SearchMemory.promote(query, listOf(it), learned) }
+                                        .orEmpty().flatten()
+
+                                    var suggested =
                                         SearchSuggestionViewState(
                                             history = history,
                                             suggestions = suggestions(result?.queries.orEmpty()),
                                             suggestionArt = learnedArt,
-                                            items = listOfNotNull(parsedItem) +
-                                            result
-                                                ?.recommendedItems
-                                                ?.distinctBy { it.id }
-                                                ?.filter { it.id != parsedItem?.id }
-                                                ?.filterNot { it.byHiddenArtist() }
-                                                ?.filterExplicit(hideExplicit)
-                                                ?.filterVideoSongs(hideVideoSongs)
-                                                ?.let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
-                                                ?.let { SearchMemory.lift(query, it, learned) }
-                                                .orEmpty(),
+                                            items = listOfNotNull(parsedItem) + SearchPrediction.stage(found, null),
                                             isFromLink = parsedUrl != null
                                         )
                                     emit(suggested)
@@ -173,6 +174,12 @@ constructor(
                                     }
                                     art.putAll(learnedArt)
                                     if (art.isNotEmpty()) emit(suggested.copy(suggestionArt = art.toMap()))
+                                    SearchPrediction.artistOf(found)?.let { artistId ->
+                                        val page = artistPages.of(artistId) ?: return@let
+                                        val fill = SearchPrediction.page(artistId, page) { shown(it, query, hideExplicit, hideVideoSongs) }
+                                        suggested = suggested.copy(items = SearchPrediction.stage(found, fill))
+                                        emit(suggested.copy(suggestionArt = art.toMap()))
+                                    }
                                     val unknown = rows.filter { it !in art && !suggestionArtMemory.containsKey(it) }
                                     if (unknown.isNotEmpty()) {
                                         // Only once the typing pauses: the next key cancels this coroutine (flatMapLatest above).
@@ -195,6 +202,13 @@ constructor(
                 }
         }
     }
+
+    /** What may be offered while typing. An artist in «No recomendar» written whole is searched on purpose, and stays. */
+    private fun shown(items: List<YTItem>, query: String, hideExplicit: Boolean, hideVideoSongs: Boolean): List<YTItem> =
+        items.filterNot { it.byHiddenArtist() && LiveSearchRules.key(it.title) != LiveSearchRules.key(query) }
+            .filterExplicit(hideExplicit)
+            .filterVideoSongs(hideVideoSongs)
+            .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
 
     private suspend fun suggestionArt(text: String, hideExplicit: Boolean, hideVideoSongs: Boolean): YTItem? {
         val result = YouTube.searchSuggestions(text).getOrNull() ?: return null

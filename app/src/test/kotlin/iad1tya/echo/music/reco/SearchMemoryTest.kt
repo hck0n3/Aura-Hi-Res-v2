@@ -144,14 +144,14 @@ class SearchMemoryTest {
     }
 
     @Test
-    fun `his suggestion keeps its chip although a result further down has the same name`() {
+    fun `a suggestion keeps its chip although a result further down has the same name`() {
         val l = learned(opened("Bad Bunny", "UCb", 3), opened("Bad Omens", "UCo", 1))
         val answer = SearchSummaryPage(listOf(SearchSummary("Top", listOf(artist("UCb", "Bad Bunny"), artist("UCz", "Badflower"), artist("UCo", "Bad Omens")))))
         val state = LiveSearchState(
             text = "bad", key = "bad", learned = l, summary = answer, summaryKey = "bad",
             suggestions = LiveSuggestions("bad", listOf("badflower"), emptyList()),
         )
-        assertEquals(listOf("Bad Omens"), LiveSearchRules.view(state, hideVideos = false).chips)
+        assertEquals("his first; row 2287: YouTube's too", listOf("Bad Omens", "badflower"), LiveSearchRules.view(state, hideVideos = false).chips)
         val album = AlbumItem(browseId = "MP", playlistId = "p", title = "Un Verano Sin Ti", artists = listOf(Artist("Bad Bunny", "UCb")), thumbnail = "")
         val top = LiveSearchRules.view(LiveSearchState(text = "un ver", key = "un ver", learned = learned(openedItem(album))), hideVideos = false)
         assertEquals("MP", top.sections.top?.id)
