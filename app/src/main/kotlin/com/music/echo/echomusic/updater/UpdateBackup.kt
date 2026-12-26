@@ -8,7 +8,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.datastore.preferences.core.edit
 import androidx.documentfile.provider.DocumentFile
-import iad1tya.echo.music.backup.AutoBackupEnabledKey
 import iad1tya.echo.music.backup.AutoBackupFolderKey
 import iad1tya.echo.music.constants.UpdateBackupAnchorKey
 import iad1tya.echo.music.constants.UpdateBackupLargestNameKey
@@ -31,7 +30,7 @@ import timber.log.Timber
  * The library copy written right before an update is installed (owner 2026-12-14). It is the SAME ZIP as Ajustes ▸ Copia de
  * seguridad ([BackupRestoreViewModel.LibraryBackupZip], row 908: song.db + the EQ/appearance whitelist, never the session nor
  * the licence), and it always lands where «Importar ▸ Importar desde archivo local» can pick it: the «Copia automática» folder
- * when that is on, otherwise the public Downloads/Aura folder (row 1244 review: a copy in the app's private storage could
+ * when one was chosen, otherwise the public Downloads/Aura folder (row 1244 review: a copy in the app's private storage could
  * not be restored from the app, died with an uninstall and swelled Android's own backup).
  * An empty or unreadable library writes nothing. Twelfth review: the folder keeps the newest copies, the largest one and the
  * last full one, like the «Copia automática» (row 1176; which files go is [UpdateBannerRules.backupsToDelete]), whatever
@@ -56,6 +55,13 @@ object UpdateBackup {
     /** Eleventh review of row 1244: how to tell that the copy the last [beforeInstall] wrote is still where it was put. */
     @Volatile
     private var lastCopy: (() -> Boolean)? = null
+
+    @Volatile
+    private var lastCopyAt = 0L
+
+    /** Row 2303: a copy written minutes ago is this install's too (rule 7, and repeated taps never push older copies out). */
+    suspend fun freshCopy(): Boolean =
+        android.os.SystemClock.elapsedRealtime() - lastCopyAt in 0L..UpdateBannerRules.REUSE_WINDOW_MS && lastCopyStillThere()
 
     /** Whether the copy the last [beforeInstall] wrote in this run of the app is still there (IO: lists or queries its folder). */
     suspend fun lastCopyStillThere(): Boolean = withContext(Dispatchers.IO) {
@@ -111,22 +117,24 @@ object UpdateBackup {
             return@withContext Outcome.FAILED
         }
         val shrunk = UpdateBannerRules.libraryShrunk(size, prefs[UpdateBackupLastSizeKey] ?: 0)
-        val folder = if (prefs[AutoBackupEnabledKey] == true) {
-            prefs[AutoBackupFolderKey]?.let { runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(it)) }.getOrNull() }
-                ?.takeIf { it.isDirectory && it.canWrite() }
-        } else {
-            null
-        }
+        val folder = prefs[AutoBackupFolderKey]?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(it)) }.getOrNull() }
+            ?.takeIf { it.isDirectory && it.canWrite() }
         val anchor = prefs[UpdateBackupAnchorKey]?.takeIf { it.isNotBlank() }
         val biggest = prefs[UpdateBackupLargestNameKey]?.takeIf { it.isNotBlank() }
         val biggestSize = prefs[UpdateBackupLargestSizeKey] ?: 0
         val target: UpdateBackupFlow.Folder? = folder?.let { SafFolder(ctx, it) }
             ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null
-        val result = when {
+        fun writeTo(target: UpdateBackupFlow.Folder?) = when {
             target != null -> UpdateBackupFlow.write(target, name, anchor, biggest)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> writeMediaStore(ctx, name, anchor, biggest)
             else -> UpdateBackupFlow.Result(null, false)
         }
+        val first = writeTo(target)
+        // Row 2303: a chosen folder that fails (full, unplugged) is not the end of it: Downloads/Aura before giving up.
+        val elsewhere = first.copy == null && folder != null
+        val used = if (!elsewhere) target else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) legacyFolder(ctx) else null
+        val result = if (elsewhere) writeTo(used) else first
         // Row 1176: only a copy of a library that did not shrink becomes the new reference (size and name), so the last full
         // copy keeps being protected while the library is shrunk. Twelfth review: «shrunk» decides nothing else. Thirteenth:
         // an unverified copy too (UpdateBannerRules.becomesReference) — its complete `.part` is kept with it.
@@ -153,8 +161,9 @@ object UpdateBackup {
             }
         }
         result.copy?.let { copy ->
-            lastCopy = if (target != null) {
-                { target.exists(copy) }
+            lastCopyAt = android.os.SystemClock.elapsedRealtime()
+            lastCopy = if (used != null) {
+                { used.exists(copy) }
             } else {
                 { mediaStoreHas(ctx, copy) }
             }
@@ -164,7 +173,7 @@ object UpdateBackup {
             result.verified -> Outcome.WRITTEN
             else -> Outcome.WRITTEN_UNVERIFIED
         }
-        Timber.tag(TAG).i("copy before the update: %s (chosen folder=%b, shrunk=%b)", outcome, folder != null, shrunk)
+        Timber.tag(TAG).i("copy before the update: %s (chosen folder=%b, shrunk=%b)", outcome, folder != null && !elsewhere, shrunk)
         outcome
     }
 
@@ -321,7 +330,7 @@ object UpdateBackup {
 
     /** Android 8–9: the public Downloads/Aura, or Aura's own Downloads folder without the storage permission ([usesAppFolder]). */
     @Suppress("DEPRECATION")
-    private fun legacyFolder(ctx: Context): UpdateBackupFlow.Folder? {
+    internal fun legacyFolder(ctx: Context): UpdateBackupFlow.Folder? {
         val base = if (usesAppFolder(ctx)) {
             ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null
         } else {

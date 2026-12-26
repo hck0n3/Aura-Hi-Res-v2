@@ -71,9 +71,10 @@ class AutoBackupReviewPolicyTest {
 
     @Test
     fun `the settings row names the latest outcome`() {
-        fun s(lastOk: Long = 0, failed: Long = 0, db: Long = 0, empty: Long = 0, shrunk: Boolean = false, enabled: Boolean = true) =
-            AutoBackupPolicy.status(enabled, lastOk, failed, db, empty, shrunk)
-        assertEquals(AutoBackupStatus.OFF, s(lastOk = 5, enabled = false))
+        fun s(lastOk: Long = 0, failed: Long = 0, db: Long = 0, empty: Long = 0, shrunk: Boolean = false, elsewhere: Boolean = false) =
+            AutoBackupPolicy.status(lastOk, failed, db, empty, shrunk, elsewhere)
+        assertEquals("row 2303", AutoBackupStatus.OK_ELSEWHERE, s(lastOk = 5, elsewhere = true))
+        assertEquals(AutoBackupStatus.FOLDER_FAILED, s(lastOk = 5, failed = 6, elsewhere = true))
         assertEquals(AutoBackupStatus.PENDING, s())
         assertEquals(AutoBackupStatus.OK, s(lastOk = 5, failed = 3, db = 2, empty = 1))
         assertEquals(AutoBackupStatus.OK_SHRUNK, s(lastOk = 5, shrunk = true))

@@ -995,10 +995,11 @@
     <string name="tvlink_license_failed_device">No se pudo activar la licencia en este dispositivo; puedes introducirla a mano</string>
     <!-- Fila 908 del registro: copia de seguridad automática periódica -->
     <string name="auto_backup_title">Copia automática</string>
-    <string name="auto_backup_desc">Guarda la misma copia que «Copia de seguridad local» en una carpeta que elijas, cada día o cada semana, y conserva las 5 últimas. Sin tu sesión de Google, cookies ni licencia.</string>
-    <string name="auto_backup_on_pending">Activada: la primera copia se hace en cuanto la batería y el espacio lo permitan</string>
+    <string name="auto_backup_desc">Siempre activa: Aura guarda una copia de tu biblioteca cada día o cada semana, y otra antes de cada actualización. Conserva las 5 últimas. Sin tu sesión de Google, cookies ni licencia.</string>
+    <string name="auto_backup_on_pending">La primera copia se hace en cuanto la batería y el espacio lo permitan</string>
     <string name="auto_backup_last_ok">Última copia: %1$s</string>
-    <string name="auto_backup_last_failed">La última copia no se pudo guardar: vuelve a elegir la carpeta</string>
+    <string name="auto_backup_last_ok_elsewhere">Última copia: %1$s, en Descargas/Aura, porque no se pudo usar tu carpeta. Elígela otra vez.</string>
+    <string name="auto_backup_last_failed">La última copia no se pudo guardar. Revisa el espacio libre o elige otra carpeta; Aura lo volverá a intentar.</string>
     <string name="auto_backup_db_failed">La última copia no se pudo hacer porque no se pudo leer tu biblioteca. Se volverá a intentar en la próxima.</string>
     <string name="auto_backup_skipped_empty">No se hizo copia: tu biblioteca está vacía. Las copias anteriores se conservan.</string>
     <string name="auto_backup_last_ok_shrunk">Última copia: %1$s. Tu biblioteca tiene menos de la mitad que en la copia del %2$s, así que esa copia se conserva y no se borra.</string>
@@ -1006,7 +1007,7 @@
     <string name="auto_backup_daily">Cada día</string>
     <string name="auto_backup_weekly">Cada semana</string>
     <string name="auto_backup_folder">Carpeta</string>
-    <string name="auto_backup_folder_none">Elige una carpeta</string>
+    <string name="auto_backup_folder_none">Descargas/Aura. Toca para elegir otra.</string>
     <string name="auto_backup_restore_hint">Para restaurar una: Importar ▸ Importar desde archivo local, y elige un archivo Aura_auto.</string>
     <!-- Registry row 909: Estadísticas «Tus hábitos» -->
     <string name="stats_habits_title">Tus hábitos</string>

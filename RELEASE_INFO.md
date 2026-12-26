@@ -7,6 +7,9 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 1. **Búsqueda:** siempre te da resultados, aunque tu sesión de YouTube haya caducado, en el teléfono, la TV y Pedir música.
 - 2. **Videos sin paradas:** ya no se detienen a la mitad cuando YouTube cambia el enlace.
 - 3. **Buscar en la TV:** los resultados empiezan desde arriba y los nombres largos se ven completos.
+- 4. **Videos del artista en la TV:** al elegir uno, la cola sigue con los demás videos de ese apartado.
+- 5. **Copia de seguridad siempre activa:** Aura guarda sola una copia de tu biblioteca, sin que tengas que encenderla.
+- 6. **Copia antes de actualizar:** antes de cada actualización se guarda una copia; si no se puede, Aura te avisa y tú decides.
 
 ## Beta 9
 

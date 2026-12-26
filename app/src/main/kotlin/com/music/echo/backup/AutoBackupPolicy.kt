@@ -47,8 +47,7 @@ object AutoBackupPolicy {
     fun writtenRecently(lastOkMs: Long, nowMs: Long): Boolean = lastOkMs > 0L && nowMs - lastOkMs in 0L until RECENT_MS
 
     /** What the «Copia automática» row says; the most recent outcome wins. */
-    fun status(enabled: Boolean, lastOk: Long, lastFailed: Long, lastDbFailed: Long, lastEmpty: Long, shrunk: Boolean): AutoBackupStatus {
-        if (!enabled) return AutoBackupStatus.OFF
+    fun status(lastOk: Long, lastFailed: Long, lastDbFailed: Long, lastEmpty: Long, shrunk: Boolean, elsewhere: Boolean): AutoBackupStatus {
         val latest = maxOf(lastOk, lastFailed, lastDbFailed, lastEmpty)
         return when {
             latest == 0L -> AutoBackupStatus.PENDING
@@ -56,13 +55,14 @@ object AutoBackupPolicy {
             latest == lastDbFailed -> AutoBackupStatus.DB_FAILED
             latest == lastEmpty -> AutoBackupStatus.EMPTY
             shrunk -> AutoBackupStatus.OK_SHRUNK
+            elsewhere -> AutoBackupStatus.OK_ELSEWHERE
             else -> AutoBackupStatus.OK
         }
     }
 }
 
 /** Row 1176 (review): each outcome of the automatic copy has its own, true text on the settings row. */
-enum class AutoBackupStatus { OFF, PENDING, OK, OK_SHRUNK, EMPTY, DB_FAILED, FOLDER_FAILED }
+enum class AutoBackupStatus { PENDING, OK, OK_SHRUNK, OK_ELSEWHERE, EMPTY, DB_FAILED, FOLDER_FAILED }
 
 /**
  * Registry row 908 (task: «la copia excluye cookies, la sesión de Google, visitorData, la licencia/clave maestra y todo lo de

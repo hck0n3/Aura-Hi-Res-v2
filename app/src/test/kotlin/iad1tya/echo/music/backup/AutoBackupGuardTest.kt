@@ -66,20 +66,20 @@ class AutoBackupGuardTest {
         assertTrue(worker.contains("PeriodicWorkRequestBuilder<AutoBackupWorker>(frequency.days, TimeUnit.DAYS)"))
         assertTrue(worker.contains("ExistingPeriodicWorkPolicy.UPDATE"))
         assertFalse("no loop, no polling", Regex("""\bwhile\s*\(|\bdelay\(""").containsMatchIn(code(worker)))
-        assertTrue("off unless the user turned it on", worker.contains("if (prefs[AutoBackupEnabledKey] != true) return@withContext Result.success()"))
+        assertFalse("row 2303: always on, whatever the old switch says", worker.contains("prefs[AutoBackupEnabledKey]"))
         assertTrue("never during a restore (row 19)", worker.contains("if (CrashHandler.isRestoring) return@withContext Result.success()"))
         assertTrue("only its own files are rotated", worker.contains("AutoBackupPolicy.toDelete(files.mapNotNull { it.name })"))
         // Keys are new and never renamed.
-        for (key in listOf("auto_backup_enabled", "auto_backup_frequency", "auto_backup_folder", "auto_backup_last_ok", "auto_backup_last_failed")) {
+        for (key in listOf("auto_backup_enabled", "auto_backup_frequency", "auto_backup_folder", "auto_backup_last_ok", "auto_backup_last_failed", "auto_backup_elsewhere", "auto_backup_own_copies")) {
             assertTrue(key, worker.contains("PreferencesKey(\"$key\")"))
         }
     }
 
     @Test
-    fun `the setting is off by default and a copy restores through the unchanged local restore`() {
+    fun `the copy has no switch and restores through the unchanged local restore`() {
         val screen = main("ui/screens/settings/BackupAndRestore.kt")
-        assertTrue(screen.contains("rememberPreference(iad1tya.echo.music.backup.AutoBackupEnabledKey, false)"))
-        assertTrue(screen.contains("iad1tya.echo.music.backup.AutoBackupWorker.schedule(context, enabled, frequency)"))
+        assertFalse(screen.contains("AutoBackupEnabledKey"))
+        assertTrue(screen.contains("iad1tya.echo.music.backup.AutoBackupWorker.schedule(context, frequency)"))
         assertTrue(screen.contains("ActivityResultContracts.OpenDocumentTree()"))
         assertTrue("the restore path is the existing one", screen.contains("                viewModel.restore(context, uri)\n"))
         assertTrue(screen.contains("restoreLauncher.launch(arrayOf(\"*/*\"))"))
@@ -91,11 +91,42 @@ class AutoBackupGuardTest {
     fun `a device without a folder picker gets a message, not a crash`() {
         val screen = main("ui/screens/settings/BackupAndRestore.kt")
         assertEquals("the picker opens only through the guarded helper", 1, Regex("""autoBackupFolderLauncher\.launch\(""").findAll(screen).count())
-        val helper = screen.substringAfter("fun pickAutoBackupFolder(enableAfterPick: Boolean) {").substringBefore("\n    }\n")
+        val helper = screen.substringAfter("fun pickAutoBackupFolder() {").substringBefore("\n    }\n")
         assertTrue(helper.contains("autoBackupFolderLauncher.launch(null)"))
         assertTrue(helper.contains("} catch (_: android.content.ActivityNotFoundException) {"))
-        assertTrue(helper.contains("autoBackupEnableAfterPick = false"))
         assertTrue(helper.contains("R.string.export_directory_picker_unavailable"))
-        assertEquals(3, Regex("""pickAutoBackupFolder\(enableAfterPick = (true|false)\)""").findAll(screen).count())
+        assertTrue(screen.contains("onClick = { pickAutoBackupFolder() }"))
+    }
+
+    /** Row 2303: owner 2026-12-26, «que sea obligatoria… y que la copia se haga antes de cada actualización en todas las plataformas». */
+    @Test
+    fun `without a usable folder the copy goes to Downloads, and one account never rotates another's out`() {
+        val worker = main("backup/AutoBackupWorker.kt")
+        val once = worker.substringAfter("private suspend fun copyOnce(ctx: Context) {").substringBefore("private fun copyToChosen(")
+        assertTrue(once.indexOf("copyToChosen(ctx, it, name, anchor)") in 0 until once.indexOf("DownloadsBackupFolder.write(ctx, name)"))
+        assertTrue("only this library's copies", once.contains("AutoBackupPolicy.toDelete(own.toList())"))
+        val downloads = main("backup/DownloadsBackupFolder.kt")
+        assertTrue(downloads.indexOf("put(MediaStore.Downloads.IS_PENDING, 1)") in 0 until downloads.indexOf("LibraryBackupZip.write("))
+        assertTrue("no broken file is left", downloads.contains("if (written.isFailure) {\n            runCatching { resolver.delete(uri, null, null) }"))
+        assertTrue(downloads.contains("if (done == null) folder.delete(part)"))
+    }
+
+    @Test
+    fun `no way to install an update from Aura skips the copy`() {
+        val screen = main("echomusic/updater/echomusicupdater.kt")
+        val copy = screen.substringAfter("fun withLibraryCopy(next: () -> Unit) {").substringBefore("val scrollBehavior")
+        assertTrue(copy.contains("UpdateBackup.beforeInstall(context)"))
+        assertTrue("a failed copy asks: again or anyway", copy.contains("UpdateBackup.Outcome.FAILED -> afterFailedCopy = next"))
+        assertTrue(screen.substringAfter("withLibraryCopy {\n").contains("ContextCompat.startActivity(context, installIntent, null)"))
+        assertTrue(screen.contains("withLibraryCopy { ContextCompat.startActivity(context, intent, null) }"))
+        assertEquals("one installer intent, behind the copy", 1, Regex("package-archive").findAll(screen).count())
+        val notice = main("echomusic/updater/downloadmanager/downloadnotificationmanager.kt")
+        assertTrue("«ready to install» reaches the installer only with the copy made", notice.contains("val tap = if (copied) installerIntent(version, filePath) else updateScreenIntent()"))
+        val download = main("echomusic/updater/downloadmanager/UpdateDownloadWorker.kt")
+        assertTrue(download.indexOf("UpdateBackup.beforeInstall(context)") in 0 until download.indexOf("showDownloadComplete(version, apk.absolutePath, copied)"))
+        assertTrue("a try that left no copy is made again at the next start", main("backup/AutoBackupWorker.kt").contains("if (noCopy > (prefs[AutoBackupLastOkKey] ?: 0L)) runOnce(context)"))
+        val backup = main("echomusic/updater/UpdateBackup.kt")
+        assertFalse(backup.contains("AutoBackupEnabledKey"))
+        assertTrue("a chosen folder that fails is not the end", backup.contains("val result = if (elsewhere) writeTo(used) else first"))
     }
 }

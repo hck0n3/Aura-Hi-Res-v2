@@ -40,7 +40,7 @@ class BackupAuditGuardTest {
         val unreadable = worker.substringAfter("if (size == null) {").substringBefore("\n        }\n")
         assertTrue("an unreadable library has its own status", unreadable.contains("AutoBackupLastDbFailedKey") && unreadable.contains("return"))
         assertFalse("not the folder's «choose it again»", unreadable.contains("markFailed"))
-        assertTrue("before the file is created", check < worker.indexOf("dir.createFile("))
+        assertTrue("before the file is created", check < worker.indexOf("copyToChosen(ctx, it, name, anchor)"))
         assertTrue("and before anything is rotated out", check < worker.indexOf("AutoBackupPolicy.toDelete("))
         assertTrue(
             "a shrunk library never rotates the last full copy out",
@@ -79,9 +79,9 @@ class BackupAuditGuardTest {
         assertTrue("review: none right after a copy to the same folder", recent.contains("AutoBackupPolicy.writtenRecently(lastOk, System.currentTimeMillis())"))
         assertTrue(recent.contains("prefs[AutoBackupLastOkFolderKey] == prefs[AutoBackupFolderKey]"))
         val screen = main("ui/screens/settings/BackupAndRestore.kt")
-        assertTrue(screen.contains("if (enabled && runNow) iad1tya.echo.music.backup.AutoBackupWorker.runOnce(context)"))
+        assertTrue(screen.contains("if (folder != null) iad1tya.echo.music.backup.AutoBackupWorker.runOnce(context)"))
         val picked = screen.substringAfter("rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->").substringBefore("\n        }\n")
-        assertTrue("only a re-pick while it is on: a fresh periodic work already runs at once", picked.contains("runNow = autoBackupEnabled)"))
+        assertTrue(picked.contains("applyAutoBackup(autoBackupFrequency, uri.toString())"))
     }
 
     /** Row 1178: the copy holds song.db and the EQ/density prefs only (row 15): the texts name exactly that, never the settings. */

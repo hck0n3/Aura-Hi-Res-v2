@@ -221,7 +221,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
     }
 
     /** Moves the finished `.part` onto its final `.apk` name, then verifies it. */
-    private fun promoteAndFinish(partFile: File, finalApk: File, version: String, dir: File): Result {
+    private suspend fun promoteAndFinish(partFile: File, finalApk: File, version: String, dir: File): Result {
         if (finalApk.exists()) finalApk.delete()
         if (!partFile.renameTo(finalApk)) {
             try {
@@ -240,7 +240,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
      * is not the release we were told to fetch is deleted, never installed — one more download costs
      * bandwidth, installing the wrong build costs the user every fix since.
      */
-    private fun verifyAndFinish(apk: File, version: String, dir: File): Result {
+    private suspend fun verifyAndFinish(apk: File, version: String, dir: File): Result {
         when (ApkVersionInspector.installGate(context, apk, version)) {
             UpdateApkFiles.InstallGate.INSTALL -> return finish(apk, version, dir)
             // OWNER REPORT 2026-09-14 (download loop at 100 %): a different certificate is not a corrupt
@@ -265,7 +265,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
     }
 
     /** Publishes the verified APK: user-visible copy, housekeeping, "tap to install" notification. */
-    private fun finish(apk: File, version: String, dir: File): Result {
+    private suspend fun finish(apk: File, version: String, dir: File): Result {
         if (version.startsWith("nightly-r")) {
             version.removePrefix("nightly-r").toIntOrNull()?.let { runNumber ->
                 context.getSharedPreferences("update_settings", Context.MODE_PRIVATE)
@@ -285,7 +285,14 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             PublicDownloads.saveApk(context, apk, publicName)
         }
 
-        DownloadNotificationManager.showDownloadComplete(version, apk.absolutePath)
+        // Row 2303: the notification's tap goes straight to the system installer, so the copy is made now.
+        val copied = when (iad1tya.echo.music.echomusic.updater.UpdateBackup.beforeInstall(context)) {
+            iad1tya.echo.music.echomusic.updater.UpdateBackup.Outcome.FAILED,
+            iad1tya.echo.music.echomusic.updater.UpdateBackup.Outcome.RESTORING,
+            -> false
+            else -> true
+        }
+        DownloadNotificationManager.showDownloadComplete(version, apk.absolutePath, copied)
         return Result.success(
             workDataOf(
                 "file_path" to apk.absolutePath,
