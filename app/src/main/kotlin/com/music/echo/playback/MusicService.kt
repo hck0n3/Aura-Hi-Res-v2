@@ -325,6 +325,9 @@ class MusicService :
     /** Row 2240: a permanent focus loss is fading the music out and has not paused it yet. Main thread. */
     private var focusLossFading = false
 
+    /** Row 2286: the TV's «Pedir música» is open or searching: a focus loss and return (its dictation) fade instead of cutting. */
+    internal var softFocusChanges = false
+
     /** Row 2240: the duck as it sounds now. Written on Main, read on the playback thread by every player's audio sink. */
     @Volatile private var focusDuckLevel = 1f
     private var reentrantFocusGain = false
@@ -5219,7 +5222,8 @@ class MusicService :
         setFocusDuck(AudioFocusPolicy.duckGain(focusChange, focusDuckGain)) // rows 1509, 1516
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
-            if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()
+            if (softFocusChanges && (player.isPlaying || fadingPlayer?.isPlaying == true)) fadeOutThenPauseForFocus()
+            else if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()
         }
         // Row 2240: a duck never touched the player's volume, so its end does not either (a fade in course owns it).
         if (!wasDucked) decision.volume?.let { player.volume = it * sleepFadeGain }
@@ -5236,6 +5240,11 @@ class MusicService :
 
                     if (castConnectionHandler?.isCasting?.value != true) {
                         Timber.tag(TAG).i("START_CAUSE=focus_resume")
+                        if (softFocusChanges && !fidelityModeHint && !player.playWhenReady) {
+                            focusDuckJob?.cancel()
+                            focusDuckLevel = 0f
+                            focusDuckJob = scope.launch { glideFocusDuck(focusDuckGain) }
+                        }
                         player.play()
                     }
                     wasPlayingBeforeAudioFocusLoss = false
