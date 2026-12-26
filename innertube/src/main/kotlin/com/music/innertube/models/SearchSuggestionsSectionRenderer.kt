@@ -9,6 +9,8 @@ data class SearchSuggestionsSectionRenderer(
     @Serializable
     data class Content(
         val searchSuggestionRenderer: SearchSuggestionRenderer?,
+        /** One of the account's own past searches. */
+        val historySuggestionRenderer: SearchSuggestionRenderer? = null,
         val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer?,
     ) {
         @Serializable

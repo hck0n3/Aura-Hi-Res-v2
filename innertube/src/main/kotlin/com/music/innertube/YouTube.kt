@@ -153,12 +153,27 @@ object YouTube {
         dataSyncId = null
     }
 
-    suspend fun searchSuggestions(query: String): Result<SearchSuggestions> = runCatching {
-        val response = innerTube.getSearchSuggestions(WEB_REMIX, query).body<GetSearchSuggestionsResponse>()
-        val allContents = response.contents?.flatMap { it.searchSuggestionsSectionRenderer?.contents.orEmpty() }.orEmpty()
+    /**
+     * [asAccount] (row 2287): what the user is typing, asked as YouTube Music's own search box does, with the account, which ranks
+     * what they listen to first; it is not written to their search history. Refused, late or empty, it is asked without it.
+     */
+    suspend fun searchSuggestions(query: String, asAccount: Boolean = false): Result<SearchSuggestions> {
+        if (asAccount && cookie != null) {
+            withTimeoutOrNull(ACCOUNT_SUGGESTIONS_WAIT_MS) { suggestions(query, setLogin = true).getOrNull() }
+                ?.takeIf { it.queries.isNotEmpty() || it.recommendedItems.isNotEmpty() }
+                ?.let { return Result.success(it) }
+        }
+        return suggestions(query, setLogin = false)
+    }
+
+    private const val ACCOUNT_SUGGESTIONS_WAIT_MS = 2_500L
+
+    private suspend fun suggestions(query: String, setLogin: Boolean): Result<SearchSuggestions> = runCatching {
+        val response = innerTube.getSearchSuggestions(WEB_REMIX, query, setLogin).body<GetSearchSuggestionsResponse>()
+        val allContents = response.contents.orEmpty().flatMap { it.rows }
         SearchSuggestions(
             queries = allContents.mapNotNull { content ->
-                content.searchSuggestionRenderer?.suggestion?.runs?.joinToString(separator = "") { it.text }
+                (content.searchSuggestionRenderer ?: content.historySuggestionRenderer)?.suggestion?.runs?.joinToString(separator = "") { it.text }
             },
             recommendedItems = allContents.mapNotNull { content ->
                 content.musicResponsiveListItemRenderer?.let { renderer ->
