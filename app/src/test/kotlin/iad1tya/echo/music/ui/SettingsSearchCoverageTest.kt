@@ -54,7 +54,12 @@ class SettingsSearchCoverageTest {
 
     private companion object {
         // Screen titles: the Ajustes index rows already are these.
-        val NOT_A_LITERAL_ROW = setOf("Rendimiento", "Cuentas")
+        val NOT_A_LITERAL_ROW = setOf(
+            "Rendimiento", "Cuentas",
+            // Registry row 2290: the confirmation asked after «Restaurar» when only an older, shared copy exists. The
+            // restore row itself is indexed, and this question cannot be opened from a search.
+            "Copia guardada con tu licencia",
+        )
 
         // Screen titles (top-level index rows already echo them), dialog titles and confirmations.
         val NOT_A_ROW = setOf(
