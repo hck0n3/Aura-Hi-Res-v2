@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta5 — Comparte Aura también para Android TV
+# Aura Hi-Res v2.0.80-beta6 — «No recomendar» no deja rastro
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 5 — lo nuevo
+## Beta 6 — lo nuevo
+
+- 1. **No recomendar:** lo que marcas desaparece de todos lados, también de tus listas, tu biblioteca y el radar de novedades. Solo sale si lo buscas, y vuelve al quitarlo de Ajustes ▸ Ocultos.
+
+## Beta 5
 
 - 1. **Compartir Aura para Android TV:** una tarjeta aparte para la TV y los dispositivos anteriores, desde Android 8, separada de la de teléfonos y tablets.
 

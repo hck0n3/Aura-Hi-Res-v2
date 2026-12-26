@@ -785,6 +785,9 @@ fun AuraLocalPlaylistScreen(
                                 // page offers the mix, not only the editable ones — a saved YouTube list or an Aura list too. The
                                 // suggestion's «+» stays only for a list the user can edit (SmartMixSource.canAdd).
                                 onSmartMix = smartMix@{ heardIds, fallback ->
+                                    // The mix is of what the page shows: nothing marked «No recomendar» is woven in or seeds it.
+                                    @Suppress("NAME_SHADOWING")
+                                    val songs = shownSongs
                                     // Limitation: while this device controls another one, playQueue sends the queue there
                                     // without its own order (playsInOwnOrder) or the suggestion marks, and returns before
                                     // queueGeneration moves, so the check below cannot see a queue started there. No mix
@@ -801,13 +804,13 @@ fun AuraLocalPlaylistScreen(
                                     // the tap — the build can take seconds and its own notice only came once it was ready.
                                     val tapNotice = context.getString(R.string.smart_mix_desc)
                                     coroutineScope.launch { snackbarHostState.showSnackbar(tapNotice) }
-                                    viewModel.buildSmartMix(shownSongs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
+                                    viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
                                         if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
                                         if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
                                         if (items.isEmpty()) {
                                             // Every song of the list was heard in this lap and no new song that fits it was found, or
                                             // none of its songs can play here: the ordinary shuffle decides.
-                                            val reason = if (shownSongs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few
+                                            val reason = if (songs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few
                                             Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
                                             fallback()
                                         } else if (suggestions == 0) {
@@ -824,7 +827,7 @@ fun AuraLocalPlaylistScreen(
                                             // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
                                             // only when it plays here, without touching the remembered shuffle.
                                             playerConnection.playQueue(
-                                                SmartMix.queue(current.playlist.name, items, current.id, shownSongs.map { it.song.toMediaItem() }),
+                                                SmartMix.queue(current.playlist.name, items, current.id, songs.map { it.song.toMediaItem() }),
                                             )
                                             // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
                                             // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
