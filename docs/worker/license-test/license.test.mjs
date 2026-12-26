@@ -317,3 +317,53 @@ test("people: one device without the email can change account", async () => {
   assert.equal((await alone(B)).status, "active");
   assert.deepEqual(JSON.parse(e.store.get("K")).devices[0].p, B);
 });
+
+// --- El QR basta: sin correo, la cuenta de Google dice de quién es el equipo ---
+const { createHash } = await import("node:crypto");
+const mailTag = (key, email) => createHash("sha256").update(`aura-person:${key}|mail:${email}`).digest("hex").slice(0, 32);
+const ANA = "a".repeat(32);
+const LUIS = "b".repeat(32);
+
+test("the mail tag is the one the apps compute", () => {
+  assert.equal(mailTag("KEY-1", "ana@example.com"), "c82f2e3a6808ebf881d977101793394e");
+});
+test("no email: three devices on the same account, and the fourth is one too many", async () => {
+  gumroad({ email: "buyer@mail.com" });
+  const e = env();
+  for (const id of ["a", "b", "c"]) {
+    assert.deepEqual(await verify(e, { license_key: "K", device_id: id, person: [ANA] }), { status: "active", by_account: true }, id);
+  }
+  assert.equal((await verify(e, { license_key: "K", device_id: "d", person: [ANA] })).status, "device_mismatch");
+});
+test("no email: another account, or nobody signed in, is still one device", async () => {
+  gumroad({ email: "buyer@mail.com" });
+  const e = env();
+  await verify(e, { license_key: "K", device_id: "a", person: [ANA] });
+  assert.equal((await verify(e, { license_key: "K", device_id: "b", person: [LUIS] })).status, "device_mismatch");
+  assert.equal((await verify(e, { license_key: "K", device_id: "b", person: [] })).status, "device_mismatch");
+  assert.equal((await verify(e, { license_key: "K", device_id: "b" })).status, "device_mismatch");
+  assert.equal((await verify(e, { license_key: "K", device_id: "a", person: [ANA] })).status, "active");
+});
+test("no email: refused before signing in, let in once the phone's account is there", async () => {
+  gumroad({ email: "buyer@mail.com" });
+  const e = env();
+  await verify(e, { license_key: "K", device_id: "phone", person: [ANA] });
+  assert.equal((await verify(e, { license_key: "K", device_id: "pc", person: [] })).status, "device_mismatch");
+  assert.equal((await verify(e, { license_key: "K", device_id: "pc", person: [ANA] })).status, "active");
+});
+test("no email: an old app says nothing of who it is, and only the buyer's own account gets past it", async () => {
+  gumroad({ email: "Ana@Example.com" });
+  const e = env();
+  await verify(e, { license_key: "KEY-1", device_id: "old" });
+  assert.equal((await verify(e, { license_key: "KEY-1", device_id: "pc", person: [LUIS] })).status, "device_mismatch");
+  assert.equal((await verify(e, { license_key: "KEY-1", device_id: "pc", person: [mailTag("KEY-1", "ana@example.com")] })).status, "active");
+});
+test("no email: the buyer's account never adds a second person nor pairs by itself", async () => {
+  gumroad({ email: "ana@example.com" });
+  const e = env();
+  const buyer = mailTag("K", "ana@example.com");
+  const first = await verify(e, { license_key: "K", device_id: "a", person: [buyer] });
+  assert.equal(first.email_ok, undefined);
+  assert.equal((await verify(e, { license_key: "K", device_id: "a", person: [buyer], share: true })).status, "email_needed");
+  assert.equal((await verify(e, { license_key: "K", device_id: "b", person: [LUIS] })).status, "device_mismatch");
+});

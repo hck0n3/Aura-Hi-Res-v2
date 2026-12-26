@@ -212,6 +212,23 @@ object LicenseManager {
         verifyStoredDetailed(context, key).takeIf { it.status == LicenseStatus.ACTIVE }
     }
 
+    /**
+     * Whether another device of this person would be turned away with what the QR carries: the license was activated here without the
+     * purchase email, and the server does not know the person by their account. Asked on the phone, once, so that reading the QR is
+     * enough on the other device (owner 2026-12-26). No answer: not asked.
+     */
+    suspend fun needsPurchaseEmail(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (!mayShare(context) || storedEmail(context) != null) return@withContext false
+        val info = shareInfo(context) ?: return@withContext false
+        !info.masterKey && !info.emailVerified && !info.byAccount
+    }
+
+    /** Adds the purchase email to the license already here. */
+    suspend fun addPurchaseEmail(context: Context, email: String): LicenseStatus {
+        val key = storedKey(context) ?: return LicenseStatus.INVALID_KEY
+        return activateSubscription(context, key, email)
+    }
+
     /** Keeps a place for one more person and lets go of this person's other devices. False: nothing changed, nothing may be sent. */
     suspend fun share(context: Context): Boolean = withContext(Dispatchers.IO) {
         val key = storedKey(context) ?: return@withContext false

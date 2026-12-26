@@ -95,8 +95,12 @@ export default {
       const maxDevices = parseMaxDevices(env.MAX_DEVICES);
       const share = body.share === true;
       if (share && !emailOk) return json({ status: "email_needed" });
-      const decision = decideBinding(parseBinding(raw), deviceId, now, emailOk ? maxDevices : 1, {
-        person: parsePerson(body.person),
+      const devices = parseBinding(raw);
+      const person = parsePerson(body.person);
+      // Sin escribir el correo (dueño 2026-12-26: «que solo lean el QR y se pueda activar»): la cuenta de Google ya dice de quién es.
+      const owner = emailOk || (await isBuyer(person, licenseKey, gum.email)) || onlyTheirs(devices, deviceId, now, person);
+      const decision = decideBinding(devices, deviceId, now, owner ? maxDevices : 1, {
+        person,
         share,
         heldAt: parseHold(raw),
       });
@@ -104,7 +108,8 @@ export default {
       if (decision.allowed) {
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas ni tienen límite.
-        if (!emailOk) return json({ status: "active" });
+        // `by_account`: este Worker reconoce a la persona por su cuenta, así que el teléfono no tiene que pedir el correo.
+        if (!emailOk) return json({ status: "active", ...(owner ? { by_account: true } : {}) });
         // Para el teléfono que va a compartir: cuántos equipos son suyos (contando este) y si ya hay otra persona dentro.
         return json({ status: "active", email_ok: true, devices: decision.own, ...(decision.shared ? { shared: true } : {}) });
       }
@@ -158,6 +163,22 @@ function parsePerson(v) {
 
 const known = (d) => Array.isArray(d.p) && d.p.length > 0;
 const same = (a, b) => a.some((n) => b.includes(n));
+
+/** Si quien pide tiene abierta la cuenta de Google con la que se compró: su huella `mail`, como la escribe LicensePerson.kt. */
+async function isBuyer(person, licenseKey, buyerEmail) {
+  const email = normalizeEmail(buyerEmail);
+  if (!person || !person.length || !email) return false;
+  const text = new TextEncoder().encode(`aura-person:${licenseKey.trim()}|mail:${email}`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", text));
+  return person.includes([...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join(""));
+}
+
+/** Si todos los demás equipos activos son de la misma persona que pide. */
+function onlyTheirs(devices, deviceId, now, person) {
+  if (!person || !person.length) return false;
+  const others = devices.filter((d) => d.id !== deviceId && now - d.last_seen <= INACTIVITY_MS);
+  return others.every((d) => known(d) && same(d.p, person));
+}
 
 function parseHold(raw) {
   try {

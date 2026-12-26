@@ -32,6 +32,7 @@ class LicenseBackendClient(
         val masterKey: Boolean = false,
         val sharedNow: Boolean = false,
         val ownDevices: Int = 1,
+        val byAccount: Boolean = false,
     )
 
     /**
@@ -68,6 +69,7 @@ class LicenseBackendClient(
                 active && LicenseStatusParser.emailVerified(body),
                 active && LicenseStatusParser.masterKey(body),
                 sharedNow = active && LicenseStatusParser.sharedNow(body),
+                byAccount = active && LicenseStatusParser.byAccount(body),
                 ownDevices = LicenseStatusParser.ownDevices(body),
             )
         } catch (e: Exception) {

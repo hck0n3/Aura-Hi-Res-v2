@@ -83,6 +83,21 @@ class LicensePersonTest {
     }
 
     @Test
+    fun `reading the QR is enough, and what the license lacks is asked on the phone, once (row 2306)`() {
+        assertTrue(LicenseStatusParser.byAccount("""{"status":"active","by_account":true}"""))
+        assertFalse(LicenseStatusParser.byAccount("""{"status":"active"}"""))
+        val manager = main("license/LicenseManager.kt")
+        val needs = manager.substringAfter("suspend fun needsPurchaseEmail(").substringBefore("\n    }\n")
+        assertTrue(needs.contains("if (!mayShare(context) || storedEmail(context) != null) return@withContext false"))
+        assertTrue(needs.contains("!info.masterKey && !info.emailVerified && !info.byAccount"))
+        val screen = main("ui/screens/settings/TvLinkScreens.kt")
+        assertTrue(screen.contains("ActionLog.tap(ActionId.TVLINK_SEND); sendMine()"))
+        assertTrue(screen.contains("if (needed) phase = confirm(emailFor = true) else send(true)"))
+        // The receiver: refused as a device of nobody, it asks again with the account of the same QR.
+        assertTrue(screen.contains("if (waitsForAccount) tellLicense(if (ok) activate() else license!!)"))
+    }
+
+    @Test
     fun `whoever has more devices is told before any of them stops`() {
         val screen = main("ui/screens/settings/TvLinkScreens.kt")
         assertTrue(screen.contains("info.ownDevices > 1 -> phase = confirm(ownDevices = info.ownDevices)"))

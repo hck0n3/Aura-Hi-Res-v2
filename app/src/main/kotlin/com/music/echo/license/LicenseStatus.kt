@@ -41,6 +41,9 @@ object LicenseStatusParser {
     /** Another person is using the license already. */
     fun sharedNow(body: String): Boolean = field(body, "shared") == "true"
 
+    /** The Worker tells the buyer's devices apart by their Google account, so none of them needs the purchase email. */
+    fun byAccount(body: String): Boolean = field(body, "by_account") == "true"
+
     /** How many devices this person uses the license on, this one included. An old Worker does not say: 1. */
     fun ownDevices(body: String): Int = field(body, "devices")?.toIntOrNull() ?: 1
 
