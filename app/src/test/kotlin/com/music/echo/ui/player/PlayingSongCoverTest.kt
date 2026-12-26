@@ -39,7 +39,7 @@ class PlayingSongCoverTest {
         val cache = main("ui/player/VideoSongCover.kt")
         val coverOf = cache.substringAfter("fun coversOf(").substringBefore("private val lateAnswers")
         assertTrue(coverOf.contains("if (!song.isVideoSong || !isVideoFrameCover(song.thumbnailUrl)) return@flow emit(null)"))
-        assertTrue("a late or failed page is asked again while the song plays", coverOf.contains("} while (awaitBetter(album, artist, song.id, pages))"))
+        assertTrue("a late or failed page is asked again while the song plays", coverOf.contains("} while (awaitBetter(album, artist, song.id, pages, answer))"))
         assertTrue("never asked off screen", coverOf.contains("{ AppForeground.visible.first { it } }"))
         assertTrue("Lean mode: the library only", coverOf.contains("val pages = !iad1tya.echo.music.utils.LeanMode.isOn()"))
         assertTrue(main("playback/MusicService.kt").contains("val covers = if (dataSaver) kotlinx.coroutines.flow.flowOf(null)\n            else iad1tya.echo.music.ui.player.VideoSongCoverCache.coversOf(database, song)"))
