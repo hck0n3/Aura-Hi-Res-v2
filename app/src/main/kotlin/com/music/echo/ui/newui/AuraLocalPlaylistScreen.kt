@@ -270,7 +270,7 @@ fun AuraLocalPlaylistScreen(
         if (notRecommended.isEmpty) emptySet<Int>() else songs.filter { notRecommended.hides(it.song) }.mapTo(HashSet()) { it.map.id }
     }
     val shownSongs = remember(songs, notRecommendedRows) {
-        if (notRecommendedRows.isEmpty()) songs else songs.filterNot { it.map.id in notRecommendedRows }
+        if (notRecommendedRows.isEmpty()) songs else songs.filterNot { it.map.id in notRecommendedRows }.ifEmpty { songs }
     }
     val filteredSongs = remember(songs, query) {
         if (query.isEmpty()) songs
@@ -368,7 +368,7 @@ fun AuraLocalPlaylistScreen(
     }
 
     var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
-    LaunchedEffect(songs) {
+    LaunchedEffect(songs, shownSongs) {
         mutableSongs.apply {
             clear()
             addAll(songs)
@@ -376,10 +376,10 @@ fun AuraLocalPlaylistScreen(
         if (songs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
             downloadState = when {
-                songs.all { downloads[it.song.id]?.state == Download.STATE_COMPLETED } ->
+                shownSongs.all { downloads[it.song.id]?.state == Download.STATE_COMPLETED } ->
                     Download.STATE_COMPLETED
 
-                songs.all {
+                shownSongs.all {
                     downloads[it.song.id]?.state == Download.STATE_QUEUED ||
                         downloads[it.song.id]?.state == Download.STATE_DOWNLOADING ||
                         downloads[it.song.id]?.state == Download.STATE_COMPLETED
