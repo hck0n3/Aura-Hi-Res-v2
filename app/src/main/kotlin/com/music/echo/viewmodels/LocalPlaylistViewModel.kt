@@ -16,6 +16,7 @@ import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.PlaylistSong
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.extensions.reversed
 import iad1tya.echo.music.extensions.toEnum
@@ -382,6 +383,7 @@ constructor(
     val replaySongs: StateFlow<List<Song>> =
         database
             .mostPlayedSongs(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000, limit = 30)
+            .withoutNotRecommended { hides(it) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** Recently added library songs, newest-first (inLibrary DESC). librarySongsForTaste orders by
@@ -390,6 +392,7 @@ constructor(
     val recentlyAddedSongs: StateFlow<List<Song>> =
         database
             .songsByCreateDateAsc()
+            .withoutNotRecommended { hides(it) }
             .map { it.asReversed().take(50) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -559,6 +562,7 @@ constructor(
                 if (artist.thumbnailUrl.isNullOrBlank()) photos[artist.id]?.let { artist.copy(thumbnailUrl = it) } ?: artist else artist
             }
         }
+            .withoutNotRecommended { hidesArtist(it.id, it.name) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** Row 1003: bumped each time «Artistas destacados» comes on screen, so a photo that failed is asked again then. */
@@ -579,6 +583,7 @@ constructor(
         database
             .songsByCreateDateAsc()
             .map { it.asReversed() }
+            .withoutNotRecommended { hides(it) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     private val _searchQuery = MutableStateFlow("")

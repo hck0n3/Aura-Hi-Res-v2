@@ -434,8 +434,9 @@ internal fun TvAlbumScreen(
     }
 
     // The Aura album's display list: the classic filters, disc order, one row per song id.
-    val songs = remember(album, hideExplicit, hideVideoSongs) {
-        album.songs
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val songs = remember(album, hideExplicit, hideVideoSongs, notRecommended) {
+        notRecommended.withoutUnlessAll(album.songs) { hides(it) }
             .filter { !(hideExplicit && it.song.explicit) && !(hideVideoSongs && it.song.isVideo) }
             .distinctBy { it.id }
     }
@@ -566,8 +567,8 @@ internal fun TvAlbumScreen(
             // What «Más de <artista>» shows at the end is not drawn twice (YouTube's «More from …» can land in releasesForYou too).
             val fromArtistIds = moreFromArtist.mapTo(HashSet()) { it.id }
             tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou.filter { it.id !in fromArtistIds }, kinds, memory, actions)
-            tvRelatedShelf("might_like", context.getString(R.string.album_you_might_also_like), youMightAlsoLike, kinds, memory, actions)
-            tvRelatedShelf("appears_on", context.getString(R.string.appears_on), appearsOn, kinds, memory, actions)
+            tvRelatedShelf("might_like", context.getString(R.string.album_you_might_also_like), notRecommended.without(youMightAlsoLike) { hides(it) }, kinds, memory, actions)
+            tvRelatedShelf("appears_on", context.getString(R.string.appears_on), notRecommended.without(appearsOn) { hides(it) }, kinds, memory, actions)
             // Owner 2026-12-03: «Más de <artista>» is the last shelf, like Spotify on the TV; its last card opens the discography.
             val fromArtistName = moreFromArtistLink?.artistName?.takeIf { it.isNotBlank() }
             tvRelatedShelf(
@@ -854,7 +855,9 @@ internal fun TvLocalPlaylistScreen(
     val songCount = tvPlaylistSongCount(current.songCount, current.playlist.remoteSongCount)
     val meta = listOfNotNull(kinds.playlist, pluralStringResource(R.plurals.n_song, songCount, songCount)).joinToString(" • ")
     val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
     val rows = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(songs, hiddenSongIds) { it.song }
+        .let { list -> notRecommended.without(list) { hides(it.song) } }
     // The live queue is this list's (its context id), read again on every track or play-state change.
     val queueIsThis = mediaMetadata != null && playerConnection.shuffleContextId == contextId
     val playingThis = isPlaying && queueIsThis

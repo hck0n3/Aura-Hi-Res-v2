@@ -125,7 +125,8 @@ fun AuraArtistItemsScreen(
         onDispose { viewModel.setListShown(false) }
     }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
-    val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val pageItems = viewModel.shownOf(itemsPage?.items.orEmpty(), notRecommended).distinctBy { it.id }
     val playableCount = pageItems.count { !(it is SongItem && ArtistListResolver.isMissingRow(it)) }
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
         pageItems.filterIsInstance<SongItem>().none { it.isVideoSong })

@@ -7144,6 +7144,16 @@ class MusicService :
                     mediaItemIndex = kept.indexOfFirst { it.index == start }.coerceAtLeast(0),
                 )
             }.let { status ->
+                // Owner 2026-12-26: nor the songs of an artist marked «No recomendar», in any queue. The one it starts on is kept
+                // (the player says why it does not play it, [skipNotRecommendedArtist]).
+                val start = status.mediaItemIndex
+                val kept = status.items.withIndex().filter { (i, mi) -> i == start || !isNotRecommendedArtistItem(mi) }
+                if (kept.size == status.items.size) return@let status
+                status.copy(
+                    items = kept.map { it.value },
+                    mediaItemIndex = kept.indexOfFirst { it.index == start }.coerceAtLeast(0),
+                )
+            }.let { status ->
                 // Owner 2026-12-20 («Aura propone la mitad»): the radio of a tapped song gets Aura's own songs woven into what
                 // follows it, before the lane, no-repeat and live/studio filters below judge all of it alike.
                 if (queue !is YouTubeQueue || !queue.isSongRadio || tappedAnchor == null || status.items.size < 2) return@let status
@@ -10050,6 +10060,10 @@ class MusicService :
             if (nextAfter != nextBefore) scheduleCrossfade()
         }
     }
+
+    /** Owner 2026-12-26: a list being queued, without the artists in «No recomendar»; one of nothing else was picked on purpose. */
+    internal fun withoutNotRecommended(items: List<MediaItem>): List<MediaItem> =
+        items.filterNot { isNotRecommendedArtistItem(it) }.ifEmpty { items }
 
     /** Owner 2026-12-17: [item] is by an artist in «No recomendar» (the live set; main thread, no store read). */
     internal fun isNotRecommendedArtistItem(item: MediaItem?): Boolean {

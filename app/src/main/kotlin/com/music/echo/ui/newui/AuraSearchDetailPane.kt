@@ -1351,7 +1351,8 @@ private fun PaneLocalAlbum(env: PaneEnv, pick: AuraSearchPick, item: Album, list
 @Composable
 private fun PaneLocalPlaylist(env: PaneEnv, pick: AuraSearchPick, item: Playlist, listState: LazyListState) {
     val data by remember(item.id) { env.database.playlistSongs(item.id) }.collectAsState(initial = null)
-    val tracks = remember(data) { data?.map { it.song.toPaneTrack() } }
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val tracks = remember(data, notRecommended) { data?.let { rows -> notRecommended.without(rows) { hides(it.song) } }?.map { it.song.toPaneTrack() } }
     PaneLocalCollection(
         env, pick, auraLocalSearchEntry(item), tracks, null,
         stringResource(R.string.aura_pane_open_playlist), "local_playlist/${item.id}", listState,

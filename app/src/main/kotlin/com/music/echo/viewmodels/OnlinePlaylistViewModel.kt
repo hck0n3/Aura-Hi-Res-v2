@@ -78,6 +78,8 @@ class OnlinePlaylistViewModel @Inject constructor(
             songs.filterNot { it.unavailable || it.id in hidden }
                 .sortedBy { if (it.id in liked) 0 else 1 }
                 .let { list -> iad1tya.echo.music.utils.VideosFirst.order(list) { it.isVideoSong } }
+        }.combine(iad1tya.echo.music.dislike.NotRecommended.live) { list, hidden ->
+            hidden.withoutUnlessAll(list) { hides(it) }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val relatedItems = MutableStateFlow<List<YTItem>>(emptyList())

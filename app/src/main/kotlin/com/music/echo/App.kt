@@ -299,6 +299,16 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             runCatching { iad1tya.echo.music.utils.UnavailableSongs.init(applicationContext) }
         }
 
+        // Owner 2026-12-26: what is marked «No recomendar» is hidden from every list ([NotRecommended.live]).
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching {
+                iad1tya.echo.music.dislike.NotRecommended.follow(
+                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(this@App),
+                    MusicDatabaseEntryPoint.get(this@App),
+                )
+            }
+        }
+
         // Row 990: move the covers out of cacheDir here, off the main thread, before the first image needs them.
         applicationScope.launch(Dispatchers.IO) { if (imageCacheSizeMb() != 0) imageDiskCacheDir() }
 

@@ -14,6 +14,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import com.music.innertube.models.filterVideoSongs
 import com.music.innertube.models.filterYoutubeShorts
@@ -479,6 +480,7 @@ class HomeViewModel @Inject constructor(
                     }
                     .toList()
             }
+            .withoutNotRecommended { hides(it) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     // Cross-shelf dedupe lives in Inicio itself now (owner 2026-12-02: one «already shown» set for the whole screen, see
@@ -493,6 +495,7 @@ class HomeViewModel @Inject constructor(
     val aiRecommendedSongs: StateFlow<List<Song>?> =
         database.playlistSongs(iad1tya.echo.music.reco.AutoRecoPlaylistWorker.PLAYLIST_ID)
             .map { playlistSongs -> playlistSongs.map { it.song } }
+            .withoutNotRecommended { hides(it) }
             .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     // «Descubrimiento semanal» (WeeklyDiscoveryWorker): the same shape — DB flows only, no network from Inicio.
@@ -503,6 +506,7 @@ class HomeViewModel @Inject constructor(
     val weeklyDiscoverySongs: StateFlow<List<Song>?> =
         database.playlistSongs(iad1tya.echo.music.reco.WeeklyDiscoveryWorker.PLAYLIST_ID)
             .map { playlistSongs -> playlistSongs.map { it.song } }
+            .withoutNotRecommended { hides(it) }
             .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     suspend fun getRandomItem(): YTItem? {

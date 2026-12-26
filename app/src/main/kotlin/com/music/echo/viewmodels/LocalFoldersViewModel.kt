@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.localmedia.LocalFolderTree
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,7 @@ constructor(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val state = database.localSongs()
         .map { list -> list.filterNot { it.song.isVideo || it.id.isCloudSongId() } }
+        .withoutNotRecommended { hides(it) }
         .distinctUntilChanged()
         .mapLatest { songs ->
             val folders = withContext(Dispatchers.IO) { runCatching { folderOf(songs.map { it.id }) }.getOrDefault(emptyMap()) }

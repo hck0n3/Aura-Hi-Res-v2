@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.MyTopFilter
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.utils.dataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,5 +45,6 @@ constructor(
                 database.topSongsByPlays(period.toTimeMillis(), top.toInt()).map { songs ->
                     if (hideVideoSongs) songs.filter { !it.song.isVideo } else songs
                 }
-            }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+            }.withoutNotRecommended { hides(it) }
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 }

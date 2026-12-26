@@ -257,8 +257,17 @@ constructor(
         val now = LocalDateTime.now()
         val range = WrappedBuilder.previousRange(p, now)
         return try {
-            val plays = database.statsPlayCountInRange(range.startStored, range.endStored)
-            val playTimeMs = database.statsPlayTimeInRange(range.startStored, range.endStored)
+            val hidden = iad1tya.echo.music.dislike.NotRecommended.live.value
+            val left = if (hidden.isEmpty) emptyList() else {
+                val ids = iad1tya.echo.music.stats.hiddenSongIds(
+                    database.statsSongsInRange(range.startStored, range.endStored),
+                    database.statsSongArtistsInRange(range.startStored, range.endStored),
+                    hidden,
+                )
+                database.statsPlaysInRange(range.startStored, range.endStored).filter { it.songId in ids }
+            }
+            val plays = database.statsPlayCountInRange(range.startStored, range.endStored) - left.size
+            val playTimeMs = database.statsPlayTimeInRange(range.startStored, range.endStored) - left.sumOf { it.playTime.coerceAtLeast(0L) }
             playTimeMs.takeIf { WrappedBuilder.hasEnough(plays, it / 60_000L) }
                 ?.let { WrappedBuilder.atSamePace(it, p, now, historyStart) }?.div(60_000L)
         } catch (e: CancellationException) {
@@ -281,6 +290,7 @@ internal suspend fun wrappedSummary(context: Context, database: MusicDatabase, r
         database.statsPlaysInRange(from, to),
         database.statsSongsInRange(from, to),
         database.statsSongArtistsInRange(from, to),
+        iad1tya.echo.music.dislike.NotRecommended.live.value,
     )
     val firstPlays = ListeningStats.artistFirstPlays(
         database.statsArtistFirstPlays().map { Triple(it.artistId, it.name, ListeningStats.fromStored(it.firstPlayed)) },

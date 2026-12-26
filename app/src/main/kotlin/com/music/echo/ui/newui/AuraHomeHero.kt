@@ -256,7 +256,7 @@ internal fun auraHomeHeroDecode(saved: String): AuraHomeHeroDay? =
 private suspend fun auraHomeHeroLoadPick(database: MusicDatabase, day: Long): AuraHomeHeroDay? = withContext(Dispatchers.IO) {
     val since = System.currentTimeMillis() - AURA_HERO_WINDOW_MS
     runCatching { database.mostPlayedArtists(since, limit = 10).first() }.getOrNull()
-        ?.let { read -> auraHomeHeroPick(read.map { it.artist }, day) }
+        ?.let { read -> auraHomeHeroPick(iad1tya.echo.music.dislike.NotRecommended.live.value.without(read) { hides(it) }.map { it.artist }, day) }
 }
 
 /** The day's artist's most played songs, read once per artist and day, only while the quick picks hold none of theirs. */
@@ -306,7 +306,9 @@ internal fun rememberAuraHomeHeroPlan(enabled: Boolean, songs: List<Song>?): Aur
         onPauseOrDispose { }
     }
     var saved by rememberPreference(AuraHomeHeroDayKey, "")
-    val pick = remember(saved) { auraHomeHeroDecode(saved) }
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    // Owner 2026-12-26: an artist marked «No recomendar» after being picked leaves at once.
+    val pick = remember(saved, notRecommended) { auraHomeHeroDecode(saved)?.takeUnless { notRecommended.hidesArtist(it.id, it.name) } }
     LaunchedEffect(database, day, pick?.day) {
         if (pick?.day == day) return@LaunchedEffect
         auraHomeHeroLoadPick(database, day)?.let { saved = auraHomeHeroEncode(auraHomeHeroCarry(it, pick)) }

@@ -275,11 +275,14 @@ fun AuraAlbumScreen(
     // guard, so this is strictly safer and identical whenever the ids were already unique.
     // Owner 2026-12-15: a song known to be unavailable is not shown (a download still plays, so it stays).
     val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
-    val filteredSongs = remember(albumWithSongs, hideExplicit, hideVideoSongs, hiddenSongIds) {
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val filteredSongs = remember(albumWithSongs, hideExplicit, hideVideoSongs, hiddenSongIds, notRecommended) {
         var songs = albumWithSongs?.songs ?: emptyList()
         if (hideExplicit) songs = songs.filter { !it.song.explicit }
         if (hideVideoSongs) songs = songs.filter { !it.song.isVideo }
         songs = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(songs, hiddenSongIds)
+        // Owner 2026-12-26: a song with an artist marked «No recomendar»; an album of theirs, opened on purpose, stays whole.
+        songs = notRecommended.withoutUnlessAll(songs) { hides(it) }
         // Album / EP / single lists stay in disc order (Apple). liked-first is a playlist habit
         // and would reprint the same cover-list with shuffled numbers.
         songs.distinctBy { it.id }
@@ -702,7 +705,7 @@ fun AuraAlbumScreen(
                     )
                 }
 
-                val related = youMightAlsoLike.distinctBy { it.id }
+                val related = notRecommended.without(youMightAlsoLike) { hides(it) }.distinctBy { it.id }
                     .filter { item -> item.id != albumWithSongs?.album?.id }
                 if (related.isNotEmpty()) {
                     auraAlbumRelatedShelf(
@@ -722,7 +725,7 @@ fun AuraAlbumScreen(
                     )
                 }
 
-                val featuredOn = appearsOn.distinctBy { it.id }
+                val featuredOn = notRecommended.without(appearsOn) { hides(it) }.distinctBy { it.id }
                 if (featuredOn.isNotEmpty()) {
                     auraAlbumRelatedShelf(
                         streamingMark = cloudPage,

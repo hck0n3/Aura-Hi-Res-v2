@@ -31,6 +31,7 @@ import iad1tya.echo.music.constants.CloudSongSortDescendingKey
 import iad1tya.echo.music.constants.CloudSongSortKey
 import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.di.ApplicationScope
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.utils.dataStore
@@ -93,6 +94,7 @@ class CloudLibraryViewModel @Inject constructor(
     /** null while loading (the page draws nothing yet, as the other collections). */
     val songs: StateFlow<List<Song>?> = database.localSongs()
         .map { rows -> CloudLibraryPage.songsOf(rows, { it.id }, { it.song.title }) }
+        .withoutNotRecommended { hides(it) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

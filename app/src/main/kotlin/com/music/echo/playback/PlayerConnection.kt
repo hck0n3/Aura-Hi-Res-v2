@@ -529,7 +529,7 @@ class PlayerConnection(
             return
         }
         try {
-            service.playNext(items)
+            service.playNext(service.withoutNotRecommended(items))
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in playNext")
             throw e
@@ -545,7 +545,7 @@ class PlayerConnection(
             return
         }
         try {
-            service.addToQueue(items)
+            service.addToQueue(service.withoutNotRecommended(items))
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in addToQueue")
             throw e

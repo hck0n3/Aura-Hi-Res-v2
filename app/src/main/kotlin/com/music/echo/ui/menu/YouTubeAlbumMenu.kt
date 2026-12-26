@@ -102,7 +102,7 @@ fun YouTubeAlbumMenu(
     albumItem: AlbumItem,
     navController: NavController,
     onDismiss: () -> Unit,
-    /** Owner 2026-12-08, Novedades only: «No recomendar» also takes back the artist's likes and subscription (dislike/ArtistDrop.kt). */
+    /** Owner 2026-12-08, Novedades only: «No recomendar» hides the artist too and takes back its likes and subscription (dislike/ArtistDrop.kt). */
     dropArtistToo: Boolean = false,
     /** Row 1039 (review 6): the album is another version picked in «Otras versiones»: «Ver álbum» opens it as itself. */
     asIs: Boolean = false,
@@ -264,7 +264,8 @@ fun YouTubeAlbumMenu(
             title = { Text(text = stringResource(R.string.do_not_recommend)) },
             content = {
                 Text(
-                    text = pluralStringResource(R.plurals.do_not_recommend_drop_artist, likedCount, likedCount, dropArtist?.name.orEmpty()),
+                    text = stringResource(R.string.do_not_recommend_artist_desc) + ". " +
+                        pluralStringResource(R.plurals.do_not_recommend_drop_artist, likedCount, likedCount, dropArtist?.name.orEmpty()),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )
@@ -278,8 +279,11 @@ fun YouTubeAlbumMenu(
                         dropTarget = null
                         val artistName = dropArtist?.name.orEmpty()
                         context.applicationScope.launch {
-                            iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeAlbum(albumItem.id)
-                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, artistId, artistName)
+                            val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
+                            store.dislikeAlbum(albumItem.id)
+                            // Owner 2026-12-26: the whole artist leaves, not only this release (undone in Ajustes ▸ Ocultos).
+                            store.dislikeArtist(artistId)
+                            iad1tya.echo.music.dislike.ArtistDrop.apply(database, artistId, artistName) { store }
                         }
                         onDismiss()
                     },

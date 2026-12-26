@@ -20,6 +20,7 @@ import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
 import iad1tya.echo.music.dislike.DislikeStore
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.playlistimport.MusicRequestRanking
 import iad1tya.echo.music.reco.AffinityEngine
@@ -95,6 +96,7 @@ constructor(
         combine(database.playlistSongs(RadarPlaylist.PLAYLIST_ID), iad1tya.echo.music.utils.UnavailableSongs.ids) { rows, hidden ->
             iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(rows.map { it.song }, hidden)
         }
+            .withoutNotRecommended { hides(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** A release's card is on screen (by its playId): this, not opening the tab, marks it seen. */

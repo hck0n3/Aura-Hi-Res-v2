@@ -138,7 +138,8 @@ internal fun TvArtistItemsScreen(
         viewModel.setListShown(listVisible)
         onDispose { viewModel.setListShown(false) }
     }
-    val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val pageItems = viewModel.shownOf(itemsPage?.items.orEmpty(), notRecommended).distinctBy { it.id }
         // Row 972: a playlist of another platform lists (and plays) its videos first, as its Aura page.
         .let { if (viewModel.isSongPlaylist) auraExternalListVideosFirst(viewModel.listKind, it) else it }
     val playableCount = pageItems.count { !(it is SongItem && ArtistListResolver.isMissingRow(it)) }

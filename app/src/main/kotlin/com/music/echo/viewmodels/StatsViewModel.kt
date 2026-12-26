@@ -11,6 +11,7 @@ import iad1tya.echo.music.constants.statToPeriod
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.SongWithStats
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.reco.GenreCache
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsDedupe
@@ -222,7 +223,8 @@ constructor(
     // nowhere (only `UC…` ids passed) and the same song twice. The two song lists stay in the same order, one copy
     // per song, so the screen pairs them by id.
     private val mergedSongs =
-        combine(rawMostPlayedSongsStats, rawMostPlayedSongs) { stats, songs ->
+        combine(rawMostPlayedSongsStats, rawMostPlayedSongs, iad1tya.echo.music.dislike.NotRecommended.live) { stats, all, hidden ->
+            val songs = hidden.without(all) { hides(it) }
             val groupOf = StatsDedupe.songGroups(
                 songs.map { StatsDedupe.SongKey(it.id, it.song.title, it.artists.map { a -> a.name }, it.song.duration) },
             )
@@ -238,7 +240,8 @@ constructor(
                 },
             )
             val byId = songs.associateBy { it.id }
-            merged to merged.mapNotNull { byId[it.id] }
+            val shown = if (songs.size == all.size) merged else merged.filter { it.id in byId }
+            shown to shown.mapNotNull { byId[it.id] }
         }
             // Off the main thread, once per change for both lists, and only while the screen shows them.
             .flowOn(Dispatchers.Default)
@@ -250,7 +253,7 @@ constructor(
     val mostPlayedSongs = mergedSongs.map { it.second }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val mostPlayedArtists = rawMostPlayedArtists.map { artists ->
+    val mostPlayedArtists = rawMostPlayedArtists.withoutNotRecommended { hides(it) }.map { artists ->
         StatsDedupe.mergeGroups(
             items = artists,
             keyOf = { StatsDedupe.artistKey(it.id, it.artist.name) },
@@ -266,7 +269,7 @@ constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val mostPlayedAlbums = rawMostPlayedAlbums.map { albums ->
+    val mostPlayedAlbums = rawMostPlayedAlbums.withoutNotRecommended { hides(it) }.map { albums ->
         StatsDedupe.mergeGroups(
             items = albums,
             keyOf = { StatsDedupe.albumKey(it.id, it.album.title, it.artists.firstOrNull()?.name) },
@@ -310,6 +313,7 @@ constructor(
             database.statsPlaysInRange(from, to),
             database.statsSongsInRange(from, to),
             database.statsSongArtistsInRange(from, to),
+            iad1tya.echo.music.dislike.NotRecommended.live.value,
         )
         val firstPlays = ListeningStats.artistFirstPlays(
             database.statsArtistFirstPlays().map { Triple(it.artistId, it.name, ListeningStats.fromStored(it.firstPlayed)) },

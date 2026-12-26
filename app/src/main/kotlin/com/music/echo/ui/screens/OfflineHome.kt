@@ -170,9 +170,12 @@ fun DownloadedOnlyView(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
-    val library = rememberOfflineLibrary()
+    val everything = rememberOfflineLibrary()
+    // Owner 2026-12-26: what is marked «No recomendar» is only found by the search ([index]).
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val library = remember(everything, notRecommended) { everything.without(notRecommended) }
     val ui = rememberOfflineSearchUi(playerConnection, navController, onDismiss = {})
-    val index = remember(library) { OfflineSearchIndex(library.allSongs, library.albums, library.playlists) }
+    val index = rememberOfflineSearchIndex(everything)
     val availableById = remember(library) { library.allSongs.associateBy { it.id } }
 
     // Owner 2026-10-18: «en el modo sin conexión quiero que muestre SIEMPRE las listas y álbumes descargados». Both shelves
@@ -563,6 +566,10 @@ fun DownloadedOnlyView(
         }
     }
 }
+
+@Composable
+private fun rememberOfflineSearchIndex(library: iad1tya.echo.music.ui.newui.OfflineLibrary): OfflineSearchIndex =
+    remember(library) { OfflineSearchIndex(library.allSongs, library.albums, library.playlists) }
 
 /** The Apple-style renglón of a song of the offline sections (same design as Local and the library lists). */
 @Composable

@@ -2603,11 +2603,13 @@ internal fun auraArtistOnlineSections(
             if (dislikedArtists.isEmpty()) {
                 sections
             } else {
+                val hidden = iad1tya.echo.music.dislike.DislikeStore.Disliked(artists = dislikedArtists)
                 sections.map { section ->
                     if (section.items.isNotEmpty() && section.items.all { it is ArtistItem }) {
                         section.copy(items = section.items.filterNot { it.id in dislikedArtists })
                     } else {
-                        section
+                        // Owner 2026-12-26: nor any song or release with one of them.
+                        section.copy(items = section.items.filterNot { iad1tya.echo.music.dislike.DislikeMatch.byDislikedArtist(hidden, it) })
                     }
                 }
             }

@@ -77,9 +77,12 @@ class ArtistViewModel @Inject constructor(
 ) : ViewModel() {
     val artistId = savedStateHandle.get<String>("artistId")!!
 
-    /** Owner 2026-12-17: the artists with «No recomendar», left out of this page's «Fans también escuchan» (auraArtistOnlineSections). */
+    /**
+     * Owner 2026-12-17 and 2026-12-26: the artists with «No recomendar», left out of this page (auraArtistOnlineSections). Its own
+     * artist is not one of them: the page was opened on purpose.
+     */
     val dislikedArtists: StateFlow<Set<String>> = dislikeStore.disliked
-        .map { it.artists }
+        .map { it.artists - artistId }
         .catch { emit(emptySet()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     var artistPage by mutableStateOf<ArtistPage?>(null)

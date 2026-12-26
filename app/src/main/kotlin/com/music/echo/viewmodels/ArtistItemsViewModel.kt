@@ -1007,6 +1007,10 @@ constructor(
     private val params = savedStateHandle.get<String>("params")
     private val artistId = savedStateHandle.get<String>("artistId")
 
+    /** Owner 2026-12-26: [items] without what is marked «No recomendar»; whole on a page of that very artist, opened on purpose. */
+    fun shownOf(items: List<YTItem>, hidden: iad1tya.echo.music.dislike.NotRecommended): List<YTItem> =
+        if (hidden.hidesArtist(artistId, null)) items else hidden.without(items) { hides(it) }
+
     // Row 1286 (review): what tells this list from another of the same browse id (his Albums from his Singles): its params, decoded as
     // [ArtistSectionBuffer.sameParams] compares them; empty without them.
     private val listParams: String =

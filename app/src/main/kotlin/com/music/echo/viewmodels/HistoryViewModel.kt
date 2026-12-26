@@ -10,6 +10,7 @@ import com.music.innertube.pages.HistoryPage
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HistorySource
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,7 +56,13 @@ constructor(
     private val thisMonday = today.with(DayOfWeek.MONDAY)
     private val lastMonday = thisMonday.minusDays(7)
 
-    val historyPage = MutableStateFlow<HistoryPage?>(null)
+    private val remoteHistory = MutableStateFlow<HistoryPage?>(null)
+    val historyPage: StateFlow<HistoryPage?> =
+        combine(remoteHistory, iad1tya.echo.music.dislike.NotRecommended.live) { page, hidden ->
+            page?.copy(
+                sections = page.sections?.map { it.copy(songs = hidden.without(it.songs) { song -> hides(song) }) }?.filter { it.songs.isNotEmpty() },
+            )
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     /** False until the first remote fetch finishes (success or failure) — History stops the spinner either way. */
     val remoteHistorySettled = MutableStateFlow(false)
 
@@ -75,7 +82,8 @@ constructor(
     private val shownEvents =
         combine(listenedEvents, iad1tya.echo.music.utils.UnavailableSongs.ids) { events, hidden ->
             iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(events, hidden) { it.song }
-        }.shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+        }.withoutNotRecommended { hides(it.song) }
+            .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
 
     val events =
         shownEvents
@@ -148,6 +156,7 @@ constructor(
                             database.statsPlaysInRange(from, to),
                             database.statsSongsInRange(from, to),
                             database.statsSongArtistsInRange(from, to),
+                            iad1tya.echo.music.dislike.NotRecommended.live.value,
                         )
                         ListeningStats.summarize(range = range, plays = plays.filter { it.songId in shownIds }, songs = songs, today = today)
                     } catch (e: CancellationException) {
@@ -168,7 +177,7 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) {
             remoteHistorySettled.value = false
             YouTube.musicHistory().onSuccess {
-                historyPage.value = it
+                remoteHistory.value = it
             }.onFailure {
                 reportException(it)
             }

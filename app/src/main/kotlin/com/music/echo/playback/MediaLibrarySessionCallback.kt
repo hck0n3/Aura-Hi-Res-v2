@@ -39,6 +39,7 @@ import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.extensions.toggleRepeatMode
 import iad1tya.echo.music.localmedia.SupportedLocalAudio
@@ -391,10 +392,11 @@ constructor(
                     MusicService.ROOT -> rootChildren()
 
                     MusicService.SONG -> database.songsByCreateDateAsc().first()
+                        .withoutNotRecommended { hides(it) }
                         .map { it.toMediaItem(parentId) }
 
                     MusicService.ARTIST ->
-                        database.artistsBookmarkedByCreateDateAsc().first().map { artist ->
+                        database.artistsBookmarkedByCreateDateAsc().first().withoutNotRecommended { hides(it) }.map { artist ->
                             browsableMediaItem(
                                 "${MusicService.ARTIST}/${artist.id}",
                                 artist.artist.name,
@@ -410,7 +412,7 @@ constructor(
                         }
 
                     MusicService.ALBUM ->
-                        database.albumsByCreateDateAsc().first().map { album ->
+                        database.albumsByCreateDateAsc().first().withoutNotRecommended { hides(it) }.map { album ->
                             browsableMediaItem(
                                 "${MusicService.ALBUM}/${album.id}",
                                 album.album.title,
@@ -451,6 +453,7 @@ constructor(
                             // Row 1001 (owner 2026-12-06): the two lists Aura builds live in Inicio only.
                             database.playlistsByCreateDateAsc().first()
                                 .filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }
+                                .withoutNotRecommended { hides(it) }
                                 .map { playlist -> playlist.toBrowsableMediaItem() } +
                             youtubePlaylists.map { ytPlaylist ->
                                 ytPlaylist.toBrowsableMediaItem()
@@ -502,7 +505,7 @@ constructor(
                                         database.playlistSongs(playlistId).map { list ->
                                             list.map { it.song }
                                         }
-                                }.first()
+                                }.first().withoutNotRecommended { hides(it) }
 
                                 listOf(shuffleMediaItem(parentId)) + songs.map { it.toMediaItem(parentId) }
                             }
@@ -514,6 +517,7 @@ constructor(
                                         ?.take(100)
                                         ?.filterExplicit(context.dataStore.get(HideExplicitKey, false))
                                         ?.filterVideoSongs(context.dataStore.get(HideVideoSongsKey, false))
+                                        ?.withoutNotRecommended { hides(it) }
                                         ?: emptyList()
 
                                     listOf(shuffleMediaItem(parentId)) + songs.map { it.toMediaItem(parentId) }
@@ -712,7 +716,7 @@ constructor(
             val resolved = when (path.firstOrNull()) {
                 MusicService.SONG -> {
                     val songId = path.getOrNull(1) ?: return@future defaultResult
-                    val allSongs = database.songsByCreateDateAsc().first()
+                    val allSongs = database.songsByCreateDateAsc().first().withoutNotRecommended { hides(it) }
                     MediaItemsWithStartPosition(
                         withContext(Dispatchers.Default) { allSongs.map { it.toMediaItem() } }, // owner 2026-12-17: 18k songs off Main
                         allSongs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
@@ -767,7 +771,7 @@ constructor(
                         else -> database.playlistSongs(playlistId).map { list ->
                             list.map { it.song }
                         }
-                    }.first()
+                    }.first().withoutNotRecommended { hides(it) }
 
                     
                     if (songId == MusicService.SHUFFLE_ACTION) {
@@ -790,7 +794,7 @@ constructor(
                     val playlistId = path.getOrNull(1) ?: return@future defaultResult
 
                     val songs = try {
-                        YouTube.playlist(playlistId).getOrNull()?.songs?.map {
+                        YouTube.playlist(playlistId).getOrNull()?.songs?.withoutNotRecommended { hides(it) }?.map {
                             it.toMediaItem()
                         } ?: emptyList()
                     } catch (e: Exception) {

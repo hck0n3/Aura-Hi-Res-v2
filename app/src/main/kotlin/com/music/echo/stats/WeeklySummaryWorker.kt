@@ -75,6 +75,7 @@ class WeeklySummaryWorker(
                 database.statsPlaysInRange(from, to),
                 database.statsSongsInRange(from, to),
                 database.statsSongArtistsInRange(from, to),
+                iad1tya.echo.music.dislike.NotRecommended.read(iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context), database),
             )
             val summary = ListeningStats.summarize(
                 range = ListeningStats.Range(ListeningStats.fromStored(from), ListeningStats.fromStored(to)),

@@ -14,6 +14,7 @@ import iad1tya.echo.music.constants.SongSortDescendingKey
 import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.constants.SongSortTypeKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.extensions.filterVideoSongs
 import iad1tya.echo.music.extensions.toEnum
@@ -116,6 +117,7 @@ constructor(
             .combine(iad1tya.echo.music.utils.UnavailableSongs.ids) { songs, hidden ->
                 iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(songs, hidden)
             }
+            .withoutNotRecommended { hides(it) }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun syncLikedSongs() {

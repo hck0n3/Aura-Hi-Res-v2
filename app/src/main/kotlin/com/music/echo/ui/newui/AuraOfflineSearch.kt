@@ -105,6 +105,19 @@ internal class OfflineLibrary(
     }
 
     val isEmpty: Boolean get() = downloaded.isEmpty() && cached.isEmpty() && exported.isEmpty() && exportedVideos.isEmpty()
+
+    /** Without what [hidden] hides; a downloaded album goes when every one of its songs here does. */
+    fun without(hidden: iad1tya.echo.music.dislike.NotRecommended): OfflineLibrary = if (hidden.isEmpty) this else OfflineLibrary(
+        downloaded = hidden.without(downloaded) { hides(it) },
+        cached = hidden.without(cached) { hides(it) },
+        exported = hidden.without(exported) { hides(it) },
+        exportedVideos = hidden.without(exportedVideos) { hides(it) },
+        albums = hidden.without(albums) { album ->
+            hidesAlbum(album.id) ||
+                downloaded.filter { (it.album?.id ?: it.song.albumId) == album.id }.let { songs -> songs.isNotEmpty() && songs.all { hides(it) } }
+        },
+        playlists = hidden.without(playlists) { hidesPlaylist(it.id) },
+    )
 }
 
 /** Collects the offline sources. Cheap to call from two screens: Room flows and one subscriber-gated cache scan. */

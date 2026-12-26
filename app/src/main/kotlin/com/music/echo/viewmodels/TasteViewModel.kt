@@ -13,6 +13,7 @@ import iad1tya.echo.music.constants.OpenRouterApiKey
 import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
 import iad1tya.echo.music.constants.OpenRouterModelKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.reco.GenreCache
 import iad1tya.echo.music.reco.TasteAiConsentKey
 import iad1tya.echo.music.reco.TasteAiGate
@@ -78,6 +79,7 @@ class TasteViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val stats = try {
                 val artists = database.mostPlayedArtists(fromTimeStamp = 0L, limit = TasteSummary.MAX_ARTISTS * 3).first()
+                    .withoutNotRecommended { hides(it) }
                     .map { TasteSummary.Count(it.artist.name, it.songCount) }
                 val genres = GenreCache.snapshot(context)
                 val years = database.mostPlayedSongs(fromTimeStamp = 0L, limit = TOP_SONGS).first()

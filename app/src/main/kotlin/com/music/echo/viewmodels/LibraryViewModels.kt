@@ -38,6 +38,7 @@ import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.cloud.withCloudSongsOf
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.extensions.filterExplicitAlbums
 import iad1tya.echo.music.extensions.filterVideoSongs
@@ -166,6 +167,7 @@ constructor(
             .combine(iad1tya.echo.music.utils.UnavailableSongs.ids) { songs, hidden ->
                 iad1tya.echo.music.utils.UnavailableSongs.hideUnavailable(songs, hidden)
             }
+            .withoutNotRecommended { hides(it) }
             // Collapse the burst of emissions Room fires while a sync writes block after block: conflate
             // keeps only the latest list when Compose is still recomposing the previous one, so we don't
             // re-run the whole list build for every intermediate batch. On the idle (non-sync) path
@@ -211,6 +213,7 @@ constructor(
             .flatMapLatest { (sortType, descending) ->
                 database.artistsBookmarked(sortType, descending)
             }
+            .withoutNotRecommended { hides(it) }
             .conflate() // collapse mid-sync emission bursts (see LibrarySongsViewModel)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -314,6 +317,7 @@ constructor(
                     AlbumFilter.UPLOADED -> database.albumsUploaded(sortType, descending).map { it.filterExplicitAlbums(hideExplicit) }
                 }
             }
+            .withoutNotRecommended { hides(it) }
             .conflate() // collapse mid-sync emission bursts (see LibrarySongsViewModel)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -374,6 +378,7 @@ constructor(
                     list.filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }.filterYoutubeShorts(hideYoutubeShorts)
                 }
             }
+            .withoutNotRecommended { hides(it) }
             .conflate() // collapse mid-sync emission bursts (see LibrarySongsViewModel)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -495,19 +500,22 @@ constructor(
             .artistsBookmarked(
                 ArtistSortType.CREATE_DATE,
                 true,
-            ).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+            ).withoutNotRecommended { hides(it) }
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     var albums = context.dataStore.data
         .map { it[HideExplicitKey] ?: false }
         .distinctUntilChanged()
         .flatMapLatest { hideExplicit ->
             database.albumsLiked(AlbumSortType.CREATE_DATE, true).map { it.filterExplicitAlbums(hideExplicit) }
-        }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        }.withoutNotRecommended { hides(it) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     var playlists = context.dataStore.data
         .map { it[HideYoutubeShortsKey] ?: false }
         .distinctUntilChanged()
         .flatMapLatest { hideYoutubeShorts ->
             database.playlists(PlaylistSortType.CREATE_DATE, true).map { it.filterYoutubeShorts(hideYoutubeShorts) }
-        }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        }.withoutNotRecommended { hides(it) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
         viewModelScope.launch(Dispatchers.IO) {

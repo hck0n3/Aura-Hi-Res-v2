@@ -665,14 +665,17 @@ fun AuraLocalPlaylistScreen(
     // RENDER only. `songs` / `mutableSongs` keep every entry, so drag-reorder (key-mapped into the full
     // list above), AI edits, downloads and every write see the real playlist; nothing is removed.
     val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
+    // Owner 2026-12-26: what is marked «No recomendar» too, the same way.
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
     val rows = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(
         if (isSearching) filteredSongs else mutableSongs,
         hiddenSongIds,
-    ) { it.song }
+    ) { it.song }.let { list -> notRecommended.without(list) { hides(it.song) } }
     val enhanceVisible = if (enhancedNow) {
         iad1tya.echo.music.reco.EnhancePlaylist.visible(
             // Owner 2026-10-06: an unavailable song is not shown, a suggestion included (unless downloaded, as the rows).
-            iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(enhanceSuggestions, hiddenSongIds) { it },
+            iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(enhanceSuggestions, hiddenSongIds) { it }
+                .let { list -> notRecommended.without(list) { hides(it) } },
             { it.id },
             enhanceGone.toSet(),
             songs.mapTo(HashSet()) { it.song.id },

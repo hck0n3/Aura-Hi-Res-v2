@@ -43,7 +43,7 @@ object ArtistDrop {
         db.artistPageLibrarySongs(artistId, nameMatch(artistId, artistName)).first().size
     }
 
-    /** With [store] what is taken is saved for [undo]; without it (a Novedades release, where the artist is not hidden) it is not. */
+    /** With [store] what is taken is saved for [undo]; without it it is not. */
     suspend fun apply(
         db: MusicDatabase,
         artistId: String,

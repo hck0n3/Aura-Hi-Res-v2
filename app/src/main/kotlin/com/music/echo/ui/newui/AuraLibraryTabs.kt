@@ -475,7 +475,9 @@ fun AuraLibraryHub(
     val albums by viewModel.albums.collectAsState()
     val artists by viewModel.artists.collectAsState()
     val playlists by viewModel.playlists.collectAsState()
-    val pins by rememberLibraryPins()
+    val allPins by rememberLibraryPins()
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val pins = remember(allPins, notRecommended) { notRecommended.without(allPins) { hides(it) } }
     // Owner 2026-12-18: «Descubrimiento semanal» always on, no switch.
     val weeklyShown = true
 

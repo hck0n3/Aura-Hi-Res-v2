@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import iad1tya.echo.music.constants.AlbumSortType
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.filterExplicitAlbums
 import iad1tya.echo.music.utils.dataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,5 +35,6 @@ constructor(
             .flatMapLatest { hideExplicit ->
                 database.albumsLiked(AlbumSortType.CREATE_DATE, true)
                     .map { it.filterExplicitAlbums(hideExplicit) }
-            }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+            }.withoutNotRecommended { hides(it) }
+            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 }

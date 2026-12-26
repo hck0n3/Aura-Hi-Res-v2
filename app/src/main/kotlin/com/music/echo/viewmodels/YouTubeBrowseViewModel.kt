@@ -11,6 +11,7 @@ import com.music.innertube.pages.BrowseResult
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.reportException
@@ -51,7 +52,7 @@ constructor(
                         .filterVideoSongs(hideVideoSongs)
                         .filterYoutubeShorts(hideYoutubeShorts)
                         // Owner 2026-12-15: a song known to be unavailable (or greyed out by YouTube Music) is not shown.
-                        .let { r -> r.copy(items = r.items.mapNotNull { section -> if (section.items.isEmpty()) section else section.copy(items = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(section.items)).takeIf { it.items.isNotEmpty() } }) }
+                        .let { r -> r.copy(items = r.items.mapNotNull { section -> if (section.items.isEmpty()) section else section.copy(items = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(section.items).withoutNotRecommended { hides(it) }).takeIf { it.items.isNotEmpty() } }) }
                 }.onFailure {
                     reportException(it)
                     failed.value = true

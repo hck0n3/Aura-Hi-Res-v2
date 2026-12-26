@@ -12,6 +12,7 @@ import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.di.DownloadCache
 import iad1tya.echo.music.di.PlayerCache
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.extensions.filterVideoSongs
 import iad1tya.echo.music.playback.HeadPrefetchPlanning
@@ -162,6 +163,7 @@ class CachePlaylistViewModel @Inject constructor(
                     .map { it.first }
                     .filterExplicit(hideExplicit)
                     .filterVideoSongs(hideVideoSongs)
+                    .withoutNotRecommended { hides(it) }
 
                 delay(1000)
             }

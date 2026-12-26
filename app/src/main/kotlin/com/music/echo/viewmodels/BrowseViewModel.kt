@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.innertube.YouTube
 import com.music.innertube.models.YTItem
+import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ class BrowseViewModel @Inject constructor(
                     val allItems = result.items.flatMap { it.items }
                     // Owner 2026-12-15: a song known to be unavailable (or greyed out by YouTube Music) is not shown.
                     items.value = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(allItems)
+                        .withoutNotRecommended { hides(it) }
                 }.onFailure {
                     reportException(it)
                 }

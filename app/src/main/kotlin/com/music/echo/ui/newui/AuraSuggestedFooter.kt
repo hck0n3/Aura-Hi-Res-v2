@@ -195,7 +195,8 @@ internal fun rememberRelatedForPage(
         else RelatedShownMemo.get(related, page, excludeIds, max)
             ?: withContext(Dispatchers.Default) { RelatedShownMemo.filter(related, page, excludeIds, max) }
     }
-    return shown
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    return notRecommended.without(shown) { hides(it) }
 }
 
 /** The user's own list as a card of the shelf (opened as a list of this device). */
