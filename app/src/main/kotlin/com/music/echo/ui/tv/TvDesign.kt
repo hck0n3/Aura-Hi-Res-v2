@@ -139,6 +139,9 @@ internal object TvType {
     /** A track row's title / artist (7a284efa: 18 sp / 13 sp). */
     val TrackTitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp)
     val TrackSubtitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 17.sp)
+    /** Over a video with its controls hidden (owner 2026-12-26: discreet). */
+    val VideoTitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp)
+    val VideoArtist = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, lineHeight = 14.sp)
     /** The player's times (8bb8c7a7: 12 sp). */
     val Time = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 15.sp)
 }
