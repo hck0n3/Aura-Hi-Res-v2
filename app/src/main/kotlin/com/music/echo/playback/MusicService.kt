@@ -2619,6 +2619,7 @@ class MusicService :
     // path runs byte-identically. Max 2 ExoPlayers ever: prepareSecondaryPlayer tears this one down first,
     // and pre-prepare is skipped while any crossfade secondary/fading player exists.
     private var instantVideoPlayer: ExoPlayer? = null
+    private var unheardVideoUrl: String? = null
     private var instantVideoPlayerId: String? = null
     private var instantVideoPlayerUrl: String? = null
     // Position the pre-player was prepared (and started buffering) at. Its playable window is roughly
@@ -14528,7 +14529,7 @@ class MusicService :
             shuffleOrder?.let { pre.setShuffleOrder(DefaultShuffleOrder(it, System.currentTimeMillis())) }
             pre.shuffleModeEnabled = old.shuffleModeEnabled
             // Audit phase 1 (2026-12-17): keep the user's tempo/pitch, as the crossfade swap does (CrossfadeEngine).
-            if (!inStep) pre.playbackParameters = old.playbackParameters
+            pre.playbackParameters = old.playbackParameters
             // Hand the registration over to the normal video bookkeeping, exactly as swapToVideo does —
             // from here on, transitions / exitVideoMode / error recovery see the standard video state.
             val state = instantSwapItems.remove(id)
@@ -14652,40 +14653,57 @@ class MusicService :
      * what it finds then.
      */
     private suspend fun alignInstantVideoPlayer(id: String) {
-        var startupMs = VideoSeamPlanning.FIRST_STARTUP_MS
-        for (attempt in 0 until VideoSeamPlanning.TRIES) {
-            val old = player
-            val pre = instantVideoPlayer ?: return
-            fun stands() = instantVideoPlayer === pre && player === old && old.currentMediaItem?.mediaId == id &&
-                old.playWhenReady && old.playbackState == Player.STATE_READY
-            val speed = old.playbackParameters.speed
-            pre.playWhenReady = false
-            pre.playbackParameters = old.playbackParameters
-            pre.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
-            val leadMs = VideoSeamPlanning.leadMs(attempt)
-            val meetMs = old.currentPosition + (leadMs * speed).toLong()
-            pre.seekTo(meetMs)
-            var waitMs = VideoSeamPlanning.waitMs(meetMs, old.currentPosition, speed, startupMs)
-            while (stands() && waitMs in 1..leadMs) {
-                delay(minOf(waitMs, VideoSeamPlanning.READING_EVERY_MS))
-                waitMs = VideoSeamPlanning.waitMs(meetMs, old.currentPosition, speed, startupMs)
+        scheduleCrossfade() // video mode is on: its preload would drop this player before it is published
+        try {
+            var startupMs = VideoSeamPlanning.FIRST_STARTUP_MS
+            for (attempt in 0 until VideoSeamPlanning.TRIES) {
+                val old = player
+                val pre = instantVideoPlayer ?: return
+                fun stands() = instantVideoPlayer === pre && player === old && old.currentMediaItem?.mediaId == id &&
+                    old.playWhenReady && old.playbackState == Player.STATE_READY
+                val speed = old.playbackParameters.speed
+                pre.playWhenReady = false
+                pre.playbackParameters = old.playbackParameters
+                pre.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+                val leadMs = VideoSeamPlanning.leadMs(attempt)
+                val meetMs = old.currentPosition + (leadMs * speed).toLong()
+                pre.seekTo(meetMs)
+                var waitMs = VideoSeamPlanning.waitMs(meetMs, old.currentPosition, speed, startupMs)
+                while (stands() && waitMs in 1..leadMs) {
+                    delay(minOf(waitMs, VideoSeamPlanning.READING_EVERY_MS))
+                    waitMs = VideoSeamPlanning.waitMs(meetMs, old.currentPosition, speed, startupMs)
+                }
+                if (!stands()) return
+                if (waitMs > 0 || !instantVideoPlayerFilled(pre)) {
+                    // The song was moved back, or the seek had to load again: once it is filled, another try.
+                    val deadline = android.os.SystemClock.elapsedRealtime() + VideoSeamPlanning.REFILL_MS
+                    while (stands() && !instantVideoPlayerFilled(pre) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        delay(VideoSeamPlanning.READING_EVERY_MS)
+                    }
+                    if (!stands()) return
+                    continue
+                }
+                pre.playWhenReady = true
+                delay(VideoSeamPlanning.SETTLE_MS)
+                val gaps = ArrayList<Long>(VideoSeamPlanning.READINGS)
+                while (stands() && gaps.size < VideoSeamPlanning.READINGS) {
+                    gaps.add(pre.currentPosition - old.currentPosition)
+                    delay(VideoSeamPlanning.READING_EVERY_MS)
+                }
+                if (!stands()) return
+                val gapMs = VideoSeamPlanning.median(gaps)
+                if (VideoSeamPlanning.inStep(gapMs)) return
+                startupMs = VideoSeamPlanning.startupMs(startupMs, gapMs, speed)
             }
-            if (!stands()) return
-            // Still seeking, or the song was moved back meanwhile: once more, with a longer lead.
-            if (waitMs > 0 || pre.playbackState != Player.STATE_READY) continue
-            pre.playWhenReady = true
-            delay(VideoSeamPlanning.SETTLE_MS)
-            val gaps = ArrayList<Long>(VideoSeamPlanning.READINGS)
-            while (stands() && gaps.size < VideoSeamPlanning.READINGS) {
-                gaps.add(pre.currentPosition - old.currentPosition)
-                delay(VideoSeamPlanning.READING_EVERY_MS)
-            }
-            if (!stands()) return
-            val gapMs = VideoSeamPlanning.median(gaps)
-            if (VideoSeamPlanning.inStep(gapMs)) return
-            startupMs = VideoSeamPlanning.startupMs(startupMs, gapMs, speed)
+        } catch (e: CancellationException) {
+            if (scope.isActive && !_videoMode.value) scheduleCrossfade() // back to the song before the video came
+            throw e
         }
     }
+
+    private fun instantVideoPlayerFilled(pre: ExoPlayer): Boolean =
+        pre.playbackState == Player.STATE_READY &&
+            pre.bufferedPosition >= player.currentPosition + INSTANT_VIDEO_MIN_BUFFER_AHEAD_MS + 500L
 
     /**
      * The Video toggle over a pre-player that is ready: in step first, then published. False when there is nothing to
@@ -14721,6 +14739,7 @@ class MusicService :
         instantSwapItems.clear()
         if (pre == null) return
         Timber.tag(TAG).d("Instant-video pre-player released: $reason")
+        unheardVideoUrl = pre.currentMediaItem?.localConfiguration?.uri?.toString()
         pre.removeListener(instantVideoPlayerListener)
         playerSilenceProcessors.remove(pre)
         playerNormProcessors.remove(pre)
@@ -15847,6 +15866,13 @@ class MusicService :
         // user content — so this honors the no-personal-data logging rule.
         StreamHealth.rebuffers(playbackStats.totalRebufferCount)
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
+        // Row 2284: a video player dropped while it got in step (it holds that one item) was never heard: not a play.
+        if (eventTime.timeline.windowCount == 1 && unheardVideoUrl != null &&
+            mediaItem.localConfiguration?.uri?.toString() == unheardVideoUrl
+        ) {
+            unheardVideoUrl = null
+            return
+        }
         val historyDurationMs = historyDurationMsHint
         recordPlayOutcome(mediaItem, playbackStats.totalPlayTimeMs)
 

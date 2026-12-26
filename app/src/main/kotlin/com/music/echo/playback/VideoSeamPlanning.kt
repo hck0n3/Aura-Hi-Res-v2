@@ -19,6 +19,9 @@ internal object VideoSeamPlanning {
     const val READING_EVERY_MS = 20L
     const val TRIES = 3
 
+    /** How long a try whose seek had to load again may take to fill. */
+    const val REFILL_MS = 3_000L
+
     /** Nobody hears this much between two copies of the same sound that cross in [FADE_STEPS] steps. */
     const val IN_STEP_MS = 15L
 
