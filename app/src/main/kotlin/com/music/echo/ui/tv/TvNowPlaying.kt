@@ -72,7 +72,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -512,19 +511,14 @@ private fun TvNowPlaying(
                 )
                 Spacer(Modifier.width(24.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
+                    TvFitText(
                         text = meta.title,
                         style = TvType.PlayerTitle,
-                        color = TvColors.OnGround,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        lines = 2,
                     )
-                    Text(
+                    TvFitText(
                         text = meta.artists.joinToString { it.name },
                         style = TvType.PlayerArtist,
-                        color = TvColors.OnGround,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     // «Mezcla inteligente»: the playing song is a suggestion not yet in the list.
                     val mixSource = smartMixSource

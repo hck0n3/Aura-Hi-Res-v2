@@ -538,12 +538,9 @@ internal fun TvGridPage(
             .tvGround()
             .tvCoverWash(wash),
     ) {
-        Text(
+        TvFitText(
             text = title,
             style = TvType.Title,
-            color = TvColors.OnGround,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp),
         )
         if (!countLabel.isNullOrBlank()) {
@@ -583,7 +580,7 @@ private fun LazyListScope.tvExternalFooterShelf(
     if (list.isEmpty()) return
     item(key = key) {
         Column(Modifier.padding(top = TvSpacing.ShelfGap)) {
-            Text(title, style = TvType.Shelf, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp))
+            TvFitText(title, TvType.Shelf, Modifier.padding(start = 10.dp, bottom = 8.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),

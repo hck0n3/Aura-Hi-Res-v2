@@ -200,7 +200,7 @@ internal fun TvCollectionLayout(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Text(title, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TvFitText(title, TvType.Title, lines = 3)
                 if (!artistName.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
                     TvArtistChip(name = artistName, avatar = artistAvatar, onClick = onArtistClick)
@@ -258,7 +258,7 @@ private fun TvArtistChip(name: String, avatar: String?, onClick: (() -> Unit)?) 
     ) {
         AuraCover(thumbnailUrl = avatar, size = 22.dp, seed = name, shape = CircleShape, decodeTo = 64)
         Spacer(Modifier.width(8.dp))
-        Text(name, style = TvType.Label, color = if (focused) TvColors.OnFocus else TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TvFitText(name, TvType.Label, color = if (focused) TvColors.OnFocus else TvColors.OnGround, lines = 2)
     }
 }
 
@@ -316,11 +316,11 @@ internal fun TvTrackRow(
                 badge = if (explicit) ({ AuraExplicitBadge(size = 18.dp, ink = TvColors.OnGround, letter = TvColors.OnGroundMuted) }) else null,
                 style = TvType.TrackTitle,
                 color = if (active) AuraPalette.Teal else TvColors.OnGround,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = TvType.TrackSubtitle, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TvFitText(subtitle, TvType.TrackSubtitle, color = TvColors.OnGroundMuted, lines = 2)
             }
         }
         if (saved) {
@@ -350,7 +350,7 @@ private fun LazyListScope.tvRelatedShelf(
     if (list.isEmpty()) return
     item(key = key) {
         Column(Modifier.padding(top = TvSpacing.ShelfGap)) {
-            Text(title, style = TvType.Shelf, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp))
+            TvFitText(title, TvType.Shelf, Modifier.padding(start = 10.dp, bottom = 8.dp))
             androidx.compose.foundation.lazy.LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),

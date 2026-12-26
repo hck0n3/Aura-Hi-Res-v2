@@ -272,12 +272,9 @@ internal fun TvShelf(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = 12.dp),
             ) {
-                Text(
+                TvFitText(
                     text = title,
                     style = TvType.Shelf,
-                    color = TvColors.OnGround,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (onPlayAll != null) {

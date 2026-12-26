@@ -71,4 +71,16 @@ class TvSearchResultsFocusGuardTest {
         assertTrue(card.contains("TvFitText(tile.title, TvType.CardTitle, Modifier.fillMaxWidth().heightIn(max = TvLargeCardTitleHeight), min = 8.sp, lines = 3, align = align)"))
         assertFalse(search.contains("Ellipsis"))
     }
+
+    /** Row 2300: the same rule for the names on the list, artist and player pages. */
+    @Test
+    fun `row 2300 - the pages' names shrink instead of ending in an ellipsis`() {
+        fun tv(name: String) = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/$name.kt").readText()
+        val list = tv("TvCollectionScreens")
+        assertTrue(list.contains("TvFitText(title, TvType.Title, lines = 3)"))
+        assertTrue(list.contains("TvFitText(subtitle, TvType.TrackSubtitle, color = TvColors.OnGroundMuted, lines = 2)"))
+        assertTrue("a song's title wraps", list.substringAfter("AuraBadgedTitle(").substringBefore("overflow").contains("maxLines = 3,"))
+        assertTrue(tv("TvArtistScreen").contains("TvFitText(name, TvType.Title, lines = 2)"))
+        assertTrue(tv("TvNowPlaying").contains("TvFitText(\n                        text = meta.title,"))
+    }
 }

@@ -602,12 +602,10 @@ private fun TvWrappedTile(
             ),
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(TvQuickTileHeight)) { art(TvQuickTileHeight) }
-        Text(
+        TvFitText(
             text = label,
             style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
-            color = TvColors.OnGround,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            lines = 2,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
     }

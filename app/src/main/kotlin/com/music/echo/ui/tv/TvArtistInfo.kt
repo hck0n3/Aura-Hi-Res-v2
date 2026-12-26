@@ -135,13 +135,11 @@ internal fun TvArtistInfoPanel(
         ) {
             AuraCover(thumbnailUrl = meta.thumbnailUrl, size = coverSize, seed = meta.id, shape = RoundedCornerShape(10.dp), decodeTo = TV_BACKDROP_DECODE_PX)
             Spacer(Modifier.height(16.dp))
-            Text(meta.title, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
+            TvFitText(meta.title, TvType.Title, lines = 2)
+            TvFitText(
                 meta.artists.joinToString { it.name },
                 style = TvType.PlayerArtist,
                 color = TvColors.OnGround.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
 
@@ -167,12 +165,10 @@ internal fun TvArtistInfoPanel(
                     decodeTo = 120,
                 )
                 Spacer(Modifier.width(12.dp))
-                Text(
+                TvFitText(
                     text = page?.artist?.title ?: artist?.name.orEmpty(),
                     style = TvType.CardTitle,
-                    color = TvColors.OnGround,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    lines = 2,
                 )
             }
             // Row 997: each count named («28,7 M Suscriptores · 489 M oyentes mensuales»); the listeners behind their switch.
