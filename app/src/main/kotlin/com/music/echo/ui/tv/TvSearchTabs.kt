@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +45,6 @@ import iad1tya.echo.music.viewmodels.ExploreViewModel
 // LazyColumn / grid of its own nested in a fixed 720 dp box of Buscar's list, taller than the 540 dp screen: the remote walked
 // into a second scroller inside the first (the bug class «Explorar» had, 51aba7fc). Now their shelves and rows are rows of
 // Buscar's own list, built from the SAME view models, with the same taps, toasts and destinations.
-
-/** Cards per row of a TV grid laid out in a list: as many [TvCardWidth] cards as the 960 dp design screen holds. */
-internal val TvListGridColumns: Int =
-    ((TV_DESIGN_WIDTH_DP.dp - TvSpacing.Edge * 2 + TvSpacing.CardGap) / (TvCardWidth + TvSpacing.CardGap)).toInt().coerceAtLeast(1)
 
 /** What «Tendencias» shows and does: the Aura tab's own [SuggestionsViewModel] and calls. */
 internal class TvTrending(
@@ -137,13 +134,13 @@ private fun suggestionTile(key: String, rank: Int, title: String, artist: String
     TvTile(key = key, title = title, subtitle = tvSubtitle("#$rank", artist), artworkUrl = artworkUrl, round = round)
 
 /** «Tendencias»' shelves as rows of the caller's list: the Aura tab's five shelves, its states and its source line. */
-internal fun LazyListScope.tvTrendingShelves(trending: TvTrending, memory: TvFocusMemory) {
+internal fun LazyListScope.tvTrendingShelves(trending: TvTrending, memory: TvFocusMemory, listState: LazyListState) {
     if (trending.isLoading && !trending.isManualLoading && trending.everythingEmpty) {
         item(key = "tv_trending_loading") { TvMessage(stringResource(R.string.tv_loading)) }
     }
     trending.youtubeTop?.takeIf { it.isNotEmpty() }?.let { list ->
         item(key = "tv_trending_yt") {
-            TvTrackShelf(stringResource(R.string.trending_top_global), "tv_trend_yt", list, memory, trending.onTrack) {
+            TvTrackShelf(stringResource(R.string.trending_top_global), "tv_trend_yt", list, memory, trending.onTrack, tvShelfRow(listState, "tv_trending_yt")) {
                 trending.onMore("https://music.youtube.com/charts")
             }
         }
@@ -151,12 +148,12 @@ internal fun LazyListScope.tvTrendingShelves(trending: TvTrending, memory: TvFoc
     trending.tracks?.takeIf { it.isNotEmpty() }?.let { list ->
         item(key = "tv_trending_apple") {
             val title = listOfNotNull(stringResource(R.string.trending_apple_top), trending.regionLabel).joinToString(" · ")
-            TvTrackShelf(title, "tv_trend_apple", list, memory, trending.onTrack) { trending.onMore(trending.appleChartsUrl("")) }
+            TvTrackShelf(title, "tv_trend_apple", list, memory, trending.onTrack, tvShelfRow(listState, "tv_trending_apple")) { trending.onMore(trending.appleChartsUrl("")) }
         }
     }
     trending.albums?.takeIf { it.isNotEmpty() }?.let { list ->
         item(key = "tv_trending_albums") {
-            TvShelf(title = stringResource(R.string.trending_albums), modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+            TvShelf(title = stringResource(R.string.trending_albums), modifier = tvShelfRow(listState, "tv_trending_albums")) {
                 itemsIndexed(list, key = { index, _ -> "tv_trend_album/$index" }) { index, album ->
                     TvCard(
                         tile = suggestionTile("tv_trend_album/$index", album.rank, album.title, album.artist, album.thumbnailUrl),
@@ -172,7 +169,7 @@ internal fun LazyListScope.tvTrendingShelves(trending: TvTrending, memory: TvFoc
     }
     trending.artists?.takeIf { it.isNotEmpty() }?.let { list ->
         item(key = "tv_trending_artists") {
-            TvShelf(title = stringResource(R.string.trending_artists), modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+            TvShelf(title = stringResource(R.string.trending_artists), modifier = tvShelfRow(listState, "tv_trending_artists")) {
                 itemsIndexed(list, key = { index, _ -> "tv_trend_artist/$index" }) { index, artist ->
                     TvCard(
                         tile = suggestionTile("tv_trend_artist/$index", artist.rank, artist.name, null, artist.thumbnailUrl, round = true),
@@ -185,7 +182,7 @@ internal fun LazyListScope.tvTrendingShelves(trending: TvTrending, memory: TvFoc
     }
     trending.videos?.takeIf { it.isNotEmpty() }?.let { list ->
         item(key = "tv_trending_videos") {
-            TvTrackShelf(stringResource(R.string.trending_videos), "tv_trend_video", list, memory, trending.onVideo) {
+            TvTrackShelf(stringResource(R.string.trending_videos), "tv_trend_video", list, memory, trending.onVideo, tvShelfRow(listState, "tv_trending_videos")) {
                 trending.onMore(trending.appleChartsUrl("/videos"))
             }
         }
@@ -208,9 +205,10 @@ private fun TvTrackShelf(
     tracks: List<SuggestionTrack>,
     memory: TvFocusMemory,
     onTrack: (SuggestionTrack) -> Unit,
+    modifier: Modifier,
     onMore: () -> Unit,
 ) {
-    TvShelf(title = title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+    TvShelf(title = title, modifier = modifier) {
         itemsIndexed(tracks, key = { index, _ -> "$keyPrefix/$index" }) { index, track ->
             TvCard(
                 tile = suggestionTile("$keyPrefix/$index", track.rank, track.title, track.artist, track.thumbnailUrl),
@@ -224,13 +222,17 @@ private fun TvTrackShelf(
     }
 }
 
+/** A shelf that is a row of a longer list: scrolled to and drawn only as a whole. */
+internal fun tvShelfRow(state: LazyListState, key: Any): Modifier =
+    Modifier.tvWholeOnly(state, key).tvBringWhole().padding(top = 6.dp, bottom = TvSpacing.ShelfGap)
+
 /** The shelf's «Ver más», the Aura shelf's last pill: halfway down the cards, as on the phone. */
 @Composable
 private fun TvSeeMore(onClick: () -> Unit) {
     TvPillButton(
         text = stringResource(R.string.trending_see_more),
         onClick = onClick,
-        modifier = Modifier.padding(top = TvCardWidth / 2 - TvControlHeight / 2),
+        modifier = Modifier.padding(top = TvLargeCardWidth / 2 - TvControlHeight / 2),
     )
 }
 
@@ -272,7 +274,7 @@ internal fun rememberTvNewAlbums(viewModel: ExploreViewModel = hiltViewModel()):
 }
 
 /**
- * «Álbumes nuevos» as rows of the caller's list ([TvListGridColumns] cards each), the Aura tab's grid: OK opens the album, a
+ * «Álbumes nuevos» as rows of the caller's list ([TV_LARGE_CARDS_PER_ROW] cards each), the Aura tab's grid: OK opens the album, a
  * long press its menu ([TvItemActions], the same `album/` route and `YouTubeAlbumMenu`), the album playing outlined.
  */
 internal fun LazyListScope.tvNewAlbumRows(
@@ -280,6 +282,7 @@ internal fun LazyListScope.tvNewAlbumRows(
     memory: TvFocusMemory,
     kinds: TvKinds,
     actions: TvItemActions,
+    listState: LazyListState,
 ) {
     val albums = newAlbums.albums
     when {
@@ -291,12 +294,14 @@ internal fun LazyListScope.tvNewAlbumRows(
             )
         }
         else -> itemsIndexed(
-            albums.distinctBy { it.id }.chunked(TvListGridColumns),
+            albums.distinctBy { it.id }.chunked(TV_LARGE_CARDS_PER_ROW),
             key = { rowIndex, _ -> "tv_new_albums_row_$rowIndex" },
-        ) { _, row ->
+        ) { rowIndex, row ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
+                horizontalArrangement = Arrangement.spacedBy(TvLargeCardGap),
                 modifier = Modifier
+                    .tvWholeOnly(listState, "tv_new_albums_row_$rowIndex")
+                    .tvBringWhole()
                     .fillMaxWidth()
                     .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
                     // The remote comes back to the card of this row it left from.

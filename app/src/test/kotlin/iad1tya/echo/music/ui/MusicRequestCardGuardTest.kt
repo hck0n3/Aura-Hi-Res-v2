@@ -132,18 +132,17 @@ class MusicRequestCardGuardTest {
         val row = ui.substringAfter("private fun AuraRequestSongRow(").substringBefore("private fun Modifier.auraRequestOptionSurface()")
         assertTrue(row.contains("it.tvMenuRowPlate(tvMenuFocus, RoundedCornerShape(10.dp)) else it.auraTvRing(RoundedCornerShape(10.dp))"))
 
-        // The tile (row 2263, owner 2026-12-24, design A): the wide poster card, the spinner while it searches; its own tap code.
+        // The tile (row 2288, owner 2026-12-26, «Como en la PC»): the first pill of Inicio, the spinner while it searches; its own tap code.
         val tile = main("ui/tv/TvMusicRequest.kt")
-        for (part in listOf(".size(width = TvPosterRequestWidth, height = TvPosterSize)", ".tvRequestAurora()", "TvColors.FocusOutline", "ActionLog.tap(ActionId.TV_HOME_REQUEST)", "if (loading) {")) {
+        for (part in listOf("TvPlacePill(", "TvPlaces.Request", "ActionLog.tap(ActionId.TV_HOME_REQUEST)", "busy = loading")) {
             assertTrue(part, tile.contains(part))
         }
         assertFalse("no glass or blur on a TV GPU", tile.contains("haze") || tile.contains("blur("))
 
-        // TV Inicio: the first card of the quick row, no longer under the last shelf; the phone's Inicio unchanged.
-        val tvHome = main("ui/tv/TvHomeScreen.kt")
-        val request = tvHome.indexOf("AuraMusicRequestCard(\n")
-        assertTrue(request > tvHome.indexOf("item(key = \"tv_home_quick\")") && request < tvHome.indexOf("quick.forEach { entry ->"))
-        assertTrue(tvHome.substring(request).substringBefore("quick.forEach { entry ->").contains("tv = true,"))
+        // TV Inicio: the first of its places, no longer under the last shelf; the phone's Inicio unchanged.
+        val tvHome = main("ui/tv/TvHomeTop.kt")
+        val request = tvHome.indexOf("AuraMusicRequestCard(modifier = Modifier.weight(1f), tv = true)")
+        assertTrue(request in 0 until tvHome.indexOf("places.forEach { TvPlacePill("))
         assertFalse(tvHome.contains("tv_home_request"))
         assertFalse(main("ui/newui/AuraHomeScreen.kt").substringAfter("AuraMusicRequestCard(").substringBefore("\n                    }").contains("tv ="))
 

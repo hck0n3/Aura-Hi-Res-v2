@@ -210,7 +210,6 @@ fun AuraMusicRequestCard(
     if (tv) {
         TvMusicRequestTile(
             title = stringResource(R.string.music_request_label),
-            subtitle = stringResource(R.string.music_request_card_subtitle),
             loading = state is MusicRequestUiState.Working,
             onClick = { sheetOpen = true },
             modifier = modifier,

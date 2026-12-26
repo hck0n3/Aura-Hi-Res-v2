@@ -1,13 +1,14 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.isActive
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.newui.AuraBloomCache
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
@@ -44,14 +45,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -337,6 +336,8 @@ internal fun TvTopBar(
                     // Entering the tabs lands on the selected one (else on the one the remote left from).
                     modifier = Modifier
                         .graphicsLayer { alpha = chromeAlpha.value }
+                        .tvGlass(TvShapes.Pill)
+                        .padding(4.dp)
                         .focusRequester(focus.topBar)
                         .focusProperties {
                             onEnter = {
@@ -407,8 +408,11 @@ internal val TvTopBarTopInset: Dp = 10.dp
 /** Room between two zones of the top bar. */
 internal val TvTopBarZoneGap: Dp = 12.dp
 
+/** How much of the cover's colour the now-playing chip's glass takes. */
+private const val TV_CHIP_TINT_ALPHA = 0.4f
+
 /** The widest the now-playing chip gets when the bar has room to spare (7a284efa: 203 dp · 8bb8c7a7: 207). */
-internal val TvNowPlayingChipMaxWidth: Dp = 210.dp
+internal val TvNowPlayingChipMaxWidth: Dp = 230.dp
 
 /** Width left to the now-playing chip: what the tabs, the right zone and the two gaps leave, at most [cap]. Pure, for test. */
 internal fun tvTopBarChipMaxWidth(width: Int, tabsWidth: Int, rightWidth: Int, gap: Int, cap: Int): Int =
@@ -437,17 +441,23 @@ private fun tvTabIcon(screen: Screens): ImageVector = when (screen) {
 private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val ink = if (selected || focused) TvColors.OnGround else TvColors.OnGroundMuted
+    val ink = if (selected) TvColors.OnFocus else TvColors.OnGround
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
             .tvFocusScale(focused, 1.05f)
             .clip(TvShapes.Pill)
-            // The reference: the focused tab gets an outlined pill.
+            // The selected tab is the white pill; focused, a ring with a gap around it.
+            .drawBehind {
+                if (!selected) return@drawBehind
+                val gap = if (focused) 4.dp.toPx() else 0f
+                val pill = Size(size.width - gap * 2, size.height - gap * 2)
+                drawRoundRect(TvColors.OnGround, Offset(gap, gap), pill, CornerRadius(pill.height / 2f))
+            }
             .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
         Text(text = label, style = TvType.Tab, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -468,12 +478,12 @@ private fun TvNowPlayingChip(onClick: () -> Unit) {
     val meta = metadata ?: return
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(6.dp)
+    val shape = TvShapes.Pill
     // Spotify's chip takes the cover's colour (the shared bloom cache: one extraction per track, never per frame).
     rememberAuraBloom(meta.id)
     val tint = AuraBloomCache.accentSeed(meta.id)
     val plate = animateColorAsState(
-        targetValue = tint?.let { lerp(TvColors.GroundRaised, it.copy(alpha = 1f), 0.45f) } ?: TvColors.GroundRaised,
+        targetValue = tint?.copy(alpha = TV_CHIP_TINT_ALPHA) ?: TvGlass.Clear,
         animationSpec = tween(TV_BACKDROP_FADE_MS),
         label = "tvChipPlate",
     )
@@ -482,7 +492,7 @@ private fun TvNowPlayingChip(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .tvFocusScale(focused, 1.04f)
-            .clip(shape)
+            .tvGlass(shape)
             // The plate's colour animates: read in the draw phase only, never a recomposition per frame.
             .drawBehind { drawRect(if (focused) TvColors.OnGround else plate.value) }
             .clickable(
@@ -491,27 +501,21 @@ private fun TvNowPlayingChip(onClick: () -> Unit) {
                 role = Role.Button,
                 onClick = { ActionLog.tap(ActionId.TV_TOPBAR_NOW_PLAYING); onClick() },
             )
-            .padding(end = 12.dp),
+            .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
     ) {
         AuraCover(
             thumbnailUrl = meta.thumbnailUrl,
             size = TvAvatarSize,
             seed = meta.id,
-            shape = shape,
-            decodeTo = 96,
+            shape = CircleShape,
+            decodeTo = 160,
         )
         Spacer(Modifier.width(10.dp))
         val ink = if (focused) TvColors.OnFocus else TvColors.OnGround
         val muted = if (focused) TvColors.OnFocus.copy(alpha = 0.7f) else TvColors.OnGroundMuted
         Column(Modifier.weight(1f)) {
-            Text(meta.title, style = TvType.CardTitle, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                text = meta.artists.joinToString { it.name },
-                style = TvType.CardSubtitle,
-                color = muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            TvFitText(meta.title, TvType.Label, Modifier.heightIn(max = 24.dp), color = ink, min = 8.sp, lines = 2)
+            TvFitText(meta.artists.joinToString { it.name }, TvType.CardSubtitle, color = muted, min = 8.sp)
         }
         Spacer(Modifier.width(10.dp))
         TvLevelGlyph(
@@ -610,10 +614,10 @@ private fun TvAvatar(imageUrl: String?, onClick: () -> Unit) {
         modifier = Modifier
             .tvFocusScale(focused)
             .size(TvAvatarSize + 8.dp)
+            .tvGlass(CircleShape)
             .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, CircleShape) else Modifier)
             .padding(4.dp)
             .clip(CircleShape)
-            .background(TvColors.GroundRaised)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -625,7 +629,7 @@ private fun TvAvatar(imageUrl: String?, onClick: () -> Unit) {
         if (imageUrl != null) {
             AsyncImage(model = imageUrl, contentDescription = label, modifier = Modifier.size(TvAvatarSize).clip(CircleShape))
         } else {
-            Icon(AuraIcons.Settings, contentDescription = label, tint = TvColors.OnGround, modifier = Modifier.size(18.dp))
+            Icon(AuraIcons.Settings, contentDescription = label, tint = TvColors.OnGround, modifier = Modifier.size(21.dp))
         }
     }
 }
@@ -659,9 +663,8 @@ internal fun TvAuraMenu(
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
-                .width(380.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(TvColors.GroundRaised)
+                .width(TvMenuPanelWidth)
+                .tvGlass(TvMenuShape, TvGlass.Menu)
                 .padding(14.dp),
         ) {
             TvMenuRow(
@@ -718,14 +721,14 @@ private fun TvMenuRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(TvMenuRowShape)
             .background(if (focused) TvColors.OnGround else Color.Transparent)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
-        Text(label, style = TvType.Label, color = ink, modifier = Modifier.weight(1f))
+        Text(label, style = TvType.Label.copy(fontSize = 16.sp, lineHeight = 20.sp), color = ink, modifier = Modifier.weight(1f))
         if (trailing != null) {
             Text(trailing, style = TvType.CardSubtitle, color = if (focused) TvColors.OnFocus else TvColors.OnGroundMuted)
         }

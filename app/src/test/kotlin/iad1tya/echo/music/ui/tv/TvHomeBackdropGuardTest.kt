@@ -29,7 +29,8 @@ class TvHomeBackdropGuardTest {
     fun `Inicio has its backdrop and hero before the remote reaches a card, and never loses them by itself`() {
         val home = main("ui/tv/TvHomeScreen.kt")
         // Seeded from the hero shelf, whatever its kind; a newer feed's first card while the remote has chosen none.
-        assertTrue(home.contains("val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)"))
+        // Row 2288: the day's artist («Tu sonido de hoy») comes before them.
+        assertTrue(home.contains("val heroSeed = dayTile ?: feed.hero?.firstOrNull()?.toTvTile(kinds)"))
         assertTrue(home.contains("if (heroSeed != null && !chosen) focus.value = heroSeed"))
         assertFalse("the focus never starts empty again", home.contains("mutableStateOf<TvTile?>(null)"))
         // Review: «chosen» is its own flag, never «the focus equals the seed» (the remote on the first card would be moved by a
@@ -43,9 +44,9 @@ class TvHomeBackdropGuardTest {
         assertTrue(home.contains("val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }"))
         assertTrue(home.contains("var chosen by rememberSaveable { mutableStateOf(false) }"))
         // A card without artwork keeps the one behind it; row 1236 fourth review: each artwork travels with its own list flag.
-        assertTrue(home.contains("TvBackdrop(url = painted?.url, modifier = place, wash = true, listArt = painted?.listArt == true)"))
-        // The hero still reads the same focus (the fold, row of TvHomeHeroFoldGuardTest, is untouched).
-        assertTrue(home.contains("TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })"))
+        assertTrue(home.contains("TvBackdrop(painted?.url, place, widthFraction = 0.8f, heightFraction = 1f, wash = true, listArt = painted?.listArt == true)"))
+        // The hero of every page reads the same focus.
+        assertTrue(home.contains("hero = { TvHomeHero(focus) }"))
     }
 
     /** Row 2262 (owner 2026-12-24): «el fondo nunca se tiene que quedar sin ningún fondo el inicio». */
@@ -69,7 +70,7 @@ class TvHomeBackdropGuardTest {
         assertTrue("asked again when the network is back", backdrop.contains("NetworkReload(onReload = { attempt++ })"))
         assertTrue("the last visit's, first frame included", backdrop.contains("mutableStateOf(TvHomeArt.painted)") && backdrop.contains("TvHomeArt.saved(context)"))
         // The hero too, whatever shelf has the first card; and the offline Inicio has its backdrop.
-        assertTrue(home.contains("val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()"))
+        assertTrue(home.contains("val heroSeed = dayTile ?: feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()"))
         assertTrue(home.substringAfter("if (offlineState.offline) {").substringBefore("return").contains("TvHomeBackdrop(rememberUpdatedState(heroSeed), spareTiles"))
         // Its page paints an opaque ground of its own (phone, tablet): off here, or the backdrop would never be seen.
         assertTrue(home.contains("ownGround = false)"))

@@ -19,4 +19,8 @@
     <string name="tv_song_details">Detalles de la canción</string>
     <string name="tv_request_question">¿Qué quieres escuchar?</string>
     <string name="tv_request_ideas">Ideas para ahora</string>
+    <string name="tv_new_just_out">Recién salido</string>
+    <string name="tv_new_from_artists">Lo nuevo de tus artistas</string>
+    <string name="tv_search_speak">Hablar</string>
+    <string name="tv_library_yours">Tu música</string>
 </resources>

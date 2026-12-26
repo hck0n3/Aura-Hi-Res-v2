@@ -364,7 +364,8 @@ class TvShellGuardTest {
         for (screen in listOf("TvHomeScreen.kt", "TvSearchScreens.kt", "TvNovedadesScreen.kt", "TvLibraryScreen.kt")) {
             val src = main("ui/tv/$screen")
             assertTrue(screen, src.contains("memory.ScrollToTopOnReselect(navController) {"))
-            assertTrue(screen, src.contains(".tvTop(memory"))
+            val first = if (screen == "TvHomeScreen.kt") main("ui/tv/TvHomeTop.kt") else src
+            assertTrue(screen, first.contains(".tvTop(memory"))
         }
         // MainActivity still sets the flag the phone screens read.
         assertTrue(
@@ -376,7 +377,7 @@ class TvShellGuardTest {
     @Test
     fun `Buscar never opens on the text field, and the keyboard waits for OK`() {
         val search = main("ui/tv/TvSearchScreens.kt")
-        val field = search.substringAfter("TvSearchField(\n").substringBefore("TvCircleButton(")
+        val field = search.substringAfter("TvSearchField(\n").substringBefore("TvAccentPill(")
         assertFalse("the field is not the first focus", field.contains("memory.fallback"))
         assertTrue(search.contains("memory.RestoreFocus(ready = historyOrNull != null)"))
         assertTrue(search.contains("modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),"))

@@ -1,6 +1,25 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.applicationScope
+import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.ui.newui.AuraTopPickExtra
+import iad1tya.echo.music.ui.newui.AuraTopPicksSource
+import iad1tya.echo.music.ui.newui.auraGreetingFor
+import iad1tya.echo.music.ui.newui.rememberAuraGenreArtUrl
+import iad1tya.echo.music.ui.newui.rememberAuraHomeHeroPlan
+import iad1tya.echo.music.ui.newui.style
+import iad1tya.echo.music.ui.newui.titleRes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.platform.LocalContext
@@ -8,23 +27,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import android.content.Context
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -32,8 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,8 +59,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,8 +79,6 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.newui.AuraHeroKind
 import iad1tya.echo.music.ui.newui.AuraHomeMode
 import iad1tya.echo.music.ui.newui.AuraIcons
-import iad1tya.echo.music.ui.newui.AuraMusicRequestCard
-import iad1tya.echo.music.ui.newui.AuraWrappedHomeCard
 import iad1tya.echo.music.ui.newui.auraPlayAllSongs
 import iad1tya.echo.music.ui.newui.auraHomePins
 import iad1tya.echo.music.ui.newui.auraPlayAllYtSongs
@@ -175,7 +183,8 @@ internal fun TvHomeScreen(
         if (chip != null) playerConnection.setActiveMood(params = chip.endpoint?.params, title = chip.title)
         else playerConnection.setActiveMood(null, null)
     }
-    if (selectedChip != null) BackHandler { viewModel.toggleChip(selectedChip) }
+    var moodTarget by remember { mutableStateOf<Boolean?>(null) }
+    if (selectedChip != null) BackHandler { moodTarget = false; viewModel.toggleChip(selectedChip) }
 
     // Owner 2026-12-18: both generated lists always on, no switch.
     val aiSongs = aiRecommendedSongs
@@ -184,13 +193,7 @@ internal fun TvHomeScreen(
     val aiReady = !aiSongs.isNullOrEmpty()
     val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
     val pinCovers = rememberAuraPinnedCovers(pins)
-    // Row 2263: the cover peeking out of each quick card, each a different one when there is.
     val database = LocalDatabase.current
-    val likedCovers by remember(database) { database.latestLikedCovers(TV_QUICK_PLACES) }.collectAsState(initial = emptyList())
-    val downloadedCovers by remember(database) { database.latestDownloadedCovers(TV_QUICK_PLACES) }.collectAsState(initial = emptyList())
-    val quickCovers = remember(likedCovers, downloadedCovers, monthTop, quickPicks) {
-        tvQuickCovers(listOf(likedCovers, downloadedCovers, monthTop.map { it.song.thumbnailUrl }, quickPicks.orEmpty().map { it.song.thumbnailUrl }))
-    }
     // Owner 2026-12-08: the season's playlists, as on the phone: once Inicio's own shelves are there, never in Performance mode
     // nor offline.
     val seasonalViewModel: SeasonalHomeViewModel = hiltViewModel()
@@ -283,7 +286,10 @@ internal fun TvHomeScreen(
             feed.pins.forEach { yield(it.toTvTile(kinds)) }
         }.filter { !it.artworkUrl.isNullOrBlank() }.take(TV_BACKDROP_SPARES).toList()
     }
-    val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()
+    // «Tu sonido de hoy»: the day's artist is Inicio's own backdrop while the remote is on the first page.
+    val heroPlan = rememberAuraHomeHeroPlan(enabled = !offlineState.offline, songs = quickPicks)
+    val dayTile = heroPlan?.let { TvTile(key = TV_HOME_TOP, title = it.leadName.orEmpty(), subtitle = null, artworkUrl = it.photo, round = true) }
+    val heroSeed = dayTile ?: feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()
 
     if (offlineState.offline) {
         // The downloaded-only Inicio, exactly as the Aura Inicio shows it (UI_INVENTORY §10.1), with the remote's ring.
@@ -328,15 +334,6 @@ internal fun TvHomeScreen(
         if (heroSeed != null && !chosen) focus.value = heroSeed
     }
     val listState = rememberLazyListState()
-    // The hero folds by the FOCUS, never by the scroll: folding it by the list's own scroll resized the list, which scrolled it
-    // back, which unfolded it again — Inicio shook up and down while it loaded (owner 2026-12-04). Written by focus callbacks only.
-    var listFocused by remember { mutableStateOf(false) }
-    var focusedRow by remember { mutableStateOf<String?>(null) }
-    // Saved: coming back to Inicio, the hero is as it was when the remote left the list.
-    var heroOpen by rememberSaveable { mutableStateOf(true) }
-    val heroRow: (String) -> Modifier = { key ->
-        Modifier.onFocusChanged { if (it.hasFocus) focusedRow = key else if (focusedRow == key) focusedRow = null }
-    }
     LaunchedEffect(Unit) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
             .collect { (last, total) ->
@@ -353,18 +350,23 @@ internal fun TvHomeScreen(
     // The tab pressed again: back to the top, the remote on the first row (the chips, the first mood shelf or «Acceso rápido» —
     // whichever the list starts with).
     memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
-    val topKey = when {
-        !homePage?.chips.isNullOrEmpty() -> "tv_home_chips"
-        selectedChip != null -> "tv_mood_" + homePage?.sections.orEmpty().indexOfFirst { it.items.isNotEmpty() }
-        else -> "tv_home_quick"
-    }
-    // Focus away from the list (top bar, a menu, the player) keeps the hero as it was. Only a focus move rewrites it: a first row
-    // that changes while loading (the chips arriving) never folds the hero by itself.
-    val currentTopKey by rememberUpdatedState(topKey)
-    LaunchedEffect(Unit) {
-        snapshotFlow { listFocused to focusedRow }.collect { (inList, row) ->
-            if (inList) heroOpen = row == "tv_home_wrapped" || row == currentTopKey
+    // A mood opens its shelves on the pages below: the remote goes to the first one, and Back returns it to the moods.
+    val moodShelf = remember { FocusRequester() }
+    val moodTiles = remember { FocusRequester() }
+    val moodPages = homePage?.sections.orEmpty().count { it.items.isNotEmpty() }
+    val moodRow = if (homePage?.chips.isNullOrEmpty()) 1 else 2
+    LaunchedEffect(moodTarget, selectedChip, moodPages) {
+        val opening = moodTarget ?: return@LaunchedEffect
+        if (opening != (selectedChip != null) || (opening && moodPages == 0)) return@LaunchedEffect
+        listState.animateScrollToItem(if (opening) moodRow else moodRow - 1)
+        repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
+            if (tvRequestFocus(if (opening) moodShelf else moodTiles)) {
+                moodTarget = null
+                return@LaunchedEffect
+            }
+            delay(50)
         }
+        moodTarget = null
     }
     // «Reproducir todo» of a shelf: the Aura Inicio's own calls ([auraPlayAllSongs], [auraPlayAllYtSongs]).
     val playAllSongs: (String, List<Song>) -> () -> Unit = { title, songs ->
@@ -375,12 +377,13 @@ internal fun TvHomeScreen(
         play.takeIf { items.any { it is SongItem } }
     }
 
+    val firstMood = "tv_mood_" + homePage?.sections.orEmpty().indexOfFirst { it.items.isNotEmpty() }
     val ytShelf: LazyListScope.(String, String, List<YTItem>, (() -> Unit)?, (() -> Unit)?) -> Unit = { key, title, list, seeAll, playAll ->
         item(key = key, contentType = TV_HOME_SHELF) {
-            TvShelf(
+            TvPage(listState, key, hero = { TvHomeHero(focus) }) { TvShelf(
                 title = title,
                 onPlayAll = playAll,
-                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey).then(heroRow(key)),
+                modifier = if (key == firstMood) Modifier.focusRequester(moodShelf).focusGroup() else Modifier,
             ) {
                 items(list.distinctBy { it.id }, key = { it.id }) { yt ->
                     val tile = yt.toTvTile(kinds)
@@ -405,16 +408,15 @@ internal fun TvHomeScreen(
                     )
                 }
                 if (seeAll != null) item(key = "see_all") { TvSeeAllCard(onClick = seeAll) }
-            }
+            } }
             iad1tya.echo.music.ui.newui.AuraHomeShownEffect(homeVisit, list.map { it.id })
         }
     }
     val songShelf: LazyListScope.(String, String, List<Song>, (() -> Unit)?) -> Unit = { key, title, songs, seeAll ->
         item(key = key, contentType = TV_HOME_SHELF) {
-            TvShelf(
+            TvPage(listState, key, hero = { TvHomeHero(focus) }) { TvShelf(
                 title = title,
                 onPlayAll = playAllSongs(title, songs),
-                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey),
             ) {
                 items(songs.distinctBy { it.id }, key = { it.id }) { song ->
                     val tile = song.toTvTile(kinds)
@@ -428,7 +430,7 @@ internal fun TvHomeScreen(
                     )
                 }
                 if (seeAll != null) item(key = "see_all") { TvSeeAllCard(onClick = seeAll) }
-            }
+            } }
             iad1tya.echo.music.ui.newui.AuraHomeShownEffect(homeVisit, songs.map { it.id })
         }
     }
@@ -439,17 +441,14 @@ internal fun TvHomeScreen(
     } else {
         stringResource(if (feed.heroKind == AuraHeroKind.RECENTS) R.string.home_recently_played else R.string.home_for_you)
     }
-    val requestTile = TvTile(
-        key = "tv_quick_request",
-        title = stringResource(R.string.music_request_label),
-        subtitle = stringResource(R.string.music_request_card_subtitle),
-        artworkUrl = null,
-    )
-    val likedTitle = stringResource(R.string.liked)
+    val likedTitle = stringResource(R.string.home_pill_liked)
     val downloadedTitle = stringResource(R.string.offline)
     val topTitle = stringResource(R.string.my_top)
-    val surpriseTitle = stringResource(R.string.home_quick_surprise_hint)
+    val shuffleTitle = stringResource(R.string.shuffle)
     val pinnedLabel = stringResource(R.string.speed_dial)
+    val madeForYou = stringResource(R.string.aura_top_pick_made_for_you)
+    val moodForYou = stringResource(R.string.aura_top_pick_mood_for_you)
+    val discoveryTitle = stringResource(R.string.aura_top_pick_discovery_station)
     val keepTitle = stringResource(R.string.keep_listening)
     val newFromTitle = stringResource(R.string.home_new_from_artists)
     val mixesTitle = stringResource(R.string.home_your_mixes)
@@ -465,11 +464,122 @@ internal fun TvHomeScreen(
     val accountTitle = stringResource(R.string.your_youtube_playlists)
     val communityTitle = stringResource(R.string.from_the_community)
     val moodsTitle = stringResource(R.string.mood_and_genres)
+    val moodsPageTitle = stringResource(R.string.home_bc_find_your_mood)
+    val seeAllTitle = stringResource(R.string.novedades_see_all)
     val dailyMixTitles = feed.localMixes.map { mix ->
         if (mix.daily != null) stringResource(R.string.home_daily_mix, mix.dailyIndex + 1)
         else stringResource(R.string.home_genre_mix, mix.genre?.genre.orEmpty())
     }
-    val topSubtitle = pluralStringResource(R.plurals.n_song, topSize.toIntOrNull() ?: 50, topSize.toIntOrNull() ?: 50)
+    val places = listOf(
+        TvPlace(likedTitle, AuraIcons.HeartFilled, TvPlaces.Liked) { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked") },
+        TvPlace(topTitle, AuraIcons.Music, TvPlaces.Top) { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize") },
+        TvPlace(downloadedTitle, AuraIcons.Downloaded, TvPlaces.Downloaded) {
+            ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded")
+        },
+        TvPlace(shuffleTitle, AuraIcons.Shuffle, TvPlaces.Shuffle, busy = isRandomizing) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
+    )
+
+    // «Destacados para ti», as on the phone's row (row 1054): asked for once Inicio's own shelves are there, never with Ahorro de datos,
+    // in Performance mode nor offline.
+    val dataSaver by rememberPreference(DataSaverEnabledKey, false)
+    val picksOn = !perfOn && !dataSaver && !feed.hero.isNullOrEmpty()
+    val picksReady = homePage != null || quickPicks != null
+    val pickMixes = rememberUpdatedState(feed.mixesYt.orEmpty())
+    androidx.lifecycle.compose.LifecycleResumeEffect(picksOn, picksReady) {
+        val loading = if (picksOn && picksReady) scope.launch { AuraTopPicksSource.load(context, database) { pickMixes.value } } else null
+        onPauseOrDispose { loading?.cancel() }
+    }
+    val pickRow by AuraTopPicksSource.row.collectAsState()
+    val playPick: (AuraTopPickExtra, String) -> Unit = { pick, shown ->
+        ActionLog.tap(ActionId.TV_HOME_ITEM)
+        AuraTopPicksSource.tap(
+            scope = context.applicationScope,
+            remote = { iad1tya.echo.music.devicesync.RemotePlayback.active },
+            moment = {
+                AuraTopPicksSource.TapMoment(
+                    generation = playerConnection.service.queueGeneration,
+                    mediaId = playerConnection.player.currentMediaItem?.mediaId,
+                    index = playerConnection.player.currentMediaItemIndex,
+                )
+            },
+            fetch = { AuraTopPicksSource.queue(pick, shown, database) },
+            play = { playerConnection.playQueue(it) },
+        )
+    }
+    val heroCovers = feed.hero.orEmpty().mapNotNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct()
+    val picks = buildList {
+        feed.newFromArtists?.firstOrNull()?.let { release ->
+            val tile = release.toTvTile(kinds)
+            add(
+                TvPick(
+                    key = "pick_release", title = tile.title, label = tile.subtitle, tile = tile,
+                    onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(release) },
+                ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(release) },
+            )
+        }
+        pickRow.takeIf { picksOn }.orEmpty().forEachIndexed { index, extra ->
+            when (extra) {
+                AuraTopPickExtra.Station -> add(
+                    TvPick(key = extra.key, title = forYouTitle, label = madeForYou, look = TvPlaces.Shuffle, faces = heroCovers.take(2)) {
+                        ActionLog.tap(ActionId.TV_HOME_PLAY_ALL); auraPlayAllSongs(playerConnection, forYouTitle, feed.hero.orEmpty())
+                    },
+                )
+                is AuraTopPickExtra.Mood -> {
+                    val title = stringResource(extra.mood.titleRes())
+                    val colour = tvGroundOf(extra.mood.style().background)
+                    add(
+                        TvPick(
+                            key = extra.key, title = title, label = moodForYou, look = TvPosterLook(colour, tvShade(colour, 0.6f)),
+                            faces = heroCovers.drop(2).take(2),
+                        ) { playPick(extra, title) },
+                    )
+                }
+                is AuraTopPickExtra.Similar -> {
+                    val title = stringResource(R.string.aura_top_pick_and_similar, extra.artist.name)
+                    add(TvPick(key = extra.key, title = title, label = madeForYou, look = tvMoodLook(index), faces = extra.images) { playPick(extra, title) })
+                }
+                is AuraTopPickExtra.Featured -> add(
+                    TvPick(
+                        key = extra.key, title = extra.artist.name, label = extra.artist.audience,
+                        tile = TvTile(extra.key, extra.artist.name, null, extra.artist.photo),
+                    ) { playPick(extra, extra.artist.name) },
+                )
+                is AuraTopPickExtra.NewReleaseMix -> add(
+                    TvPick(key = extra.key, title = extra.mix.title, label = madeForYou, tile = extra.mix.toTvTile(kinds)) { playPick(extra, extra.mix.title) },
+                )
+                is AuraTopPickExtra.Discovery -> add(
+                    TvPick(
+                        key = extra.key, title = discoveryTitle, label = madeForYou, look = TvPlaces.Downloaded, faces = heroCovers.drop(4).take(2),
+                    ) { playPick(extra, discoveryTitle) },
+                )
+            }
+        }
+        // A few pinned lists sit here; from [TV_PINS_OWN_SHELF] on they have a shelf of their own.
+        if (pins.size < TV_PINS_OWN_SHELF) {
+            pins.forEach { pin ->
+                add(
+                    TvPick(
+                        key = "pin_" + pin.id, title = pin.title, label = pinnedLabel, tile = pin.toTvTile(kinds).copy(generated = pinCovers[pin.id]),
+                        onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
+                    ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },
+                )
+            }
+        }
+        // The row is never half empty.
+        feed.hero.orEmpty().distinctBy { it.id }.take((TV_LARGE_CARDS_PER_ROW - size).coerceAtLeast(0)).forEach { song ->
+            val tile = song.toTvTile(kinds)
+            add(
+                TvPick(
+                    key = "pick_" + song.id, title = tile.title, label = tile.subtitle, tile = tile, active = song.id == mediaMetadata?.id,
+                    onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuLocal(song) },
+                ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openLocal(song) },
+            )
+        }
+    }
+    val dayTitle = stringResource(R.string.home_hero_title)
+    val dayQueue = heroPlan?.queue.orEmpty().ifEmpty { feed.hero.orEmpty() }
+    val accountName by viewModel.accountName.collectAsState()
+    val greeting = auraGreetingFor(accountName)
 
     Box(
         modifier = Modifier
@@ -477,59 +587,56 @@ internal fun TvHomeScreen(
             .tvGround(),
     ) {
         TvHomeBackdrop(focus, spareTiles)
-        // Away from the first row the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
-        // Shown while the remote is on «Tu año en Aura» or on the first row ([topKey]).
-        val heroHeight = animateDpAsState(if (heroOpen) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
         // Inicio's colour is its backdrop's own wash (row 940), never a second one from the playing cover on top of it.
         // Row 1678 (fresh review): only what this visit's shelves really showed counts ([AuraHomeSeenSink]).
         val homeSeen = remember(homeVisit) { iad1tya.echo.music.ui.newui.AuraHomeSeenSink(context) { listState.isScrollInProgress } }
-        // Fresh review 2: the hero folding or a new feed moves the shelves without a scroll; they look again once it settles.
-        LaunchedEffect(homeSeen, heroOpen, feed) { homeSeen.layoutChanged() }
-        CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize()) {
-            TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
+        // Fresh review 2: a new feed moves the shelves without a scroll; they look again once it settles.
+        LaunchedEffect(homeSeen, feed) { homeSeen.layoutChanged() }
+        CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen, LocalTvLargeCards provides true) {
+            // One shelf at a time, each a page as tall as the list ([TvPage]): nothing is ever left half cut.
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = 48.dp),
                 modifier = Modifier
                     .fillMaxSize()
-                    .onFocusChanged { listFocused = it.hasFocus }
                     // First time on Inicio the remote lands on the first row; afterwards on the card it left.
                     .focusRequester(memory.fallback)
                     .focusRestorer(),
             ) {
-                // «Tu año en Aura» like Spotify's Wrapped (owner 2026-12-03): the Aura Inicio's own banner (December 1 – January 16,
-                // nothing otherwise), the FIRST row under the hero, centred and at most TvWrappedMaxWidth wide; the remote reaches it.
-                // Its rule and actions, drawn as a TV banner (row 963: TV buttons and focus, not the phone's hero).
-                item(key = "tv_home_wrapped") {
-                    Box(
-                        contentAlignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = TvSpacing.Edge).then(heroRow("tv_home_wrapped")),
-                    ) {
-                        AuraTvFocusScope {
-                            AuraWrappedHomeCard(
-                                navController = navController,
-                                modifier = Modifier
-                                    .widthIn(max = TvWrappedMaxWidth)
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                banner = { modifier, year, onStart, onDismiss -> TvWrappedHomeBanner(year, onStart, onDismiss, modifier) },
-                            )
-                        }
-                    }
+                item(key = TV_HOME_TOP) {
+                    TvHomeTop(
+                        listState = listState,
+                        itemKey = TV_HOME_TOP,
+                        navController = navController,
+                        greeting = greeting,
+                        plan = heroPlan,
+                        onPlay = if (dayQueue.isEmpty()) {
+                            null
+                        } else {
+                            { ActionLog.tap(ActionId.HOME_HERO_PLAY); auraPlayAllSongs(playerConnection, dayTitle, dayQueue) }
+                        },
+                        places = places,
+                        picks = picks,
+                        memory = memory,
+                        onFocused = { heroSeed?.let { focus.value = it }; chosen = true },
+                    )
                 }
 
                 homePage?.chips?.takeIf { it.isNotEmpty() }?.let { chips ->
                     item(key = "tv_home_chips") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
-                            modifier = Modifier.padding(bottom = 12.dp).focusRestorer().tvTop(memory, topKey == "tv_home_chips").then(heroRow("tv_home_chips")),
-                        ) {
-                            items(chips, key = { it.title }) { chip ->
-                                TvChip(
-                                    text = chip.title,
+                        TvPage(listState, "tv_home_chips", hero = { TvHomeHero(focus) }) {
+                            TvTilePage(moodsPageTitle, chips.size, Modifier.focusRequester(moodTiles)) { index, tile ->
+                                val chip = chips[index]
+                                TvColourCard(
+                                    title = chip.title,
+                                    look = tvMoodLook(index),
                                     selected = selectedChip == chip,
-                                    onClick = { ActionLog.tap(ActionId.TV_HOME_CHIP); viewModel.toggleChip(chip) },
+                                    modifier = tile,
+                                    onFocused = { focus.value = TvTile("mood_" + chip.title, chip.title, null, null); chosen = true },
+                                    onClick = {
+                                        ActionLog.tap(ActionId.TV_HOME_CHIP)
+                                        if (selectedChip != chip) moodTarget = true
+                                        viewModel.toggleChip(chip)
+                                    },
                                 )
                             }
                         }
@@ -546,64 +653,21 @@ internal fun TvHomeScreen(
                     return@LazyColumn
                 }
 
-                // Acceso rápido, right under the chips (row 2263, owner 2026-12-24, design A): one row of poster cards — «Pedir
-                // música», the Aura Inicio's four places and the playlists pinned to Inicio.
-                item(key = "tv_home_quick") {
-                    val quick = buildList<TvQuickEntry> {
-                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled), TvPosters.Liked.copy(coverUrl = quickCovers[0])) {
-                            ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked")
-                        })
-                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded), TvPosters.Downloaded.copy(coverUrl = quickCovers[1])) {
-                            ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded")
-                        })
-                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music), TvPosters.Top.copy(coverUrl = quickCovers[2])) {
-                            ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize")
-                        })
-                        add(
-                            TvQuickEntry(
-                                TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null, icon = AuraIcons.Shuffle),
-                                TvPosters.Shuffle.copy(coverUrl = quickCovers[3]),
-                                active = isRandomizing,
-                            ) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
-                        )
-                        pins.forEach { pin ->
-                            add(
-                                TvQuickEntry(
-                                    tile = pin.toTvTile(kinds).copy(key = "pin_" + pin.id, subtitle = pinnedLabel, generated = pinCovers[pin.id]),
-                                    onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
-                                ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },
-                            )
-                        }
-                    }
-                    // A plain Row, not a lazy one: «Pedir música»'s card runs the request (its pause and its music coming in) and
-                    // must not leave the composition while the remote is at the other end of the row.
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(TvPosterGap),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRestorer()
-                            .tvTop(memory, topKey == "tv_home_quick")
-                            .then(heroRow("tv_home_quick"))
-                            // The scroll is the focus group the restorer above needs; a second one between them breaks it.
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp),
-                    ) {
-                        // «Pedir música» (UI_INVENTORY §10; T9, owner 2026-12-06: «tiene que estar adecuada a la interfaz de TV»):
-                        // the first card of the row, twice as wide; OK opens its full-screen page.
-                        AuraMusicRequestCard(
-                            modifier = Modifier.onFocusChanged { if (it.isFocused) { focus.value = requestTile; chosen = true } },
-                            tv = true,
-                        )
-                        quick.forEach { entry ->
-                            TvQuickTile(
-                                tile = entry.tile,
-                                look = entry.look,
-                                memory = memory,
-                                active = entry.active,
-                                onFocused = { focus.value = entry.heroTile; chosen = true },
-                                onClick = entry.onClick,
-                                onLongClick = entry.onLongClick,
-                            )
+                if (pins.size >= TV_PINS_OWN_SHELF) {
+                    item(key = "tv_home_pins", contentType = TV_HOME_SHELF) {
+                        TvPage(listState, "tv_home_pins", hero = { TvHomeHero(focus) }) {
+                            TvShelf(title = pinnedLabel) {
+                                items(pins, key = { it.id }) { pin ->
+                                    val tile = pin.toTvTile(kinds).copy(key = "pin_" + pin.id, generated = pinCovers[pin.id])
+                                    TvCard(
+                                        tile = tile,
+                                        memory = memory,
+                                        onFocused = { focus.value = tile; chosen = true },
+                                        onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },
+                                        onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -618,7 +682,7 @@ internal fun TvHomeScreen(
                             feed.keepListeningYt?.let { ytShelf("tv_keep_yt", keepTitle, it, null, null) }
                             feed.keepListeningLocal?.let { local ->
                                 item(key = "tv_keep_local", contentType = TV_HOME_SHELF) {
-                                    TvShelf(title = keepTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                                    TvPage(listState, "tv_keep_local", hero = { TvHomeHero(focus) }) { TvShelf(title = keepTitle) {
                                         items(local, key = { it.id }) { li ->
                                             val tile = li.toTvTile(kinds)
                                             TvCard(
@@ -629,7 +693,7 @@ internal fun TvHomeScreen(
                                                 onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuLocal(li) },
                                             )
                                         }
-                                    }
+                                    } }
                                     iad1tya.echo.music.ui.newui.AuraHomeShownEffect(homeVisit, local.map { it.id })
                                 }
                             }
@@ -662,7 +726,7 @@ internal fun TvHomeScreen(
                         HomeSection.LastYearFavorites -> feed.lastYearFavorites?.let { songShelf("tv_last_year", lastYearTitle, it, null) }
                         HomeSection.Podcasts -> if (pinnedPodcasts.isNotEmpty()) {
                             item(key = "tv_podcasts", contentType = TV_HOME_SHELF) {
-                                TvShelf(title = podcastsTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                                TvPage(listState, "tv_podcasts", hero = { TvHomeHero(focus) }) { TvShelf(title = podcastsTitle) {
                                     items(pinnedPodcasts, key = { it.id }) { show ->
                                         val tile = TvTile(show.id, show.title, show.author, show.artworkUrl)
                                         TvCard(
@@ -677,7 +741,7 @@ internal fun TvHomeScreen(
                                             },
                                         )
                                     }
-                                }
+                                } }
                             }
                         }
                         HomeSection.AccountPlaylists -> feed.accountPlaylists?.let { lists ->
@@ -695,30 +759,32 @@ internal fun TvHomeScreen(
                         }
                         HomeSection.MoodAndGenres -> explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
                             item(key = "tv_moods", contentType = "tv_moods") {
-                                Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
-                                    TvSectionTitle(moodsTitle, Modifier.padding(bottom = 12.dp))
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
-                                        modifier = Modifier.focusRestorer(),
-                                    ) {
-                                        items(moods, key = { it.title }) { mood ->
-                                            TvChip(
-                                                text = mood.title,
-                                                selected = false,
+                                TvPage(listState, "tv_moods", hero = { TvHomeHero(focus) }) {
+                                    TvTilePage(moodsTitle, moods.size + 1) { index, tile ->
+                                        val mood = moods.getOrNull(index)
+                                        if (mood == null) {
+                                            TvColourCard(
+                                                title = seeAllTitle,
+                                                look = TvPlaces.Shuffle,
+                                                modifier = tile,
+                                                onFocused = { focus.value = TvTile("tv_all_moods", moodsTitle, null, null); chosen = true },
+                                                onClick = { ActionLog.tap(ActionId.TV_HOME_SEE_ALL); navController.navigate("mood_and_genres") },
+                                            )
+                                        } else {
+                                            val art = rememberAuraGenreArtUrl(mood)
+                                            TvColourCard(
+                                                title = mood.title,
+                                                look = tvGenreLook(mood.stripeColor),
+                                                covers = listOfNotNull(art),
+                                                listArt = true,
+                                                modifier = tile,
+                                                onFocused = { focus.value = TvTile("genre_" + mood.title, mood.title, null, art, listArt = true); chosen = true },
                                                 onClick = {
                                                     ActionLog.tap(ActionId.TV_HOME_CHIP)
                                                     navController.navigate(
                                                         "youtube_browse/${mood.endpoint.browseId}?params=${mood.endpoint.params}",
                                                     )
                                                 },
-                                            )
-                                        }
-                                        item(key = "all_moods") {
-                                            TvChip(
-                                                text = stringResource(R.string.novedades_see_all),
-                                                selected = false,
-                                                onClick = { ActionLog.tap(ActionId.TV_HOME_SEE_ALL); navController.navigate("mood_and_genres") },
                                             )
                                         }
                                     }
@@ -728,12 +794,42 @@ internal fun TvHomeScreen(
                     }
                 }
             }
-        } }
+        }
+        TvMoreHint(listState, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = TvPageFoot), down = true)
     }
 }
 
-/** Inicio's hero, at its full height (folded to 0 when the list leaves the top). */
-internal val TvHomeHeroHeight = 200.dp
+/** A page of coloured tiles, two rows of five and more to the right; [tile] draws the one at an index with its size. */
+@Composable
+private fun TvTilePage(title: String, count: Int, modifier: Modifier = Modifier, tile: @Composable (Int, Modifier) -> Unit) {
+    TvSectionTitle(title, Modifier.padding(bottom = 4.dp))
+    val inset = with(LocalDensity.current) { TvLargeRowInset.toPx() }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides remember(inset) { TvWholeSpec(inset) }) {
+        LazyHorizontalGrid(
+            rows = GridCells.Fixed(2),
+            horizontalArrangement = Arrangement.spacedBy(TvLargeCardGap),
+            verticalArrangement = Arrangement.spacedBy(TvLargeCardGap),
+            contentPadding = PaddingValues(TvLargeRowInset),
+            modifier = Modifier
+                .padding(horizontal = TvSpacing.Edge - TvLargeRowInset)
+                .fillMaxWidth()
+                .height(TvHomeTileHeight * 2 + TvLargeCardGap + TvLargeRowInset * 2)
+                .then(modifier)
+                .focusRestorer(),
+        ) {
+            items(count) { tile(it, Modifier.size(TvHomeTileWidth, TvHomeTileHeight)) }
+        }
+    }
+}
+
+private val TvHomeTileWidth = 161.6.dp
+private val TvHomeTileHeight = 96.dp
+
+/** The first page of Inicio, and the key of the day's artist behind it. */
+private const val TV_HOME_TOP = "tv_home_top"
+
+/** From this many pinned lists on, they fill a shelf of their own. */
+private const val TV_PINS_OWN_SHELF = 4
 
 /** 982 (T19): the slot type all of Inicio's shelves share, so a shelf scrolled away is reused by another shelf only. */
 private const val TV_HOME_SHELF = "tv_home_shelf"
@@ -807,7 +903,7 @@ private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, stren
     // Dimmed inside the bleed: a layer outside it would cut the part under the top bar.
     val place = Modifier.tvBleedUnderTopBar().then(if (strength < 1f) Modifier.graphicsLayer { alpha = strength } else Modifier)
     key(redraw) {
-        TvBackdrop(url = painted?.url, modifier = place, wash = true, listArt = painted?.listArt == true)
+        TvBackdrop(painted?.url, place, widthFraction = 0.8f, heightFraction = 1f, wash = true, listArt = painted?.listArt == true)
     }
 }
 
@@ -832,9 +928,9 @@ private const val TV_BACKDROP_SPARES = 6
 
 /** The hero text of Inicio, following the same rested focus; reads the focus HERE. */
 @Composable
-private fun TvHomeHero(focus: State<TvTile?>, modifier: Modifier) {
+private fun TvHomeHero(focus: State<TvTile?>) {
     val heroTile = rememberTvDebounced(focus.value)
-    TvHero(tile = heroTile, modifier = modifier)
+    TvHero(tile = heroTile)
 }
 
 /** Title, kind and description of the focused card, at the top left (the reference's «Smooth Jazz 2000»). */
@@ -842,11 +938,11 @@ private fun TvHomeHero(focus: State<TvTile?>, modifier: Modifier) {
 internal fun TvHero(tile: TvTile?, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .fillMaxWidth(0.55f)
-            .padding(start = TvSpacing.Edge, top = 24.dp, end = 24.dp),
+            .fillMaxWidth(0.62f)
+            .padding(start = TvSpacing.Edge, top = 12.dp, end = 24.dp, bottom = 12.dp),
     ) {
         if (tile == null) return@Column
-        Text(tile.title, style = TvType.Hero, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        TvFitText(tile.title, TvType.Page.copy(fontSize = 48.sp), Modifier.weight(1f, fill = false), min = 18.sp, lines = 3)
         if (!tile.subtitle.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(tile.subtitle, style = TvType.Label, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -865,28 +961,4 @@ internal fun TvSeeAllCard(onClick: () -> Unit) {
         tile = TvTile(key = "tv_see_all", title = stringResource(R.string.novedades_see_all), subtitle = null, artworkUrl = null, icon = AuraIcons.ChevronRight),
         onClick = onClick,
     )
-}
-
-/** Inicio's places with a cover peeking out: the covers asked for each, so four different ones can be found. */
-private const val TV_QUICK_PLACES = 4
-
-/** One cover per place, in order: its first one no other place took yet, else its first; null without covers. Pure, for test. */
-internal fun tvQuickCovers(places: List<List<String?>>): List<String?> {
-    val taken = mutableSetOf<String>()
-    return places.map { covers ->
-        val own = covers.filterNot { it.isNullOrBlank() }
-        (own.firstOrNull { it !in taken } ?: own.firstOrNull())?.also { taken += it }
-    }
-}
-
-/** One quick card of Inicio: its colours (none: its whole cover), and what OK and the long press do. */
-private class TvQuickEntry(
-    val tile: TvTile,
-    val look: TvPosterLook? = null,
-    val active: Boolean = false,
-    val onLongClick: (() -> Unit)? = null,
-    val onClick: () -> Unit,
-) {
-    /** What the hero and the backdrop show while the remote is on it: a place takes the cover peeking out of its card. */
-    val heroTile: TvTile get() = if (look == null) tile else tile.copy(artworkUrl = look.coverUrl)
 }

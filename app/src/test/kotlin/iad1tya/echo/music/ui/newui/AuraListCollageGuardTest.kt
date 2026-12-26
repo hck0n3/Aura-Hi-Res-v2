@@ -250,7 +250,8 @@ class AuraListCollageGuardTest {
         )
 
         val components = main("ui/tv/TvComponents.kt")
-        assertEquals("the TV's card and quick tile", 2, components.split("listArt = tile.listArt,").size - 1)
+        assertEquals("the TV's card", 1, components.split("listArt = tile.listArt,").size - 1)
+        assertEquals("a card of «Destacados para ti»", 1, main("ui/tv/TvHomeTop.kt").split("listArt = tile.listArt,").size - 1)
         assertTrue(
             "the TV's backdrop: the same first cover",
             components.contains(".apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }"),
@@ -388,7 +389,7 @@ class AuraListCollageGuardTest {
         val tile = main("ui/newui/AuraSearchTabs.kt").substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
         assertEquals("the solid tile and the plain one", 2, tile.split("val tileArt = art is GenreArt.Art.Single && art.url == imageUrl").size - 1)
         assertEquals(3, tile.split("listArt = tileArt").size - 1)
-        assertTrue(main("ui/tv/TvBrowseScreens.kt").contains("decodeTo = 256, listArt = true)"))
+        assertTrue(Regex("""covers = listOfNotNull\(rememberAuraGenreArtUrl\(entry\)\),\s*coverSize = 78\.dp,\s*listArt = true,""").containsMatchIn(main("ui/tv/TvBrowseScreens.kt")))
         // M5: the playlist widget was removed at the owner's request (row 1510); Android Auto's tree is loaded by the car (not here).
         // M6: Inicio's «Top» card: one cover, the first.
         val home = main("ui/newui/AuraHomeScreen.kt")

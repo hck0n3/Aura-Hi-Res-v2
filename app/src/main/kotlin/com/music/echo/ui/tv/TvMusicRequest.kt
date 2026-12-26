@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -58,7 +57,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -125,88 +123,19 @@ import kotlinx.coroutines.withContext
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * «Pedir música» on the TV's Inicio (row 2263, owner 2026-12-24): the first poster card of the row, twice as wide, in its own
- * colours: the sparkle and the name, the line under it and, below, the field and the microphone it opens (drawn, not controls:
- * the card is one button). While it searches, the spinner. Focused: the white outline and the cards' pop.
+ * «Pedir música» on the TV's Inicio: the first of the places under its title, in the row's own pill ([TvPlacePill]). While it
+ * searches, the spinner.
  */
 @Composable
-internal fun TvMusicRequestTile(
-    title: String,
-    subtitle: String,
-    loading: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val shape = TvPosterShape
-    Column(
-        modifier = modifier
-            .size(width = TvPosterRequestWidth, height = TvPosterSize)
-            .tvFocusScale(focused, 1.04f)
-            .clip(shape)
-            .tvRequestAurora()
-            .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, shape) else Modifier)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = { ActionLog.tap(ActionId.TV_HOME_REQUEST); onClick() },
-            )
-            .padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.auto_awesome),
-                contentDescription = null,
-                tint = TvColors.OnGround,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = title,
-                style = TvType.Shelf.copy(fontSize = 20.sp),
-                color = TvColors.OnGround,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            text = subtitle,
-            style = TvType.Body,
-            color = TvColors.OnGround,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Spacer(Modifier.weight(1f))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .background(Color.Black.copy(alpha = 0.32f), TvShapes.Pill)
-                .padding(start = 14.dp, end = 5.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.music_request_hint),
-                style = TvType.CardSubtitle.copy(fontSize = 12.sp),
-                color = TvColors.OnGround.copy(alpha = 0.85f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(24.dp).background(TvColors.OnGround, CircleShape),
-            ) {
-                if (loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = TvColors.OnFocus)
-                } else {
-                    Icon(AuraIcons.Mic, contentDescription = null, tint = TvColors.OnFocus, modifier = Modifier.size(14.dp))
-                }
-            }
-        }
-    }
+internal fun TvMusicRequestTile(title: String, loading: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TvPlacePill(
+        title = title,
+        icon = ImageVector.vectorResource(R.drawable.auto_awesome),
+        look = TvPlaces.Request,
+        onClick = { ActionLog.tap(ActionId.TV_HOME_REQUEST); onClick() },
+        modifier = modifier,
+        busy = loading,
+    )
 }
 
 /**

@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.LruCache
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -57,7 +59,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -66,9 +67,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -138,14 +140,15 @@ internal fun TvCard(
     tile: TvTile,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = TvCardWidth,
+    width: Dp = if (LocalTvLargeCards.current) TvLargeCardWidth else TvCardWidth,
     onLongClick: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
     active: Boolean = false,
     memory: TvFocusMemory? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape: Shape = if (tile.round) CircleShape else TvShapes.Card
+    val large = LocalTvLargeCards.current
+    val shape: Shape = if (tile.round) CircleShape else if (large) TvPosterShape else TvShapes.Card
     Column(
         horizontalAlignment = if (tile.round) Alignment.CenterHorizontally else Alignment.Start,
         modifier = modifier
@@ -178,7 +181,7 @@ internal fun TvCard(
                     size = width,
                     seed = tile.key,
                     shape = shape,
-                    decodeTo = TV_CARD_DECODE_PX,
+                    decodeTo = if (large) TV_LARGE_CARD_DECODE_PX else TV_CARD_DECODE_PX,
                     generated = tile.generated,
                     listArt = tile.listArt,
                 )
@@ -201,17 +204,31 @@ internal fun TvCard(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = tile.title,
-            style = TvType.CardTitle,
-            color = TvColors.OnGround,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
-        )
+        val align = if (tile.round) TextAlign.Center else TextAlign.Start
+        if (large) {
+            TvFitText(tile.title, TvType.CardTitle, Modifier.fillMaxWidth().height(TvLargeCardTitleHeight), lines = 3, align = align)
+        } else {
+            Text(
+                text = tile.title,
+                style = TvType.CardTitle,
+                color = TvColors.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = align,
+            )
+        }
         // Row 997: an artist's line is always laid out, so the row does not jump when its count arrives.
         val subtitle = tile.artist?.let { iad1tya.echo.music.utils.rememberArtistMonthlyListeners(it).orEmpty() } ?: tile.subtitle
-        if (tile.artist != null || !subtitle.isNullOrBlank()) {
+        if (large) {
+            TvFitText(
+                text = subtitle.orEmpty(),
+                style = TvType.CardSubtitle.copy(fontSize = 12.sp),
+                color = TvColors.OnGroundMuted,
+                min = 8.sp,
+                align = if (tile.round) TextAlign.Center else TextAlign.Start,
+                modifier = Modifier.fillMaxWidth().height(16.dp),
+            )
+        } else if (tile.artist != null || !subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle.orEmpty(),
                 style = TvType.CardSubtitle,
@@ -219,86 +236,6 @@ internal fun TvCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
-            )
-        }
-    }
-}
-
-/**
- * One of Inicio's quick cards (row 2263, owner 2026-12-24: «siento muy básico esos botones»), a square poster: a place in its
- * colours with one of the listener's covers peeking out ([look]), or a pinned list as its whole cover with its name on it.
- * Focused: the white outline and a small pop, like every TV card.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun TvQuickTile(
-    tile: TvTile,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    look: TvPosterLook? = null,
-    onLongClick: (() -> Unit)? = null,
-    onFocused: (() -> Unit)? = null,
-    active: Boolean = false,
-    memory: TvFocusMemory? = null,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val shape = TvPosterShape
-    Box(
-        modifier = modifier
-            .size(TvPosterSize)
-            .tvFocusScale(focused, 1.04f)
-            .tvRemembered(memory, tile.key)
-            .onFocusChanged { state ->
-                if (state.isFocused != focused) {
-                    focused = state.isFocused
-                    if (state.isFocused) {
-                        memory?.key = tile.key
-                        onFocused?.invoke()
-                    }
-                }
-            }
-            .clip(shape)
-            .background(TvColors.GroundRaised)
-            .then(
-                if (focused || active) {
-                    Modifier.border(3.dp, if (focused) TvColors.FocusOutline else AuraPalette.Teal, shape)
-                } else {
-                    Modifier
-                },
-            )
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            ),
-    ) {
-        if (look != null && tile.icon != null) {
-            TvPosterFace(title = tile.title, icon = tile.icon, look = look, coverSize = 66.dp, titleLines = 3)
-        } else {
-            AuraCover(
-                thumbnailUrl = tile.artworkUrl,
-                size = TvPosterSize,
-                seed = tile.key,
-                shape = shape,
-                decodeTo = TV_CARD_DECODE_PX,
-                generated = tile.generated,
-                listArt = tile.listArt,
-            )
-            // The cover never writes the list's name, a generated one neither (row 1208).
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))),
-            )
-            Text(
-                text = tile.title,
-                style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
-                color = TvColors.OnGround,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).padding(11.dp),
             )
         }
     }
@@ -359,6 +296,10 @@ internal fun TvShelf(
         val rowState = rememberLazyListState()
         // Row 1678 (fresh review): on Inicio, the cards at least half inside the row count as shown (no-op elsewhere).
         val seen = iad1tya.echo.music.ui.newui.rememberAuraHomeSeen(rowState, { rowState.isScrollInProgress }) { rowState.auraSeenKeys() }
+        if (LocalTvLargeCards.current) {
+            TvLargeRow(rowState, seen, content = content)
+            return@Column
+        }
         LazyRow(
             state = rowState,
             horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
@@ -370,6 +311,28 @@ internal fun TvShelf(
                 .focusRestorer(),
             content = content,
         )
+    }
+}
+
+/** A row of large cards: always whole ones ([TvWholeSpec]), with an arrow at its end while there are more. */
+@Composable
+internal fun TvLargeRow(state: LazyListState, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
+    val inset = with(LocalDensity.current) { TvLargeRowInset.toPx() }
+    Box(Modifier.fillMaxWidth()) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides remember(inset) { TvWholeSpec(inset) }) {
+            LazyRow(
+                state = state,
+                horizontalArrangement = Arrangement.spacedBy(TvLargeCardGap),
+                contentPadding = PaddingValues(TvLargeRowInset),
+                modifier = Modifier
+                    .padding(horizontal = TvSpacing.Edge - TvLargeRowInset)
+                    .fillMaxWidth()
+                    .then(modifier)
+                    .focusRestorer(),
+                content = content,
+            )
+        }
+        TvMoreHint(state, Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = TvLargeRowInset + TvLargeCardWidth / 2 - 14.dp))
     }
 }
 
@@ -390,7 +353,7 @@ internal fun TvChip(
         modifier = modifier
             .tvFocusScale(focused, 1.05f)
             .clip(TvShapes.Pill)
-            .background(if (selected) TvColors.OnGround else TvColors.GroundRaised)
+            .then(if (selected) Modifier.background(TvColors.OnGround) else Modifier.tvGlass(TvShapes.Pill))
             .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
             .heightIn(min = TvControlHeight)
@@ -428,13 +391,37 @@ internal fun TvPillButton(
         modifier = modifier
             .tvFocusScale(focused, 1.05f)
             .clip(TvShapes.Pill)
-            .background(if (focused) TvColors.OnGround else TvColors.GroundRaised)
+            .then(if (focused) Modifier.background(TvColors.OnGround) else Modifier.tvGlass(TvShapes.Pill))
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .heightIn(min = TvControlHeight)
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
         Text(text = text, style = TvType.Label, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The page's main action as a pill in Aura's accent («Reproducir», «Hablar»). Focused: a white ring around it. */
+@Composable
+internal fun TvAccentPill(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .tvFocusScale(focused, 1.05f)
+            .height(42.dp)
+            .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
+            .padding(if (focused) 5.dp else 0.dp)
+            .clip(TvShapes.Pill)
+            .background(AuraPalette.Teal)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (focused) 13.dp else 18.dp)
+            .fillMaxHeight(),
+    ) {
+        Icon(icon, contentDescription = null, tint = AuraPalette.OnAccent, modifier = Modifier.size(20.dp))
+        Text(text = text, style = TvType.PlayerArtist.copy(fontSize = 16.sp), color = AuraPalette.OnAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -464,7 +451,7 @@ internal fun TvCircleButton(
             .tvFocusScale(focused)
             .size(size)
             .clip(CircleShape)
-            .background(if (focused) TvColors.OnGround else TvColors.GroundRaised)
+            .then(if (focused) Modifier.background(TvColors.OnGround) else Modifier.tvGlass(CircleShape))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
