@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta4 — Comparte Aura para el móvil y la computadora
+# Aura Hi-Res v2.0.80-beta5 — Comparte Aura también para Android TV
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 4 — lo nuevo
+## Beta 5 — lo nuevo
+
+- 1. **Compartir Aura para Android TV:** una tarjeta aparte para la TV y los dispositivos anteriores, desde Android 8, separada de la de teléfonos y tablets.
+
+## Beta 4
 
 - 1. **Compartir Aura:** el botón de siempre abre una pantalla nueva para compartir Aura para Android, Windows, Mac y Linux, con un código QR y un solo enlace.
 - 2. **Todo junto:** esta beta reúne lo de la beta 3 y las correcciones de la beta 2.1.

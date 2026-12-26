@@ -13,9 +13,14 @@ class AuraShareAppTest {
         assertEquals("https://hck0n3.github.io/aura-pc-v2/", AuraShareApp.link(null))
         // The ids are the cards of site/index.html in aura-pc-v2.
         assertEquals(
-            listOf("#android", "#windows", "#mac", "#linux"),
+            listOf("#android", "#tv", "#windows", "#mac", "#linux"),
             AuraShareApp.System.entries.map { AuraShareApp.link(it).removePrefix(AuraShareApp.PAGE) },
         )
+    }
+
+    @Test
+    fun `a friend with a TV or an older phone is told the link is for them`() {
+        assertTrue("Android TV y dispositivos anteriores" in AuraShareApp.message(AuraShareApp.System.Tv))
     }
 
     @Test

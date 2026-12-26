@@ -56,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -75,8 +76,19 @@ import iad1tya.echo.music.utils.ActionLog
 object AuraShareApp {
     const val PAGE = "https://hck0n3.github.io/aura-pc-v2/"
 
-    enum class System(val id: String, val label: String, val detail: String, @param:DrawableRes val icon: Int) {
-        Android("android", "Android", "Teléfono, tablet y TV", R.drawable.os_android),
+    /**
+     * [full] names it in the message and over the code. Android has two files: most phones take the small arm64 one; TVs and older
+     * devices are often 32-bit and take the universal one.
+     */
+    enum class System(
+        val id: String,
+        val label: String,
+        val detail: String,
+        @param:DrawableRes val icon: Int,
+        val full: String = label,
+    ) {
+        Android("android", "Android", "Teléfono y tablet", R.drawable.os_android),
+        Tv("tv", "Android TV", "Y dispositivos anteriores, desde Android 8", R.drawable.os_tv, "Android TV y dispositivos anteriores"),
         Windows("windows", "Windows", "Windows 10 y 11", R.drawable.os_windows),
         Mac("mac", "Mac", "Chip Apple, macOS 15", R.drawable.os_mac),
         Linux("linux", "Linux", "AppImage, 64 bits", R.drawable.os_linux),
@@ -86,7 +98,7 @@ object AuraShareApp {
     fun link(only: System?): String = if (only == null) PAGE else "$PAGE#${only.id}"
 
     fun message(only: System?): String {
-        val systems = only?.label ?: "Android, Windows, Mac o Linux"
+        val systems = only?.full ?: "Android, Windows, Mac o Linux"
         return "Escucha tu música con Aura Hi-Res. Descárgala para $systems:\n${link(only)}"
     }
 
@@ -252,10 +264,12 @@ private fun CodeCard(only: AuraShareApp.System?, qrDp: Int) {
     Surface(shape = RoundedCornerShape(28.dp), color = Card, border = BorderStroke(1.dp, Hairline)) {
         Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = if (only == null) "Aura para todos" else "Aura para ${only.label}",
+                text = if (only == null) "Aura para todos" else "Aura para ${only.full}",
                 color = Ink,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = qrDp.dp),
             )
             Text("Escanéalo con la cámara", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
             QrImage(AuraShareApp.link(only), Modifier.clip(RoundedCornerShape(20.dp)), qrDp.dp)

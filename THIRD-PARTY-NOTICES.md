@@ -723,5 +723,5 @@ The idea of reading YouTube's own note through the WEB client comes from the doc
 
 ## Icons of «Compartir Aura» — `app/src/main/res/drawable/os_*.xml`
 
-`os_android`, `os_windows` and `os_mac` are from the [Hugeicons](https://hugeicons.com) free set (`@hugeicons/core-free-icons`, MIT);
+`os_android`, `os_tv`, `os_windows` and `os_mac` are from the [Hugeicons](https://hugeicons.com) free set (`@hugeicons/core-free-icons`, MIT);
 `os_linux` is from [Simple Icons](https://simpleicons.org) (CC0 1.0). Converted to Android vector drawables.

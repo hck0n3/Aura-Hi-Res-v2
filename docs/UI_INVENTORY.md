@@ -8001,3 +8001,7 @@ Dueño: «no debe de haber nada repetido», y eligió en la tarjeta «Solo el á
 ## Anexo 2026-12-25: «Compartir Aura Hi-Res» comparte Aura para Android, Windows, Mac y Linux
 
 Dueño (2026-12-25): «necesito que Aura de PC tenga un botón donde comparta Aura de Android, de Windows, de Mac y de Linux, asimismo en el Aura de Android». Los dos botones de siempre (hoja de cuenta y Acerca de) abren una pantalla (`ui/newui/AuraShareApp.kt`) con un código QR, «Compartir enlace» y una tarjeta por sistema para compartir solo esa. El enlace es uno solo, el mismo de Aura PC: la página `https://hck0n3.github.io/aura-pc-v2/`, que da siempre la última versión estable de Android (arm64, y la universal para TV y teléfonos antiguos). Sustituye al enlace directo del anexo 2026-12-03.
+
+### Anexo 2026-12-26
+
+- **Compartir Aura:** tarjeta nueva «Android TV» («Y dispositivos anteriores, desde Android 8»), que comparte la versión universal; «Android» queda para teléfono y tablet (arm64). Dueño: «en el de compartir faltó la otra versión para Android TV y dispositivos anteriores». En el móvil son dos tarjetas por fila y Linux ocupa la última entera; en pantalla ancha, las cinco en una fila.

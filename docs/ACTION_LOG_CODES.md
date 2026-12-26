@@ -1635,7 +1635,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | Código | Botón |
 |---|---|
 | `UI.SHAREAPP.SEND` | «Compartir enlace» |
-| `UI.SHAREAPP.SYSTEM` | Una tarjeta: Android, Windows, Mac o Linux |
+| `UI.SHAREAPP.SYSTEM` | Una tarjeta: Android, Android TV, Windows, Mac o Linux |
 | `UI.SHAREAPP.CLOSE` | Cerrar |
 
 ### Ajustes ▸ Cuentas
