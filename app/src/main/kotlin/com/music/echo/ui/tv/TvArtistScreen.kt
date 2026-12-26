@@ -448,8 +448,12 @@ internal fun TvArtistScreen(
                                             onClick = {
                                                 ActionLog.tap(ActionId.TV_ART_ITEM)
                                                 // Owner-approved «Videos musicales»: a music video plays in video mode.
-                                                if (yt is SongItem && ArtistMusicVideos.isMusicVideosShelf(section)) {
-                                                    tvPlayVideo(scope, playerConnection, yt.id) { openItem(yt) }
+                                                // Owner 2026-12-26: a videos shelf goes on with its other videos.
+                                                if (yt is SongItem && ArtistMusicVideos.isVideosShelf(section.title, section.items)) {
+                                                    tvPlayArtistVideo(
+                                                        scope, playerConnection, section.title, shelf.all, section.moreEndpoint,
+                                                        ArtistMusicVideos.isMusicVideosShelf(section), yt,
+                                                    )
                                                 } else {
                                                     openItem(yt)
                                                 }
