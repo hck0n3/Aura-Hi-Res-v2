@@ -76,6 +76,8 @@ val Context.applicationScope: CoroutineScope
 class App : Application(), SingletonImageLoader.Factory, androidx.work.Configuration.Provider {
 
     override fun attachBaseContext(base: Context) {
+        // Every Google account has its own library: the files of the one that just signed in go into place before anything is opened.
+        if (isDefaultProcess(base.packageName)) iad1tya.echo.music.utils.AccountProfiles.resume(base.dataDir)
         // Guest mode: the profile is chosen before any database, DataStore or preference is opened.
         iad1tya.echo.music.utils.GuestProfile.init(base)
         // Row 1669: what a restore brought of what Aura learned goes into place before any of it is opened (the owner's only).
@@ -261,6 +263,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // .so load, a network refresh and two never-ending Flow collectors — battery and heat spent by a
         // process that is about to die. scheduleNonCriticalWork() above keeps its own identical guard.
         if (!isDefaultProcess()) return
+
+        applicationScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AccountProfiles.remember(this@App) }
 
         // HALLAZGO-060 (diferido de la fila 178) + auditoría de latencia de entrada: un ÚNICO colector
         // de proceso publica cada emisión del DataStore de ajustes en PrefsBridge, para que las ~640
@@ -538,7 +542,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      * [getProcessName] does not exist; if the name cannot be determined we assume the default process, which
      * preserves the previous (always-schedule) behaviour.
      */
-    private fun isDefaultProcess(): Boolean {
+    private fun isDefaultProcess(appPackage: String = packageName): Boolean {
         val name =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 runCatching { getProcessName() }.getOrNull()
@@ -547,7 +551,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     java.io.File("/proc/self/cmdline").readText().trim { it <= ' ' }
                 }.getOrNull()
             }
-        return name.isNullOrEmpty() || name == packageName
+        return name.isNullOrEmpty() || name == appPackage
     }
 
     /**

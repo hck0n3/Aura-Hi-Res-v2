@@ -113,7 +113,7 @@ object LibrarySyncAndroid {
                 if (iad1tya.echo.music.utils.GuestProfile.active || prefs[DeviceSyncLibraryKey] == false) return@runCatching RemovedOnDevices.NONE
                 val identity = iad1tya.echo.music.license.LicenseManager.syncIdentity(context)
                 val group = SyncCode.normalize(prefs[DeviceSyncCodeKey].orEmpty())?.let(SyncCode::groupId)
-                    ?: SyncCode.autoGroupId(identity?.first, identity?.second)?.takeIf { it.isNotEmpty() && prefs[DeviceSyncAutoKey] != false }
+                    ?: SyncCode.autoGroupId(identity?.first, identity?.second, SyncCode.accountOf(prefs))?.takeIf { it.isNotEmpty() && prefs[DeviceSyncAutoKey] != false }
                     ?: return@runCatching RemovedOnDevices.NONE
                 val file = ledgerFile(context, roomDir(group))
                 val stamp = Triple(file.path, file.lastModified(), file.length())

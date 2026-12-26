@@ -2,6 +2,7 @@ package iad1tya.echo.music.utils
 
 import android.content.Context
 import android.content.Intent
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import iad1tya.echo.music.MainActivity
@@ -119,13 +120,19 @@ object GuestProfile {
         return ids
     }
 
-    /** Pure: the guest's first settings, [owner] without [NOT_COPIED] and with auto-download on like off. */
-    internal fun guestCopyOf(owner: Preferences): Preferences {
+    /** Pure: [owner] without [NOT_COPIED]: this phone's settings with nothing of the person who used it. */
+    internal fun withoutPersonal(owner: Preferences): MutablePreferences {
         val copy = owner.toMutablePreferences()
         owner.asMap().keys.filter { it.name in NOT_COPIED }.forEach {
             @Suppress("UNCHECKED_CAST")
             copy.remove(it as Preferences.Key<Any>)
         }
+        return copy
+    }
+
+    /** Pure: the guest's first settings, [withoutPersonal] and with auto-download on like off. */
+    internal fun guestCopyOf(owner: Preferences): Preferences {
+        val copy = withoutPersonal(owner)
         // Its default is on: the guest starts with it off, so a like does not fill the shared download cache.
         copy[iad1tya.echo.music.constants.AutoDownloadOnLikeKey] = false
         return copy.toPreferences()

@@ -71,17 +71,17 @@ class DeviceSyncPureTest {
 
     @Test
     fun `the buyer's devices get the same room from the license without typing anything`() {
-        val a = SyncCode.autoGroupId("KEY-123", "Buyer@Mail.com")
+        val a = SyncCode.autoGroupId("KEY-123", "Buyer@Mail.com", "@buyer")
         assertTrue(Regex("[a-f0-9]{64}").matches(a!!))
         // same key + same email in any case, with stray spaces → same room on every device
-        assertEquals(a, SyncCode.autoGroupId(" KEY-123 ", " buyer@mail.COM "))
+        assertEquals(a, SyncCode.autoGroupId(" KEY-123 ", " buyer@mail.COM ", "@buyer"))
         // another key or another email → another room
-        assertNotEquals(a, SyncCode.autoGroupId("KEY-124", "buyer@mail.com"))
-        assertNotEquals(a, SyncCode.autoGroupId("KEY-123", "other@mail.com"))
+        assertNotEquals(a, SyncCode.autoGroupId("KEY-124", "buyer@mail.com", "@buyer"))
+        assertNotEquals(a, SyncCode.autoGroupId("KEY-123", "other@mail.com", "@buyer"))
         // either piece missing → no automatic room (only a typed code can pair)
-        assertNull(SyncCode.autoGroupId(null, "buyer@mail.com"))
-        assertNull(SyncCode.autoGroupId("KEY-123", ""))
-        assertNull(SyncCode.autoGroupId("", null))
+        assertNull(SyncCode.autoGroupId(null, "buyer@mail.com", "@buyer"))
+        assertNull(SyncCode.autoGroupId("KEY-123", "", "@buyer"))
+        assertNull(SyncCode.autoGroupId("", null, "@buyer"))
         // neither the key nor the email is readable in the id
         assertTrue(!a.contains("key-123") && !a.contains("buyer"))
     }

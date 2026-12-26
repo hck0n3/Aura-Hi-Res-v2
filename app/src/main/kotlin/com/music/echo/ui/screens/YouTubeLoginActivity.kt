@@ -205,7 +205,10 @@ class YouTubeLoginActivity : ComponentActivity() {
         if (!shouldCompleteLogin(cookie, completed)) return
         completed = true
         val sessionCookie = cookie!!
-        if (!typed) applicationScope.launch { dataStore.edit { it[InnerTubeCookieKey] = sessionCookie } }
+        // In a library that is already somebody's, completeLogin stores it once it knows whose session this is.
+        if (!typed) applicationScope.launch {
+            if (iad1tya.echo.music.utils.AccountProfiles.isUnclaimed(applicationContext)) dataStore.edit { it[InnerTubeCookieKey] = sessionCookie }
+        }
         completeLogin(applicationContext, syncUtils, sessionCookie, { visitorData }, { dataSyncId }) { ok ->
             if (isFinishing || isDestroyed) return@completeLogin
             if (ok) {

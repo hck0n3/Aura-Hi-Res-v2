@@ -70,6 +70,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.DeviceForm
 import iad1tya.echo.music.utils.dataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.utils.isLoggedCookie
 import iad1tya.echo.music.utils.rememberPreference
@@ -147,8 +148,9 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
         val syncCode = iad1tya.echo.music.devicesync.SyncCode.normalize(session.syncCode)
         val byCode = session.syncPairing == iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_CODE && syncCode != null
         val byLicense = session.syncPairing == iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_LICENSE
-        if (byCode || byLicense) {
-            context.dataStore.edit {
+        // Stored with the account it came with: that account may open in a library of its own (AccountProfiles).
+        val pairing: (MutablePreferences) -> Unit = {
+            if (byCode || byLicense) {
                 if (byCode) it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode!!
                 else {
                     it.remove(iad1tya.echo.music.devicesync.DeviceSyncCodeKey)
@@ -176,6 +178,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             ).show()
         }
         if (session.cookie.isBlank()) {
+            context.dataStore.edit { pairing(it) }
             importing = false
             signInOk = true
             onSignedIn()
@@ -187,6 +190,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             session.cookie,
             { session.visitorData.ifEmpty { ownVisitorData } },
             { session.dataSyncId },
+            pairing,
         ) { ok ->
             importing = false
             signInOk = ok

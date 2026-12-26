@@ -1,0 +1,206 @@
+package iad1tya.echo.music.utils
+
+import iad1tya.echo.music.devicesync.SyncCode
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * Registry row 2290 (owner 2026-12-26: «al iniciar sesión en Aura sale todo mi contenido de mi correo personal en otro usuario»):
+ * every Google account has its own library, and one account's never reaches another.
+ */
+class AccountProfilesTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+
+    private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
+
+    private fun names(handle: String? = null, email: String? = null, name: String? = null, session: String = "1") =
+        AccountProfiles.namesOf("SID=x; SAPISID=$session; HSID=y", handle, email, name)
+
+    private fun File.put(path: String, text: String) = File(this, path).apply { parentFile!!.mkdirs() }.writeText(text)
+
+    private fun File.text(path: String) = File(this, path).takeIf { it.isFile }?.readText()
+
+    // ── Which account ─────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `one thing in common is the same account, whatever YouTube left out this time`() {
+        val ana = names(handle = "@ana", email = "ana@example.com")
+        assertFalse(AccountProfiles.isAnother(ana, names(handle = "@Ana ", session = "2")))
+        assertFalse(AccountProfiles.isAnother(ana, names(email = "ANA@example.com", session = "2")))
+        assertFalse("another channel of the same Google account", AccountProfiles.isAnother(ana, names("@ana-dj", "ana@example.com", session = "2")))
+        assertTrue(AccountProfiles.isAnother(ana, names(handle = "@luis", session = "2")))
+        assertTrue(AccountProfiles.isAnother(ana, names("@luis", "luis@example.com", session = "2")))
+        assertFalse("nothing to compare is not another account", AccountProfiles.isAnother(names("@ana"), names(email = "ana@example.com", session = "2")))
+        assertFalse(AccountProfiles.isAnother(names(name = "Ana"), names(name = "Ana", session = "2")))
+        assertTrue(AccountProfiles.isAnother(names(name = "Ana"), names(name = "Luis", session = "2")))
+    }
+
+    @Test
+    fun `the email and the handle are never written down`() {
+        val all = names("@ana", "ana@example.com").joinToString(" ")
+        assertFalse(all.contains("ana"))
+        assertTrue(names("@ana").all { Regex("(handle|mail|name|session):[0-9a-f]{12}").matches(it) })
+    }
+
+    @Test
+    fun `a library nobody owns is taken by whoever arrives, and every other account gets its own`() {
+        val ana = names("@ana")
+        val luis = names("@luis", session = "2")
+        val fresh = AccountProfiles.State()
+        assertEquals(AccountProfiles.FIRST, AccountProfiles.profileOf(fresh, ana))
+        val owned = fresh.copy(names = mapOf(AccountProfiles.FIRST to ana))
+        assertEquals(AccountProfiles.FIRST, AccountProfiles.profileOf(owned, names("@ana", session = "3")))
+        assertNull("a new one", AccountProfiles.profileOf(owned, luis))
+        val both = owned.copy(active = "b", names = owned.names + ("b" to luis))
+        assertEquals("back to Ana's", AccountProfiles.FIRST, AccountProfiles.profileOf(both, names("@ana", session = "4")))
+        assertEquals("b", AccountProfiles.profileOf(both, names("@luis", session = "5")))
+    }
+
+    // ── The files ─────────────────────────────────────────────────────────────────────────────────
+
+    private fun anasPhone(): File = temp.newFolder().also {
+        it.put("databases/song.db", "ana's library")
+        it.put("databases/song.db-wal", "ana's last plays")
+        it.put("databases/exoplayer_internal.db", "ana's downloads")
+        it.put("files/datastore/settings.preferences_pb", "ana's settings")
+        it.put("files/download/1.exo", "ana's song")
+        it.put("files/persistent_queue.data", "ana's queue")
+        it.put("files/logs/app.log", "log")
+        it.put("shared_prefs/search_memory.xml", "ana's searches")
+        it.put("shared_prefs/tidal_tokens.xml", "ana's tidal")
+        it.put("shared_prefs/jr_license.xml", "licence")
+        it.put("shared_prefs/aura_profile.xml", "guest")
+        it.put("shared_prefs/echo_eq_prefs.xml", "eq")
+        it.put("no_backup/androidx.work.workdb", "jobs")
+        it.put("no_backup/cloud/rclone.conf", "ana's clouds")
+    }
+
+    private fun File.goTo(profile: String) = AccountProfiles.write(this, AccountProfiles.read(this).copy(next = profile))
+
+    @Test
+    fun `another account finds nothing of the first one, and coming back finds everything`() {
+        val phone = anasPhone()
+        AccountProfiles.waiting(phone, "b").put("files/datastore/settings.preferences_pb", "luis's settings")
+        phone.goTo("b")
+        AccountProfiles.resume(phone)
+
+        assertEquals("b", AccountProfiles.read(phone).active)
+        assertNull(AccountProfiles.read(phone).next)
+        assertEquals("luis's settings", phone.text("files/datastore/settings.preferences_pb"))
+        val visible = phone.walkTopDown().onEnter { it.name != AccountProfiles.DIR }.filter { it.isFile }.map { it.readText() }.toList()
+        assertTrue("$visible", visible.none { it.startsWith("ana's") })
+        assertEquals("licence", phone.text("shared_prefs/jr_license.xml"))
+        assertEquals("eq", phone.text("shared_prefs/echo_eq_prefs.xml"))
+        assertEquals("guest", phone.text("shared_prefs/aura_profile.xml"))
+        assertEquals("log", phone.text("files/logs/app.log"))
+        assertEquals("jobs", phone.text("no_backup/androidx.work.workdb"))
+
+        phone.put("databases/song.db", "luis's library")
+        phone.goTo(AccountProfiles.FIRST)
+        AccountProfiles.resume(phone)
+        assertEquals("ana's library", phone.text("databases/song.db"))
+        assertEquals("ana's last plays", phone.text("databases/song.db-wal"))
+        assertEquals("ana's song", phone.text("files/download/1.exo"))
+        assertEquals("ana's clouds", phone.text("no_backup/cloud/rclone.conf"))
+        assertEquals("ana's settings", phone.text("files/datastore/settings.preferences_pb"))
+        assertEquals("luis's library", AccountProfiles.waiting(phone, "b").text("databases/song.db"))
+    }
+
+    @Test
+    fun `an exchange cut short goes on at the next start`() {
+        // While the first account's were being put away.
+        val early = anasPhone()
+        early.goTo("b")
+        AccountProfiles.waiting(early, AccountProfiles.FIRST).let { away ->
+            File(away, "databases").mkdirs()
+            assertTrue(File(early, "databases/song.db").renameTo(File(away, "databases/song.db")))
+        }
+        AccountProfiles.resume(early)
+        assertNull(early.text("databases/song.db-wal"))
+        assertEquals("ana's last plays", AccountProfiles.waiting(early, AccountProfiles.FIRST).text("databases/song.db-wal"))
+
+        // While the other's were being brought: the ones already in place are its own, not the first account's.
+        val late = temp.newFolder()
+        late.put("databases/song.db", "luis's library")
+        AccountProfiles.waiting(late, "b").put("files/persistent_queue.data", "luis's queue")
+        AccountProfiles.write(late, AccountProfiles.State(next = "b", out = true))
+        AccountProfiles.resume(late)
+        assertEquals("luis's library", late.text("databases/song.db"))
+        assertEquals("luis's queue", late.text("files/persistent_queue.data"))
+        assertNull(AccountProfiles.waiting(late, AccountProfiles.FIRST).text("databases/song.db"))
+        assertEquals("b", AccountProfiles.read(late).active)
+    }
+
+    @Test
+    fun `with nothing pending no file is touched, and a file in the way is kept`() {
+        val phone = anasPhone()
+        AccountProfiles.resume(phone)
+        assertEquals("ana's library", phone.text("databases/song.db"))
+        assertFalse(File(phone, "no_backup/accounts").exists())
+
+        AccountProfiles.waiting(phone, AccountProfiles.FIRST).put("databases/song.db", "an older one")
+        phone.goTo("b")
+        AccountProfiles.resume(phone)
+        val kept = File(AccountProfiles.waiting(phone, AccountProfiles.FIRST), "databases").listFiles()!!.map { it.readText() }
+        assertTrue(kept.containsAll(listOf("an older one", "ana's library")))
+    }
+
+    @Test
+    fun `the profiles are read back as they were written`() {
+        val dir = temp.newFolder()
+        val state = AccountProfiles.State("b", "c", true, mapOf(AccountProfiles.FIRST to names("@ana"), "b" to names("@luis"), "c" to emptySet()))
+        AccountProfiles.write(dir, state)
+        assertEquals(state, AccountProfiles.read(dir))
+        assertEquals(AccountProfiles.State(), AccountProfiles.read(temp.newFolder()))
+    }
+
+    // ── The wiring ────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the files are exchanged before anything is opened, only by the app's main process`() {
+        val attach = main("App.kt").substringAfter("override fun attachBaseContext(base: Context) {").substringBefore("\n    }\n")
+        val resume = attach.indexOf("if (isDefaultProcess(base.packageName)) iad1tya.echo.music.utils.AccountProfiles.resume(base.dataDir)")
+        assertTrue(resume in 0 until attach.indexOf("GuestProfile.init(base)"))
+        assertTrue(resume < attach.indexOf("LearnedBackup.applyPending("))
+    }
+
+    @Test
+    fun `the session of another account is never stored in the library in use`() {
+        val login = main("ui/screens/LoginScreen.kt")
+        val own = login.indexOf("if (AccountProfiles.isAnotherAccount(context, arriving)) {")
+        assertTrue(own in 0 until login.indexOf("context.dataStore.edit { storeSession(it) }"))
+        assertTrue(own < login.indexOf("syncUtils.syncLibraryAfterLogin()"))
+        assertTrue(login.substring(own).substringBefore("return@launch").contains("restoreSession()"))
+        val page = main("ui/screens/YouTubeLoginActivity.kt")
+        assertEquals(1, Regex(Regex.escape("it[InnerTubeCookieKey] = sessionCookie")).findAll(page).count())
+        assertTrue(page.contains("AccountProfiles.isUnclaimed(applicationContext)) dataStore.edit { it[InnerTubeCookieKey] = sessionCookie }"))
+        // The phone's sync room goes with the account it came with.
+        val tv = main("ui/screens/settings/TvLinkScreens.kt")
+        assertTrue(tv.indexOf("val pairing: (MutablePreferences) -> Unit = {") in 0 until tv.indexOf("DeviceSyncCodeKey] = syncCode!!"))
+    }
+
+    // ── The devices of one licence ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a shared licence no longer joins the libraries of two accounts`() {
+        val ana = SyncCode.autoGroupId("KEY-1", "user@example.com", "@ana")
+        assertEquals(ana, SyncCode.autoGroupId(" KEY-1", "User@example.com ", " @Ana"))
+        assertNotEquals(ana, SyncCode.autoGroupId("KEY-1", "user@example.com", "@luis"))
+        assertNull(SyncCode.autoGroupId("KEY-1", "user@example.com", null))
+        // The same room Aura PC computes (src-tauri/src/devicesync/code.rs).
+        assertEquals("073635ed7d69c9416f14dc06c94902c08e2c3bee08ed4ae1fb5ca0c1ebb3b0d4", ana)
+        assertEquals("@ana", SyncCode.accountOf("@ana", "ana@example.com", "Ana"))
+        assertEquals("ana@example.com", SyncCode.accountOf("", "ana@example.com", "Ana"))
+    }
+}

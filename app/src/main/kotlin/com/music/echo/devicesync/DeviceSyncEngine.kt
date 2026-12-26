@@ -241,7 +241,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                     (it[DeviceSyncShuffleKey] ?: true).toString(),
                     (it[DeviceSyncHandoffKey] ?: true).toString(),
                     (it[DeviceSyncAutoKey] ?: true).toString(),
-                    SyncCode.autoGroupId(identity?.first, identity?.second).orEmpty(),
+                    SyncCode.autoGroupId(identity?.first, identity?.second, SyncCode.accountOf(it)).orEmpty(),
                     (it[DeviceSyncLibraryKey] ?: true).toString(),
                 )
             }

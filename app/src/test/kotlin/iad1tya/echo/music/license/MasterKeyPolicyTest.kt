@@ -21,7 +21,7 @@ class MasterKeyPolicyTest {
     fun `a master key gives device sync no identity, so there is no auto group`() {
         val sync = MasterKeyPolicy.syncIdentity(identity, masterKey = true)
         assertNull(sync)
-        assertNull(SyncCode.autoGroupId(sync?.first, sync?.second))
+        assertNull(SyncCode.autoGroupId(sync?.first, sync?.second, "@buyer"))
     }
 
     @Test
@@ -29,8 +29,8 @@ class MasterKeyPolicyTest {
         val buyer = "KEY-123" to "buyer@mail.com"
         val sync = MasterKeyPolicy.syncIdentity(buyer, masterKey = false)
         assertEquals(buyer, sync)
-        assertEquals(SyncCode.autoGroupId("KEY-123", "buyer@mail.com"), SyncCode.autoGroupId(sync?.first, sync?.second))
-        assertNotNull(SyncCode.autoGroupId(sync?.first, sync?.second))
+        assertEquals(SyncCode.autoGroupId("KEY-123", "buyer@mail.com", "@buyer"), SyncCode.autoGroupId(sync?.first, sync?.second, "@buyer"))
+        assertNotNull(SyncCode.autoGroupId(sync?.first, sync?.second, "@buyer"))
     }
 
     @Test

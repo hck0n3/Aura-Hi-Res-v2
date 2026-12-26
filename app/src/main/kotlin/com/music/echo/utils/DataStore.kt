@@ -10,17 +10,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.constants.YtmUploadSyncKey
 import iad1tya.echo.music.extensions.toEnum
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.properties.ReadOnlyProperty
@@ -49,6 +56,35 @@ val Context.dataStore: DataStore<Preferences>
 internal suspend fun Context.seedGuestSettings() {
     val owner = applicationContext.rawSettingsDataStore.data.first()
     applicationContext.rawGuestSettingsDataStore.updateData { GuestProfile.guestCopyOf(owner) }
+}
+
+/**
+ * [AccountProfiles]: writes [session], the account that signed in, into the settings [file] of its own profile, encrypted like the ones in
+ * use. A profile without settings yet starts as this phone's, with nothing personal; what the last account let Aura write to YouTube
+ * (the upload switch) is not the new one's consent (`App.forgetAccount`).
+ */
+internal suspend fun Context.prepareAccountSettings(file: File, session: (MutablePreferences) -> Unit) {
+    val isNew = !file.exists()
+    val current = applicationContext.rawSettingsDataStore.data.first()
+    val scope = CoroutineScope(Dispatchers.IO + Job())
+    try {
+        file.parentFile?.mkdirs()
+        val raw = PreferenceDataStoreFactory.create(scope = scope) { file }
+        if (isNew) {
+            raw.updateData {
+                GuestProfile.withoutPersonal(current).also { p ->
+                    p.asMap().keys.filter { it.name.startsWith("import_follows_") }.forEach { key ->
+                        @Suppress("UNCHECKED_CAST")
+                        p.remove(key as Preferences.Key<Any>)
+                    }
+                    p[YtmUploadSyncKey] = false
+                }.toPreferences()
+            }
+        }
+        EncryptedSecretsDataStore(raw).edit { session(it) }
+    } finally {
+        scope.cancel()
+    }
 }
 
 /** Guest mode only: whether the owner's profile has a Google account. It is stored encrypted, so only that it is there is read. */

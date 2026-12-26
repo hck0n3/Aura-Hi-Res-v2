@@ -8,6 +8,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import com.music.innertube.YouTube
 import iad1tya.echo.music.applicationScope
@@ -18,6 +19,7 @@ import iad1tya.echo.music.constants.DataSyncIdKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.VisitorDataKey
 import iad1tya.echo.music.db.MusicDatabaseEntryPoint
+import iad1tya.echo.music.utils.AccountProfiles
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
@@ -25,6 +27,7 @@ import iad1tya.echo.music.utils.shouldRescueHandshake
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -99,6 +102,9 @@ internal fun youTubeServiceLoginUrl(emailHint: String? = null): String {
  * read AFTER the propagation delay because the JavascriptInterface callbacks deliver those
  * values asynchronously during the wait.
  *
+ * [pairing] is what else must be stored with the account, in the settings of its own library (the phone's sync room, tvlink).
+ * An account that is not the library's opens in its own ([AccountProfiles]): the app restarts and [onFinished] is not called.
+ *
  * Returns false (and never calls [onFinished]) when another completion is already running.
  */
 internal fun completeLogin(
@@ -107,6 +113,7 @@ internal fun completeLogin(
     cookie: String,
     visitorDataOf: () -> String,
     dataSyncIdOf: () -> String,
+    pairing: (MutablePreferences) -> Unit = {},
     onFinished: ((Boolean) -> Unit)?,
 ): Boolean {
     if (!loginCompletionRunning.compareAndSet(false, true)) return false
@@ -126,6 +133,14 @@ internal fun completeLogin(
             val visitorData = visitorDataOf()
             val dataSyncId = dataSyncIdOf()
 
+            val (oldCookie, oldDataSyncId, oldVisitorData) = Triple(YouTube.cookie, YouTube.dataSyncId, YouTube.visitorData)
+            // The library in use may be another account's: its requests go back to its own session.
+            fun restoreSession() {
+                YouTube.cookie = oldCookie
+                YouTube.dataSyncId = oldDataSyncId
+                YouTube.visitorData = oldVisitorData
+            }
+
             YouTube.cookie = cookie
             YouTube.dataSyncId = dataSyncId
             YouTube.visitorData = visitorData
@@ -133,6 +148,26 @@ internal fun completeLogin(
             Timber.d("Login: YouTube object initialized, validating...")
 
             YouTube.accountInfo().onSuccess { info ->
+                val storeSession: (MutablePreferences) -> Unit = { prefs ->
+                    prefs[InnerTubeCookieKey] = cookie
+                    if (visitorData.isNotEmpty()) prefs[VisitorDataKey] = visitorData
+                    if (dataSyncId.isNotEmpty()) prefs[DataSyncIdKey] = dataSyncId
+                    prefs[AccountNameKey] = info.name
+                    prefs[AccountEmailKey] = info.email.orEmpty()
+                    prefs[AccountChannelHandleKey] = info.channelHandle.orEmpty()
+                    pairing(prefs)
+                }
+                // Another account than the library's: it opens in its own, and the app restarts there.
+                val arriving = AccountProfiles.namesOf(cookie, info.channelHandle, info.email, info.name)
+                if (AccountProfiles.isAnotherAccount(context, arriving)) {
+                    restoreSession()
+                    runCatching { AccountProfiles.handOver(context, arriving, storeSession) }.onFailure {
+                        Timber.w("Login: the account's own library could not be prepared: %s", it.javaClass.simpleName)
+                        withContext(Dispatchers.Main) { onFinished?.invoke(false) }
+                    }
+                    return@launch
+                }
+
                 runCatching {
                     withContext(Dispatchers.IO) {
                         MusicDatabaseEntryPoint.get(context)
@@ -142,14 +177,8 @@ internal fun completeLogin(
                     Timber.w(e, "Login: could not clear the artist account-sync markers")
                 }
 
-                context.dataStore.edit { prefs ->
-                    prefs[InnerTubeCookieKey] = cookie
-                    if (visitorData.isNotEmpty()) prefs[VisitorDataKey] = visitorData
-                    if (dataSyncId.isNotEmpty()) prefs[DataSyncIdKey] = dataSyncId
-                    prefs[AccountNameKey] = info.name
-                    prefs[AccountEmailKey] = info.email.orEmpty()
-                    prefs[AccountChannelHandleKey] = info.channelHandle.orEmpty()
-                }
+                context.dataStore.edit { storeSession(it) }
+                AccountProfiles.remember(context)
                 // Row 808 (H13): the import lists switch to this account now, before any writer (a Follow tap, the sync screen) edits
                 // them as if they were still the previous account's.
                 iad1tya.echo.music.utils.ImportFollowsAccounts.adopt(context)
@@ -158,6 +187,7 @@ internal fun completeLogin(
                 Timber.d("Login: Successfully logged in as ${info.name}")
                 withContext(Dispatchers.Main) { onFinished?.invoke(true) }
             }.onFailure {
+                if (context.dataStore.data.first()[InnerTubeCookieKey] != cookie) restoreSession()
                 Timber.e(it, "Login: Authentication validation failed")
                 reportException(it)
                 withContext(Dispatchers.Main) { onFinished?.invoke(false) }

@@ -1,5 +1,9 @@
 package iad1tya.echo.music.devicesync
 
+import androidx.datastore.preferences.core.Preferences
+import iad1tya.echo.music.constants.AccountChannelHandleKey
+import iad1tya.echo.music.constants.AccountEmailKey
+import iad1tya.echo.music.constants.AccountNameKey
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -27,14 +31,25 @@ object SyncCode {
      * The room of a user who needs no code (row 531): their own license key + purchase email, both typed at activation. The key is
      * secret and high-entropy, so the hash cannot be guessed or reversed; two devices of the same buyer get the same room without
      * the user doing anything. Null when either is missing — then only a typed code can pair.
+     *
+     * [account] is the Google account in use ([accountOf]): a license is shared at home, and with the license alone everybody's library
+     * reached everybody (owner 2026-12-26). The same text as Aura PC (`auto_group_id`), or the two would never meet.
      */
-    fun autoGroupId(licenseKey: String?, email: String?): String? {
+    fun autoGroupId(licenseKey: String?, email: String?, account: String?): String? {
         val key = licenseKey?.trim().orEmpty()
         val mail = email?.trim()?.lowercase().orEmpty()
-        if (key.isEmpty() || mail.isEmpty()) return null
-        return MessageDigest.getInstance("SHA-256").digest("aura-sync-auto:$key|$mail".toByteArray())
+        val who = account?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty() || mail.isEmpty() || who.isEmpty()) return null
+        return MessageDigest.getInstance("SHA-256").digest("aura-sync-auto:$key|$mail|$who".toByteArray())
             .joinToString("") { "%02x".format(it) }
     }
+
+    /** What tells a Google account apart on every device: the handle, else the email, else the name. */
+    fun accountOf(handle: String?, email: String?, name: String?): String? =
+        listOf(handle, email, name).firstOrNull { !it.isNullOrBlank() }?.trim()
+
+    fun accountOf(prefs: Preferences): String? =
+        accountOf(prefs[AccountChannelHandleKey], prefs[AccountEmailKey], prefs[AccountNameKey])
 
     /**
      * Row 609 (owner 2026-10-31: «al escribir el código que se pongan los guiones solos»): what the field shows while a code is TYPED or

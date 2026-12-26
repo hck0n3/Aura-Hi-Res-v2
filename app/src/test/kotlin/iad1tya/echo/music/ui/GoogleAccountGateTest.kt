@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui
 
 import iad1tya.echo.music.utils.googleAccountMissing
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,7 +51,8 @@ class GoogleAccountGateTest {
     fun `a cookie typed by hand is stored only once YouTube accepts it`() {
         val login = main("ui/screens/YouTubeLoginActivity.kt")
         assertTrue(login.contains("tryCompleteWithCookie(input.text.toString().trim(), typed = true)"))
-        assertTrue(login.contains("if (!typed) applicationScope.launch { dataStore.edit { it[InnerTubeCookieKey] = sessionCookie } }"))
+        assertTrue(login.contains("if (!typed) applicationScope.launch {"))
+        assertEquals("the only place that stores it", 1, Regex(Regex.escape("it[InnerTubeCookieKey] = sessionCookie")).findAll(login).count())
     }
 
     @Test
