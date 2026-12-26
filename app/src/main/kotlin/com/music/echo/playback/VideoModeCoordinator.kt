@@ -975,6 +975,7 @@ class VideoModeCoordinator(private val service: MusicService) {
         service._videoMode.value = false
         service._videoUrl.value = null
         resumeOfflineDownloadsAfterVideoPlayback()
+        if (!service.isCrossfading) service.scheduleCrossfade() // row 2284: aligning the video called it off
     }
 
     /** Swap the current item's source URI to [url] (the muxed stream) so the factory builds a video source
