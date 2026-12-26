@@ -15,7 +15,7 @@ import org.junit.Test
  * la sección de Para ti». Root cause: Inicio's focus started at null and only the cards wrote it — the first one being «Para ti»;
  * a card without artwork crossfaded the backdrop to nothing; the picture ended on the flat ground. Inicio now starts on the hero
  * shelf's first card, keeps the last artwork, and the picture dissolves into the artwork's own colours, painted once. The song's
- * Canvas plays in the TV player only.
+ * Canvas plays in the TV player only (since row 2305, «Tu sonido de hoy» also moves its own picture: `AuraHomeHeroMotionGuardTest`).
  */
 class TvHomeBackdropGuardTest {
 
@@ -162,7 +162,8 @@ class TvHomeBackdropGuardTest {
         assertTrue(player.contains("Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrims.value }) { TvPlayerScrims() }"))
         // The photo stays the ground under it (TvPlayerBackdropGuardTest).
         assertTrue(player.contains("if (!showVideo) TvPlayerBackdrop(url = backdropUrl)"))
-        // Never a second video decoder for a background anywhere else on the TV.
+        // Never a second video decoder for a background anywhere else on the TV, but «Tu sonido de hoy»'s own loop (row 2305,
+        // `TvDayLoop`), which lets its player go behind this one.
         val canvasUsers = File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()
             .filter { it.extension == "kt" && it.readText().contains("CanvasArtworkPlayer(") }
             .map { it.name }

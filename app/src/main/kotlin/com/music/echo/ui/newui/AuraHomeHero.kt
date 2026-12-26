@@ -103,6 +103,7 @@ import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.player.isVideoFrameCover
 import iad1tya.echo.music.ui.player.playerCoverUrl
+import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
 import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -151,6 +152,13 @@ internal class AuraHomeHeroPlan(
     val faces: List<AuraHomeHeroFace>,
     /** Owner 2026-12-22: more covers (the day's artist's own songs first), tried in turn when [photo] is too small for the hero. */
     val morePhotos: List<String> = emptyList(),
+    /** Row 2305: the day's artist, when [photo] is theirs. */
+    val leadId: String? = null,
+    /**
+     * Row 2305: the song whose album cover may move over [photo]: the first the day's artist heads (as a guest, the cover is
+     * somebody else's), or the first of the mix.
+     */
+    val coverSong: Song? = null,
 )
 
 /**
@@ -192,6 +200,8 @@ internal fun auraHomeHeroPlan(pick: AuraHomeHeroDay?, songs: List<Song>, artistS
             queue = queue,
             faces = if (queue.isEmpty()) pick.faces else auraHomeHeroFaces(queue, pick),
             morePhotos = auraHomeHeroCovers(lead.ifEmpty { queue }, pick.photo),
+            leadId = pick.id,
+            coverSong = lead.firstOrNull { it.artists.firstOrNull()?.id == pick.id },
         )
     }
     val first = mix.firstOrNull() ?: return null
@@ -203,6 +213,7 @@ internal fun auraHomeHeroPlan(pick: AuraHomeHeroDay?, songs: List<Song>, artistS
         queue = mix,
         faces = auraHomeHeroFaces(mix, null),
         morePhotos = auraHomeHeroCovers(mix, cover),
+        coverSong = first,
     )
 }
 
@@ -404,6 +415,8 @@ internal fun AuraHomeHero(
     modifier: Modifier = Modifier,
     /** Row 1123 (owner 2026-12-13, Inicio «B · Portada y negro», phone): the taller photo, the greeting and the title in two lines. */
     portada: Boolean = false,
+    /** Row 2305: Inicio's list, whose scroll holds the moving photo still. */
+    listState: LazyListState,
 ) {
     val window = auraWindowInfo()
     val wide = window.widthClass != AuraWidthClass.Compact
@@ -426,18 +439,25 @@ internal fun AuraHomeHero(
         // forehead. The open foldable, a tablet upright, the split player's pane and the phone keep the full-bleed photo.
         val paneWidth = auraPaneWidthDp()
         val sidePhoto = !window.isCompactHeight && paneWidth > window.heightDp && paneWidth >= AURA_EXPANDED_MIN_WIDTH_DP
+        val heroPx = with(LocalDensity.current) { heroHeight.roundToPx() }
         if (sidePhoto) {
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.TopEnd) {
-                AuraHomeHeroPhoto(
+                AuraHomeHeroPicture(
                     plan = plan,
                     px = photoPx,
+                    heroPx = heroPx,
+                    listState = listState,
+                    chrome = chrome,
                     modifier = Modifier.fillMaxHeight().fillMaxWidth(AURA_HERO_SIDE_SHARE).auraHomeHeroSideDissolve(deep),
                 )
             }
         } else {
-            AuraHomeHeroPhoto(
+            AuraHomeHeroPicture(
                 plan = plan,
                 px = photoPx,
+                heroPx = heroPx,
+                listState = listState,
+                chrome = chrome,
                 modifier = Modifier.matchParentSize().then(if (deep) Modifier.auraHeroDissolve(AURA_HERO_FOOT_DISSOLVE) else Modifier),
             )
         }
@@ -491,6 +511,39 @@ internal fun AuraHomeHero(
                 )
             }
         }
+    }
+}
+
+/**
+ * Row 2305 (owner 2026-12-26: «si la portada es animada, también allí se anima»): the photo and, over it, its loop, dissolving into
+ * the ground as one. It moves only with Inicio at its very top: from the first pixel of a scroll the top blur samples it
+ * ([rememberAuraHomeHeroTopFade]), so it holds still there (row 1032), and it is let go once half of it has gone.
+ */
+@Composable
+private fun AuraHomeHeroPicture(
+    plan: AuraHomeHeroPlan,
+    px: Int,
+    heroPx: Int,
+    listState: LazyListState,
+    chrome: AuraHomeHeroChrome,
+    modifier: Modifier,
+) {
+    val inView by remember(listState, heroPx) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < heroPx / 2 }
+    }
+    val atRest by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
+    }
+    Box(modifier) {
+        AuraHomeHeroPhoto(plan = plan, px = px, modifier = Modifier.fillMaxSize())
+        AuraHomeHeroLoop(
+            plan = plan,
+            allowed = rememberCanvasAnimationEnabled(),
+            inView = inView,
+            atRest = atRest,
+            modifier = Modifier.fillMaxSize(),
+            onLoop = { chrome.photoMoves = it },
+        )
     }
 }
 
@@ -1040,6 +1093,9 @@ private fun AuraHomeHeroPlayButton(ready: Boolean, onClick: () -> Unit, modifier
 @Stable
 internal class AuraHomeHeroChrome {
     var rowBottomPx by mutableIntStateOf(0)
+
+    /** Row 2305: the photo's loop is up, so no other animated cover of Inicio is. */
+    var photoMoves by mutableStateOf(false)
 }
 
 /** The hero's row's bottom, or (not measured yet) the bar's own height. */

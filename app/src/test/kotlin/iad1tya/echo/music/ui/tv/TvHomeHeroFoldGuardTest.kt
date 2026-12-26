@@ -34,7 +34,7 @@ class TvHomeHeroFoldGuardTest {
         assertTrue("a page is as tall as the list, whatever is in it", page.contains(".fillParentMaxSize()"))
         assertTrue("the hero takes what the shelf leaves", page.contains("Box(Modifier.weight(1f).fillMaxWidth()) { hero() }"))
         val list = home.substringAfter("            LazyColumn(\n").substringBefore("/** A page of coloured tiles")
-        assertFalse("nothing above the list resizes it", home.substringBefore("            LazyColumn(\n").substringAfter("TvHomeBackdrop(focus, spareTiles)").contains("TvHomeHero("))
+        assertFalse("nothing above the list resizes it", home.substringBefore("            LazyColumn(\n").substringAfter("TvHomeBackdrop(focus, spareTiles, dayPlan = heroPlan)").contains("TvHomeHero("))
         assertEquals(0, Regex("""heroHeight""").findAll(list).count())
     }
 

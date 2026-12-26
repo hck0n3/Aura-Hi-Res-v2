@@ -10,7 +10,7 @@ import org.junit.Test
  * Registry row 1042 (owner 2026-12-09) + owner 2026-12-11: the new design's Inicio opens on «Tu sonido de hoy» — the day's artist
  * from the user's own play history, the shared account pill and the same chips on the photo, the greeting, the title, the faces
  * and a ▶ that plays the quick picks with that artist first — on phone and on unfolded foldable / tablet (capped height).
- * The TV since 2026-12-26 (row 2288). Landscape (compact height), car and the previous design keep their Inicio; nothing moves by itself.
+ * The TV since 2026-12-26 (row 2288). Landscape (compact height), car and the previous design keep their Inicio; only the photo's own loop moves by itself (row 2305, `AuraHomeHeroMotionGuardTest`).
  */
 class AuraHomeHeroGuardTest {
     private val root: File by lazy {

@@ -86,6 +86,24 @@ class AuraHomeHeroPlanTest {
     }
 
     @Test
+    fun `row 2305 - only the day's artist's own album may move over their photo`() {
+        val pick = AuraHomeHeroDay(day = 1L, id = "B", name = "Name B", photo = "https://lh3.googleusercontent.com/B")
+        val theirs = auraHomeHeroPlan(pick, listOf(song("1", a), song("2", b)), emptyList())!!
+        assertEquals("B", theirs.leadId)
+        assertEquals("2", theirs.coverSong?.id)
+        // A song they only guest on is on somebody else's album.
+        val guest = auraHomeHeroPlan(pick, listOf(song("1", a, b), song("2", b, a)), emptyList())!!
+        assertEquals("2", guest.coverSong?.id)
+        assertNull(auraHomeHeroPlan(pick, listOf(song("1", a, b)), emptyList())!!.coverSong)
+        // Nothing of theirs is known: somebody else's cover never goes over their face.
+        assertNull(auraHomeHeroPlan(pick, listOf(song("1", a)), emptyList())!!.coverSong)
+        // No artist today: the picture is the first song's cover, and so is the loop.
+        val none = auraHomeHeroPlan(AuraHomeHeroDay(day = 1L, id = ""), listOf(song("1", a), song("2", b)), emptyList())!!
+        assertNull(none.leadId)
+        assertEquals("1", none.coverSong?.id)
+    }
+
+    @Test
     fun `the saved day survives a restart`() {
         val saved = AuraHomeHeroDay(day = 5L, id = "A", name = "Name A", photo = "p", faces = listOf(AuraHomeHeroFace("A", "p"), AuraHomeHeroFace("C", null)))
         assertEquals(saved, auraHomeHeroDecode(auraHomeHeroEncode(saved)))

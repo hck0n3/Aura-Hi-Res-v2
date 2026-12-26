@@ -8055,3 +8055,10 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | Ajustes ▸ Actualización ▸ «Instalar» y «Descarga directa» | Antes de seguir guarda la copia («Guardando copia de seguridad…»); si falla, pregunta: «Reintentar» o «Instalar igualmente» | `echomusicupdater.kt` |
 | Tarjeta de actualización, si falla la copia | «Posponer», «Reintentar» (nuevo) e «Instalar igualmente», en dos líneas | `UpdateBanner.kt` |
 | Notificación «Actualización lista» | Igual que antes; la copia se hace al terminar la descarga. Si no se pudo, abre Ajustes ▸ Actualizaciones | `downloadnotificationmanager.kt` |
+
+## Anexo 2026-12-26 (fila 2305): la foto de «Tu sonido de hoy» se mueve si hay portada animada (pedido por el dueño; no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Código |
+|---|---|---|
+| Inicio ▸ «Tu sonido de hoy», teléfono y tableta | Sobre la foto, el fondo animado del artista del día o la portada animada de su disco; sin ninguno, la foto quieta de siempre. Sigue el interruptor de portadas animadas | `AuraHomeHero.kt`, `AuraHomeHeroMotion.kt` |
+| Inicio de la TV, primera página | Lo mismo en el fondo, mientras el mando está en «Tu sonido de hoy» | `TvHomeScreen.kt` (`TvDayLoop`), `TvComponents.kt` |

@@ -852,6 +852,7 @@ fun AuraHomeScreen(
                             modifier = Modifier.animateItem(),
                             // Row 1123 (owner 2026-12-13, «B · Portada y negro»): on a phone, the taller photo and the big title.
                             portada = phoneBitChord,
+                            listState = listState,
                         )
                     // Row 1031: the new design's large heading (BitChord's Home / Explorar): the wordmark, «Inicio», the greeting.
                     } else if (newHome) {
@@ -1149,6 +1150,7 @@ fun AuraHomeScreen(
                                     // mix of the moment keep their own names.
                                     heading = if (heroIsRecents || feed.heroKind == AuraHeroKind.TIME_OF_DAY) null else stringResource(R.string.home_bc_top_picks),
                                     extras = topPicksExtras,
+                                    videoHeld = { heroChrome.photoMoves },
                                     // Row 1054 (reviews): the last card tapped wins (a newer tap cancels the pending fetch), fetched on
                                     // the app's scope so leaving Inicio does not drop it, for 15 s at most; dropped if the user started
                                     // another queue, song or place in it meanwhile, or controls another device; played on the main thread.

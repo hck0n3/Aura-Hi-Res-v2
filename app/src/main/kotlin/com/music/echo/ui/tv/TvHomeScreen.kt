@@ -12,7 +12,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.applicationScope
+import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
 import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.ui.newui.AuraCoverFocus
+import iad1tya.echo.music.ui.newui.AuraHomeHeroLoop
+import iad1tya.echo.music.ui.newui.AuraHomeHeroPlan
 import iad1tya.echo.music.ui.newui.AuraTopPickExtra
 import iad1tya.echo.music.ui.newui.AuraTopPicksSource
 import iad1tya.echo.music.ui.newui.auraGreetingFor
@@ -96,6 +100,8 @@ import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberOfflineState
+import iad1tya.echo.music.utils.rememberDeviceThrottle
+import iad1tya.echo.music.utils.rememberPowerSaveMode
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.HomeViewModel
 import iad1tya.echo.music.viewmodels.SeasonalHomeViewModel
@@ -593,7 +599,7 @@ internal fun TvHomeScreen(
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvHomeBackdrop(focus, spareTiles)
+        TvHomeBackdrop(focus, spareTiles, dayPlan = heroPlan)
         // Inicio's colour is its backdrop's own wash (row 940), never a second one from the playing cover on top of it.
         // Row 1678 (fresh review): only what this visit's shelves really showed counts ([AuraHomeSeenSink]).
         val homeSeen = remember(homeVisit) { iad1tya.echo.music.ui.newui.AuraHomeSeenSink(context) { listState.isScrollInProgress } }
@@ -886,7 +892,7 @@ internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
  * artwork are tried in turn; under them, Aura's own colours ([TvBackdrop]'s wash).
  */
 @Composable
-private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, strength: Float = 1f) {
+private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, strength: Float = 1f, dayPlan: AuraHomeHeroPlan? = null) {
     val context = LocalContext.current
     val focused = rememberTvDebounced(focus.value)?.backdropArt()
     val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value?.thumbnailUrl
@@ -920,8 +926,29 @@ private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, stren
     // Dimmed inside the bleed: a layer outside it would cut the part under the top bar.
     val place = Modifier.tvBleedUnderTopBar().then(if (strength < 1f) Modifier.graphicsLayer { alpha = strength } else Modifier)
     key(redraw) {
-        TvBackdrop(painted?.url, place, widthFraction = 0.8f, heightFraction = 1f, wash = true, listArt = painted?.listArt == true)
+        TvBackdrop(painted?.url, place, widthFraction = 0.8f, heightFraction = 1f, wash = true, listArt = painted?.listArt == true) {
+            // Row 2305: the day's artist moves over their own picture only, and stands still once the remote is on a card.
+            if (dayPlan != null && painted?.url == dayPlan.photo) TvDayLoop(dayPlan, onFirstPage = focus.value?.key == TV_HOME_TOP)
+        }
     }
+}
+
+/**
+ * Row 2305 (owner 2026-12-26: «en Tu sonido de hoy, si la portada es animada, también allí se anima, para todas las plataformas»):
+ * the loop behind Inicio's first page, behind the TV player's own Canvas gates (row 987), never while the player is a video's.
+ */
+@Composable
+private fun TvDayLoop(plan: AuraHomeHeroPlan, onFirstPage: Boolean) {
+    val canvasSwitch by rememberPreference(CanvasThumbnailAnimationKey, false)
+    val dataSaver by rememberPreference(DataSaverEnabledKey, false)
+    val videoMode = LocalPlayerConnection.current?.videoMode?.collectAsState()?.value == true
+    AuraHomeHeroLoop(
+        plan = plan,
+        allowed = canvasSwitch && !rememberDeviceThrottle() && !rememberPowerSaveMode() && !dataSaver && !videoMode,
+        inView = onFirstPage && !AuraCoverFocus.playerExpanded,
+        atRest = onFirstPage,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 /** The artwork Inicio last painted: for its first frame when the remote comes back, and (saved) for the next cold start. */

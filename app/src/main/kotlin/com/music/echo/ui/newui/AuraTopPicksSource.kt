@@ -326,6 +326,25 @@ internal object AuraTopPicksSource {
         if (url.isNullOrBlank()) null else CanvasArtwork(artist = artist.name, animated = url, videoUrl = url)
     }
 
+    /** Row 2305: the day's artist's page, once read, so coming back to Inicio does not ask for it again. */
+    @Volatile
+    private var dayArtist: AuraTopPickArtist? = null
+
+    /**
+     * Row 2305 (owner 2026-12-26): the motion background of «Tu sonido de hoy»'s artist, proven to be them as the featured card's
+     * ([featuredMotion]: a homonym's is never shown); null when there is none, or their page cannot be read. Failures are silent.
+     */
+    suspend fun dayArtistMotion(context: Context, id: String, name: String, photo: String, storefront: String): CanvasArtwork? {
+        if (!id.startsWith("UC")) return null
+        val artist = dayArtist?.takeIf { it.id == id } ?: withContext(Dispatchers.IO) {
+            val page = keptPage(context, id) ?: runCatching { YouTube.artist(id).getOrNull() }
+                .onFailure { if (it is CancellationException) throw it }.getOrNull()
+            page?.let { artistOf(id, name, photo, it) }
+        } ?: return null
+        dayArtist = artist
+        return featuredMotion(artist, storefront)
+    }
+
     /** No photo or no radio, no card: the big circle is the card (BitChord's `andSimilar`). */
     private fun andSimilar(id: String, name: String, dbPhoto: String?, page: ArtistPage, disliked: DislikeStore.Disliked): AuraTopPickExtra? {
         val artist = artistOf(id, name, dbPhoto, page) ?: return null

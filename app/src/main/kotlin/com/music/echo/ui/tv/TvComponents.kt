@@ -522,6 +522,8 @@ internal fun TvBackdrop(
     wash: Boolean = false,
     /** Row 1236: [url] is a list's own picture — YouTube's 2×2 collage shows as its first cover, as the page's cover. */
     listArt: Boolean = false,
+    /** Row 2305: drawn over the picture, under the same fades («Tu sonido de hoy»'s loop); not over one crossfading out. */
+    over: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // Remembered: the draw caches below keep their brushes (and the picture's layer) across the focus moves that recompose this.
@@ -566,26 +568,7 @@ internal fun TvBackdrop(
                 // fourth review: the whole one asked once more when the network is back ([rememberAuraListArtWhole]).
                 val stored = if (shownListArt) auraListArtStored(sized) else null
                 val whole = rememberAuraListArtWhole(stored)
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }
-                        // Inicio loads it first at this size ([tvBackdropLoads]): the same one, never decoded twice.
-                        .apply { if (wash) size(TV_BACKDROP_DECODE_PX) }
-                        .crossfade(false)
-                        .build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alpha = 0.85f,
-                    // Row 1236 fifth review: the retry keeps the stored picture on screen while it loads (row 940: never a blank backdrop).
-                    onLoading = { if (stored != null) whole.started() },
-                    onSuccess = {
-                        if (!whole.failed) AuraInternetProof.note(it.result)
-                        if (stored != null) {
-                            whole.painted(it.result.memoryCacheKey)
-                            if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++
-                        }
-                    },
-                    onError = { if (stored != null) whole.markFailed() },
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         // Over the wash the fades cut the picture's alpha (DstOut), which needs a layer of its own.
@@ -613,7 +596,31 @@ internal fun TvBackdrop(
                                 if (!wash) drawRect(fromTop)
                             }
                         },
-                )
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .apply { if (shownListArt && !whole.failed) auraListArt(sized, TV_BACKDROP_DECODE_PX).auraListArtOver(whole) else data(sized) }
+                            // Inicio loads it first at this size ([tvBackdropLoads]): the same one, never decoded twice.
+                            .apply { if (wash) size(TV_BACKDROP_DECODE_PX) }
+                            .crossfade(false)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.85f,
+                        // Row 1236 fifth review: the retry keeps the stored picture on screen while it loads (row 940: never a blank backdrop).
+                        onLoading = { if (stored != null) whole.started() },
+                        onSuccess = {
+                            if (!whole.failed) AuraInternetProof.note(it.result)
+                            if (stored != null) {
+                                whole.painted(it.result.memoryCacheKey)
+                                if (wash && whole.recovered && shownArt == url?.let { now -> now to listArt }) washAgain++
+                            }
+                        },
+                        onError = { if (stored != null) whole.markFailed() },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (over != null && shown == url) over()
+                }
             }
         }
     }

@@ -165,6 +165,8 @@ internal fun AuraTopPicksShelf(
     extras: List<AuraTopPickExtra>? = null,
     /** Row 1054: a tap on one of [extras], with the title it showed (the queue's name). */
     onPlayExtra: (AuraTopPickExtra, String) -> Unit = { _, _ -> },
+    /** Row 2305: another animated cover of Inicio is up («Tu sonido de hoy»'s photo): the row's waits, one video player at a time. */
+    videoHeld: () -> Boolean = { false },
 ) {
     Column(modifier.padding(bottom = 26.dp)) {
         Row(
@@ -193,7 +195,7 @@ internal fun AuraTopPicksShelf(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val cardWidth = auraTopPickWidth(maxWidth)
             val (listState, fling) = rememberAuraShelfFlingBehavior()
-            val slots = rememberAuraTopPickSlots(listState, remember(release?.id, songs, extras) { Any() })
+            val slots = rememberAuraTopPickSlots(listState, remember(release?.id, songs, extras) { Any() }, videoHeld)
             // Row 1038: each card follows the switch of the page whose animated cover it shows — the release the album page's
             // (AuraAlbumScreen: «Mostrar lienzo del álbum», off with Ahorro de datos or the battery saver), a song the player's;
             // both stop while the phone reports overheating, as the player's does.
@@ -285,7 +287,11 @@ private class AuraTopPickSlot(
     val shown: Boolean,
     val scrolling: () -> Boolean,
     val onClipFound: (Boolean) -> Unit,
-)
+    private val videoHeld: () -> Boolean,
+) {
+    /** Row 2305: the slot as a clip sees it: with another one up on Inicio it lets go of its player, as when Inicio is not shown. */
+    fun forVideo() = AuraTopPickSlot(mayPlay, shown && !videoHeld(), scrolling, onClipFound, videoHeld)
+}
 
 /** The row's clip bookkeeping: which cards have been in view at rest ([looked]: only those look their clip up), and each card's slot. */
 private class AuraTopPickSlots(
@@ -294,12 +300,14 @@ private class AuraTopPickSlots(
     private val shown: Boolean,
     private val scrolling: () -> Boolean,
     private val hasClip: MutableMap<Any, Boolean>,
+    private val videoHeld: () -> Boolean,
 ) {
     fun slot(key: Any) = AuraTopPickSlot(
         mayPlay = key == owner,
         shown = shown,
         scrolling = scrolling,
         onClipFound = { found -> hasClip[key] = found },
+        videoHeld = videoHeld,
     )
 }
 
@@ -310,7 +318,7 @@ private class AuraTopPickSlots(
  * shown (row 1038: nothing is looked up mid-swipe). [generation] changes with the row's content and starts the bookkeeping afresh.
  */
 @Composable
-private fun rememberAuraTopPickSlots(listState: LazyListState, generation: Any): AuraTopPickSlots {
+private fun rememberAuraTopPickSlots(listState: LazyListState, generation: Any, videoHeld: () -> Boolean): AuraTopPickSlots {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val shown = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && !AuraCoverFocus.playerCoversPage
     val shownNow by rememberUpdatedState(shown)
@@ -328,7 +336,7 @@ private fun rememberAuraTopPickSlots(listState: LazyListState, generation: Any):
         }
     }
     val scrolling = remember(listState) { { listState.isScrollInProgress } }
-    return AuraTopPickSlots(looked = looked, owner = owner, shown = shown, scrolling = scrolling, hasClip = hasClip)
+    return AuraTopPickSlots(looked = looked, owner = owner, shown = shown, scrolling = scrolling, hasClip = hasClip, videoHeld = videoHeld)
 }
 
 /** BitChord's `clipOwner`: of the cards in view with a clip, the one most fully in view, the earlier on a tie; null when none. Pure. */
@@ -356,7 +364,8 @@ private const val AURA_TOP_PICK_CLIP_RELEASE_DELAY_MS = 1_000L
  * is never redone each frame.
  */
 @Composable
-private fun AuraTopPickCanvas(artwork: CanvasArtwork?, slot: AuraTopPickSlot) {
+private fun AuraTopPickCanvas(artwork: CanvasArtwork?, cardSlot: AuraTopPickSlot) {
+    val slot = cardSlot.forVideo()
     val clip = artwork?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() }
     val reportFound by rememberUpdatedState(slot.onClipFound)
     val found = clip != null
