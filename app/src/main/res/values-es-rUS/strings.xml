@@ -82,7 +82,7 @@
     <string name="view_artist">Ver artista</string>
     <string name="go_to_playlist">Ir a la lista</string>
     <string name="go_to_artist">Ir al artista</string>
-    <string name="license_playback_offline">Conéctate a internet para seguir escuchando: Aura lleva 3 días sin conexión.</string>
+    <string name="license_playback_offline">No pudimos comprobar tu licencia. Conéctate a internet y abre Aura para seguir escuchando.</string>
     <string name="license_playback_blocked">Aura necesita una licencia activa para reproducir. Abre Aura para iniciar la prueba, introducir tu licencia o renovarla.</string>
     <string name="player_artists_some_subscribed">Suscrito a %1$d de %2$d</string>
     <string name="player_subscribe_confirm">¿Suscribirte a %1$s?</string>

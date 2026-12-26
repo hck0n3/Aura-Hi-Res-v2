@@ -118,10 +118,12 @@ class MasterKeyPolicyTest {
         val activate = manager.substringAfter("suspend fun activateSubscription(").substringBefore("suspend fun reverify(")
         assertTrue(activate.contains("saveResolved(context, LicenseLogic.AppState.SUBSCRIPTION_ACTIVE)"))
         val evaluate = manager.substringAfter("suspend fun evaluate(").substringBefore("suspend fun activateSubscription(")
-        assertTrue(evaluate.contains("if (settle(context, null, state, resolved)) resolved else evaluate(context)"))
-        assertTrue(evaluate.contains("if (settle(context, key, state, resolved)) resolved else evaluate(context)"))
+        assertEquals(2, evaluate.split("if (settle(context, from, state, resolved)) resolved else evaluate(context)").size - 1)
         assertFalse("only settle() writes the outcome", evaluate.contains("saveResolved("))
-        assertTrue(manager.contains("if (stored.subscriptionKey != null && stored.subscriptionKey != key) return false"))
+        assertTrue(
+            "an activation, a trial start or a newer check wins over a late answer",
+            manager.contains("if (otherKey || stored.demoStartedAt != from.demoStartedAt || stored.lastVerifiedAt != from.lastVerifiedAt) return false"),
+        )
         assertTrue("a trial noted before the key is not shown", manager.contains("return last.takeUnless { keyIsStored(p) && it in KEYLESS_STATES }"))
         assertTrue(
             "nothing to buy for lack of a connection",

@@ -318,14 +318,15 @@ object LicenseManager {
     }
 
     /**
-     * Writes what [evaluate] concluded about [key]. False, and nothing written, when another key was activated while the server
-     * answered: that activation wins.
+     * Writes what [evaluate] concluded starting [from] what was stored. False, and nothing written, when a key was activated, the
+     * trial started or the license was confirmed while the server answered: that is newer than this answer.
      */
     @Synchronized
-    private fun settle(context: Context, key: String?, state: LicenseLogic.State, resolved: LicenseLogic.AppState): Boolean {
+    private fun settle(context: Context, from: LicenseLogic.State, state: LicenseLogic.State, resolved: LicenseLogic.AppState): Boolean {
         val stored = load(context)
-        if (stored.subscriptionKey != null && stored.subscriptionKey != key) return false
-        save(context, state.copy(lastVerifiedAt = maxOf(state.lastVerifiedAt, stored.lastVerifiedAt)))
+        val otherKey = stored.subscriptionKey != null && stored.subscriptionKey != from.subscriptionKey
+        if (otherKey || stored.demoStartedAt != from.demoStartedAt || stored.lastVerifiedAt != from.lastVerifiedAt) return false
+        save(context, state)
         saveResolved(context, resolved)
         return true
     }
@@ -352,7 +353,9 @@ object LicenseManager {
         if (!demo.hasDemo) return@withContext false
         val now = System.currentTimeMillis()
         val elapsed = (demo.serverTime - demo.startedAt).coerceAtLeast(0L)
-        save(context, load(context).copy(demoStartedAt = now - elapsed, lastSeenAt = now))
+        synchronized(this@LicenseManager) {
+            save(context, load(context).copy(demoStartedAt = now - elapsed, lastSeenAt = now))
+        }
         true
     }
 
@@ -370,9 +373,10 @@ object LicenseManager {
     /** Full evaluation used by the gate at startup. Verifies online (Worker) when possible. */
     suspend fun evaluate(context: Context): LicenseLogic.AppState = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        var state = synchronized(this@LicenseManager) { LicenseLogic.touch(load(context), now).also { save(context, it) } }
+        val from = synchronized(this@LicenseManager) { LicenseLogic.touch(load(context), now).also { save(context, it) } }
+        var state = from
 
-        val key = state.subscriptionKey
+        val key = from.subscriptionKey
         if (key == null) {
             // No subscription → demo path. Sync the demo start from the Worker (keyed to this device)
             // so clearing app data can't restart the 3-day demo. When online we trust the server's
@@ -389,7 +393,7 @@ object LicenseManager {
                 }
             }
             val resolved = LicenseLogic.resolve(state, LicenseLogic.VerifyOutcome.UNVERIFIED, now)
-            return@withContext if (settle(context, null, state, resolved)) resolved else evaluate(context)
+            return@withContext if (settle(context, from, state, resolved)) resolved else evaluate(context)
         }
 
         val outcome = if (isOnline(context)) {
@@ -400,7 +404,7 @@ object LicenseManager {
             LicenseLogic.VerifyOutcome.UNVERIFIED
         }
         val resolved = LicenseLogic.resolve(state, outcome, now)
-        if (settle(context, key, state, resolved)) resolved else evaluate(context)
+        if (settle(context, from, state, resolved)) resolved else evaluate(context)
     }
 
     /** Called from the "Ya me suscribí" entry screen. Saves the key only when verification is ACTIVE. */
@@ -428,11 +432,11 @@ object LicenseManager {
     /** Re-checks the stored subscription (used by the renew / "ya pagué" screen). */
     suspend fun reverify(context: Context): LicenseStatus =
         withContext(Dispatchers.IO) {
-            val state = load(context)
-            val key = state.subscriptionKey ?: return@withContext LicenseStatus.INVALID_KEY
+            val key = load(context).subscriptionKey ?: return@withContext LicenseStatus.INVALID_KEY
             val status = verifyStored(context, key)
-            if (status == LicenseStatus.ACTIVE) {
-                save(context, LicenseLogic.withVerifiedNow(state, System.currentTimeMillis()))
+            if (status == LicenseStatus.ACTIVE) synchronized(this@LicenseManager) {
+                val stored = load(context)
+                if (stored.subscriptionKey == key) save(context, LicenseLogic.withVerifiedNow(stored, System.currentTimeMillis()))
             }
             status
         }
