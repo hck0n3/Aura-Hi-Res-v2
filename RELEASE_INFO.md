@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta9 — Tu licencia, activada al instante
+# Aura Hi-Res v2.0.80-beta10 — Buscar en la TV empieza desde arriba
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 9 — lo nuevo
+## Beta 10 — lo nuevo
+
+- 1. **Buscar en la TV:** los resultados empiezan desde arriba.
+
+## Beta 9
 
 - 1. **Licencia:** al activar Aura, la app se muestra activada al instante, sin seguir diciendo que está en prueba.
 
