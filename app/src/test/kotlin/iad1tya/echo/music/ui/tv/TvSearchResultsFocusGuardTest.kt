@@ -60,4 +60,15 @@ class TvSearchResultsFocusGuardTest {
         val gate = search.substring(search.lastIndexOf("val podcasts = viewModel.podcastResults", shelf), shelf)
         assertTrue(gate.contains("if (summary != null && podcasts.isNotEmpty()) {"))
     }
+
+    /** Row 2299: «los títulos no los quiero recortados»: a card's name and its second line shrink, they never end in «…». */
+    @Test
+    fun `row 2299 - a card and the results title never cut a name`() {
+        val components = File(root, "app/src/main/kotlin/com/music/echo/ui/tv/TvComponents.kt").readText()
+        val start = components.indexOf("internal fun TvCard(")
+        val card = components.substring(start, components.indexOf("internal fun TvIconPlate(", start))
+        assertFalse(card.contains("Ellipsis"))
+        assertTrue(card.contains("TvFitText(tile.title, TvType.CardTitle, Modifier.fillMaxWidth().heightIn(max = TvLargeCardTitleHeight), min = 8.sp, lines = 3, align = align)"))
+        assertFalse(search.contains("Ellipsis"))
+    }
 }

@@ -207,15 +207,6 @@ internal fun TvCard(
         val align = if (tile.round) TextAlign.Center else TextAlign.Start
         if (large) {
             TvFitText(tile.title, TvType.CardTitle, Modifier.fillMaxWidth().height(TvLargeCardTitleHeight), lines = 3, align = align)
-        } else {
-            Text(
-                text = tile.title,
-                style = TvType.CardTitle,
-                color = TvColors.OnGround,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = align,
-            )
         }
         // Row 997: an artist's line is always laid out, so the row does not jump when its count arrives.
         val subtitle = tile.artist?.let { iad1tya.echo.music.utils.rememberArtistMonthlyListeners(it).orEmpty() } ?: tile.subtitle
@@ -228,15 +219,22 @@ internal fun TvCard(
                 align = if (tile.round) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier.fillMaxWidth().height(16.dp),
             )
-        } else if (tile.artist != null || !subtitle.isNullOrBlank()) {
-            Text(
-                text = subtitle.orEmpty(),
-                style = TvType.CardSubtitle,
-                color = TvColors.OnGroundMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
-            )
+        } else {
+            // The whole name, never «…»: up to three lines that shrink together, in one height for every card of the row.
+            Column(Modifier.fillMaxWidth().height(TvCardTextHeight)) {
+                TvFitText(tile.title, TvType.CardTitle, Modifier.fillMaxWidth().heightIn(max = TvLargeCardTitleHeight), min = 8.sp, lines = 3, align = align)
+                if (!subtitle.isNullOrBlank()) {
+                    TvFitText(
+                        text = subtitle,
+                        style = TvType.CardSubtitle,
+                        color = TvColors.OnGroundMuted,
+                        min = 8.sp,
+                        lines = 2,
+                        align = align,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = TvCardTextHeight - TvLargeCardTitleHeight),
+                    )
+                }
+            }
         }
     }
 }
