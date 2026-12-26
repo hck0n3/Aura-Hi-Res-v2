@@ -9,6 +9,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 3. **Título del video en la TV:** ahora sale pequeño, en la esquina y siempre completo.
 - 4. **Portadas en alta en todas partes:** el mini reproductor, el fondo y la notificación muestran la misma portada nítida que el reproductor grande.
 - 5. **Sin cortes al pasar a video:** la música sigue sonando mientras se abre el video, también en aleatorio y en la TV.
+- 6. **Respuesta de Pedir música en la TV:** pantalla nueva con tu lista a la vista y el botón «Ver en el reproductor», y la lista ya no se sube sola al bajar con el control.
 
 ## Beta 6
 
