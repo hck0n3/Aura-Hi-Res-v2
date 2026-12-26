@@ -3,9 +3,7 @@ package iad1tya.echo.music.echomusic.updater.downloadmanager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -76,11 +74,11 @@ object DownloadNotificationManager {
     }
 
     
-    fun showDownloadComplete(version: String, filePath: String) {
+    fun showDownloadComplete(version: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            showDownloadCompleteModern(version, filePath)
+            showDownloadCompleteModern(version)
         } else {
-            showDownloadCompleteLegacy(version, filePath)
+            showDownloadCompleteLegacy(version)
         }
     }
 
@@ -107,8 +105,8 @@ object DownloadNotificationManager {
         notificationManager.notify(NOTIFICATION_ID, notification)
     }
 
-    /** Ajustes ▸ Actualizaciones — where every update notification that is not "ready to install"
-     *  takes you. ("Listo para instalar" keeps its own installer intent.) */
+    /** Ajustes ▸ Actualizaciones — where every update notification takes you. "Listo para instalar" too (row 2298): the
+     *  system installer opened from here would replace Aura without a copy of the library. */
     private fun updateScreenIntent() =
         iad1tya.echo.music.utils.NotificationTapIntents.open(
             context = appContext,
@@ -130,13 +128,6 @@ object DownloadNotificationManager {
         ensureInitialized(context)
         runCatching { notificationManager.cancel(NOTIFICATION_ID) }
     }
-
-    /**
-     * Distinct request code per version. The install PendingIntent points at a version-specific file
-     * Uri, and a request code that varies with it keeps a cached PendingIntent from a previous update
-     * from ever being reused.
-     */
-    private fun installRequestCode(version: String): Int = version.hashCode()
 
     
     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
@@ -179,27 +170,7 @@ object DownloadNotificationManager {
     }
 
     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
-    private fun showDownloadCompleteModern(version: String, filePath: String) {
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(
-                androidx.core.content.FileProvider.getUriForFile(
-                    appContext,
-                    "${appContext.packageName}.FileProvider",
-                    java.io.File(filePath)
-                ),
-                "application/vnd.android.package-archive"
-            )
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-
-        val pendingIntent = PendingIntent.getActivity(
-            appContext,
-            installRequestCode(version),
-            installIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
+    private fun showDownloadCompleteModern(version: String) {
         val progressStyle = Notification.ProgressStyle()
             .also {
                 
@@ -224,7 +195,7 @@ object DownloadNotificationManager {
             .setContentText(appContext.getString(R.string.tap_to_install_version, version))
             .setAutoCancel(true)
             .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(updateScreenIntent())
             .setStyle(progressStyle)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -281,27 +252,7 @@ object DownloadNotificationManager {
         notificationManager.notify(NOTIFICATION_ID, notification)
     }
 
-    private fun showDownloadCompleteLegacy(version: String, filePath: String) {
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(
-                androidx.core.content.FileProvider.getUriForFile(
-                    appContext,
-                    "${appContext.packageName}.FileProvider",
-                    java.io.File(filePath)
-                ),
-                "application/vnd.android.package-archive"
-            )
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-
-        val pendingIntent = PendingIntent.getActivity(
-            appContext,
-            installRequestCode(version),
-            installIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
+    private fun showDownloadCompleteLegacy(version: String) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.updated) 
             .setContentTitle(appContext.getString(R.string.update_ready))
@@ -309,7 +260,7 @@ object DownloadNotificationManager {
             .setProgress(0, 0, false)
             .setAutoCancel(true)
             .setTimeoutAfter(iad1tya.echo.music.utils.TemporaryNotices.LIFETIME_MS)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(updateScreenIntent())
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_STATUS)

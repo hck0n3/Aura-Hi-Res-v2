@@ -1059,10 +1059,11 @@
     <string name="tvlink_license_failed_device">The license could not be activated on this device; you can enter it by hand</string>
     <!-- Registry row 908: automatic periodic backup -->
     <string name="auto_backup_title">Automatic backup</string>
-    <string name="auto_backup_desc">Saves the same copy as “Copia de seguridad local” to a folder you choose, every day or every week, and keeps the last 5. Without your Google session, cookies or licence.</string>
-    <string name="auto_backup_on_pending">On: the first copy is made as soon as the battery and storage allow it</string>
+    <string name="auto_backup_desc">Always on: Aura saves a copy of your library every day or every week, and another before each update. It keeps the last 5. Without your Google session, cookies or licence.</string>
+    <string name="auto_backup_on_pending">The first copy is made as soon as the battery and storage allow it</string>
     <string name="auto_backup_last_ok">Last copy: %1$s</string>
-    <string name="auto_backup_last_failed">The last copy could not be saved: choose the folder again</string>
+    <string name="auto_backup_last_ok_elsewhere">Last copy: %1$s, in Downloads/Aura, because your folder could not be used. Choose it again.</string>
+    <string name="auto_backup_last_failed">The last copy could not be saved. Check the free space or choose another folder; Aura will try again.</string>
     <string name="auto_backup_db_failed">The last copy could not be made because your library could not be read. It will be tried again next time.</string>
     <string name="auto_backup_skipped_empty">No copy made: your library is empty. The earlier copies are kept.</string>
     <string name="auto_backup_last_ok_shrunk">Last copy: %1$s. Your library is less than half of what it was in the copy of %2$s, so that copy is kept and never deleted.</string>
@@ -1070,7 +1071,7 @@
     <string name="auto_backup_daily">Every day</string>
     <string name="auto_backup_weekly">Every week</string>
     <string name="auto_backup_folder">Folder</string>
-    <string name="auto_backup_folder_none">Choose a folder</string>
+    <string name="auto_backup_folder_none">Downloads/Aura. Tap to choose another.</string>
     <string name="auto_backup_restore_hint">To restore one: “Importar” ▸ “Importar desde archivo local”, and pick an Aura_auto file.</string>
     <!-- Registry row 909: Estadísticas «Tus hábitos» -->
     <string name="stats_habits_title">Your habits</string>

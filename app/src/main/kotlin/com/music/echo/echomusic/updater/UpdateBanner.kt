@@ -719,22 +719,31 @@ private fun UpdateCard(
                 Phase.WAITING, Phase.DOWNLOADING -> listOf(Triple(R.string.cancel, true, onCancel))
                 Phase.READY, Phase.INSTALL_STALLED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.install, false, onInstall))
                 Phase.PERMISSION -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.update_card_permission_allow, false, onAllow))
-                Phase.BACKUP_FAILED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.update_card_install_anyway, false, onInstallAnyway))
+                Phase.BACKUP_FAILED -> listOf(
+                    Triple(R.string.update_card_postpone, true, onPostpone),
+                    Triple(R.string.retry, false, onInstall),
+                    Triple(R.string.update_card_install_anyway, true, onInstallAnyway),
+                )
                 Phase.FAILED_DOWNLOAD, Phase.FAILED_BLOCKED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.retry, false, onRetry))
                 Phase.FAILED_SIGNATURE -> listOf(Triple(R.string.update_card_postpone, true, onPostpone))
                 Phase.BACKING_UP, Phase.INSTALLING -> emptyList()
             }
             if (actions.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
-                    actions.forEach { (label, outlined, action) ->
-                        AnimatedActionButton(
-                            text = stringResource(label),
-                            onClick = action,
-                            modifier = Modifier.weight(1f),
-                            isOutlined = outlined,
-                            buttonHeight = 44.dp,
-                        )
+                // Two to a line: a third label would be cut on a phone.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    actions.chunked(2).forEach { line ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                            line.forEach { (label, outlined, action) ->
+                                AnimatedActionButton(
+                                    text = stringResource(label),
+                                    onClick = action,
+                                    modifier = Modifier.weight(1f),
+                                    isOutlined = outlined,
+                                    buttonHeight = 44.dp,
+                                )
+                            }
+                        }
                     }
                 }
             }

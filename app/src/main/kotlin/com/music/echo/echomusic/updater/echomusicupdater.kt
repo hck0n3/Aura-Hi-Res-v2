@@ -311,6 +311,47 @@ fun UpdateScreen(navController: NavHostController) {
         }
     }
 
+    // Row 2298: this screen's installer and its direct link leave a copy of the library first, as the card does.
+    var savingCopy by remember { mutableStateOf(false) }
+    var afterFailedCopy by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun withLibraryCopy(next: () -> Unit) {
+        if (savingCopy) return
+        savingCopy = true
+        scope.launch {
+            try {
+                when (UpdateBackup.beforeInstall(context)) {
+                    UpdateBackup.Outcome.FAILED -> afterFailedCopy = next
+                    UpdateBackup.Outcome.RESTORING ->
+                        android.widget.Toast.makeText(context, R.string.update_card_restore_running, android.widget.Toast.LENGTH_LONG).show()
+                    else -> next()
+                }
+            } finally {
+                savingCopy = false
+            }
+        }
+    }
+    afterFailedCopy?.let { next ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { afterFailedCopy = null },
+            title = { Text(stringResource(R.string.update_card_backup_failed_title)) },
+            text = { Text(stringResource(R.string.update_card_backup_failed_body)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    ActionLog.tap(ActionId.UPDCARD_RETRY)
+                    afterFailedCopy = null
+                    withLibraryCopy(next)
+                }) { Text(stringResource(R.string.retry)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    ActionLog.tap(ActionId.UPDCARD_INSTALL_ANYWAY)
+                    afterFailedCopy = null
+                    if (!UpdateBackup.restoreRunning()) next()
+                }) { Text(stringResource(R.string.update_card_install_anyway)) }
+            },
+        )
+    }
+
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     // Owner 2026-12-02 («Pantalla de Actualización»): on the Aura ground every piece below wears Aura colours and type
     // (bar, back plate, actions, spinner, states, changelog, progress). Same states, texts, taps and logs; light ground: Material.
@@ -391,6 +432,14 @@ fun UpdateScreen(navController: NavHostController) {
                         .padding(horizontal = 24.dp, vertical = 16.dp),
                     horizontalAlignment = if (twoPane) Alignment.Start else Alignment.CenterHorizontally
                 ) {
+                    if (savingCopy) {
+                        Text(
+                            text = stringResource(R.string.update_card_backing_up),
+                            style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
+                            color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
                     when (val currentStatus = status) {
                         is EchoUpdateStatus.Idle, is EchoUpdateStatus.Checking, is EchoUpdateStatus.NoUpdate, is EchoUpdateStatus.Error -> {
                             AnimatedActionButton(
@@ -463,13 +512,15 @@ fun UpdateScreen(navController: NavHostController) {
                                                         return@let
                                                     }
                                                 }
-                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", f)
-                                                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, "application/vnd.android.package-archive")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                withLibraryCopy {
+                                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", f)
+                                                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(uri, "application/vnd.android.package-archive")
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                    ContextCompat.startActivity(context, installIntent, null)
                                                 }
-                                                ContextCompat.startActivity(context, installIntent, null)
                                             }
                                         } else {
                                             val urlToDownload = currentStatus.apkUrl ?: "https://github.com/hck0n3/Aura-Hi-Res-v2/releases/download/${currentStatus.version}/${UpdateApkFiles.apkFileName(currentStatus.version)}"
@@ -525,7 +576,7 @@ fun UpdateScreen(navController: NavHostController) {
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
-                                    enabled = !isDownloading || isDownloadComplete
+                                    enabled = !savingCopy && (!isDownloading || isDownloadComplete)
                                 )
                             }
                         }
@@ -633,7 +684,7 @@ fun UpdateScreen(navController: NavHostController) {
                                     val openDirectDownload = {
                                         ActionLog.tap(ActionId.UPDATE_DIRECT_DOWNLOAD)
                                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hck0n3/Aura-Hi-Res-v2/releases/latest"))
-                                        ContextCompat.startActivity(context, intent, null)
+                                        withLibraryCopy { ContextCompat.startActivity(context, intent, null) }
                                     }
                                     if (premium) {
                                         // The Aura secondary pill (SurfaceFill + hairline) with the link in teal.

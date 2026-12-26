@@ -285,7 +285,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             PublicDownloads.saveApk(context, apk, publicName)
         }
 
-        DownloadNotificationManager.showDownloadComplete(version, apk.absolutePath)
+        DownloadNotificationManager.showDownloadComplete(version)
         return Result.success(
             workDataOf(
                 "file_path" to apk.absolutePath,

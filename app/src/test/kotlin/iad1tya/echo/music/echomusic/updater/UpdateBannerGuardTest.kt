@@ -250,7 +250,7 @@ class UpdateBannerGuardTest {
         assertEquals(1, Regex("backupDoneFor = ").findAll(banner).count())
         val backup = main("echomusic/updater/UpdateBackup.kt")
         assertTrue("a copy of an earlier call is never taken for this one", backup.contains("if (CrashHandler.isRestoring) return@withContext Outcome.RESTORING\n        lastCopy = null"))
-        assertTrue(backup.contains("{ target.exists(copy) }"))
+        assertTrue(backup.contains("{ used.exists(copy) }"))
         assertTrue(backup.contains("{ mediaStoreHas(ctx, copy) }"))
         // Eleventh review: re-read right before the commit (writing the APK takes a moment): abandoned, nothing installs.
         val session = installer.after("fun install(context: Context, apk: File, version: String, waitingForUser: Int = -1): Int {")
@@ -395,7 +395,7 @@ class UpdateBannerGuardTest {
         assertTrue(backup.contains("result.copy == null -> Outcome.FAILED\n            result.verified -> Outcome.WRITTEN\n            else -> Outcome.WRITTEN_UNVERIFIED"))
         // A failed copy still lets the user install, and says so.
         assertTrue(banner.contains("step = UpdateBannerRules.Step.BACKUP_FAILED"))
-        assertTrue(banner.contains("Phase.BACKUP_FAILED -> listOf(Triple(R.string.update_card_postpone, true, onPostpone), Triple(R.string.update_card_install_anyway, false, onInstallAnyway))"))
+        assertTrue(banner.contains("Phase.BACKUP_FAILED -> listOf(\n                    Triple(R.string.update_card_postpone, true, onPostpone),\n                    Triple(R.string.retry, false, onInstall),\n                    Triple(R.string.update_card_install_anyway, true, onInstallAnyway),"))
     }
 
     @Test

@@ -2,11 +2,13 @@ package iad1tya.echo.music.backup
 
 import android.content.Context
 import android.net.Uri
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -29,13 +31,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
-/** Registry row 908: «Copia automática» on/off (off by default). New keys: never rename them. */
+/** Registry row 908's switch. Not read since row 2298: the copy is always on. Kept so that its key is never reused. */
 val AutoBackupEnabledKey = booleanPreferencesKey("auto_backup_enabled")
 
 /** [AutoBackupFrequency] by name; weekly when unset. */
 val AutoBackupFrequencyKey = stringPreferencesKey("auto_backup_frequency")
 
-/** The SAF tree the user picked (a persisted read/write grant). */
+/** The SAF tree the user picked (a persisted read/write grant); without one the copies go to [DownloadsBackupFolder]. */
 val AutoBackupFolderKey = stringPreferencesKey("auto_backup_folder")
 
 /** When the last automatic copy was written, and when the last one failed (epoch ms; 0 = never). */
@@ -57,11 +59,20 @@ val AutoBackupLastOkFolderKey = stringPreferencesKey("auto_backup_last_ok_folder
 /** The newest copy was written over a library under half the anchor's ([AutoBackupPolicy.isShrunk]). */
 val AutoBackupShrunkKey = booleanPreferencesKey("auto_backup_shrunk")
 
+/** Row 2298: the chosen folder failed and the last copy went to [DownloadsBackupFolder] instead. */
+val AutoBackupElsewhereKey = booleanPreferencesKey("auto_backup_elsewhere")
+
+/**
+ * Row 2298: the copies this library has in [DownloadsBackupFolder]. Every Google account of the phone writes there (row 2293), and
+ * one never rotates another's out.
+ */
+val AutoBackupOwnCopiesKey = stringSetPreferencesKey("auto_backup_own_copies")
+
 /**
  * Registry row 908: writes the SAME ZIP as Ajustes ▸ Copia de seguridad ▸ «Copia de seguridad local»
  * ([BackupRestoreViewModel.LibraryBackupZip]: song.db + the EQ/appearance whitelist, never the session DataStore nor license/,
- * see [BackupExclusions]) into the folder the user chose, and keeps the newest [AutoBackupPolicy.KEEP]. Restoring one is the
- * existing «Importar desde archivo local» (BackupRestoreViewModel.restore, unchanged).
+ * see [BackupExclusions]) into the folder the user chose, or Downloads/Aura (row 2298: always on), and keeps
+ * the newest [AutoBackupPolicy.KEEP]. Restoring one is the existing «Importar desde archivo local» (BackupRestoreViewModel.restore, unchanged).
  *
  * Rule 7: WorkManager only, never a loop — once a day or a week, with the battery and storage not low. One attempt per run: a
  * folder that went away is reported on the settings row, not retried in the background.
@@ -70,8 +81,6 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ctx = applicationContext
-        val prefs = ctx.dataStore.data.first()
-        if (prefs[AutoBackupEnabledKey] != true) return@withContext Result.success()
         // Guest mode: the guest's library never replaces the owner's copies.
         if (iad1tya.echo.music.utils.GuestProfile.active) return@withContext Result.success()
         // A restore closes the database and restarts the app (row 19): never snapshot in that window.
@@ -111,18 +120,38 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             ctx.dataStore.edit { it[AutoBackupLastEmptyKey] = System.currentTimeMillis() }
             return
         }
-        val dir = prefs[AutoBackupFolderKey]?.let { runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(it)) }.getOrNull() }
-        if (dir == null || !dir.isDirectory || !dir.canWrite()) {
-            Timber.tag(TAG).w("folder not writable; copy skipped")
+        val name = AutoBackupPolicy.fileName(LocalDateTime.now())
+        val shrunk = AutoBackupPolicy.isShrunk(size, prefs[AutoBackupLastFullSizeKey] ?: 0)
+        val anchor = if (shrunk) prefs[AutoBackupAnchorKey] else null
+        val chosen = prefs[AutoBackupFolderKey]?.takeIf { it.isNotBlank() }
+        val inChosen = chosen?.let { copyToChosen(ctx, it, name, anchor) }
+        if (inChosen != null) {
+            markWritten(ctx, prefs, inChosen, size, shrunk, elsewhere = false)
+            return
+        }
+        val written = DownloadsBackupFolder.write(ctx, name)
+        if (written == null) {
+            Timber.tag(TAG).w("the copy could not be written")
             markFailed(ctx)
             return
         }
-        val name = AutoBackupPolicy.fileName(LocalDateTime.now())
+        val own = (prefs[AutoBackupOwnCopiesKey].orEmpty() + written).intersect(DownloadsBackupFolder.names(ctx).toSet() + written)
+        val gone = AutoBackupPolicy.protecting(AutoBackupPolicy.toDelete(own.toList()), anchor).toSet()
+        DownloadsBackupFolder.delete(ctx, gone)
+        markWritten(ctx, prefs, written, size, shrunk, elsewhere = chosen != null, own = own - gone)
+    }
+
+    /** The copy in the folder the user chose; its name there, or null when that folder failed. */
+    private fun copyToChosen(ctx: Context, folder: String, name: String, anchor: String?): String? {
+        val dir = runCatching { DocumentFile.fromTreeUri(ctx, Uri.parse(folder)) }.getOrNull()
+        if (dir == null || !dir.isDirectory || !dir.canWrite()) {
+            Timber.tag(TAG).w("chosen folder not writable")
+            return null
+        }
         val file = runCatching { dir.createFile("application/octet-stream", name) }.getOrNull()
         if (file == null) {
             Timber.tag(TAG).w("could not create the copy file")
-            markFailed(ctx)
-            return
+            return null
         }
         val written = runCatching {
             BackupRestoreViewModel.LibraryBackupZip.write(ctx, MusicDatabaseEntryPoint.get(ctx), file.uri)
@@ -130,28 +159,41 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (written.isFailure) {
             Timber.tag(TAG).w("copy failed: %s", written.exceptionOrNull()?.javaClass?.simpleName)
             runCatching { file.delete() }
-            markFailed(ctx)
-            return
+            return null
         }
-        val shrunk = AutoBackupPolicy.isShrunk(size, prefs[AutoBackupLastFullSizeKey] ?: 0)
-        val anchor = if (shrunk) prefs[AutoBackupAnchorKey] else null
-        val removed = runCatching {
+        runCatching {
             val files = dir.listFiles().filter { it.isFile }
             val gone = AutoBackupPolicy.protecting(AutoBackupPolicy.toDelete(files.mapNotNull { it.name }), anchor).toSet()
-            files.filter { f -> f.name?.let { it in gone } == true }.count { it.delete() }
-        }.getOrDefault(0)
+            files.filter { f -> f.name?.let { it in gone } == true }.forEach { it.delete() }
+        }
+        return runCatching { file.name }.getOrNull() ?: name
+    }
+
+    private suspend fun markWritten(
+        ctx: Context,
+        prefs: Preferences,
+        name: String,
+        size: Int,
+        shrunk: Boolean,
+        elsewhere: Boolean,
+        own: Set<String>? = null,
+    ) {
         val now = System.currentTimeMillis()
         ctx.dataStore.edit {
             it[AutoBackupLastOkKey] = now
-            prefs[AutoBackupFolderKey]?.let { folder -> it[AutoBackupLastOkFolderKey] = folder }
+            // Elsewhere: no folder's, so choosing it again makes a copy at once (row 1177).
+            val folder = if (elsewhere) "" else prefs[AutoBackupFolderKey]
+            if (folder == null) it.remove(AutoBackupLastOkFolderKey) else it[AutoBackupLastOkFolderKey] = folder
+            it[AutoBackupElsewhereKey] = elsewhere
+            if (own != null) it[AutoBackupOwnCopiesKey] = own
             it[AutoBackupShrunkKey] = shrunk
             if (!shrunk) {
                 it[AutoBackupLastFullSizeKey] = size
-                it[AutoBackupAnchorKey] = runCatching { file.name }.getOrNull() ?: name
+                it[AutoBackupAnchorKey] = name
                 it[AutoBackupAnchorAtKey] = now
             }
         }
-        Timber.tag(TAG).i("copy written, %d old copies removed, shrunk=%b", removed, shrunk)
+        Timber.tag(TAG).i("copy written, shrunk=%b, elsewhere=%b", shrunk, elsewhere)
     }
 
     private suspend fun markFailed(ctx: Context) {
@@ -164,20 +206,14 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         const val NOW_WORK_NAME = "auto_backup_now"
         private val runLock = kotlinx.coroutines.sync.Mutex()
 
-        /** On = (re)schedule at [frequency] (UPDATE keeps the cadence in step with the setting); off = cancel. */
-        /** The copies of the account in use, if it wants them: safe on every start, the next one keeps its date. */
+        /** The copies of the account in use: safe on every start, the next one keeps its date. */
         suspend fun scheduleFromPrefs(context: Context) {
             val prefs = context.dataStore.data.first()
-            if (prefs[AutoBackupEnabledKey] != true) return
-            schedule(context, true, prefs[AutoBackupFrequencyKey].toEnum(AutoBackupFrequency.WEEKLY))
+            schedule(context, prefs[AutoBackupFrequencyKey].toEnum(AutoBackupFrequency.WEEKLY))
         }
 
-        fun schedule(context: Context, enabled: Boolean, frequency: AutoBackupFrequency) {
-            val wm = WorkManager.getInstance(context)
-            if (!enabled) {
-                wm.cancelUniqueWork(WORK_NAME)
-                return
-            }
+        /** UPDATE keeps the cadence in step with the setting. */
+        fun schedule(context: Context, frequency: AutoBackupFrequency) {
             val constraints = Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
                 .setRequiresStorageNotLow(true)
@@ -185,7 +221,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val request = PeriodicWorkRequestBuilder<AutoBackupWorker>(frequency.days, TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .build()
-            wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
 
         /**

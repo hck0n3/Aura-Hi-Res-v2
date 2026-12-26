@@ -8046,3 +8046,12 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 |---|---|---|
 | Agregar nuevo dispositivo ▸ «Es de otra persona» | Si quien comparte usa más equipos, pregunta antes: «Estás usando N equipos», «Compartir y usar solo este» y «No compartir». Si ya comparte con alguien, o activó sin el correo de la compra, el botón queda apagado y dice por qué. Con Aura Master no sale: el dueño la activa escribiendo la clave a mano | `TvLinkScreens.kt` |
 | Pantalla nueva «Esta licencia está compartida» | En el equipo que no cabe: «Suscribirme desde US$3.74» y «Ya me suscribí» (los dos por la pantalla de la clave), «Entrar con otra cuenta de Google» (no en modo invitado) y «Reintentar» | `license/LicenseScreens.kt` (`DeviceSharedScreen`) |
+
+## Anexo 2026-12-26 (fila 2298): la copia automática, siempre activa (pedido por el dueño)
+
+| Dónde | Qué hay ahora | Código |
+|---|---|---|
+| Copias de seguridad ▸ «Copia automática» | Ya no tiene interruptor: dice «Siempre activa…» y cómo fue la última copia. «Frecuencia» sigue igual; «Carpeta» dice «Descargas/Aura» mientras no se elija otra | `BackupAndRestore.kt` |
+| Ajustes ▸ Actualización ▸ «Instalar» y «Descarga directa» | Antes de seguir guarda la copia («Guardando copia de seguridad…»); si falla, pregunta: «Reintentar» o «Instalar igualmente» | `echomusicupdater.kt` |
+| Tarjeta de actualización, si falla la copia | «Posponer», «Reintentar» (nuevo) e «Instalar igualmente», en dos líneas | `UpdateBanner.kt` |
+| Notificación «Actualización lista» | Abre Ajustes ▸ Actualización, no el instalador | `downloadnotificationmanager.kt` |
