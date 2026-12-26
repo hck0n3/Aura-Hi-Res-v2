@@ -46,6 +46,7 @@ import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
 import iad1tya.echo.music.ui.tv.tvMenuRowInk
 import iad1tya.echo.music.ui.tv.tvMenuRowPlate
+import iad1tya.echo.music.ui.tv.tvWholeInView
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 
@@ -121,6 +122,7 @@ fun NewActionGrid(
                     val tileModifier = Modifier
                         .weight(1f)
                         .heightIn(min = if (stacked) MenuTileMinHeight else 56.dp)
+                        .let { if (tvMenuFocus != null) it.tvWholeInView() else it }
                         .clip(shape)
                         .background(bgColor)
                         .then(if (tileLine != Color.Transparent) Modifier.border(1.dp, tileLine, shape) else Modifier)
@@ -325,6 +327,7 @@ fun MenuLikeButton(
     Box(
         modifier = modifier
             .size(size)
+            .let { if (tvMenuFocus != null) it.tvWholeInView() else it }
             .clip(CircleShape)
             .background(skin.fill)
             .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus, CircleShape) else it }

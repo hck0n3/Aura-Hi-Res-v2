@@ -66,7 +66,7 @@ class TvRecentSearchCoverGuardTest {
         assertTrue(results.contains("database.query { typed.forEach { setSearchHistoryThumbnail(it, cover) } }"))
         assertFalse(results.contains("setSearchHistoryThumbnail(viewModel.query"))
         // The recent-search card: the saved cover, and the history glyph (never the pastel placeholder) while there is none.
-        assertTrue(search.contains("artworkUrl = entry.thumbnailUrl, icon = AuraIcons.History)"))
+        assertTrue(search.contains("if (entry.thumbnailUrl == null) {\n                            TvIconPlate(icon = AuraIcons.History,"))
         // An UPDATE, never an insert: a search that was not saved (paused history) has no row to write on.
         val dao = main("db/DatabaseDao.kt")
         assertTrue(dao.contains("@Query(\"UPDATE search_history SET thumbnailUrl = :thumbnailUrl WHERE `query` = :query\")"))

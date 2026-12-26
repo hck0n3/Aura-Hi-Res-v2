@@ -1,43 +1,41 @@
 package iad1tya.echo.music.ui.tv
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.pages.MoodAndGenres
@@ -73,84 +71,53 @@ internal fun LazyListScope.tvGenreSections(
     sections: List<MoodAndGenres>,
     keyPrefix: String,
     memory: TvFocusMemory,
+    listState: LazyListState,
     onOpen: (MoodAndGenres.Item) -> Unit,
 ) {
     sections.forEachIndexed { sectionIndex, section ->
-        item(key = "${keyPrefix}_title_$sectionIndex") {
-            TvSectionTitle(section.title, Modifier.padding(top = 12.dp, bottom = 10.dp))
-        }
         itemsIndexed(
             tvGenreRows(section.items, TV_GENRE_COLUMNS),
             key = { rowIndex, _ -> "${keyPrefix}_row_${sectionIndex}_$rowIndex" },
         ) { rowIndex, row ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
-                    // The remote comes back to the tile of this row it left from (the group is what it restores into).
-                    .focusRestorer()
-                    .focusGroup(),
-            ) {
-                row.forEachIndexed { column, entry ->
-                    val tileKey = "${keyPrefix}_${sectionIndex}_${rowIndex}_$column"
-                    TvGenreTile(
-                        label = entry.title,
-                        stripe = Color(entry.stripeColor),
-                        imageUrl = rememberAuraGenreArtUrl(entry),
-                        modifier = Modifier.weight(1f).tvRemembered(memory, tileKey),
-                        onClick = {
-                            memory.key = tileKey
-                            onOpen(entry)
-                        },
-                    )
+            // The section's title belongs to its first row; each is drawn only while whole, so neither is ever seen cut.
+            Column(Modifier.tvBringWhole()) {
+                if (rowIndex == 0) TvSectionTitle(section.title, Modifier.tvWholeInView().padding(top = 8.dp, bottom = 4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(TvLargeCardGap),
+                    modifier = Modifier
+                        .tvWholeInView()
+                        .fillMaxWidth()
+                        .padding(horizontal = TvSpacing.Edge, vertical = 7.dp)
+                        // The remote comes back to the tile of this row it left from (the group is what it restores into).
+                        .focusRestorer()
+                        .focusGroup(),
+                ) {
+                    row.forEachIndexed { column, entry ->
+                        val tileKey = "${keyPrefix}_${sectionIndex}_${rowIndex}_$column"
+                        TvColourCard(
+                            title = entry.title,
+                            look = tvGenreLook(entry.stripeColor),
+                            covers = listOfNotNull(rememberAuraGenreArtUrl(entry)),
+                            coverSize = 78.dp,
+                            listArt = true,
+                            modifier = Modifier.weight(1f).height(TvGenreTileHeight).tvRemembered(memory, tileKey),
+                            onClick = {
+                                memory.key = tileKey
+                                onOpen(entry)
+                            },
+                        )
+                    }
+                    repeat(TV_GENRE_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(TV_GENRE_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/**
- * One genre / mood: Spotify's category card in Aura's terms — the raised grey plate with YouTube Music's own colour as a
- * stripe, the name in white and, at its end, the genre's own artwork once known ([imageUrl], owner 2026-12-04). Focused: the
- * white outline and the pop of every TV card.
- */
-@Composable
-internal fun TvGenreTile(
-    label: String,
-    stripe: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    imageUrl: String? = null,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val shape = TvShapes.Card
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .height(TvGenreTileHeight)
-            .tvFocusScale(focused, 1.05f)
-            .clip(shape)
-            .background(TvColors.GroundRaised)
-            .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, shape) else Modifier)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
-    ) {
-        Box(Modifier.width(8.dp).fillMaxHeight().background(stripe.copy(alpha = 1f)))
-        Text(
-            text = label,
-            style = TvType.Label.copy(fontSize = TvType.CardTitle.fontSize),
-            color = TvColors.OnGround,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
-        )
-        if (imageUrl != null) {
-            // Row 1236 third review: the tile's artwork — a list's own picture when not Apple's — drawn as its first cover.
-            AuraCover(thumbnailUrl = imageUrl, size = TvGenreTileHeight, seed = label, shape = RectangleShape, decodeTo = 256, listArt = true)
-        }
-    }
+/** A genre's card in YouTube Music's own colour for it, dark enough for its white name. */
+internal fun tvGenreLook(stripeColor: Long): TvPosterLook {
+    val colour = tvGroundOf(Color(stripeColor))
+    return TvPosterLook(colour, tvShade(colour, 0.55f))
 }
 
 /** The YouTube browse route of a genre / mood, the phone's own (`AuraExploreTab`, Inicio's chips). */
@@ -171,9 +138,11 @@ internal fun TvMoodAndGenresScreen(
     val memory = rememberTvFocusMemory()
     memory.RestoreFocus(ready = sections != null || !isLoading)
     val wash = rememberTvPlayingTint()
-    LazyColumn(
-        state = rememberLazyListState(),
-        contentPadding = PaddingValues(bottom = 48.dp),
+    val listState = rememberLazyListState()
+    val foot = with(LocalDensity.current) { TvPageFoot.toPx() }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides remember(foot) { TvWholeSpec(foot) }) { LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(bottom = 20.dp),
         modifier = Modifier
             .fillMaxSize()
             .tvGround()
@@ -207,12 +176,12 @@ internal fun TvMoodAndGenresScreen(
                 }
             }
         } else {
-            tvGenreSections(loaded, "tv_moods", memory) { entry ->
+            tvGenreSections(loaded, "tv_moods", memory, listState) { entry ->
                 ActionLog.tap(ActionId.SEARCHTAB_GENRE)
                 navController.navigate(tvGenreRoute(entry))
             }
         }
-    }
+    } }
 }
 
 /**
@@ -241,36 +210,57 @@ internal fun TvBrowseScreen(
     val appleLists by discoveryViewModel.genrePageApple.collectAsState()
     val spotifyTitle = stringResource(R.string.discovery_genre_spotify)
     val appleTitle = stringResource(R.string.discovery_genre_apple)
-    val wash = rememberTvPlayingTint()
-    LazyColumn(
-        state = rememberLazyListState(),
-        contentPadding = PaddingValues(bottom = 48.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .tvGround()
-            .tvCoverWash(wash)
-            .focusRequester(memory.fallback)
-            .focusRestorer(),
-    ) {
-        item(key = "tv_browse_header") {
-            Text(
-                text = result?.title.orEmpty(),
-                style = TvType.Title,
-                color = TvColors.OnGround,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp, bottom = 12.dp),
-            )
+    // The page in the genre's own colour, its lists' covers fanned out beside its name.
+    val covers = remember(result) {
+        result?.items.orEmpty().asSequence().flatMap { it.items }.mapNotNull { it.thumbnail?.takeIf(String::isNotBlank) }.distinct().take(3).toList()
+    }
+    val tint = rememberTvCoverTint(covers.firstOrNull(), listArt = true)
+    val listState = rememberLazyListState()
+    Column(Modifier.fillMaxSize().tvGround().tvColourPage { if (covers.isEmpty()) TvColors.Ground else tvGroundOf(tint.value) }) {
+        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = TvSpacing.Edge)) {
+            Column(Modifier.fillMaxWidth(0.5f).padding(top = 14.dp)) {
+                TvKicker(stringResource(R.string.mood_and_genres), color = TvColors.OnGround.copy(alpha = 0.8f))
+                TvFitText(
+                    text = result?.title.orEmpty(),
+                    style = TvType.Page.copy(fontSize = 62.sp),
+                    modifier = Modifier.padding(top = 4.dp).height(130.dp),
+                    min = 22.sp,
+                    lines = 2,
+                )
+            }
+            covers.forEachIndexed { index, url ->
+                AuraCover(
+                    thumbnailUrl = url,
+                    size = TvGenreFanCover,
+                    seed = url,
+                    shape = RoundedCornerShape(18.dp),
+                    decodeTo = TV_LARGE_CARD_DECODE_PX,
+                    listArt = true,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(x = (-12).dp - 104.dp * (covers.size - 1 - index), y = if (index == 1) (-8).dp else 6.dp)
+                        .rotate(if (covers.size == 1) 0f else 11f * (index - 1)),
+                )
+            }
         }
-        if (result == null) {
-            item(key = "tv_browse_loading") { TvMessage(stringResource(R.string.tv_loading)) }
-        } else {
+        CompositionLocalProvider(LocalTvLargeCards provides true, LocalBringIntoViewSpec provides remember { TvWholeSpec(0f) }) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TvGenreShelfHeight)
+                    .focusRequester(memory.fallback)
+                    .focusRestorer(),
+            ) {
+                if (result == null) {
+                    item(key = "tv_browse_loading") { TvMessage(stringResource(R.string.tv_loading)) }
+                } else {
             result.items.forEachIndexed { index, section ->
                 if (section.items.isEmpty()) return@forEachIndexed
                 item(key = "tv_browse_section_$index") {
                     TvShelf(
                         title = section.title,
-                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap),
+                        modifier = tvShelfRow(listState, "tv_browse_section_$index"),
                     ) {
                         itemsIndexed(section.items, key = { position, yt -> "${index}/${yt.id}/$position" }) { position, yt ->
                             val cardKey = "${index}/${yt.id}/$position"
@@ -293,7 +283,7 @@ internal fun TvBrowseScreen(
                 item(key = "tv_browse_$source") {
                     TvShelf(
                         title = title,
-                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap),
+                        modifier = tvShelfRow(listState, "tv_browse_$source"),
                     ) {
                         itemsIndexed(lists, key = { position, yt -> "$source/${yt.id}/$position" }) { position, yt ->
                             TvCard(
@@ -308,6 +298,13 @@ internal fun TvBrowseScreen(
                     }
                 }
             }
+                }
+            }
         }
     }
 }
+
+private val TvGenreFanCover = 160.dp
+
+/** One shelf of a genre's page, whole: the page shows one at a time under its name. */
+private val TvGenreShelfHeight = 268.dp

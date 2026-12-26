@@ -1,8 +1,16 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,14 +20,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -27,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraPalette
 
 // The TV's poster cards (owner 2026-12-24, design A of the two he was shown): a colour of its own per place, its name in bold and
 // one of the listener's own covers peeking out of the corner. Still gradients, nothing drawn per frame.
@@ -97,26 +110,7 @@ internal fun BoxScope.TvPosterFace(title: String, icon: ImageVector, look: TvPos
     }
 }
 
-/** «Pedir música»'s own colours, two still lights over a wine ground. */
-internal fun Modifier.tvRequestAurora(): Modifier = this.drawWithCache {
-    fun light(color: Color, x: Float, y: Float, radius: Float) = Brush.radialGradient(
-        *tvEasedStops(0f, 1f, color, color.copy(alpha = 0f)).toTypedArray(),
-        center = Offset(size.width * x, size.height * y),
-        radius = size.width * radius,
-    )
-    val warm = light(TvPosters.RequestWarm, 1f, 0f, 0.62f)
-    val cool = light(TvPosters.RequestCool, 0f, 1f, 0.7f)
-    onDrawBehind {
-        drawRect(TvPosters.RequestGround)
-        drawRect(warm)
-        drawRect(cool)
-    }
-}
-
-/** Inicio's poster cards: square, all the same height as «Pedir música»'s wide one. */
-internal val TvPosterSize: Dp = 132.dp
-internal val TvPosterRequestWidth: Dp = 276.dp
-internal val TvPosterGap: Dp = 14.dp
+/** The corners of a large card or a poster. */
 internal val TvPosterShape = RoundedCornerShape(14.dp)
 
 /** An idea of «Pedir música», four per row. */
@@ -124,3 +118,73 @@ internal val TvIdeaHeight: Dp = 96.dp
 internal const val TV_IDEA_COLUMNS = 4
 
 private const val TV_POSTER_COVER_DECODE_PX = 200
+
+/**
+ * A card that is a colour with its name on it and covers peeking out of its corner ([covers], tilted, the first in front): a mood, a
+ * genre, a place of the library, «Radar de novedades». Focused: the white outline and the pop of every TV card.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TvColourCard(
+    title: String,
+    look: TvPosterLook,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    covers: List<String> = emptyList(),
+    coverSize: Dp = 66.dp,
+    listArt: Boolean = false,
+    icon: ImageVector? = null,
+    note: String? = null,
+    selected: Boolean = false,
+    style: TextStyle = TvType.Poster,
+    onFocused: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = TvColourCardShape
+    Box(
+        modifier = modifier
+            .tvFocusScale(focused, 1.04f)
+            .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(look.from, look.to)))
+            .then(if (focused || selected) Modifier.border(3.dp, if (focused) TvColors.FocusOutline else AuraPalette.Teal, shape) else Modifier)
+            .combinedClickable(interactionSource = interaction, indication = null, role = Role.Button, onLongClick = onLongClick, onClick = onClick),
+    ) {
+        covers.take(TV_COLOUR_CARD_COVERS).asReversed().forEachIndexed { index, url ->
+            val place = minOf(covers.size, TV_COLOUR_CARD_COVERS) - 1 - index
+            AuraCover(
+                thumbnailUrl = url,
+                size = coverSize,
+                seed = url,
+                shape = RoundedCornerShape(9.dp),
+                decodeTo = 256,
+                listArt = listArt,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 8.dp - coverSize * 0.42f * place, y = 12.dp - 4.dp * (place % 2))
+                    .rotate(13f - 13f * place),
+            )
+        }
+        val room = if (covers.isEmpty()) 14.dp else coverSize * 0.72f
+        if (icon != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                modifier = Modifier.matchParentSize().padding(start = 13.dp, end = room, top = 6.dp, bottom = 6.dp),
+            ) {
+                Icon(icon, contentDescription = null, tint = TvColors.OnGround, modifier = Modifier.size(20.dp))
+                TvFitText(title, style, Modifier.weight(1f), min = 10.sp, lines = 3)
+            }
+        } else {
+            Column(Modifier.matchParentSize().padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+                TvFitText(title, style, Modifier.weight(1f).padding(end = if (covers.isEmpty()) 0.dp else 10.dp), min = 11.sp, lines = 2)
+                if (note != null) Text(note, style = TvType.Label, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private const val TV_COLOUR_CARD_COVERS = 3
+internal val TvColourCardShape = RoundedCornerShape(16.dp)

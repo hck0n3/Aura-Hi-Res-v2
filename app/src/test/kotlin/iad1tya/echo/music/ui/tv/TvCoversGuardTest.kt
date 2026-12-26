@@ -37,9 +37,9 @@ class TvCoversGuardTest {
         assertTrue(components.contains("if (tile.artworkUrl == null && tile.icon != null) {"))
         assertTrue(components.contains("TvIconPlate(icon = tile.icon, size = width, shape = shape)"))
         val home = main("ui/tv/TvHomeScreen.kt")
-        for (quick in listOf("tv_quick_liked", "tv_quick_downloaded", "tv_quick_top", "tv_quick_surprise", "tv_see_all")) {
-            val line = home.lines().first { it.contains("\"$quick\"") && it.contains("TvTile(") }
-            assertTrue(quick, line.contains("icon = AuraIcons."))
+        // The four places of Inicio are pills with their own glyph (row 2288), never a cover that may be missing.
+        for (place in listOf("likedTitle, AuraIcons.HeartFilled", "topTitle, AuraIcons.Music", "downloadedTitle, AuraIcons.Downloaded", "shuffleTitle, AuraIcons.Shuffle")) {
+            assertTrue(place, Regex("TvPlace\\(\"home_\\w+\", ${Regex.escape(place)}, TvPlaces\\.").containsMatchIn(home))
         }
         val library = main("ui/tv/TvLibraryScreen.kt")
         assertTrue(library.contains("icon = tvLibraryDoorIcon(door.key)"))
@@ -48,7 +48,7 @@ class TvCoversGuardTest {
             assertTrue(key, library.contains("    \"$key\" -> AuraIcons."))
         }
         // Row 954: a recent search shows its main result's cover; one without a cover (older, offline) keeps the glyph.
-        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("artworkUrl = entry.thumbnailUrl, icon = AuraIcons.History)"))
+        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("if (entry.thumbnailUrl == null) {\n                            TvIconPlate(icon = AuraIcons.History,"))
     }
 
     @Test
@@ -59,40 +59,39 @@ class TvCoversGuardTest {
     }
 
     @Test
-    fun `Inicio opens on its poster cards, right under the chips`() {
+    fun `Inicio opens on Tu sonido de hoy, its five places and Destacados para ti`() {
         val home = main("ui/tv/TvHomeScreen.kt")
-        val quick = home.indexOf("item(key = \"tv_home_quick\")")
-        val forYou = home.indexOf("songShelf(\"tv_home_hero\", forYouTitle, hero, null)")
-        assertTrue("quick tiles before «Para ti»", quick in 0 until forYou)
-        // Row 2263 (owner 2026-12-24, design A): one row of poster cards. It is not a lazy row, because «Pedir música»'s card runs
-        // the request and must stay composed while the remote is at the other end.
-        val row = home.substring(quick, forYou)
-        assertTrue(row.contains(".horizontalScroll(rememberScrollState())") && !row.contains("LazyRow("))
-        assertTrue(row.contains("quick.forEach { entry ->\n                            TvQuickTile("))
-        // The hero and the backdrop follow every one of them, «Pedir música» too.
-        assertTrue(row.contains("onFocused = { focus.value = entry.heroTile; chosen = true },"))
-        assertTrue(row.contains("if (it.isFocused) { focus.value = requestTile; chosen = true }"))
-        // Each place in its own colours, with one of the listener's covers.
-        for (look in listOf("Liked", "Downloaded", "Top", "Shuffle")) assertTrue(look, row.contains("TvPosters.$look.copy(coverUrl = "))
-        // The scroll is the restorer's focus group: another one between them loses the card the remote left (fresh review).
-        assertTrue(row.contains(".focusRestorer()") && !row.contains(".focusGroup()"))
-        assertEquals(listOf("a", "b", "c", null), tvQuickCovers(listOf(listOf("a"), listOf("a", "b"), listOf("", null, "b", "c"), emptyList())))
-        assertEquals("one cover only: repeated rather than bare", listOf("a", "a"), tvQuickCovers(listOf(listOf("a"), listOf("a"))))
+        val top = home.indexOf("item(key = TV_HOME_TOP)")
+        assertTrue("the first page", top in 0 until home.indexOf("item(key = \"tv_home_chips\")"))
+        assertTrue(top < home.indexOf("songShelf(\"tv_home_hero\", forYouTitle, hero, null)"))
+        val page = main("ui/tv/TvHomeTop.kt")
+        // «Pedir música»'s pill runs the request: it is in a plain Row, always composed while the remote is at the other end.
+        val pills = page.substring(page.indexOf("            Row(\n                horizontalArrangement = Arrangement.spacedBy(12.dp),"), page.indexOf("R.string.home_bc_top_picks"))
+        assertTrue(pills.contains("AuraMusicRequestCard(modifier = Modifier.weight(1f).tvRemembers(memory, \"home_request\"), tv = true)") && !pills.contains("Lazy"))
+        assertTrue(pills.contains("places.forEach { TvPlacePill("))
+        // The backdrop goes back to the day's artist from anywhere on the page, «Pedir música» too.
+        assertTrue(page.contains("onFocusChanged { if (it.hasFocus) onFocused() }"))
+        assertTrue(home.contains("onFocused = { heroSeed?.let { focus.value = it }; chosen = false },"))
+        // Back returns to the place, not to the last card.
+        assertTrue(pills.contains("Modifier.weight(1f).tvRemembers(memory, it.key), it.busy)"))
+        assertEquals(listOf("a", "b", "c", null), tvDoorCovers(listOf(listOf("a"), listOf("a", "b"), listOf("", null, "b", "c"), emptyList())))
+        assertEquals("one cover only: repeated rather than bare", listOf("a", "a"), tvDoorCovers(listOf(listOf("a"), listOf("a"))))
         // Every place of the Aura Inicio's quick access is still there, with its own route and tap.
         for (route in listOf("auto_playlist/liked", "auto_playlist/downloaded", "top_playlist/\$topSize")) {
             assertTrue(route, home.contains("navController.navigate(\"$route\")"))
         }
         assertTrue(home.contains("ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise()"))
-        assertTrue(home.contains("pins.forEach { pin ->"))
+        // The pinned lists: in «Destacados para ti» while they are few, on a shelf of their own from then on, never nowhere.
+        assertTrue(home.contains("if (pins.size < TV_PINS_OWN_SHELF) {\n            pins.forEach { pin ->"))
+        assertTrue(home.contains("if (pins.size >= TV_PINS_OWN_SHELF) {\n                    item(key = \"tv_home_pins\""))
     }
 
     @Test
-    fun `Tu año en Aura is the first row of Inicio, centred like Spotify's Wrapped`() {
-        val home = main("ui/tv/TvHomeScreen.kt")
-        val wrapped = home.indexOf("item(key = \"tv_home_wrapped\")")
-        assertTrue(wrapped in 0 until home.indexOf("item(key = \"tv_home_chips\")"))
-        assertTrue(wrapped < home.indexOf("item(key = \"tv_home_quick\")"))
-        assertTrue(home.contains(".widthIn(max = TvWrappedMaxWidth)"))
-        assertTrue(home.substringAfter("item(key = \"tv_home_wrapped\")").substringBefore("item(key =").contains("AuraWrappedHomeCard("))
+    fun `Tu año en Aura is whole on the first page of Inicio`() {
+        val page = main("ui/tv/TvHomeTop.kt")
+        val hero = page.substringAfter("        hero = {").substringBefore("        shelf = {")
+        assertTrue(hero.contains("AuraWrappedHomeCard("))
+        assertTrue("in its corner, over nothing", hero.contains("Box(Modifier.align(Alignment.TopEnd)"))
+        assertTrue(hero.contains("modifier = Modifier.width(TvWrappedHomeWidth),"))
     }
 }

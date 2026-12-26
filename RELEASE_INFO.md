@@ -13,6 +13,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 7. **Buscador más preciso:** mientras escribes, Aura responde igual que en la PC: primero lo que de verdad buscas, con sus canciones y álbumes, en el teléfono y la TV.
 - 8. **Cada cuenta con su biblioteca:** al entrar con otra cuenta de Google, Aura se reinicia y muestra solo lo de esa cuenta; lo tuyo te espera sin borrarse.
 - 9. **Agregar un aparato:** al escanear su QR, Aura pregunta si es tuyo o de otra persona; a otra persona solo le llega la licencia.
+- 10. **Nuevo diseño en la TV:** Inicio, Buscar, Novedades, Tu biblioteca, los géneros y los menús se ven más grandes y claros, y ninguna fila queda cortada, tampoco «Tu año».
 
 ## Beta 6
 

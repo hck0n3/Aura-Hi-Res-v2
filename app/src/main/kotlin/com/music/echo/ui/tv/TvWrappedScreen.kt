@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerConnection
@@ -776,40 +778,29 @@ private fun TvWrappedTopSongs(
 
 /**
  * «Tu año en Aura» on the TV Inicio ([iad1tya.echo.music.ui.newui.AuraWrappedHomeCard] draws it there, with its own rule and
- * actions): the Inicio card's fixed gradient as a wide TV banner, the title and its line on the left, «¡Vamos allá!» (opens the
- * stories) and the hide button on the right, with the TV's own focus.
+ * actions): the Inicio card's fixed gradient at the top right of the first page, its title and its line over «¡Vamos allá!» (opens
+ * the stories) and the hide button, with the TV's own focus.
  */
 @Composable
 internal fun TvWrappedHomeBanner(year: String, onStart: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
-            .clip(TvShapes.Card)
+            .clip(TvColourCardShape)
             .background(Brush.linearGradient(listOf(AuraPalette.Violet, AuraPalette.Blue.copy(alpha = 0.85f), AuraPalette.Teal.copy(alpha = 0.70f))))
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.wrapped_year_title) + " " + year,
-                style = TvType.Title,
-                color = TvColors.OnGround,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.wrapped_hub_hero_body_year),
-                style = TvType.Body,
-                color = TvColors.OnGround,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+        Column {
+            TvFitText(stringResource(R.string.wrapped_year_title) + " " + year, TvType.Title.copy(fontSize = 25.sp), min = 14.sp)
+            TvFitText(stringResource(R.string.wrapped_hub_hero_body_year), TvType.Body, lines = 2)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TvPillButton(text = stringResource(R.string.wrapped_hub_start), onClick = onStart)
+            TvCircleButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.wrapped_home_dismiss),
+                onClick = onDismiss,
             )
         }
-        TvPillButton(text = stringResource(R.string.wrapped_hub_start), onClick = onStart)
-        TvCircleButton(
-            icon = Icons.Rounded.Close,
-            contentDescription = stringResource(R.string.wrapped_home_dismiss),
-            onClick = onDismiss,
-        )
     }
 }

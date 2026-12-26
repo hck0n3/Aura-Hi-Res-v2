@@ -102,7 +102,12 @@ class AuraTopPicksExtrasGuardTest {
         assertEquals("one place asks", 1, Regex(Regex.escape("AuraTopPicksSource.load(")).findAll(home).count())
         val callers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
             .filter { it.readText().contains("AuraTopPicksSource.") }.map { it.name }.toSet()
-        assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt"), callers)
+        assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt", "TvHomeScreen.kt"), callers)
+        // Owner 2026-12-26 (row 2288): the TV has the row too, with the same limits.
+        val tv = main("ui/tv/TvHomeScreen.kt")
+        assertTrue(tv.contains("val picksOn = !perfOn && !dataSaver && !feed.hero.isNullOrEmpty()"))
+        assertTrue("offline, its own Inicio returns before", tv.indexOf("DownloadedOnlyView(") in 0 until tv.indexOf("AuraTopPicksSource.load("))
+        assertTrue("stopped when Inicio leaves", tv.contains("onPauseOrDispose { loading?.cancel() }"))
         // Off: the row is exactly as before (release, Aura's station, the songs).
         val shelf = main("ui/newui/AuraTopPicks.kt")
         assertTrue(shelf.contains("(extras ?: listOf(AuraTopPickExtra.Station)).forEach { extra ->"))

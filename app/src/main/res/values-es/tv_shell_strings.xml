@@ -24,4 +24,8 @@
     <string name="tv_request_tab_playing">Sonando</string>
     <string name="tv_request_tab_other">Otra opción</string>
     <string name="tv_request_more">Pide otra cosa</string>
+    <string name="tv_new_just_out">Recién salido</string>
+    <string name="tv_new_from_artists">Lo nuevo de tus artistas</string>
+    <string name="tv_search_speak">Hablar</string>
+    <string name="tv_library_yours">Tu música</string>
 </resources>

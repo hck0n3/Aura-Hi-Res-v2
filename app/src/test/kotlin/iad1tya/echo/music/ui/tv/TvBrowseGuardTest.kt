@@ -48,7 +48,7 @@ class TvBrowseGuardTest {
     fun `Buscar's Explorar is rows of Buscar's own list, never a list in a box`() {
         val search = main("ui/tv/TvSearchScreens.kt")
         assertFalse(search.contains("AuraExploreTab("))
-        assertTrue(search.contains("tvGenreSections(moods, \"tv_search_moods\", memory) { entry ->"))
+        assertTrue(search.contains("tvGenreSections(moods, \"tv_search_moods\", memory, listState) { entry ->"))
         assertTrue(search.contains("val moodsViewModel: MoodAndGenresViewModel = hiltViewModel()"))
     }
 }

@@ -8023,3 +8023,19 @@ Dueño (2026-12-25): «necesito que Aura de PC tenga un botón donde comparta Au
 
 - **Modo TV ▸ «Pedir música» ▸ con una respuesta:** foto del artista de fondo. **Izquierda:** el campo con el micrófono y «Empezar», «Sonando para ti», lo pedido en grande, «N canciones · Entendí: …» y el aviso del filtro, **«Ver en el reproductor»** (nuevo en la TV), «Guardar como lista», «Ajustar» («Más movida»…) y «Todo / Conocido / Descubrir»; mientras busca, el avance y «Cancelar». **Derecha:** «Sonando» / «Otra opción», «Ver las N», ✕ y las canciones con su porqué (con todas a la vista, ✕ por canción y su explicación encima de la lista). **Debajo:** «Pide otra cosa» (las ideas) y «Pedir de nuevo».
 - **Quitado:** «Pequeña / Grande» en la TV (el dueño eligió el diseño sin ellos). Antes de la primera respuesta la página no cambia.
+
+## Anexo 2026-12-26 (fila 2288): en la TV, Inicio «Como en la PC» y el mismo diseño en Buscar, Novedades, Tu biblioteca, géneros y menús (no se quitó ni se ocultó nada; móvil y tableta, igual)
+
+Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a todas» las demás páginas.
+
+| Dónde | Qué hay ahora | Código |
+|---|---|---|
+| Modo TV ▸ Inicio, primera página | Saludo, «Tu sonido de hoy» con su ▶ (nuevo en la TV: la misma mezcla del Inicio del móvil), las caras y «Empieza con…»; «Tu año en Aura» entero en la esquina (mismas fechas, «¡Vamos allá!» y ✕); cinco pastillas: «Pedir música» (giro mientras busca), «Me gusta», «Mi Top», «Descargado» y «Aleatorio» (mismos destinos); y «Destacados para ti» (nuevo en la TV: la misma fila del móvil) | `ui/tv/TvHomeTop.kt`, `TvHomeScreen.kt` |
+| Modo TV ▸ Inicio ▸ listas fijadas | Hasta tres, dentro de «Destacados para ti»; con cuatro o más, en su propio estante. Misma pulsación larga | `TvHomeScreen.kt` (`TV_PINS_OWN_SHELF`) |
+| Modo TV ▸ Inicio ▸ estados de ánimo | Los chips de antes son tarjetas de color, dos filas de cinco (y más a la derecha). Al elegir uno, el mando baja solo a sus estantes; Atrás vuelve y lo quita | `TvHomeScreen.kt` (`tv_home_chips`) |
+| Modo TV ▸ Inicio ▸ los demás estantes | Los mismos y en el mismo orden, uno por pantalla, con seis tarjetas enteras por fila, el título de la enfocada arriba y flechas de cristal cuando hay más. «Estado de ánimo y géneros» también son tarjetas de color, con «Ver todo» al final | `TvPage.kt`, `TvHomeScreen.kt` |
+| Modo TV ▸ Buscar | Campo grande de cristal con «En línea / Biblioteca» y «Hablar» (el micrófono de antes) dentro. «Búsquedas recientes» en dos filas de pastillas con su portada y el texto entero (OK repite, pulsación larga borra). Explorar / Sugerencias / Álbum, igual | `TvSearchScreens.kt`, `TvSearchTabs.kt` |
+| Modo TV ▸ Novedades | Arriba el lanzamiento enfocado con «Reproducir», «Actualizar» y ▶ del Radar; debajo, el Radar (tarjeta doble) y los lanzamientos en la misma fila; «Próximamente» en la página siguiente | `TvNovedadesScreen.kt` |
+| Modo TV ▸ Tu biblioteca | Los mismos accesos en tarjetas de color, cinco por fila; debajo, «Tu música» con seis por fila, y detrás la foto de un artista tuyo. Descargado, Mi Top y Álbumes favoritos van junto a «Canciones que me gustan». Mismos chips y «Gestionar» | `TvLibraryScreen.kt` |
+| Modo TV ▸ un género o estado de ánimo | La página toma su color, con sus portadas en abanico y un estante por pantalla | `TvBrowseScreens.kt` |
+| Modo TV ▸ barra de arriba y menús | De cristal; la pestaña abierta, en blanco. Mismas opciones | `TvShell.kt`, `TvMenuHost.kt` |

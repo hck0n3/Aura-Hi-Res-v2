@@ -122,8 +122,7 @@ class TvWrappedGuardTest {
 
     @Test
     fun `Inicio's banner keeps the phone card's rule and actions, in the TV's look`() {
-        val home = main("ui/tv/TvHomeScreen.kt")
-        val item = home.substringAfter("item(key = \"tv_home_wrapped\")").substringBefore("item(key =")
+        val item = main("ui/tv/TvHomeTop.kt").substringAfter("AuraWrappedHomeCard(\n").substringBefore("        shelf = {")
         assertTrue(item.contains("banner = { modifier, year, onStart, onDismiss -> TvWrappedHomeBanner(year, onStart, onDismiss, modifier) },"))
         val card = code(main("ui/newui/AuraWrappedScreen.kt")).substringAfter("internal fun AuraWrappedHomeCard(")
             .substringBefore("internal fun AuraStatsWrappedEntries(")
@@ -137,6 +136,6 @@ class TvWrappedGuardTest {
         assertTrue("the phone hero uses the same actions", card.contains("onStart = onStart,") && card.contains("onClick = onDismiss,"))
         val banner = code(main("ui/tv/TvWrappedScreen.kt")).substringAfter("internal fun TvWrappedHomeBanner(")
         assertTrue(banner.contains("TvPillButton(text = stringResource(R.string.wrapped_hub_start), onClick = onStart)"))
-        assertTrue(banner.contains("contentDescription = stringResource(R.string.wrapped_home_dismiss),\n            onClick = onDismiss,"))
+        assertTrue(banner.contains("contentDescription = stringResource(R.string.wrapped_home_dismiss),\n                onClick = onDismiss,"))
     }
 }
