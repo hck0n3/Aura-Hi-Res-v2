@@ -8,6 +8,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 2. **Pedir música en la TV:** la música sigue sonando mientras Aura busca y se mezcla con lo que pediste, sin cortes.
 - 3. **Título del video en la TV:** ahora sale pequeño, en la esquina y siempre completo.
 - 4. **Portadas en alta en todas partes:** el mini reproductor, el fondo y la notificación muestran la misma portada nítida que el reproductor grande.
+- 5. **Sin cortes al pasar a video:** la música sigue sonando mientras se abre el video, también en aleatorio y en la TV.
 
 ## Beta 6
 
