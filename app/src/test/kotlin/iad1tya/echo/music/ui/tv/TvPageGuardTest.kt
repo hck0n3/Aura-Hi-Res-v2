@@ -59,6 +59,13 @@ class TvPageGuardTest {
         assertTrue(main("ui/tv/TvHomeTop.kt").contains("    TvPage(\n        state = listState,"))
     }
 
+    /** Row 2285, with a photo of his TV: «tu año en Aura de TV me sale cortado con la interfaz, no debería salir nada cortado». */
+    @Test
+    fun `Tu año is part of the first page, never a row of its own the list can leave cut`() {
+        assertTrue(main("ui/tv/TvHomeTop.kt").substringAfter("    TvPage(\n        state = listState,").contains("AuraWrappedHomeCard("))
+        assertFalse(main("ui/tv/TvHomeScreen.kt").contains("AuraWrappedHomeCard("))
+    }
+
     @Test
     fun `the rows of Buscar, the genres and Tu biblioteca are drawn only while whole`() {
         val search = main("ui/tv/TvSearchScreens.kt")
