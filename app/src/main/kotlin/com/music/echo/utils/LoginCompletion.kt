@@ -15,6 +15,9 @@ package iad1tya.echo.music.utils
 fun isLoggedCookie(cookie: String?): Boolean =
     !cookie.isNullOrBlank() && cookie.contains("SAPISID")
 
+/** Owner 2026-12-26: nobody uses Aura without a Google account. A guest never has one and uses it on the owner's. */
+fun googleAccountMissing(cookie: String?, guest: Boolean): Boolean = !guest && !isLoggedCookie(cookie)
+
 /**
  * The WebView landed on the post-login destination: the page whose cookies hold the signed-in
  * session. Checked on EVERY URL change (doUpdateVisitedHistory) and on page-finished, so the

@@ -2445,6 +2445,9 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.TVLINK.CANCEL` | «Cancelar» en la confirmación del envío |
 | `UI.TVLINK.SETUP_SKIP` | «Configurar sin el móvil» en el primer arranque de la TV (sigue a las pantallas de licencia) |
 | `UI.TVLINK.SETUP_ON_DEVICE` | «Iniciar sesión en este dispositivo» en el primer arranque de la tablet (sigue a las pantallas de licencia y a «Conecta tu música») |
+| `UI.GOOGLE_GATE.SIGN_IN` | «Iniciar sesión con Google» en la pantalla de cuenta obligatoria |
+| `UI.GOOGLE_GATE.PHONE_ACCOUNT` | «Usar una cuenta de este teléfono» en la pantalla de cuenta obligatoria |
+| `UI.GOOGLE_GATE.ON_DEVICE` | «Iniciar sesión en este dispositivo» en la pantalla de cuenta obligatoria de la TV y el coche |
 
 **Líneas de la nube en el registro (filas 1165-1166).** No son códigos `ACT`: las escribe el propio código de la nube
 (etiqueta `Cloud`, y `CLOUD_PLAY_FAIL` en el reproductor) y dicen en qué paso se paró. Solo llevan OneDrive/Dropbox, un

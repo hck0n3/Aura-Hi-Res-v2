@@ -143,6 +143,7 @@ class YouTubeLoginActivity : ComponentActivity() {
             webView.loadUrl(youTubeServiceLoginUrl())
         }
         startJarWatcher()
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_PICK_ACCOUNT, false)) launchAccountPicker()
     }
 
     // Two rows so the labels never overlap: back + title, then the two secondary actions.
@@ -301,4 +302,9 @@ class YouTubeLoginActivity : ComponentActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        /** Open the phone's own account list right away, over the page. */
+        const val EXTRA_PICK_ACCOUNT = "pick_account"
+    }
 }

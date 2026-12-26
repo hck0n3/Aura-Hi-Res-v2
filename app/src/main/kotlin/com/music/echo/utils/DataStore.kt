@@ -13,6 +13,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.extensions.toEnum
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,6 +50,10 @@ internal suspend fun Context.seedGuestSettings() {
     val owner = applicationContext.rawSettingsDataStore.data.first()
     applicationContext.rawGuestSettingsDataStore.updateData { GuestProfile.guestCopyOf(owner) }
 }
+
+/** Guest mode only: whether the owner's profile has a Google account. It is stored encrypted, so only that it is there is read. */
+internal suspend fun Context.ownerHasGoogleAccount(): Boolean =
+    !applicationContext.rawSettingsDataStore.data.first()[InnerTubeCookieKey].isNullOrEmpty()
 
 // HALLAZGO-060 (diferido de la fila 178) + auditoría de latencia de entrada: snapshot de proceso
 // NO BLOQUEANTE del DataStore de ajustes. Un único colector (arrancado en App.onCreate, solo el

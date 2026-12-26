@@ -99,7 +99,8 @@ el paquete Kotlin es `iad1tya.echo.music` pero la carpeta en disco es `com/music
 ```
 TermsGate            (legal/TermsScreens.kt:99)     ← bloquea TODA la app si no se han aceptado los términos
   └─ LicenseGate     (license/LicenseGate.kt:19)    ← bloquea TODA la app según el estado de la licencia
-       └─ echomusicApp                              (MainActivity.kt:588)
+       └─ GoogleAccountGate (ui/screens/GoogleAccountGate.kt) ← bloquea TODA la app sin una cuenta de Google (dueño 2026-12-26)
+            └─ echomusicApp                              (MainActivity.kt:588)
             └─ Scaffold
                  ├─ topBar    = TopAppBar                     (MainActivity.kt:1224-1347)
                  ├─ bottomBar = BottomSheetPlayer + FloatingNavigationToolbar   (móvil, :1375-1436)
@@ -473,6 +474,18 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | «Suscripción vencida» + «Tu suscripción no está activa. Renuévala para seguir usando Aura…» (`:489`) + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:488`, `:495`, `:497-510` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
 | «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:517-520` | acción primaria | rara | solo `NEEDS_CONNECTION` |
 | «Suscripción en otro equipo» + explicación (un equipo sin correo, hasta 3 con el correo de la compra) + **«Escribir el correo de la compra»** + **«Reintentar»** + **«Suscribirme (mensual, trimestral, semestral o anual: US$24 al año, renovación automática)»** | Equipo bloqueado | `license/LicenseScreens.kt:528-531`, `:533`, `:535`, `:537-542` | acción primaria | rara | solo `DEVICE_BLOCKED` |
+
+### 1.11 bis Cuenta de Google obligatoria (`GoogleAccountGate`, dueño 2026-12-26)
+
+Detrás de la licencia y en lugar de toda la app mientras no haya una sesión de Google guardada. No pregunta nada a la red:
+quien ya entró sigue entrando sin conexión. El modo invitado pasa con la cuenta del dueño. Diseño «1. Cine», igual que Aura PC.
+
+| Nombre (ES) | Dónde | Tipo |
+|---|---|---|
+| «Entra con tu cuenta de Google» | título (teléfono y tablet; en TV y coche, sobre el QR) | informativo |
+| «Iniciar sesión con Google» | abre `YouTubeLoginActivity` | acción |
+| «Usar una cuenta de este teléfono» | lo mismo, con la lista de cuentas del teléfono ya abierta | acción |
+| «Iniciar sesión en este dispositivo» | TV y coche, bajo el QR: abre `YouTubeLoginActivity` | acción |
 
 ## 1.12 Bienvenida nueva (fila 871): Términos → Permisos → Licencia/demo → «Conecta tu música» → Listo
 

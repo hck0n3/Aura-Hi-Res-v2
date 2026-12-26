@@ -899,12 +899,15 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.CompositionLocalProvider(LocalSyncUtils provides syncUtils) {
                     iad1tya.echo.music.ui.screens.settings.TvFirstRunSetupGate {
                     LicenseGate {
+                        // Owner 2026-12-26: a Google account is mandatory.
+                        iad1tya.echo.music.ui.screens.GoogleAccountGate {
                         echomusicApp(
                             playerConnection = playerConnection,
                             database = database,
                             downloadUtil = downloadUtil,
                             syncUtils = syncUtils,
                         )
+                        }
                     }
                     }
                     }
