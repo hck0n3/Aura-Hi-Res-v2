@@ -197,6 +197,8 @@ class ActionLogGuardTest {
         "ui/newui/AuraTopPicks.kt" to forwarder,
         "ui/newui/AuraGenreHeader.kt" to forwarder,
         "ui/tv/TvComponents.kt" to forwarder,
+        "ui/tv/TvHomeTop.kt" to forwarder,
+        "ui/tv/TvPosterCards.kt" to forwarder,
         "ui/screens/settings/HiddenItemsScreen.kt" to "HiddenItemsTest forbids any «Log.» in this screen; excluded until the owner relaxes that guard",
     )
 

@@ -61,7 +61,7 @@ class SavedExternalListsTest {
         assertTrue(tv.contains("savedEntry ?: SavedExternalList(key.value, title, viewModel.listCover, System.currentTimeMillis()),"))
         val tvLibrary = main("ui/tv/TvLibraryScreen.kt")
         assertTrue("the TV library shows them too", tvLibrary.contains("tvWithSavedExternal(libraryItems, shownExternal, pins)"))
-        assertTrue(tvLibrary.contains("items(gridItems, key = { if (it is LocalItem) it.javaClass.simpleName + it.id else \"saved_external_\" + (it as SavedExternalList).key }) { item ->"))
+        assertTrue(tvLibrary.contains("items(\n                    gridItems,\n                    key = { if (it is LocalItem) it.javaClass.simpleName + it.id else \"saved_external_\" + (it as SavedExternalList).key },"))
         assertTrue("and the same menu", tvLibrary.contains(open))
     }
 

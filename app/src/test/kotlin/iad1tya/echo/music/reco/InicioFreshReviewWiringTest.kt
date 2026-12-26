@@ -78,7 +78,8 @@ class InicioFreshReviewWiringTest {
         assertTrue(home.contains("val homeSeen = remember(homeVisit) { AuraHomeSeenSink(context) { listState.isScrollInProgress } }"))
         assertTrue(home.contains("CompositionLocalProvider(LocalAuraHomeSeen provides homeSeen) {\n            LazyColumn("))
         val tv = main("ui/tv/TvHomeScreen.kt")
-        assertTrue(tv.contains("CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize()) {"))
+        assertTrue(tv.contains("CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen, LocalTvLargeCards provides true) {"))
+        assertTrue("its list is inside", tv.indexOf("LocalAuraHomeSeen provides homeSeen") < tv.indexOf("            LazyColumn(\n                state = listState,"))
         // Every kind of shelf reports what it shows.
         val shelf = home.substringAfter("internal fun AuraShelf(").substringBefore("\n}\n")
         assertTrue(shelf.contains("rememberAuraHomeSeen(listState, { listState.isScrollInProgress }) { listState.auraSeenKeys() }") && shelf.contains(".then(seen)"))
@@ -141,7 +142,9 @@ class InicioFreshReviewWiringTest {
         assertTrue(claim.contains("if (dayMixClaimed) return null"))
         assertTrue(claim.contains("?.let { dayMixClaimed = true;"))
         assertTrue(home.contains("LaunchedEffect(homeSeen, feed) { homeSeen.layoutChanged() }"))
-        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("LaunchedEffect(homeSeen, heroOpen, feed) { homeSeen.layoutChanged() }"))
+        // Row 2288: the TV's hero no longer folds, so only a new feed moves its shelves without a scroll.
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("LaunchedEffect(homeSeen, feed) { homeSeen.layoutChanged() }"))
+        assertFalse(main("ui/tv/TvHomeScreen.kt").contains("heroOpen"))
         val vm = main("viewmodels/HomeViewModel.kt")
         assertTrue(vm.contains("buildTimeOfDayMix(pick.songs, hour, slot, slotPool = if (slot != null) pool else null)"))
         assertTrue(vm.contains("val pool = (slotPool ?: (quickPicks.value.orEmpty() +"))

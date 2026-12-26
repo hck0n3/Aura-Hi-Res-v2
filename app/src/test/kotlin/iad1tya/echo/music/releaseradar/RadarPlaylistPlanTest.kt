@@ -260,9 +260,12 @@ class RadarPlaylistPlanTest {
         assertTrue(phone.contains("ActionLog.tap(ActionId.NOV_RADAR_LIST_OPEN)\n                                navController.navigate(\"local_playlist/\${RadarPlaylist.PLAYLIST_ID}\")"))
         assertTrue(phone.contains("ActionLog.tap(ActionId.NOV_RADAR_LIST_PLAY)\n                                auraPlayAllSongs(playerConnection, listTitle, radarListSongs)"))
         val tv = kt("ui/tv/TvNovedadesScreen.kt")
-        assertTrue(tv.indexOf("item(key = \"tv_nov_radar_list\")") in 0 until tv.indexOf("item(key = \"tv_nov_recent\")"))
-        assertTrue(tv.contains("ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_OPEN)\n                                        navController.navigate(\"local_playlist/\${RadarPlaylist.PLAYLIST_ID}\")"))
-        assertTrue(tv.contains("ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_PLAY)\n                                auraPlayAllSongs(playerConnection, listTitle, radarListSongs)"))
+        // Row 2288: the first card of the first page, before the releases, and a ▶ of its own among the page's buttons.
+        val listCard = tv.indexOf("item(key = weekList.id) {")
+        assertTrue(listCard in tv.indexOf("item(key = TV_NOV_RECENT)") until tv.indexOf("items(releases, key = { it.id }) { album ->"))
+        assertTrue(listCard < tv.indexOf("item(key = TV_NOV_UPCOMING)"))
+        assertTrue(tv.contains("ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_OPEN)\n                                                navController.navigate(\"local_playlist/\${RadarPlaylist.PLAYLIST_ID}\")"))
+        assertTrue(tv.contains("ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_PLAY)\n                                                auraPlayAllSongs(playerConnection, listTitle, radarListSongs)"))
         for (path in listOf(
             "ui/newui/AuraHomeScreen.kt", "viewmodels/HomeViewModel.kt", "ui/tv/TvHomeScreen.kt",
             "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraLibraryPins.kt",

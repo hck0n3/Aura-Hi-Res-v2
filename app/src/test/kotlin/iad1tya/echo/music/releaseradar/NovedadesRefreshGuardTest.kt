@@ -163,8 +163,11 @@ class NovedadesRefreshGuardTest {
     fun `the TV says Estas al dia only when the radar is caught up`() {
         val tv = kt("ui/tv/TvNovedadesScreen.kt")
         assertTrue(tv.contains("val radarCaughtUp by viewModel.radarCaughtUp.collectAsState()"))
-        val empty = tv.substringAfter("item(key = \"tv_nov_empty\")")
-        assertTrue(empty.contains("if (radarCaughtUp) {\n                                TvMessage(stringResource(R.string.novedades_caught_up))"))
+        // Row 2288: on the first page, under its buttons; still never before the database's first answer (row 970).
+        val gate = "if (releases.isEmpty() && upcomingShown.isEmpty() && !isRefreshing && loaded) {"
+        assertTrue(tv.contains(gate))
+        val empty = tv.substringAfter(gate).substringBefore("item(key = TV_NOV_UPCOMING)")
+        assertTrue(empty.contains("if (radarCaughtUp) {\n                                    TvMessage(stringResource(R.string.novedades_caught_up))\n                                } else {"))
         assertTrue(empty.contains("TvMessage(stringResource(R.string.release_radar_empty))"))
         assertTrue(empty.contains("TvMessage(stringResource(R.string.novedades_empty_hint))"))
     }
