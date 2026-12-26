@@ -54,7 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -371,10 +370,10 @@ private fun TvMusicRequestContent(
     var pageFocused by remember { mutableStateOf(false) }
     var focusLost by remember { mutableIntStateOf(0) }
     // Compose tells the page «no focus» and then «focus» on every move between two of its controls: only a focus still missing a
-    // frame later was lost. Without the wait each press of the remote went back up to the microphone.
+    // moment later was lost. Without the wait each press of the remote went back up to the microphone.
     LaunchedEffect(focusLost) {
         if (focusLost == 0) return@LaunchedEffect
-        withFrameNanos { }
+        delay(50)
         if (!pageFocused) toMic()
     }
     // The remote starts on the field (no keyboard until OK); on the microphone while a search is still running.
@@ -865,7 +864,7 @@ private fun TvStagePlayerButton(onClick: () -> Unit, modifier: Modifier = Modifi
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
         Icon(AuraIcons.Play, contentDescription = null, tint = AuraPalette.OnAccent, modifier = Modifier.size(16.dp))
-        Text(text = stringResource(R.string.music_request_open_player), style = TvType.Label, color = AuraPalette.OnAccent, maxLines = 1)
+        Text(text = stringResource(R.string.music_request_open_player), style = TvType.Label, color = AuraPalette.OnAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -927,14 +926,23 @@ private fun TvStagePanel(
                 onClick = { ActionLog.tap(ActionId.REQ_DISMISS); onDismissLast() },
             )
         }
+        // Every song in sight and not saved yet: one can be left out of the list to save (the queue that plays is untouched).
+        val whole = expanded || last.songs.size <= TV_STAGE_SONGS
+        // Above the list, not at its end: nothing there takes the focus, so the remote never got to see it.
+        if (page == 0 && whole && !last.saved) {
+            Text(
+                text = stringResource(R.string.music_request_edit_hint),
+                style = TvType.CardSubtitle,
+                color = TvColors.OnGroundMuted,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            )
+        }
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(vertical = TvStageListMargin),
             modifier = Modifier.weight(1f).fillMaxWidth().focusRestorer(),
         ) {
             if (page == 0) {
-                // Every song in sight and not saved yet: one can be left out of the list to save (the queue that plays is untouched).
-                val whole = expanded || last.songs.size <= TV_STAGE_SONGS
                 val shown = if (whole) last.songs else last.songs.take(TV_STAGE_SONGS)
                 itemsIndexed(shown, key = { index, _ -> "tv_request_song_$index" }) { index, song ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -964,16 +972,6 @@ private fun TvStagePanel(
                                 size = TvStageButtonSize,
                             )
                         }
-                    }
-                }
-                if (whole && !last.saved) {
-                    item(key = "tv_request_edit_hint") {
-                        Text(
-                            text = stringResource(R.string.music_request_edit_hint),
-                            style = TvType.CardSubtitle,
-                            color = TvColors.OnGroundMuted,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        )
                     }
                 }
             } else {

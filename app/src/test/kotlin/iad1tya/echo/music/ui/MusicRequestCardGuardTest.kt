@@ -197,7 +197,7 @@ class MusicRequestCardGuardTest {
         assertTrue(content.contains("if (pageFocused && !it.hasFocus) focusLost++"))
         // Owner 2026-12-26 («le doy hacia abajo con el control y no me deja, se sube él solo hacia arriba»): every focus move says
         // «no focus» first, so the microphone takes the remote only when the focus is still missing a frame later.
-        assertTrue(content.contains("withFrameNanos { }\n        if (!pageFocused) toMic()"))
+        assertTrue(content.contains("delay(50)\n        if (!pageFocused) toMic()"))
         assertFalse(content.contains("if (focusLost > 0) toMic()"))
         // Mode and suggestions are TV chips; the suggestions wrap instead of being cut.
         assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = {\n                    if (!iad1tya.echo.music.ui.newui.musicRequestChipFixed(last, working, prompt)) mode = option\n                    refocusAfter = true\n                    iad1tya.echo.music.ui.newui.musicRequestRefocus(last, working, option, prompt)"))
