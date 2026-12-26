@@ -4182,15 +4182,18 @@ class MusicService :
             currentMediaMetadata.distinctUntilChangedBy { it?.id to it?.isVideoSong },
             dataStore.data.map { it[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false }.distinctUntilChanged(),
         ) { song, dataSaver -> song to dataSaver }.collectLatest(scope) { (song, dataSaver) ->
-            if (song == null) return@collectLatest
-            val url = if (dataSaver) null else iad1tya.echo.music.ui.player.VideoSongCoverCache.coverOf(database, song)
-            iad1tya.echo.music.ui.player.PlayingSongCover.set(song.id, url)
-            if (url != null || sessionCover != null) {
-                sessionCover = song.id to url
-                refreshSessionPlayer()
-                lyricsSessionPlayer?.setCover(song.id, url)
+            if (song == null || iad1tya.echo.music.utils.DeviceForm.isTelevision(this@MusicService)) return@collectLatest
+            val covers = if (dataSaver) kotlinx.coroutines.flow.flowOf(null)
+            else iad1tya.echo.music.ui.player.VideoSongCoverCache.coversOf(database, song)
+            covers.distinctUntilChanged().collect { url ->
+                iad1tya.echo.music.ui.player.PlayingSongCover.set(song.id, url)
+                if (url != null || sessionCover != null) {
+                    sessionCover = song.id to url
+                    refreshSessionPlayer()
+                    lyricsSessionPlayer?.setCover(song.id, url)
+                }
+                if (url != null) iad1tya.echo.music.ui.newui.AuraBloomCache.recolor(this@MusicService, song.id, url)
             }
-            if (url != null) iad1tya.echo.music.ui.newui.AuraBloomCache.recolor(this@MusicService, song.id, url)
         }
 
         // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.

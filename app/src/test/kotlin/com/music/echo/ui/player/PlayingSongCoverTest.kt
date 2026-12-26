@@ -37,11 +37,12 @@ class PlayingSongCoverTest {
     @Test
     fun `the big player's rules and requests, and nothing with Data Saver`() {
         val cache = main("ui/player/VideoSongCover.kt")
-        val coverOf = cache.substringAfter("suspend fun coverOf(").substringBefore("private val lateAnswers")
-        assertTrue(coverOf.contains("if (!song.isVideoSong || !isVideoFrameCover(song.thumbnailUrl)) return null"))
+        val coverOf = cache.substringAfter("fun coversOf(").substringBefore("private val lateAnswers")
+        assertTrue(coverOf.contains("if (!song.isVideoSong || !isVideoFrameCover(song.thumbnailUrl)) return@flow emit(null)"))
+        assertTrue("a late or failed page is asked again while the song plays", coverOf.contains("} while (awaitBetter(album, artist, song.id, pages))"))
         assertTrue("never asked off screen", coverOf.contains("{ AppForeground.visible.first { it } }"))
         assertTrue("Lean mode: the library only", coverOf.contains("val pages = !iad1tya.echo.music.utils.LeanMode.isOn()"))
-        assertTrue(main("playback/MusicService.kt").contains("val url = if (dataSaver) null else iad1tya.echo.music.ui.player.VideoSongCoverCache.coverOf(database, song)"))
+        assertTrue(main("playback/MusicService.kt").contains("val covers = if (dataSaver) kotlinx.coroutines.flow.flowOf(null)\n            else iad1tya.echo.music.ui.player.VideoSongCoverCache.coversOf(database, song)"))
     }
 
     @Test
@@ -57,5 +58,6 @@ class PlayingSongCoverTest {
         val session = main("playback/LyricsLineSessionPlayer.kt")
         assertTrue("never on the next song", session.contains("cover?.takeIf { it.first == wrapped.currentMediaItem?.mediaId }"))
         assertFalse(session.contains("replaceMediaItem"))
+        assertTrue(session.contains("LineProxy(private val target: Player.Listener) : ForwardingPlayerListener(target)"))
     }
 }

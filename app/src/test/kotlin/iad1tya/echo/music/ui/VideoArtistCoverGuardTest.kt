@@ -69,10 +69,10 @@ class VideoArtistCoverGuardTest {
         // until the late page answers — so a cover that reappears never goes through Pending again. In Lean mode only a library hit is
         // final: its «none» shows at once and the library is read again, so a photo saved meanwhile appears.
         assertTrue(resolve.contains("val real = if (pages) complete else answer is VideoSongCover.Found"))
-        assertTrue(resolve.contains("answers[key(albumId, artistId, song?.id, pages)] = Memo(answer, real = real, at = SystemClock.elapsedRealtime())"))
+        assertTrue(resolve.contains("answers[key(albumId, artistId, song?.id, pages)] = Memo(answer, real = real, at = startedAt)"))
         assertTrue(src.contains("return memo.real || pages && SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS"))
-        assertTrue("a late answer upgrades it", resolve.contains("else scope.launch { if (fetch() !== FAILED) lateAnswers.add(key(albumId, artistId, song?.id, pages)) }"))
-        assertTrue(src.contains("if (lateAnswers.remove(key)) return false"))
+        assertTrue("a late answer upgrades it", resolve.contains("else scope.launch { if (fetch() !== FAILED) lateAnswers.update { it + (key(albumId, artistId, song?.id, pages) to SystemClock.elapsedRealtime()) } }"))
+        assertTrue(src.contains("if ((lateAnswers.value[key] ?: 0L) > memo.at) return false"))
         val composable = src.substringAfter("internal fun rememberVideoSongCover(").substringBefore("internal object VideoSongCoverCache")
         assertTrue("a cover seen before starts from its last answer", composable.contains("else VideoSongCoverCache.answered(album, artist, song?.id, pages) ?: VideoSongCover.Pending,"))
         assertTrue(composable.contains("if (VideoSongCoverCache.settled(album, artist, song?.id, pages)) return@LaunchedEffect"))

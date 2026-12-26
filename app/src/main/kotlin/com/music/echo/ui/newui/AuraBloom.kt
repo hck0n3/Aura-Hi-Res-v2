@@ -136,7 +136,7 @@ object AuraBloomCache {
     /** Media ids whose extraction is currently running, so two screens never decode the same cover. */
     private val inFlight = HashSet<String>()
 
-    /** Row 2283: ids whose entry comes from [recolor]; an extraction of their old picture never replaces it. */
+    /** Row 2283: ids whose entry comes from [recolor]; an extraction of their old picture never replaces it. The song playing's stays. */
     private val recolored = HashSet<String>()
 
     /** Returns the stored bloom for [mediaId], or [AuraBloomColors.Brand] when nothing was stored. */
@@ -192,7 +192,13 @@ object AuraBloomCache {
         if (entries.put(mediaId, entry) == null) {
             insertionOrder.addLast(mediaId)
             while (insertionOrder.size > MAX_ENTRIES) {
-                insertionOrder.removeFirst().let { entries.remove(it); recolored.remove(it) }
+                val oldest = insertionOrder.removeFirst()
+                if (iad1tya.echo.music.ui.player.PlayingSongCover.isShownFor(oldest)) {
+                    insertionOrder.addLast(oldest)
+                } else {
+                    entries.remove(oldest)
+                    recolored.remove(oldest)
+                }
             }
         }
     }

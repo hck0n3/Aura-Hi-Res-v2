@@ -20,8 +20,12 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -67,11 +71,13 @@ internal fun rememberVideoSongCover(albumId: String?, artistId: String?, song: M
     LaunchedEffect(album, artist, song?.id, pages) {
         if (album == null && artist == null && song == null) return@LaunchedEffect
         if (VideoSongCoverCache.settled(album, artist, song?.id, pages)) return@LaunchedEffect
-        answer = VideoSongCoverCache.resolve(database, album, artist, song, pages) {
-            // A cover already showing its last answer keeps it while the pages are asked again.
-            if (answer == VideoSongCover.Pending) answer = VideoSongCover.Searching
-            AppForeground.visible.first { it }
-        }
+        do {
+            answer = VideoSongCoverCache.resolve(database, album, artist, song, pages) {
+                // A cover already showing its last answer keeps it while the pages are asked again.
+                if (answer == VideoSongCover.Pending) answer = VideoSongCover.Searching
+                AppForeground.visible.first { it }
+            }
+        } while (VideoSongCoverCache.awaitBetter(album, artist, song?.id, pages))
     }
     return answer
 }
@@ -83,6 +89,8 @@ internal object PlayingSongCover {
     fun set(songId: String, url: String?) {
         current = url?.let { songId to it }
     }
+
+    fun isShownFor(songId: String): Boolean = current?.first == songId
 
     /** What [song] shows: that cover while it is the one playing, else its own picture. */
     fun of(song: MediaMetadata?): String? = current?.takeIf { it.first == song?.id }?.second ?: song?.thumbnailUrl
@@ -122,22 +130,37 @@ internal object VideoSongCoverCache {
         val key = key(albumId, artistId, songId, pages)
         val memo = answers[key] ?: return false
         // A page that was not in time and answered afterwards: the next appearance asks again (it is then cached, no new request).
-        if (lateAnswers.remove(key)) return false
+        if ((lateAnswers.value[key] ?: 0L) > memo.at) return false
         return memo.real || pages && SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS
     }
 
+    /**
+     * Row 2283: after an answer «for now», waits until a page that was not in time answers or the retry window passes; false when there is
+     * nothing better to wait for (a real answer, Lean mode).
+     */
+    suspend fun awaitBetter(albumId: String?, artistId: String?, songId: String?, pages: Boolean): Boolean {
+        val key = key(albumId, artistId, songId, pages)
+        val memo = answers[key] ?: return false
+        if (memo.real || !pages) return false
+        withTimeoutOrNull(CanvasAlbumMemo.TIMED_OUT_TTL_MS) { lateAnswers.first { (it[key] ?: 0L) > memo.at } }
+        return true
+    }
+
     /** Row 2283: the cover the big player shows for [song], with the same rules, answers and requests; null = its own picture. */
-    suspend fun coverOf(database: MusicDatabase, song: MediaMetadata): String? {
-        if (!song.isVideoSong || !isVideoFrameCover(song.thumbnailUrl)) return null
+    fun coversOf(database: MusicDatabase, song: MediaMetadata): Flow<String?> = flow {
+        if (!song.isVideoSong || !isVideoFrameCover(song.thumbnailUrl)) return@flow emit(null)
         val album = song.album?.id?.takeIf { it.isNotBlank() }
         val artist = song.artists.firstOrNull()?.id?.takeIf { it.isNotBlank() }
         val pages = !iad1tya.echo.music.utils.LeanMode.isOn()
-        val answer = if (settled(album, artist, song.id, pages)) answered(album, artist, song.id, pages)
-        else resolve(database, album, artist, song, pages) { AppForeground.visible.first { it } }
-        return (answer as? VideoSongCover.Found)?.url
+        do {
+            val answer = answered(album, artist, song.id, pages)?.takeIf { settled(album, artist, song.id, pages) }
+                ?: resolve(database, album, artist, song, pages) { AppForeground.visible.first { it } }
+            emit((answer as? VideoSongCover.Found)?.url)
+        } while (awaitBetter(album, artist, song.id, pages))
     }
 
-    private val lateAnswers: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Key → when a page that was not in time answered. */
+    private val lateAnswers = MutableStateFlow<Map<String, Long>>(emptyMap())
 
     suspend fun resolve(
         database: MusicDatabase,
@@ -149,6 +172,7 @@ internal object VideoSongCoverCache {
     ): VideoSongCover {
         // A REAL answer is kept for the run (in Lean mode, only a library hit); a page that failed or was not in time leaves an answer
         // «for now» that is asked again after the retry window.
+        val startedAt = SystemClock.elapsedRealtime()
         var complete = true
         var deadline = 0L
         suspend fun ask(page: String, exists: Boolean, fetch: suspend () -> PageAnswer): String? {
@@ -168,7 +192,7 @@ internal object VideoSongCoverCache {
                 complete = false
                 if (answer === FAILED) failedAt[page] = SystemClock.elapsedRealtime()
                 // Not in time: the request goes on in its own scope; if it then answers, the «for now» answer gives way.
-                else scope.launch { if (fetch() !== FAILED) lateAnswers.add(key(albumId, artistId, song?.id, pages)) }
+                else scope.launch { if (fetch() !== FAILED) lateAnswers.update { it + (key(albumId, artistId, song?.id, pages) to SystemClock.elapsedRealtime()) } }
                 return null
             }
             failedAt.remove(page)
@@ -196,7 +220,7 @@ internal object VideoSongCoverCache {
         val answer = url?.let { VideoSongCover.Found(it) } ?: VideoSongCover.None
         // Lean mode (no pages): only a library HIT is final.
         val real = if (pages) complete else answer is VideoSongCover.Found
-        answers[key(albumId, artistId, song?.id, pages)] = Memo(answer, real = real, at = SystemClock.elapsedRealtime())
+        answers[key(albumId, artistId, song?.id, pages)] = Memo(answer, real = real, at = startedAt)
         return answer
     }
 

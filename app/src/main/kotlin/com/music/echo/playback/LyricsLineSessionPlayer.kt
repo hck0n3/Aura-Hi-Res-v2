@@ -83,7 +83,7 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
     }
 
     // The player's own «metadata changed» carries its metadata; the session is given this wrapper's (with the line) instead.
-    private inner class LineProxy(private val target: Player.Listener) : Player.Listener by target {
+    private inner class LineProxy(private val target: Player.Listener) : ForwardingPlayerListener(target) {
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = target.onMediaMetadataChanged(getMediaMetadata())
     }
 
