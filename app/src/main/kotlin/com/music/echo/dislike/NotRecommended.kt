@@ -13,12 +13,15 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.releaseradar.dislikedArtistNames
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.LibraryPinKind
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * Owner 2026-12-26: what is marked «No recomendar» (an artist, an album, a playlist) leaves every list, also the user's own;
@@ -90,13 +93,21 @@ class NotRecommended(
         suspend fun read(store: DislikeStore, database: MusicDatabase): NotRecommended = of(store.snapshot(), database)
 
         private suspend fun of(d: DislikeStore.Disliked, database: MusicDatabase): NotRecommended =
-            NotRecommended(d.artists, runCatching { dislikedArtistNames(database, d) }.getOrDefault(emptySet()), d.albums, d.playlists)
+            NotRecommended(
+                d.artists,
+                runCatching { dislikedArtistNames(database, d) }.getOrDefault(emptySet()),
+                d.albums,
+                // The copy of a YouTube playlist kept here has its own id, and a pin knows only that one.
+                d.playlists + d.playlists.mapNotNull { id ->
+                    runCatching { database.playlistByBrowseId(id).first()?.id }.getOrNull()
+                },
+            )
     }
 }
 
 /** A list as it is shown: without what is marked «No recomendar» ([NotRecommended.live]), at once when that changes. */
 fun <T> Flow<List<T>>.withoutNotRecommended(hidden: NotRecommended.(T) -> Boolean): Flow<List<T>> =
-    combine(NotRecommended.live) { items, live -> live.without(items, hidden) }
+    combine(NotRecommended.live) { items, live -> live.without(items, hidden) }.flowOn(Dispatchers.Default)
 
 /** The same for a list read once. */
 fun <T> List<T>.withoutNotRecommended(hidden: NotRecommended.(T) -> Boolean): List<T> = NotRecommended.live.value.without(this, hidden)

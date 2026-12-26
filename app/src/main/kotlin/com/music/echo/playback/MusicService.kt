@@ -7144,10 +7144,15 @@ class MusicService :
                     mediaItemIndex = kept.indexOfFirst { it.index == start }.coerceAtLeast(0),
                 )
             }.let { status ->
-                // Owner 2026-12-26: nor the songs of an artist marked «No recomendar», in any queue. The one it starts on is kept
+                // Owner 2026-12-26: nor the songs of an artist or album marked «No recomendar», in any queue. The one it starts on is kept
                 // (the player says why it does not play it, [skipNotRecommendedArtist]).
+                // A mirror of another device's queue is that device's, so it stays as it came.
+                if (isRestore && iad1tya.echo.music.devicesync.RemotePlayback.active) return@let status
                 val start = status.mediaItemIndex
-                val kept = status.items.withIndex().filter { (i, mi) -> i == start || !isNotRecommendedArtistItem(mi) }
+                val startAlbum = status.items.getOrNull(start)?.metadata?.album?.id
+                val kept = status.items.withIndex().filter { (i, mi) ->
+                    i == start || !(isNotRecommendedArtistItem(mi) || isNotRecommendedAlbumItem(mi, startAlbum))
+                }
                 if (kept.size == status.items.size) return@let status
                 status.copy(
                     items = kept.map { it.value },
@@ -10061,9 +10066,15 @@ class MusicService :
         }
     }
 
-    /** Owner 2026-12-26: a list being queued, without the artists in «No recomendar»; one of nothing else was picked on purpose. */
+    /** Owner 2026-12-26: a list being queued, without the artists and albums in «No recomendar»; one of nothing else was picked on purpose. */
     internal fun withoutNotRecommended(items: List<MediaItem>): List<MediaItem> =
-        items.filterNot { isNotRecommendedArtistItem(it) }.ifEmpty { items }
+        items.filterNot { isNotRecommendedArtistItem(it) || isNotRecommendedAlbumItem(it, null) }.ifEmpty { items }
+
+    /** [item] is from an album in «No recomendar», other than [chosenAlbum], the one being played on purpose. */
+    private fun isNotRecommendedAlbumItem(item: MediaItem, chosenAlbum: String?): Boolean {
+        val album = item.metadata?.album?.id
+        return album != chosenAlbum && iad1tya.echo.music.dislike.NotRecommended.live.value.hidesAlbum(album)
+    }
 
     /** Owner 2026-12-17: [item] is by an artist in «No recomendar» (the live set; main thread, no store read). */
     internal fun isNotRecommendedArtistItem(item: MediaItem?): Boolean {

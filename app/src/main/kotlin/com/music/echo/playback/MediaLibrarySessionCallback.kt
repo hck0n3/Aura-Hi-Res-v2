@@ -455,7 +455,7 @@ constructor(
                                 .filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }
                                 .withoutNotRecommended { hides(it) }
                                 .map { playlist -> playlist.toBrowsableMediaItem() } +
-                            youtubePlaylists.map { ytPlaylist ->
+                            youtubePlaylists.withoutNotRecommended { hides(it) }.map { ytPlaylist ->
                                 ytPlaylist.toBrowsableMediaItem()
                             }
                     }

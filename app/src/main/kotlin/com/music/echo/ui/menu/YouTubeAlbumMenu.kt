@@ -280,8 +280,7 @@ fun YouTubeAlbumMenu(
                         val artistName = dropArtist?.name.orEmpty()
                         context.applicationScope.launch {
                             val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
-                            store.dislikeAlbum(albumItem.id)
-                            // Owner 2026-12-26: the whole artist leaves, not only this release (undone in Ajustes ▸ Ocultos).
+                            // Owner 2026-12-26: the whole artist leaves, this release with them: one mark, so one undo in Ajustes ▸ Ocultos.
                             store.dislikeArtist(artistId)
                             iad1tya.echo.music.dislike.ArtistDrop.apply(database, artistId, artistName) { store }
                         }

@@ -635,7 +635,9 @@ fun AuraLibraryHub(
     LaunchedEffect(reorderState.isAnyItemDragging) {
         if (!reorderState.isAnyItemDragging && dragDirty) {
             dragDirty = false
-            val order = editKeys.toList()
+            // A pin hidden by «No recomendar» is not on screen: it keeps its place.
+            val moved = editKeys.toList().iterator()
+            val order = allPins.map { if (it.key in editKeys && moved.hasNext()) moved.next() else it.key }
             LibraryPinsStore.update(context) { LibraryPins.reordered(it, order) }
         }
     }

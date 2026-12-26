@@ -307,7 +307,7 @@ fun DownloadedOnlyView(
             }
 
             // The offline search: filters ONLY what is available offline. Nothing to search when nothing is available.
-            if (!nothingOffline) {
+            if (!nothingOffline || !(everything.isEmpty && everything.albums.isEmpty() && everything.playlists.isEmpty())) {
                 item(key = "offline_search", contentType = "offline_search") {
                     AuraSearchInputBar(
                         value = query,

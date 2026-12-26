@@ -263,6 +263,15 @@ fun AuraLocalPlaylistScreen(
         searchFocusPending = isSearching && bitChordRelease
     }
 
+    // Owner 2026-12-26: what is marked «No recomendar» is not shown, counted or played from here either, and nothing is removed:
+    // `songs` stays whole for every write.
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val notRecommendedRows = remember(songs, notRecommended) {
+        if (notRecommended.isEmpty) emptySet<Int>() else songs.filter { notRecommended.hides(it.song) }.mapTo(HashSet()) { it.map.id }
+    }
+    val shownSongs = remember(songs, notRecommendedRows) {
+        if (notRecommendedRows.isEmpty()) songs else songs.filterNot { it.map.id in notRecommendedRows }
+    }
     val filteredSongs = remember(songs, query) {
         if (query.isEmpty()) songs
         else songs.filter { song ->
@@ -665,12 +674,10 @@ fun AuraLocalPlaylistScreen(
     // RENDER only. `songs` / `mutableSongs` keep every entry, so drag-reorder (key-mapped into the full
     // list above), AI edits, downloads and every write see the real playlist; nothing is removed.
     val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
-    // Owner 2026-12-26: what is marked «No recomendar» too, the same way.
-    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
     val rows = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(
         if (isSearching) filteredSongs else mutableSongs,
         hiddenSongIds,
-    ) { it.song }.let { list -> notRecommended.without(list) { hides(it.song) } }
+    ) { it.song }.let { list -> if (notRecommendedRows.isEmpty()) list else list.filterNot { it.map.id in notRecommendedRows } }
     val enhanceVisible = if (enhancedNow) {
         iad1tya.echo.music.reco.EnhancePlaylist.visible(
             // Owner 2026-10-06: an unavailable song is not shown, a suggestion included (unless downloaded, as the rows).
@@ -765,7 +772,7 @@ fun AuraLocalPlaylistScreen(
                         item(key = "aura_lp_header", contentType = "aura_lp_header") {
                             AuraLocalPlaylistHeader(
                                 playlist = current,
-                                songs = songs,
+                                songs = shownSongs,
                                 contextId = contextId,
                                 snackbarHostState = snackbarHostState,
                                 onSearch = { isSearching = true },
@@ -794,13 +801,13 @@ fun AuraLocalPlaylistScreen(
                                     // the tap — the build can take seconds and its own notice only came once it was ready.
                                     val tapNotice = context.getString(R.string.smart_mix_desc)
                                     coroutineScope.launch { snackbarHostState.showSnackbar(tapNotice) }
-                                    viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
+                                    viewModel.buildSmartMix(shownSongs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
                                         if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
                                         if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
                                         if (items.isEmpty()) {
                                             // Every song of the list was heard in this lap and no new song that fits it was found, or
                                             // none of its songs can play here: the ordinary shuffle decides.
-                                            val reason = if (songs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few
+                                            val reason = if (shownSongs.all { it.song.id in heardIds }) R.string.smart_mix_none else R.string.smart_mix_too_few
                                             Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
                                             fallback()
                                         } else if (suggestions == 0) {
@@ -817,7 +824,7 @@ fun AuraLocalPlaylistScreen(
                                             // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
                                             // only when it plays here, without touching the remembered shuffle.
                                             playerConnection.playQueue(
-                                                SmartMix.queue(current.playlist.name, items, current.id, songs.map { it.song.toMediaItem() }),
+                                                SmartMix.queue(current.playlist.name, items, current.id, shownSongs.map { it.song.toMediaItem() }),
                                             )
                                             // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
                                             // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
@@ -1438,13 +1445,13 @@ fun AuraLocalPlaylistScreen(
             pinTitleOnScroll = false,
             selectionActions = {
                 Checkbox(
-                    checked = selection.size == songs.size && selection.isNotEmpty(),
+                    checked = selection.size == rows.size && selection.isNotEmpty(),
                     onCheckedChange = {
-                        if (selection.size == songs.size) {
+                        if (selection.size == rows.size) {
                             selection.clear()
                         } else {
                             selection.clear()
-                            selection.addAll(songs.map { it.map.id })
+                            selection.addAll(rows.map { it.map.id })
                         }
                     },
                     colors = CheckboxDefaults.colors(

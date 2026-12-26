@@ -796,6 +796,9 @@ internal fun TvLocalPlaylistScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val playlist by viewModel.playlist.collectAsState()
     val songs by viewModel.playlistSongs.collectAsState()
+    // Owner 2026-12-26: what is marked «No recomendar» is not shown, counted or played from here.
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val shownSongs = remember(songs, notRecommended) { notRecommended.without(songs) { hides(it.song) } }
     // Row 1205 (review 1): of YouTube Music's related items of a followed list, only what is tied to the list's artists.
     val allRelatedItems by viewModel.relatedItems.collectAsState()
     val relatedItems = rememberRelatedForPage(allRelatedItems, rememberFooterPage(songs) { it.song.asFooterSong() })
@@ -840,10 +843,10 @@ internal fun TvLocalPlaylistScreen(
     val shufflePlayedSet = rememberPlayedShuffleSet(contextId)
     val onShuffle = rememberShuffleMemoryPrompt(
         contextId = contextId,
-        playedCount = songs.count { it.song.id in shufflePlayedSet },
-        totalCount = songs.size,
+        playedCount = shownSongs.count { it.song.id in shufflePlayedSet },
+        totalCount = shownSongs.size,
     ) { resetMemory ->
-        auraStartLocalPlaylistShuffle(playerConnection, current, songs, contextId, shufflePlayedSet, resetMemory)
+        auraStartLocalPlaylistShuffle(playerConnection, current, shownSongs, contextId, shufflePlayedSet, resetMemory)
     }
     // Row 427: «Relacionado» only under a list the user follows, never offline (the Aura page's rule).
     val followedBrowseId = if (current.playlist.isEditable) null else current.playlist.browseId
@@ -855,9 +858,7 @@ internal fun TvLocalPlaylistScreen(
     val songCount = tvPlaylistSongCount(current.songCount, current.playlist.remoteSongCount)
     val meta = listOfNotNull(kinds.playlist, pluralStringResource(R.plurals.n_song, songCount, songCount)).joinToString(" • ")
     val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
-    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
-    val rows = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(songs, hiddenSongIds) { it.song }
-        .let { list -> notRecommended.without(list) { hides(it.song) } }
+    val rows = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(shownSongs, hiddenSongIds) { it.song }
     // The live queue is this list's (its context id), read again on every track or play-state change.
     val queueIsThis = mediaMetadata != null && playerConnection.shuffleContextId == contextId
     val playingThis = isPlaying && queueIsThis
@@ -896,14 +897,14 @@ internal fun TvLocalPlaylistScreen(
                     when {
                         playingThis -> playerConnection.togglePlayPause()
                         queueIsThis && playerConnection.player.playbackState != Player.STATE_ENDED -> playerConnection.play()
-                        songs.isNotEmpty() -> playFrom(0)
+                        shownSongs.isNotEmpty() -> playFrom(songs.indexOf(shownSongs.first()))
                     }
                 },
             )
             TvCircleButton(
                 icon = AuraIcons.Shuffle,
                 contentDescription = stringResource(R.string.shuffle),
-                enabled = songs.isNotEmpty(),
+                enabled = shownSongs.isNotEmpty(),
                 onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); onShuffle() },
             )
             TvCircleButton(

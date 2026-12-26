@@ -150,6 +150,10 @@ fun PlaylistMenu(
         mutableStateOf(emptyList<Song>())
     }
 
+    // Owner 2026-12-26: played without what is marked «No recomendar»; the export and the downloads keep the whole list.
+    val notRecommended by iad1tya.echo.music.dislike.NotRecommended.live.collectAsState()
+    val playable = remember(songs, notRecommended) { notRecommended.withoutUnlessAll(songs) { hides(it) } }
+
     LaunchedEffect(Unit) {
         if (autoPlaylist == false) {
             database.playlistSongs(playlist.id).collect {
@@ -168,21 +172,21 @@ fun PlaylistMenu(
     // the sheet is only dismissed from inside the callback, so closing it can't kill the dialog.
     val onMenuShuffleClick = rememberShuffleMemoryPrompt(
         contextId = menuShuffleContextId,
-        playedCount = songs.count { it.id in menuPlayedSet },
-        totalCount = songs.size,
+        playedCount = playable.count { it.id in menuPlayedSet },
+        totalCount = playable.size,
     ) { resetMemory ->
         onDismiss()
         if (songs.isNotEmpty()) {
             val seed = ShuffleContexts.seedPlayedIds(
                 resetMemory = resetMemory,
-                songIds = songs.map { it.id },
+                songIds = playable.map { it.id },
                 shufflePlayed = menuPlayedSet,
-                playTimeMs = { id -> songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
+                playTimeMs = { id -> playable.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
             )
             val ordered = if (resetMemory) {
-                songs.shuffled()
+                playable.shuffled()
             } else {
-                val (unheard, heard) = songs.partition { it.id !in seed }
+                val (unheard, heard) = playable.partition { it.id !in seed }
                 unheard.shuffled() + heard.shuffled()
             }
             playerConnection.playQueue(
@@ -718,7 +722,7 @@ fun PlaylistMenu(
                                     playerConnection.playQueue(
                                         ListQueue(
                                             title = playlist.playlist.name,
-                                            items = songs.map(Song::toMediaItem)
+                                            items = playable.map(Song::toMediaItem)
                                         )
                                     )
                                 }
