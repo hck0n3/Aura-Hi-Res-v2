@@ -1,5 +1,8 @@
 package iad1tya.echo.music.ui.tv
 
+import iad1tya.echo.music.utils.exportedSongIdsOnDevice
+import iad1tya.echo.music.constants.ExportedVideoIdsKey
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +56,7 @@ import iad1tya.echo.music.constants.ShowLikedPlaylistKey
 import iad1tya.echo.music.constants.ShowTopPlaylistKey
 import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.constants.YtmSyncKey
+import iad1tya.echo.music.db.getSongsByIdsFlowChunked
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.db.entities.LocalItem
@@ -252,17 +256,29 @@ internal fun TvLibraryScreen(
     val likedCovers by remember(database) { database.latestLikedCovers(TV_LIBRARY_DOOR_COVERS) }.collectAsState(initial = emptyList())
     val downloadedCovers by remember(database) { database.latestDownloadedCovers(TV_LIBRARY_DOOR_COVERS) }.collectAsState(initial = emptyList())
     val localCovers by remember(database) { database.latestLocalCovers(TV_LIBRARY_DOOR_COVERS) }.collectAsState(initial = emptyList())
-    // Asked once per visit: these two are read from the listening history, which grows with every song.
-    val heardCovers by produceState(emptyList<String?>() to emptyList<String?>(), database) {
+    val context = LocalContext.current
+    val (exportedVideoIds) = rememberPreference(ExportedVideoIdsKey, "")
+    // Asked once per visit: the listening history grows with every song, and the exports are looked up on the disk.
+    val visitCovers by produceState(emptyMap<String, List<String?>>(), database, exportedVideoIds) {
         value = withContext(Dispatchers.IO) {
-            database.topSongsByPlays(0L, TV_LIBRARY_DOOR_COVERS).first().map { it.song.thumbnailUrl } to
-                database.recentEventsWithSong(TV_LIBRARY_DOOR_COVERS).first().map { it.song.song.thumbnailUrl }
+            suspend fun covers(ids: List<String>) =
+                if (ids.isEmpty()) emptyList() else database.getSongsByIdsFlowChunked(ids.take(TV_LIBRARY_DOOR_COVERS)).first().map { it.song.thumbnailUrl }
+            mapOf(
+                "top" to database.topSongsByPlays(0L, TV_LIBRARY_DOOR_COVERS).first().map { it.song.thumbnailUrl },
+                "history" to database.recentEventsWithSong(TV_LIBRARY_DOOR_COVERS).first().map { it.song.song.thumbnailUrl },
+                "exported" to covers(exportedSongIdsOnDevice(context).first()),
+                "exported_videos" to covers(exportedVideoIds.split(",").filter { it.isNotBlank() }),
+            )
         }
     }
-    val doorCovers = remember(likedCovers, downloadedCovers, albums, localCovers, heardCovers) {
-        listOf("liked", "downloaded", "top", "favorite_albums", "local", "history")
-            .zip(tvDoorCovers(listOf(likedCovers, downloadedCovers, heardCovers.first, albums.map { it.album.thumbnailUrl }, localCovers, heardCovers.second)))
-            .toMap()
+    val doorCovers = remember(likedCovers, downloadedCovers, albums, localCovers, visitCovers) {
+        val places = mapOf(
+            "liked" to likedCovers,
+            "downloaded" to downloadedCovers,
+            "favorite_albums" to albums.map { it.album.thumbnailUrl },
+            "local" to localCovers,
+        ) + visitCovers
+        places.keys.zip(tvDoorCovers(places.values.toList())).toMap()
     }
     // The page's picture: an artist of the library, else the last song liked.
     val backdrop = remember(artists, likedCovers) {

@@ -79,12 +79,13 @@ internal fun LazyListScope.tvGenreSections(
             tvGenreRows(section.items, TV_GENRE_COLUMNS),
             key = { rowIndex, _ -> "${keyPrefix}_row_${sectionIndex}_$rowIndex" },
         ) { rowIndex, row ->
-            // The section's title belongs to its first row, so it never scrolls away from it.
-            Column(Modifier.tvWholeOnly(listState, "${keyPrefix}_row_${sectionIndex}_$rowIndex").tvBringWhole()) {
-                if (rowIndex == 0) TvSectionTitle(section.title, Modifier.padding(top = 8.dp, bottom = 4.dp))
+            // The section's title belongs to its first row; each is drawn only while whole, so neither is ever seen cut.
+            Column(Modifier.tvBringWhole()) {
+                if (rowIndex == 0) TvSectionTitle(section.title, Modifier.tvWholeInView().padding(top = 8.dp, bottom = 4.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(TvLargeCardGap),
                     modifier = Modifier
+                        .tvWholeInView()
                         .fillMaxWidth()
                         .padding(horizontal = TvSpacing.Edge, vertical = 7.dp)
                         // The remote comes back to the tile of this row it left from (the group is what it restores into).

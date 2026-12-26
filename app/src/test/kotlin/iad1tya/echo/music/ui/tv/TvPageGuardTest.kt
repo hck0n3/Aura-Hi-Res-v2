@@ -72,7 +72,7 @@ class TvPageGuardTest {
         for (key in listOf("tv_recent", "tv_search_tabs")) assertTrue(key, search.contains(".tvWholeOnly(listState, \"$key\")"))
         // Composed before the database answers, the list would stay on the tabs with the recent searches out of sight above them.
         assertTrue(search.indexOf("if (historyOrNull == null) return@Column") in 0 until search.indexOf("item(key = \"tv_recent\")"))
-        assertTrue(main("ui/tv/TvBrowseScreens.kt").contains(".tvWholeOnly(listState, "))
+        assertEquals("a genre section's title and its rows", 2, main("ui/tv/TvBrowseScreens.kt").split(".tvWholeInView()").size - 1)
         assertTrue(main("ui/tv/TvSearchTabs.kt").contains(".tvWholeOnly(state, key)"))
         assertTrue(main("ui/tv/TvLibraryScreen.kt").contains(".tvWholeOnly("))
         assertTrue("the rows of a menu too", main("ui/tv/TvMenuHost.kt").contains("shape: Shape = TvMenuRowShape): Modifier = this\n    .tvWholeInView()"))

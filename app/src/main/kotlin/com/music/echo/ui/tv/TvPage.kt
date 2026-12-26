@@ -213,7 +213,7 @@ internal fun Modifier.tvGlass(shape: Shape, ground: Color = TvGlass.Clear): Modi
         }
     }
 
-/** A name written in full: it gets smaller, down to [min], until it fits its lines and its room. */
+/** A name written in full: it gets smaller, down to [min], until it fits its lines and its room. Never more lines than words, so no word is broken in two. */
 @Composable
 internal fun TvFitText(
     text: String,
@@ -228,7 +228,7 @@ internal fun TvFitText(
         text = AnnotatedString(text),
         style = style.copy(lineHeight = 1.12.em, lineBreak = LineBreak.Heading),
         color = color,
-        maxLines = lines,
+        maxLines = lines.coerceAtMost(text.trim().split(' ').size),
         overflow = TextOverflow.Ellipsis,
         textAlign = align,
         autoSize = TextAutoSize.StepBased(minFontSize = min, maxFontSize = style.fontSize, stepSize = 0.5.sp),

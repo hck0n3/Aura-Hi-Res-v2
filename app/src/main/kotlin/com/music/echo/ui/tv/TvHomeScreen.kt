@@ -511,7 +511,7 @@ internal fun TvHomeScreen(
         )
     }
     val heroCovers = feed.hero.orEmpty().mapNotNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct()
-    val fillers = remember { IntArray(1) }
+    val fillers = rememberSaveable { IntArray(1) }
     val picks = buildList {
         feed.newFromArtists?.firstOrNull()?.let { release ->
             val tile = release.toTvTile(kinds)
