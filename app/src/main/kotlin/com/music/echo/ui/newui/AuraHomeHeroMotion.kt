@@ -22,6 +22,7 @@ import iad1tya.echo.music.ui.player.canvasStorefront
 import iad1tya.echo.music.ui.screens.rememberAlbumCanvas
 import iad1tya.echo.music.utils.NetworkState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /*
  * Row 2305 (owner 2026-12-26: «en Tu sonido de hoy, si la portada es animada, también allí se anima, para todas las plataformas»):
@@ -48,7 +49,7 @@ private class AuraHeroArtistAnswer(val motion: CanvasArtwork?)
 private fun rememberAuraHomeHeroMotion(plan: AuraHomeHeroPlan): CanvasArtwork? {
     val context = LocalContext.current.applicationContext
     val leadId = plan.leadId
-    // Asked again when the network is back: what was found or known to be missing is remembered, only a failure asks for real.
+    // Asked again when the network changes: a page that could not be read is not remembered.
     val epoch by NetworkState.epoch.collectAsState()
     var answered by remember { mutableStateOf<String?>(null) }
     val answer by produceState(if (leadId == null) AuraHeroArtistAnswer(null) else null, leadId, epoch) {
@@ -96,7 +97,11 @@ internal fun AuraHomeHeroLoop(
     var mounted by remember { mutableStateOf(false) }
     LaunchedEffect(shown) {
         delay(if (shown) AURA_HERO_LOOP_START_DELAY_MS else AURA_HERO_LOOP_RELEASE_DELAY_MS)
-        if (shown) looked = true
+        if (shown) {
+            // Never asked for offline: that failure would be remembered as «none» for a while.
+            NetworkState.online.first { it }
+            looked = true
+        }
         mounted = shown
     }
     if (!looked) return

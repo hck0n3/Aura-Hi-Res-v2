@@ -38,6 +38,7 @@ class AuraHomeHeroMotionGuardTest {
         assertTrue("the switch first: no lookup without it", loop.indexOf("if (!allowed) return") in 0 until loop.indexOf("rememberAuraHomeHeroMotion(plan)"))
         assertTrue(loop.contains("val shown = inView && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&\n        !AuraCoverFocus.playerCoversPage\n"))
         assertTrue(loop.contains("mounted = shown"))
+        assertTrue("never looked up offline", loop.indexOf("NetworkState.online.first { it }") in 0 until loop.indexOf("looked = true"))
         assertTrue(loop.indexOf("if (!mounted) return") in 0 until loop.indexOf("CanvasArtworkPlayer("))
         assertTrue(loop.contains("isPlaying = shown && atRest,"))
         assertTrue("another loop, another player with its own surface", loop.indexOf("key(loop.preferredAnimationUrl) {") in 0 until loop.indexOf("CanvasArtworkPlayer("))
