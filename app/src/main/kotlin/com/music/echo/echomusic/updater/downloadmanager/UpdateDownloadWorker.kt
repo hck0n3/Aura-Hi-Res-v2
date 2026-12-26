@@ -221,7 +221,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
     }
 
     /** Moves the finished `.part` onto its final `.apk` name, then verifies it. */
-    private fun promoteAndFinish(partFile: File, finalApk: File, version: String, dir: File): Result {
+    private suspend fun promoteAndFinish(partFile: File, finalApk: File, version: String, dir: File): Result {
         if (finalApk.exists()) finalApk.delete()
         if (!partFile.renameTo(finalApk)) {
             try {
@@ -240,7 +240,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
      * is not the release we were told to fetch is deleted, never installed — one more download costs
      * bandwidth, installing the wrong build costs the user every fix since.
      */
-    private fun verifyAndFinish(apk: File, version: String, dir: File): Result {
+    private suspend fun verifyAndFinish(apk: File, version: String, dir: File): Result {
         when (ApkVersionInspector.installGate(context, apk, version)) {
             UpdateApkFiles.InstallGate.INSTALL -> return finish(apk, version, dir)
             // OWNER REPORT 2026-09-14 (download loop at 100 %): a different certificate is not a corrupt
