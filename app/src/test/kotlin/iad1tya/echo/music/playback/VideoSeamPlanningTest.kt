@@ -37,11 +37,9 @@ class VideoSeamPlanningTest {
     }
 
     @Test
-    fun `the volume of both adds up to the same all the way`() {
+    fun `the new player takes the whole volume step by step`() {
         for (step in 1..VideoSeamPlanning.FADE_STEPS) {
-            val share = VideoSeamPlanning.share(step)
-            assertEquals(1f, share + (1f - share), 0f)
-            assertTrue(share > VideoSeamPlanning.share(step - 1))
+            assertTrue(VideoSeamPlanning.share(step) > VideoSeamPlanning.share(step - 1))
         }
         assertEquals(1f, VideoSeamPlanning.share(VideoSeamPlanning.FADE_STEPS), 0f)
     }
@@ -79,6 +77,11 @@ class VideoSeamPlanningTest {
     @Test
     fun `the song sounds until the video player does`() {
         val align = body("private suspend fun alignInstantVideoPlayer(id: String) {")
+        assertTrue(
+            "the crossfade's preload would drop the video player and leave video mode with no picture",
+            align.indexOf("scheduleCrossfade()") in 0 until align.indexOf("pre.seekTo("),
+        )
+        assertTrue("a seek that loads again waits instead of ending in the rebuild", align.contains("!instantVideoPlayerFilled(pre)"))
         assertFalse("the song is never touched while aligning", Regex("""old\.(volume|pause|stop|playWhenReady|seekTo)\b *[=(]""").containsMatchIn(align))
         val swap = body("internal fun tryInstantVideoSwap(): Boolean {")
         assertTrue(swap.contains("if (inStep) changeOverToInstantVideo(old, pre, retireOld) else retireOld()"))
@@ -87,6 +90,13 @@ class VideoSeamPlanningTest {
         val end = change.indexOf("} finally {", fade)
         assertTrue(fade >= 0 && end > fade && change.indexOf("retireOld()", end) > end)
         assertTrue("its play event came before the service listened", change.contains("scheduleCrossfade()"))
+    }
+
+    @Test
+    fun `a video player dropped before it was heard is not a play of the song`() {
+        assertTrue(body("private fun releaseInstantVideoPlayer(reason: String) {").contains("unheardVideoUrl = "))
+        val stats = service.substringAfter("override fun onPlaybackStatsReady(")
+        assertTrue(stats.indexOf("unheardVideoUrl = null") in 0 until stats.indexOf("recordPlayOutcome("))
     }
 
     @Test
