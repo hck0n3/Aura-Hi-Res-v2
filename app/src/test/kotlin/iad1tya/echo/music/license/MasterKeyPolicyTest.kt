@@ -104,7 +104,9 @@ class MasterKeyPolicyTest {
         assertTrue(backup.contains("val older = licenseSecret(context)"))
         assertTrue(backup.contains("return iad1tya.echo.music.edge.BackupCrypto.secretFor(null, identity.first, identity.second)"))
         assertTrue(backup.contains("if (download.exceptionOrNull()?.message == \"no-backup\" && older != null && older != secret) {"))
-        assertTrue(backup.contains("download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, older, tmp)"))
+        // Row 2290: only after asking, since it may be another account's that uses the same license.
+        assertTrue(backup.contains("olderCopy = older"))
+        assertTrue(backup.contains("restoreCloudCopy(context, tmp, iad1tya.echo.music.edge.EdgeClient.backupDownload(context, older, tmp), viewModel)"))
         // the code still wins first: the space a typed code points to is tried before the older one
         assertEquals("code:ABC", BackupCrypto.secretFor("ABC", "MASTER-KEY", "owner@mail.com"))
     }

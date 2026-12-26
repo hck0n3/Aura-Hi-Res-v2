@@ -165,6 +165,28 @@ fun BackupAndRestore(
 
     var cloudStatus by remember { mutableStateOf("") }
     var showCloudRestoreConfirm by rememberSaveable { mutableStateOf(false) }
+    // Row 2290: the copies made before each Google account had its own space may be somebody else's who uses the same license.
+    var olderCopy by remember { mutableStateOf<String?>(null) }
+    olderCopy?.let { older ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { olderCopy = null },
+            title = { Text("Copia guardada con tu licencia") },
+            text = { Text("Tu cuenta de Google no tiene ninguna copia propia. La que hay con tu licencia es de antes y puede ser de otra persona que también la usa. ¿Restaurarla aquí?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    ActionLog.tap(ActionId.BACKUP_CLOUD_RESTORE_CONFIRM)
+                    olderCopy = null
+                    coroutineScope.launch {
+                        val tmp = java.io.File(context.cacheDir, "cloud_restore_${System.currentTimeMillis()}.zip")
+                        restoreCloudCopy(context, tmp, iad1tya.echo.music.edge.EdgeClient.backupDownload(context, older, tmp), viewModel)
+                    }
+                }) { Text("Restaurar") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.BACKUP_CLOUD_RESTORE_CANCEL); olderCopy = null }) { Text("Cancelar") }
+            },
+        )
+    }
     if (showCloudRestoreConfirm) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showCloudRestoreConfirm = false },
@@ -182,26 +204,17 @@ fun BackupAndRestore(
                         }
                         deleteCloudTemps(context)
                         val tmp = java.io.File(context.cacheDir, "cloud_restore_${System.currentTimeMillis()}.zip")
-                        var download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, secret, tmp)
+                        val download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, secret, tmp)
                         // Row 851: a code moves the copies to a new space; the ones made before under key + email are still restored
                         // when the code's space has none. Row 1831: for every license, not only a master key.
                         val older = licenseSecret(context)
                         if (download.exceptionOrNull()?.message == "no-backup" && older != null && older != secret) {
-                            download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, older, tmp)
+                            // Not restored unasked: it may be another person's.
+                            tmp.delete()
+                            olderCopy = older
+                            return@launch
                         }
-                        download.fold(
-                            onSuccess = { viewModel.restore(context, android.net.Uri.fromFile(tmp)) },
-                            onFailure = {
-                                tmp.delete()
-                                val msg = when (it.message) {
-                                    "no-backup" -> "No hay ninguna copia en la nube para tu cuenta"
-                                    "wrong-secret" -> "La copia no se pudo abrir con tu código o licencia actuales"
-                                    "no-address" -> "Los servicios de Aura están apagados (Ajustes ▸ Servicios Aura)"
-                                    else -> "No se pudo descargar la copia"
-                                }
-                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-                            },
-                        )
+                        restoreCloudCopy(context, tmp, download, viewModel)
                     }
                 }) { Text("Restaurar") }
             },
@@ -784,13 +797,32 @@ private fun SelectiveExportDialog(
     )
 }
 
-/** The secret behind the user's cloud copies: the typed pairing code, else the license key + purchase email; null when there is none. */
-private suspend fun cloudSecret(context: android.content.Context): String? {
-    val code = iad1tya.echo.music.devicesync.SyncCode.normalize(
-        context.dataStore.data.first()[iad1tya.echo.music.devicesync.DeviceSyncCodeKey].orEmpty(),
+/** Restores the copy downloaded to [tmp], or says why there is none. */
+private fun restoreCloudCopy(context: android.content.Context, tmp: java.io.File, download: Result<Unit>, viewModel: BackupRestoreViewModel) {
+    download.fold(
+        onSuccess = { viewModel.restore(context, android.net.Uri.fromFile(tmp)) },
+        onFailure = {
+            tmp.delete()
+            val msg = when (it.message) {
+                "no-backup" -> "No hay ninguna copia en la nube para tu cuenta"
+                "wrong-secret" -> "La copia no se pudo abrir con tu código o licencia actuales"
+                "no-address" -> "Los servicios de Aura están apagados (Ajustes ▸ Servicios Aura)"
+                else -> "No se pudo descargar la copia"
+            }
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        },
     )
+}
+
+/**
+ * The secret behind the user's cloud copies: the typed pairing code, else the license key + purchase email + the Google account in use;
+ * null when there is none.
+ */
+private suspend fun cloudSecret(context: android.content.Context): String? {
+    val prefs = context.dataStore.data.first()
+    val code = iad1tya.echo.music.devicesync.SyncCode.normalize(prefs[iad1tya.echo.music.devicesync.DeviceSyncCodeKey].orEmpty())
     val identity = iad1tya.echo.music.license.LicenseManager.purchaseIdentity(context)
-    return iad1tya.echo.music.edge.BackupCrypto.secretFor(code, identity?.first, identity?.second)
+    return iad1tya.echo.music.edge.BackupCrypto.secretFor(code, identity?.first, identity?.second, iad1tya.echo.music.devicesync.SyncCode.accountOf(prefs))
 }
 
 /**

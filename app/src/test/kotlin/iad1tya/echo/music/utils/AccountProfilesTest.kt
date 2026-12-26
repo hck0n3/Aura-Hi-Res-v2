@@ -1,6 +1,7 @@
 package iad1tya.echo.music.utils
 
 import iad1tya.echo.music.devicesync.SyncCode
+import iad1tya.echo.music.edge.BackupCrypto
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,8 +25,8 @@ class AccountProfilesTest {
 
     private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
 
-    private fun names(handle: String? = null, email: String? = null, name: String? = null, session: String = "1") =
-        AccountProfiles.namesOf("SID=x; SAPISID=$session; HSID=y", handle, email, name)
+    private fun names(handle: String? = null, email: String? = null, name: String? = null, session: String = "1", sync: String? = null) =
+        AccountProfiles.namesOf("SID=x; SAPISID=$session; HSID=y", handle, email, name, sync)
 
     private fun File.put(path: String, text: String) = File(this, path).apply { parentFile!!.mkdirs() }.writeText(text)
 
@@ -33,24 +34,34 @@ class AccountProfilesTest {
 
     // ── Which account ─────────────────────────────────────────────────────────────────────────────
 
+    private fun same(known: Set<String>, arriving: Set<String>) = AccountProfiles.isSame(known, arriving)
+
     @Test
     fun `one thing in common is the same account, whatever YouTube left out this time`() {
-        val ana = names(handle = "@ana", email = "ana@example.com")
-        assertFalse(AccountProfiles.isAnother(ana, names(handle = "@Ana ", session = "2")))
-        assertFalse(AccountProfiles.isAnother(ana, names(email = "ANA@example.com", session = "2")))
-        assertFalse("another channel of the same Google account", AccountProfiles.isAnother(ana, names("@ana-dj", "ana@example.com", session = "2")))
-        assertTrue(AccountProfiles.isAnother(ana, names(handle = "@luis", session = "2")))
-        assertTrue(AccountProfiles.isAnother(ana, names("@luis", "luis@example.com", session = "2")))
-        assertFalse("nothing to compare is not another account", AccountProfiles.isAnother(names("@ana"), names(email = "ana@example.com", session = "2")))
-        assertFalse(AccountProfiles.isAnother(names(name = "Ana"), names(name = "Ana", session = "2")))
-        assertTrue(AccountProfiles.isAnother(names(name = "Ana"), names(name = "Luis", session = "2")))
+        val ana = names("@ana", "ana@example.com", "Ana")
+        assertTrue(same(ana, names(handle = "@Ana ", session = "2")))
+        assertTrue(same(ana, names(email = "ANA@example.com", session = "2")))
+        assertTrue("another channel of the same Google account", same(ana, names("@ana-dj", "ana@example.com", session = "2")))
+        assertTrue("a new handle on the same channel", same(names("@ana", sync = "c1"), names("@ana2", session = "2", sync = "c1")))
+        assertTrue("the name when there is nothing else", same(names("@ana", name = "Ana"), names(email = "ana@example.com", name = "Ana", session = "2")))
+        assertTrue(same(names(name = "Ana"), names(name = "Ana", session = "2")))
+    }
+
+    @Test
+    fun `in doubt they are two accounts`() {
+        val ana = names("@ana", name = "Ana")
+        assertFalse(same(ana, names(handle = "@luis", session = "2")))
+        assertFalse("nothing to compare", same(ana, names(email = "luis@example.com", session = "2")))
+        assertFalse("an account without a channel", same(ana, names(name = "Luis", session = "2")))
+        assertFalse("two people with one name", same(ana, names("@ana.g", name = "Ana", session = "2")))
+        assertNull(AccountProfiles.profileOf(AccountProfiles.State(names = mapOf(AccountProfiles.FIRST to ana)), names(name = "Luis", session = "2")))
     }
 
     @Test
     fun `the email and the handle are never written down`() {
         val all = names("@ana", "ana@example.com").joinToString(" ")
         assertFalse(all.contains("ana"))
-        assertTrue(names("@ana").all { Regex("(handle|mail|name|session):[0-9a-f]{12}").matches(it) })
+        assertTrue(names("@ana").all { Regex("(handle|mail|sync|name|session):[0-9a-f]{12}").matches(it) })
     }
 
     @Test
@@ -200,7 +211,32 @@ class AccountProfilesTest {
         assertNull(SyncCode.autoGroupId("KEY-1", "user@example.com", null))
         // The same room Aura PC computes (src-tauri/src/devicesync/code.rs).
         assertEquals("073635ed7d69c9416f14dc06c94902c08e2c3bee08ed4ae1fb5ca0c1ebb3b0d4", ana)
+        assertNotEquals("the room of before, only to find its ledger", ana, SyncCode.licenseGroupId("KEY-1", "user@example.com"))
         assertEquals("@ana", SyncCode.accountOf("@ana", "ana@example.com", "Ana"))
         assertEquals("ana@example.com", SyncCode.accountOf("", "ana@example.com", "Ana"))
+    }
+
+    @Test
+    fun `a shared licence no longer shares the cloud copies, and an older one is restored only after asking`() {
+        val ana = BackupCrypto.secretFor(null, "KEY-1", "user@example.com", "@ana")
+        assertNotEquals(ana, BackupCrypto.secretFor(null, "KEY-1", "user@example.com", "@luis"))
+        assertEquals(ana, BackupCrypto.secretFor(null, "KEY-1", "user@example.com", " @Ana "))
+        assertEquals("license:KEY-1|user@example.com", BackupCrypto.secretFor(null, "KEY-1", "user@example.com"))
+        val screen = main("ui/screens/settings/BackupAndRestore.kt")
+        assertTrue(screen.contains("identity?.second, iad1tya.echo.music.devicesync.SyncCode.accountOf(prefs))"))
+        assertTrue(screen.contains("olderCopy = older\n                            return@launch"))
+    }
+
+    // ── Another person's device ───────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `somebody else's device gets the licence alone from the QR`() {
+        val screen = main("ui/screens/settings/TvLinkScreens.kt")
+        val send = screen.substringAfter("val send = { mine: Boolean ->").substringBefore("TvLinkRelay.send(")
+        for (own in listOf(
+            "if (!mine) iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None else", "takeIf { mine && isLoggedCookie(it) }",
+            "visitorData = if (mine)", "dataSyncId = if (mine)", "syncServer = if (mine)",
+        )) assertTrue(own, send.contains(own))
+        assertTrue(screen.contains("ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); send(false)"))
     }
 }

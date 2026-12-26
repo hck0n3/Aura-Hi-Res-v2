@@ -28,7 +28,6 @@ import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.EntryPointAccessors
 import iad1tya.echo.music.R
 import iad1tya.echo.music.applicationScope
-import iad1tya.echo.music.constants.DataSyncIdKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.VisitorDataKey
 import iad1tya.echo.music.utils.SyncUtils
@@ -84,7 +83,7 @@ class YouTubeLoginActivity : ComponentActivity() {
         lifecycleScope.launch {
             val prefs = dataStore.data.first()
             if (visitorData.isEmpty()) visitorData = prefs[VisitorDataKey].orEmpty()
-            if (dataSyncId.isEmpty()) dataSyncId = prefs[DataSyncIdKey].orEmpty()
+            // Never the stored dataSyncId: it is the last account's, and this session may be another's (AccountProfiles).
         }
 
         webView = WebView(this).apply {

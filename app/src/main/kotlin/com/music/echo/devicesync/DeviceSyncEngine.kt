@@ -280,7 +280,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 if (groupId != null && groupId != libraryGroup) {
                     library?.stop()
                     val dislikeStore = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(appContext)
-                    library = LibrarySyncAndroid.create(appContext, service.database, dislikeStore, dislikeStore.disliked, scope, { client.send(it) }, { libraryEnabled }, groupId)
+                    library = LibrarySyncAndroid.create(appContext, service.database, dislikeStore, dislikeStore.disliked, scope, { client.send(it) }, { libraryEnabled }, by == DeviceSyncHub.PairedBy.License, groupId)
                         .also { it.start() }
                     libraryGroup = groupId
                 }

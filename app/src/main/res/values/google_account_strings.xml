@@ -5,5 +5,5 @@
     <string name="google_account_sign_in">Sign in with Google</string>
     <string name="google_account_from_phone">Use an account on this phone</string>
     <string name="google_account_playback_blocked">Aura needs your Google account to play. Open Aura and sign in.</string>
-    <string name="google_account_phone_without">Your phone has no Google account signed in in Aura. Sign in there and scan the new code.</string>
+    <string name="google_account_phone_without">The phone sent no Google account. Sign in here with yours, or scan the new code with a phone that has it in Aura.</string>
 </resources>

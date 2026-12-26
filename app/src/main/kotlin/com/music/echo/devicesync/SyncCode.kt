@@ -40,9 +40,19 @@ object SyncCode {
         val mail = email?.trim()?.lowercase().orEmpty()
         val who = account?.trim()?.lowercase().orEmpty()
         if (key.isEmpty() || mail.isEmpty() || who.isEmpty()) return null
-        return MessageDigest.getInstance("SHA-256").digest("aura-sync-auto:$key|$mail|$who".toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        return groupHash("aura-sync-auto:$key|$mail|$who")
     }
+
+    /** The room of a license before it carried the account (up to 2.0.80-beta6): only to find what was kept under it. */
+    internal fun licenseGroupId(licenseKey: String?, email: String?): String? {
+        val key = licenseKey?.trim().orEmpty()
+        val mail = email?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty() || mail.isEmpty()) return null
+        return groupHash("aura-sync-auto:$key|$mail")
+    }
+
+    private fun groupHash(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** What tells a Google account apart on every device: the handle, else the email, else the name. */
     fun accountOf(handle: String?, email: String?, name: String?): String? =

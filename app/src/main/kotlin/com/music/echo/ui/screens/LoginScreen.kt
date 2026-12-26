@@ -158,7 +158,7 @@ internal fun completeLogin(
                     pairing(prefs)
                 }
                 // Another account than the library's: it opens in its own, and the app restarts there.
-                val arriving = AccountProfiles.namesOf(cookie, info.channelHandle, info.email, info.name)
+                val arriving = AccountProfiles.namesOf(cookie, info.channelHandle, info.email, info.name, dataSyncId)
                 if (AccountProfiles.isAnotherAccount(context, arriving)) {
                     restoreSession()
                     runCatching { AccountProfiles.handOver(context, arriving, storeSession) }.onFailure {
@@ -178,6 +178,7 @@ internal fun completeLogin(
                 }
 
                 context.dataStore.edit { storeSession(it) }
+                if (dataSyncId.isEmpty()) YouTube.dataSyncId = oldDataSyncId
                 AccountProfiles.remember(context)
                 // Row 808 (H13): the import lists switch to this account now, before any writer (a Follow tap, the sync screen) edits
                 // them as if they were still the previous account's.

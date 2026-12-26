@@ -5,5 +5,5 @@
     <string name="google_account_sign_in">Iniciar sesión con Google</string>
     <string name="google_account_from_phone">Usar una cuenta de este teléfono</string>
     <string name="google_account_playback_blocked">Aura necesita tu cuenta de Google para reproducir. Abre Aura e inicia sesión.</string>
-    <string name="google_account_phone_without">Tu teléfono no tiene una cuenta de Google iniciada en Aura. Inicia sesión allí y escanea el código nuevo.</string>
+    <string name="google_account_phone_without">El teléfono no envió ninguna cuenta de Google. Inicia sesión aquí con la tuya, o escanea el código nuevo con un teléfono que la tenga en Aura.</string>
 </resources>

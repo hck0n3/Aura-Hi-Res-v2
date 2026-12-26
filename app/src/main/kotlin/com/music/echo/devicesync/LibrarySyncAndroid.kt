@@ -31,6 +31,7 @@ object LibrarySyncAndroid {
         scope: CoroutineScope,
         sendMessage: (JsonObject) -> Boolean,
         isEnabled: () -> Boolean,
+        isLicenseRoom: Boolean,
         groupId: String,
     ): LibrarySync {
         val prefs = context.getSharedPreferences("device_sync_state", Context.MODE_PRIVATE)
@@ -45,6 +46,7 @@ object LibrarySyncAndroid {
             }
             prefs.edit().putLong(sinceKey, prefs.getLong("libSince", 0L)).remove("libSince").commit()
         }
+        if (isLicenseRoom) carryLicenseRoom(context, room)
         val fresh = File(context.filesDir, FRESH_START)
         if (fresh.isFile) {
             ledgerFile.delete()
@@ -115,6 +117,7 @@ object LibrarySyncAndroid {
                 val group = SyncCode.normalize(prefs[DeviceSyncCodeKey].orEmpty())?.let(SyncCode::groupId)
                     ?: SyncCode.autoGroupId(identity?.first, identity?.second, SyncCode.accountOf(prefs))?.takeIf { it.isNotEmpty() && prefs[DeviceSyncAutoKey] != false }
                     ?: return@runCatching RemovedOnDevices.NONE
+                if (SyncCode.normalize(prefs[DeviceSyncCodeKey].orEmpty()) == null) carryLicenseRoom(context, roomDir(group))
                 val file = ledgerFile(context, roomDir(group))
                 val stamp = Triple(file.path, file.lastModified(), file.length())
                 // A scheduled sync asks once per list: the ledger is read again only when it changed.
@@ -125,6 +128,20 @@ object LibrarySyncAndroid {
     }
 
     @Volatile private var removedOnDisk: Pair<Triple<String, Long, Long>, RemovedOnDevices>? = null
+
+    /**
+     * Row 2290: the license's room carries the account now. The ledger of the room it had goes on in [room], so what was deleted stays
+     * deleted; the new room is empty, so it is read from the start.
+     */
+    @Synchronized
+    private fun carryLicenseRoom(context: Context, room: String) {
+        val identity = iad1tya.echo.music.license.LicenseManager.syncIdentity(context)
+        val before = SyncCode.licenseGroupId(identity?.first, identity?.second)?.let { ledgerFile(context, roomDir(it)) } ?: return
+        val ledger = ledgerFile(context, room)
+        if (!before.isFile || ledger.exists()) return
+        ledger.parentFile?.mkdirs()
+        before.renameTo(ledger)
+    }
 
     private fun roomDir(groupId: String) =
         MessageDigest.getInstance("SHA-256").digest(groupId.toByteArray()).take(8).joinToString("") { "%02x".format(it) }

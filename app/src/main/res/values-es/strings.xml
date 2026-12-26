@@ -948,8 +948,11 @@
     <string name="tvlink_send_howto">En el dispositivo nuevo, abre Ajustes ▸ Cuentas ▸ Iniciar sesión con el móvil; luego escanea su QR con la cámara de este móvil o escribe aquí su código.</string>
     <string name="tvlink_continue">Continuar</string>
     <string name="tvlink_checking">Comprobando el código…</string>
-    <string name="tvlink_confirm">«%1$s» quiere configurarse con tu cuenta: tu sesión de Google, tu licencia de Aura y tu biblioteca. Hazlo solo si ese aparato es tuyo y lo tienes delante.</string>
-    <string name="tvlink_send">Agregar dispositivo</string>
+    <string name="tvlink_confirm">«%1$s» quiere configurarse con este móvil. ¿De quién es ese aparato?</string>
+    <string name="tvlink_send">Es mío</string>
+    <string name="tvlink_send_mine_desc">Recibe tu cuenta de Google, tu licencia de Aura y tu biblioteca.</string>
+    <string name="tvlink_send_other">Es de otra persona</string>
+    <string name="tvlink_send_other_desc">Recibe solo tu licencia de Aura. Entra con su propia cuenta de Google y no ve nada tuyo.</string>
     <string name="tvlink_license_on">Licencia de Aura activada en este dispositivo</string>
     <string name="tvlink_license_failed">No se pudo activar la licencia en este dispositivo; puedes introducirla a mano</string>
     <string name="tvlink_setup_title">Configura Aura con tu móvil</string>

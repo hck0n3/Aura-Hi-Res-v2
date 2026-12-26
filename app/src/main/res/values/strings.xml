@@ -1013,8 +1013,11 @@
     <string name="tvlink_send_howto">On the new device, open Settings ▸ Accounts ▸ Sign in with your phone, then scan its QR with this phone\'s camera or type its code here.</string>
     <string name="tvlink_continue">Continue</string>
     <string name="tvlink_checking">Checking the code…</string>
-    <string name="tvlink_confirm">“%1$s” wants to be set up with your account: your Google session, your Aura license and your library. Do it only if that device is yours and is in front of you.</string>
-    <string name="tvlink_send">Add device</string>
+    <string name="tvlink_confirm">“%1$s” wants to be set up from this phone. Whose device is it?</string>
+    <string name="tvlink_send">It\'s mine</string>
+    <string name="tvlink_send_mine_desc">It gets your Google account, your Aura license and your library.</string>
+    <string name="tvlink_send_other">It belongs to someone else</string>
+    <string name="tvlink_send_other_desc">It gets your Aura license only. They sign in with their own Google account and see nothing of yours.</string>
     <string name="tvlink_license_on">Aura license activated on this device</string>
     <string name="tvlink_license_failed">The license could not be activated on this device; you can enter it by hand</string>
     <string name="tvlink_setup_title">Set up Aura with your phone</string>

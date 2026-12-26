@@ -8,7 +8,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -438,48 +437,57 @@ fun TvLinkSendScreen(
                 SendPhase.Checking -> Text(stringResource(R.string.tvlink_checking))
                 is SendPhase.Confirm -> {
                     Text(stringResource(R.string.tvlink_confirm, p.device), style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            ActionLog.tap(ActionId.TVLINK_SEND)
-                            phase = SendPhase.Sending(p.code, p.device)
-                            scope.launch {
-                                val prefs = context.dataStore.data.first()
-                                // Owner 2026-12-03: the TV also joins this phone's connected devices (its sync room).
-                                val pairing = iad1tya.echo.music.tvlink.TvLinkPairing.plan(
-                                    phoneCode = prefs[iad1tya.echo.music.devicesync.DeviceSyncCodeKey],
-                                    autoPairOn = prefs[iad1tya.echo.music.devicesync.DeviceSyncAutoKey] ?: true,
-                                    hasLicenseRoom = LicenseManager.syncIdentity(context) != null,
-                                ) { iad1tya.echo.music.devicesync.SyncCode.normalize(iad1tya.echo.music.devicesync.SyncCode.generate()).orEmpty() }
-                                val syncCode = (pairing as? iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code)?.code.orEmpty()
-                                // A code made for this link is stored BEFORE it is sent: the phone always has the code the TV may get
-                                // (even if this screen is left mid-send, or the TV picks it up later).
-                                if (pairing is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code && pairing.created) {
-                                    context.dataStore.edit { it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode }
-                                }
-                                val session = TvLinkSession(
-                                    // Only a signed-in Google session travels; without one the TV gets the license alone.
-                                    cookie = prefs[InnerTubeCookieKey].orEmpty().takeIf { isLoggedCookie(it) }.orEmpty(),
-                                    visitorData = prefs[VisitorDataKey].orEmpty(),
-                                    dataSyncId = prefs[DataSyncIdKey].orEmpty(),
-                                    fromDevice = TvLinkRelay.thisDevice(),
-                                    licenseKey = LicenseManager.storedKey(context).orEmpty(),
-                                    licenseEmail = LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
-                                    syncCode = syncCode,
-                                    syncServer = prefs[iad1tya.echo.music.devicesync.DeviceSyncServerKey].orEmpty().trim(),
-                                    syncPairing = when (pairing) {
-                                        is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code -> iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_CODE
-                                        iad1tya.echo.music.tvlink.TvLinkPairing.Plan.License -> iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_LICENSE
-                                        iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None -> ""
-                                    },
-                                )
-                                phase = when (val r = TvLinkRelay.send(p.code, p.tvKey, session)) {
-                                    is TvLinkRelay.Outcome.Ok -> SendPhase.Sent(p.device, r.value)
-                                    is TvLinkRelay.Outcome.Failed -> SendPhase.Failed(r.why)
-                                }
+                    // Owner 2026-12-26 (card «Preguntar de quién es el aparato»): somebody else's device gets the license alone, never this
+                    // phone's Google session nor its sync room.
+                    val send = { mine: Boolean ->
+                        phase = SendPhase.Sending(p.code, p.device)
+                        scope.launch {
+                            val prefs = context.dataStore.data.first()
+                            // Owner 2026-12-03: the TV also joins this phone's connected devices (its sync room).
+                            val pairing = if (!mine) iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None else iad1tya.echo.music.tvlink.TvLinkPairing.plan(
+                                phoneCode = prefs[iad1tya.echo.music.devicesync.DeviceSyncCodeKey],
+                                autoPairOn = prefs[iad1tya.echo.music.devicesync.DeviceSyncAutoKey] ?: true,
+                                hasLicenseRoom = LicenseManager.syncIdentity(context) != null,
+                            ) { iad1tya.echo.music.devicesync.SyncCode.normalize(iad1tya.echo.music.devicesync.SyncCode.generate()).orEmpty() }
+                            val syncCode = (pairing as? iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code)?.code.orEmpty()
+                            // A code made for this link is stored BEFORE it is sent: the phone always has the code the TV may get
+                            // (even if this screen is left mid-send, or the TV picks it up later).
+                            if (pairing is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code && pairing.created) {
+                                context.dataStore.edit { it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode }
                             }
-                        }) { Text(stringResource(R.string.tvlink_send)) }
-                        AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_CANCEL); phase = SendPhase.Idle }) { Text(stringResource(android.R.string.cancel)) }
+                            val session = TvLinkSession(
+                                // Only a signed-in Google session travels; without one the TV gets the license alone.
+                                cookie = prefs[InnerTubeCookieKey].orEmpty().takeIf { mine && isLoggedCookie(it) }.orEmpty(),
+                                visitorData = if (mine) prefs[VisitorDataKey].orEmpty() else "",
+                                dataSyncId = if (mine) prefs[DataSyncIdKey].orEmpty() else "",
+                                fromDevice = TvLinkRelay.thisDevice(),
+                                licenseKey = LicenseManager.storedKey(context).orEmpty(),
+                                licenseEmail = LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
+                                syncCode = syncCode,
+                                syncServer = if (mine) prefs[iad1tya.echo.music.devicesync.DeviceSyncServerKey].orEmpty().trim() else "",
+                                syncPairing = when (pairing) {
+                                    is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code -> iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_CODE
+                                    iad1tya.echo.music.tvlink.TvLinkPairing.Plan.License -> iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_LICENSE
+                                    iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None -> ""
+                                },
+                            )
+                            phase = when (val r = TvLinkRelay.send(p.code, p.tvKey, session)) {
+                                is TvLinkRelay.Outcome.Ok -> SendPhase.Sent(p.device, r.value)
+                                is TvLinkRelay.Outcome.Failed -> SendPhase.Failed(r.why)
+                            }
+                        }
                     }
+                    Button(onClick = { ActionLog.tap(ActionId.TVLINK_SEND); send(true) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.tvlink_send))
+                    }
+                    Text(stringResource(R.string.tvlink_send_mine_desc), style = MaterialTheme.typography.bodySmall)
+                    if (licenseKey != null) {
+                        AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); send(false) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.tvlink_send_other))
+                        }
+                        Text(stringResource(R.string.tvlink_send_other_desc), style = MaterialTheme.typography.bodySmall)
+                    }
+                    AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_CANCEL); phase = SendPhase.Idle }) { Text(stringResource(android.R.string.cancel)) }
                 }
                 is SendPhase.Sending -> Text(stringResource(R.string.tvlink_checking))
                 is SendPhase.Sent -> Text(

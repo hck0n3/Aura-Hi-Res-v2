@@ -7,6 +7,7 @@ import iad1tya.echo.music.MainActivity
 import iad1tya.echo.music.constants.AccountChannelHandleKey
 import iad1tya.echo.music.constants.AccountEmailKey
 import iad1tya.echo.music.constants.AccountNameKey
+import iad1tya.echo.music.constants.DataSyncIdKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.playback.MusicService
 import kotlinx.coroutines.Dispatchers
@@ -53,30 +54,38 @@ object AccountProfiles {
     // ── Which account is it ───────────────────────────────────────────────────────────────────────
 
     /**
-     * What an account is known by, as short hashes with their kind in front (never the email or the handle themselves). YouTube does not
-     * always give the email, so any one in common is the same account. The display name counts only when there is nothing better.
+     * What an account is known by, as short hashes with their kind in front (never the email or the handle themselves). YouTube leaves
+     * some of them out (no handle without a channel, not always the email), so every one it gives is kept ([isSame]).
      */
-    internal fun namesOf(cookie: String?, handle: String?, email: String?, name: String?): Set<String> = buildSet {
+    internal fun namesOf(cookie: String?, handle: String?, email: String?, name: String?, dataSyncId: String?): Set<String> = buildSet {
         hashOf(handle)?.let { add("handle:$it") }
         hashOf(email)?.let { add("mail:$it") }
-        if (isEmpty()) hashOf(name)?.let { add("name:$it") }
-        // Not compared as a kind: the same account gets another one each time it signs in.
+        hashOf(dataSyncId)?.let { add("sync:$it") }
+        hashOf(name)?.let { add("name:$it") }
         cookie?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("SAPISID=") }?.let { hashOf(it) }?.let { add(SESSION + it) }
     }
 
     private fun hashOf(text: String?): String? = ImportFollowsAccounts.tagOf(text)
 
-    /** Whether [arriving] is certainly another account than [known]: they can be compared by some kind and nothing matches. */
-    internal fun isAnother(known: Set<String>, arriving: Set<String>): Boolean {
-        if (known.any { it in arriving }) return false
-        fun kinds(names: Set<String>) = names.filterNot { it.startsWith(SESSION) }.map { it.substringBefore(':') }.toSet()
-        return kinds(known).any { it in kinds(arriving) }
+    private val OWN_KINDS = setOf("handle", "mail", "sync")
+
+    /**
+     * Whether [known] and [arriving] are one account: the handle, the email, the channel or the session in common. Two people can have
+     * the same display name, so it decides only when there is nothing else to compare. In doubt they are two: a library that waits apart
+     * is not lost, one shown to somebody else cannot be taken back.
+     */
+    internal fun isSame(known: Set<String>, arriving: Set<String>): Boolean {
+        val common = known.filter { it in arriving }
+        if (common.any { !it.startsWith("name:") }) return true
+        fun kinds(names: Set<String>) = names.map { it.substringBefore(':') }.filter { it in OWN_KINDS }.toSet()
+        return common.isNotEmpty() && kinds(known).none { it in kinds(arriving) }
     }
 
     /** The profile of [arriving], or null when it needs one of its own. A library nobody is known to own is taken by whoever arrives. */
     internal fun profileOf(state: State, arriving: Set<String>): String? {
-        if (!isAnother(state.names[state.active].orEmpty(), arriving)) return state.active
-        return state.names.entries.firstOrNull { (_, known) -> known.any { it in arriving } }?.key
+        val owner = state.names[state.active].orEmpty()
+        if (owner.all { it.startsWith(SESSION) } || isSame(owner, arriving)) return state.active
+        return state.names.entries.firstOrNull { (_, known) -> isSame(known, arriving) }?.key
     }
 
     // ── The files ─────────────────────────────────────────────────────────────────────────────────
@@ -90,7 +99,7 @@ object AccountProfiles {
         "aura_edge", "notice_taps", "image_loader_prefs", "player_cache_prefs", "WebViewChromiumPrefs",
     )
 
-    private val PHONE_FILES = setOf("logs", "coil", "canvas_video", "autoeq_index.tsv", "profileInstalled")
+    private val PHONE_FILES = setOf("logs", "coil", "autoeq_index.tsv", "profileInstalled")
     private val PHONE_FILE_PREFIXES = listOf("cipher_", "player_configs_cache", "shazam_recognition_config_cache", "changelog_cache_")
     private val PHONE_NO_BACKUP = setOf(DIR, "sound_metered_budget.txt")
 
@@ -140,6 +149,8 @@ object AccountProfiles {
             }
         }
         runCatching {
+            // A video cache Android may empty: its index is in a database that moves, and would name another account's files.
+            File(dataDir, "cache/artist_video").deleteRecursively()
             move(waiting(dataDir, next), dataDir)
             write(dataDir, state.copy(active = next, next = null, out = false))
         }
@@ -187,7 +198,10 @@ object AccountProfiles {
         runCatching {
             val settings = context.dataStore.data.first()
             val names = if (isLoggedCookie(settings[InnerTubeCookieKey])) {
-                namesOf(settings[InnerTubeCookieKey], settings[AccountChannelHandleKey], settings[AccountEmailKey], settings[AccountNameKey])
+                namesOf(
+                    settings[InnerTubeCookieKey], settings[AccountChannelHandleKey], settings[AccountEmailKey], settings[AccountNameKey],
+                    settings[DataSyncIdKey],
+                )
             } else {
                 // Signed out before there were profiles: the account the import lists were answered for (row 808).
                 settings[ImportFollowsAccounts.OwnerKey]?.let { setOf("mail:$it") }.orEmpty()
