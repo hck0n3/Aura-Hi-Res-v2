@@ -192,7 +192,7 @@ class MusicRequestCardGuardTest {
         // The buttons live inside the field's pill: until it is being edited, the arrows leave it.
         assertTrue(field.contains("!editing && direction != null && event.type == KeyEventType.KeyDown && focusManager.moveFocus(direction)"))
         // What was asked and what came back are read from the first line.
-        assertTrue(content.contains("LaunchedEffect(working, contextId, state is MusicRequestUiState.Empty) { listState.scrollToItem(0) }"))
+        assertTrue(content.contains("LaunchedEffect(working, contextId, state is MusicRequestUiState.Empty) { listState.scrollToItem(0); pageScroll.scrollTo(0) }"))
         assertEquals(2, Regex("""toMic\(\); send\(prompt\)""").findAll(content).count())
         assertTrue(content.contains("if (pageFocused && !it.hasFocus) focusLost++"))
         // Owner 2026-12-26 («le doy hacia abajo con el control y no me deja, se sube él solo hacia arriba»): every focus move says
@@ -209,8 +209,8 @@ class MusicRequestCardGuardTest {
         for (part in listOf(
             "voice.launch()", "onClick = onCancel", "onDismissLast()", "onRemoveSong(song.id)", "onSave()", "onSaveAlternate()",
             "contextForAlternate()", "MusicRequestHistory.clear()", "MusicRequestHistory.remove(text)",
-            "R.string.music_request_working_count", "R.string.music_request_empty", "R.string.music_request_playing_title",
-            "R.string.music_request_other_option_title", "R.string.music_request_size_small", "R.string.music_request_size_big",
+            "R.string.music_request_working_count", "R.string.music_request_empty", "R.string.tv_request_tab_playing",
+            "R.string.tv_request_tab_other",
             "R.string.music_request_relaxed_familiar", "R.string.music_request_relaxed_discover", "R.string.music_request_show_all",
             "R.string.music_request_show_less", "R.string.music_request_edit_hint", "R.string.music_request_filling",
             "R.string.music_request_saved", "R.string.music_request_save", "R.string.music_request_other_option_more",
@@ -219,6 +219,13 @@ class MusicRequestCardGuardTest {
         )) {
             assertTrue(part, content.contains(part))
         }
+        // Row 2291 (owner 2026-12-26, design «Escenario»): the artist's photo behind, the controls on the left, the songs in a panel
+        // on the right and the ideas under both; the player one OK away, as on the phone. The answer's page is not a lazy list, so
+        // the microphone is always there to take the remote back.
+        for (part in listOf("TvStagePhoto(", "TvStageTitle(", "TvStagePanel(", "TvStageIdeaCard(", "TvStagePlayerButton(onClick = onOpenPlayer", "R.string.music_request_open_player", ".verticalScroll(pageScroll)", "LocalBringIntoViewSpec provides TvStageStill")) {
+            assertTrue(part, content.contains(part))
+        }
+        assertTrue(page.contains("onDismiss()\n                    PlayerOpenRequest.request()"))
         // No phone piece on the TV page.
         for (part in listOf("AuraGlassSlab", "AuraChip(", "AuraGlassSegmented(", "HorizontalPager(", "ModalBottomSheet", "OutlinedTextField(", "AuraRequestSongRow(", "TvMenuPanel(")) {
             assertFalse(part, tv.contains(part))

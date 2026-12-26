@@ -19,4 +19,9 @@
     <string name="tv_song_details">Song details</string>
     <string name="tv_request_question">What do you want to hear?</string>
     <string name="tv_request_ideas">Ideas for right now</string>
+    <string name="tv_request_for_you">Playing for you</string>
+    <string name="tv_request_adjust">Adjust</string>
+    <string name="tv_request_tab_playing">Playing</string>
+    <string name="tv_request_tab_other">Other option</string>
+    <string name="tv_request_more">Ask for something else</string>
 </resources>
