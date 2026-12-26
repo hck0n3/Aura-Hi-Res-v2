@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.innertube.YouTube
+import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
 import com.music.innertube.models.filterVideoSongs
@@ -60,7 +61,7 @@ import javax.inject.Inject
  *  2. after [LiveSearchRules.SUGGESTION_DEBOUNCE_MS]: the suggestion call — query suggestions plus the songs, artists and
  *     albums it already names, shown as provisional results;
  *  3. when those suggestions arrive, or [LiveSearchRules.FULL_SEARCH_CAP_MS] after the keystroke at the latest: the full search
- *     (the same `searchSummary` and the same filters as the results page), which replaces the provisional results.
+ *     (the same `searchSummary` and the same filters as the results page), which follows them (row 2287).
  * One character only brings the history and the suggestions. A pasted link is not searched here (the panel that fetches the
  * item it names handles it). The query text is user data: it is never logged.
  */
@@ -92,7 +93,7 @@ constructor(
     private val resultMemo =
         LiveSearchRules.MemoCache<SearchSummaryPage>(LiveSearchRules.RESULT_MEMO, LiveSearchRules.MEMO_TTL_MS)
 
-    private val artistPages = SearchArtistPages()
+    private val artistPages = SearchArtistPages(context)
 
     // The cover already looked up for a chip's text (null = it names nothing with one): no text is asked twice.
     private val artMemory = object : LinkedHashMap<String, YTItem?>(16, 0.75f, true) {
@@ -238,7 +239,7 @@ constructor(
      * purpose, and stays.
      */
     private fun withoutHidden(items: List<YTItem>, key: String): List<YTItem> = hiddenArtists.value.let { (disliked, names) ->
-        items.filterNot { DislikeMatch.byDislikedArtist(disliked, it, names) && LiveSearchRules.key(it.title) != key }
+        items.filterNot { DislikeMatch.byDislikedArtist(disliked, it, names) && !(it is ArtistItem && LiveSearchRules.key(it.title) == key) }
     }
 
     /** The music of the best match's artist, for what the suggestions leave empty. */

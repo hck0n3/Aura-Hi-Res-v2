@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.innertube.YouTube
 import com.music.innertube.models.WatchEndpoint
+import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
 import com.music.innertube.models.filterVideoSongs
@@ -65,7 +66,7 @@ constructor(
     private val _viewState = MutableStateFlow(SearchSuggestionViewState())
     val viewState = _viewState.asStateFlow()
 
-    private val artistPages = SearchArtistPages()
+    private val artistPages = SearchArtistPages(context)
 
     // The cover already looked up for a suggestion text (null = it names nothing with one): no text is asked twice.
     private val suggestionArtMemory = object : LinkedHashMap<String, YTItem?>(16, 0.75f, true) {
@@ -174,23 +175,31 @@ constructor(
                                     }
                                     art.putAll(learnedArt)
                                     if (art.isNotEmpty()) emit(suggested.copy(suggestionArt = art.toMap()))
-                                    SearchPrediction.artistOf(found)?.let { artistId ->
-                                        val page = artistPages.of(artistId) ?: return@let
-                                        val fill = SearchPrediction.page(artistId, page) { shown(it, query, hideExplicit, hideVideoSongs) }
-                                        suggested = suggested.copy(items = SearchPrediction.stage(found, fill))
-                                        emit(suggested.copy(suggestionArt = art.toMap()))
-                                    }
-                                    val unknown = rows.filter { it !in art && !suggestionArtMemory.containsKey(it) }
-                                    if (unknown.isNotEmpty()) {
-                                        // Only once the typing pauses: the next key cancels this coroutine (flatMapLatest above).
-                                        delay(SUGGESTION_ART_PAUSE_MS)
-                                        unknown.chunked(SUGGESTION_ART_PARALLEL).forEach { chunk ->
-                                            val found = coroutineScope {
-                                                chunk.map { text ->
+                                    // The artist's page and the covers are asked for side by side: neither waits for the other.
+                                    coroutineScope {
+                                        val page = async { SearchPrediction.artistOf(found)?.let { id -> artistPages.of(id)?.let { id to it } } }
+                                        var filled = false
+                                        suspend fun fillIn() {
+                                            filled = true
+                                            val (artistId, answer) = page.await() ?: return
+                                            val fill = SearchPrediction.page(artistId, answer) { shown(it, query, hideExplicit, hideVideoSongs) }
+                                            suggested = suggested.copy(items = SearchPrediction.stage(found, fill))
+                                        }
+                                        val unknown = rows.filter { it !in art && !suggestionArtMemory.containsKey(it) }
+                                        if (unknown.isNotEmpty()) {
+                                            // Only once the typing pauses: the next key cancels this coroutine (flatMapLatest above).
+                                            delay(SUGGESTION_ART_PAUSE_MS)
+                                            unknown.chunked(SUGGESTION_ART_PARALLEL).forEach { chunk ->
+                                                val covers = chunk.map { text ->
                                                     async { text to suggestionArt(text, hideExplicit, hideVideoSongs) }
                                                 }.awaitAll()
+                                                covers.forEach { (text, item) -> if (item != null) art[text] = item }
+                                                if (!filled && page.isCompleted) fillIn()
+                                                emit(suggested.copy(suggestionArt = art.toMap()))
                                             }
-                                            found.forEach { (text, item) -> if (item != null) art[text] = item }
+                                        }
+                                        if (!filled) {
+                                            fillIn()
                                             emit(suggested.copy(suggestionArt = art.toMap()))
                                         }
                                     }
@@ -205,7 +214,7 @@ constructor(
 
     /** What may be offered while typing. An artist in «No recomendar» written whole is searched on purpose, and stays. */
     private fun shown(items: List<YTItem>, query: String, hideExplicit: Boolean, hideVideoSongs: Boolean): List<YTItem> =
-        items.filterNot { it.byHiddenArtist() && LiveSearchRules.key(it.title) != LiveSearchRules.key(query) }
+        items.filterNot { it.byHiddenArtist() && !(it is ArtistItem && LiveSearchRules.key(it.title) == LiveSearchRules.key(query)) }
             .filterExplicit(hideExplicit)
             .filterVideoSongs(hideVideoSongs)
             .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }

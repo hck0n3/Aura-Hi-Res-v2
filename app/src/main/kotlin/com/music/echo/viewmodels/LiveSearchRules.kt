@@ -103,7 +103,7 @@ object LiveSearchRules {
         first.isNotEmpty() && second.isNotEmpty() && (first.startsWith(second) || second.startsWith(first))
 
     /**
-     * The suggestion chips: at most [limit], never the query itself, never a name the results already show ([shownKeys]), never
+     * The suggestion chips: at most [limit], never the query itself, never a name the card on top already shows ([shownKeys]), never
      * twice the same.
      */
     fun chips(query: String, remote: List<String>, shownKeys: Set<String> = emptySet(), limit: Int = CHIP_LIMIT): List<String> {
@@ -222,7 +222,7 @@ object LiveSearchRules {
         }
     }
 
-    /** The names the results already show: a chip that only repeats one of them is dropped. */
+    /** The names [sections] show: a chip that only repeats one of the card on top is dropped. */
     fun shownKeys(sections: Sections): Set<String> = buildSet {
         sections.top?.let { top -> key(top.title).takeIf(String::isNotEmpty)?.let(::add) }
         (listOfNotNull(sections.top as? SongItem) + sections.topSongs + sections.songs + sections.videos).forEach { song ->
@@ -239,9 +239,10 @@ object LiveSearchRules {
         sections.albums.forEach { key(it.title).takeIf(String::isNotEmpty)?.let(::add) }
     }
 
-    /** What was suggested, with what he opened before on top. */
+    /** What was suggested, his artists' first and what he opened before on top. */
     private fun suggested(state: LiveSearchState): List<YTItem> =
         state.suggestions?.items?.takeIf { it.isNotEmpty() }
+            ?.let { SearchMemory.lift(state.text, it, state.learned) }
             ?.let { SearchMemory.promote(state.text, listOf(it), state.learned) }.orEmpty().flatten()
 
     /** Whose page completes what was suggested for [state]. */

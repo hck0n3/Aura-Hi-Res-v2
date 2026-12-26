@@ -10,6 +10,7 @@ import com.music.innertube.pages.ArtistPage
 import com.music.innertube.pages.ArtistSection
 import com.music.innertube.pages.SearchSummary
 import com.music.innertube.pages.SearchSummaryPage
+import iad1tya.echo.music.reco.SearchMemory
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,12 +93,26 @@ class SearchPredictionTest {
     }
 
     @Test
+    fun `a song by an artist he goes back to leads, and the page is that artist's`() {
+        fun gracias(id: String, by: String) = song(id, by).copy(title = "Gracias")
+        val habit = SearchMemory.Entry(artist = true, key = "marcos witt", text = "Marcos Witt", id = "Marcos Witt", thumbnail = null, score = 3.0, lastMs = 0L)
+        val state = LiveSearchState(
+            text = "graci", key = "graci", learned = SearchMemory.Learned(listOf(habit), 0L),
+            suggestions = LiveSuggestions("graci", emptyList(), listOf(gracias("a", "Otro"), gracias("b", "Marcos Witt"))),
+        )
+        assertEquals("b", LiveSearchRules.view(state, hideVideos = false).sections.top?.id)
+        assertEquals("Marcos Witt", LiveSearchRules.pageArtist(state))
+    }
+
+    @Test
     fun `the phone and the TV ask with the account and fill in from the artist's page`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         for (vm in listOf("LiveSearchViewModel", "OnlineSearchSuggestionViewModel")) {
             val source = File(root, "app/src/main/kotlin/com/music/echo/viewmodels/$vm.kt").readText()
             assertTrue(vm, source.contains("asAccount = true"))
-            assertTrue(vm, source.contains("SearchPrediction.page(artistId, page)"))
+            // «No recomendar»: only the artist written whole stays, never a song with that title.
+            assertTrue(vm, source.contains("!(it is ArtistItem && LiveSearchRules.key(it.title) == "))
+            assertTrue(vm, source.contains("SearchPrediction.page(artistId, "))
         }
     }
 }

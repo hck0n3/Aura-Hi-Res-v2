@@ -1,5 +1,6 @@
 package iad1tya.echo.music.viewmodels
 
+import android.content.Context
 import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
@@ -7,6 +8,7 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.ArtistPage
+import iad1tya.echo.music.utils.ArtistPageCache
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -85,17 +87,27 @@ object SearchPrediction {
 }
 
 /** The artist pages read while typing: the next letter of the same name, or going back to it, asks nothing. */
-internal class SearchArtistPages {
+internal class SearchArtistPages(private val context: Context) {
     private val pages = object : LinkedHashMap<String, ArtistPage>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ArtistPage>?) = size > KEPT
     }
 
-    /** Null when it did not come. A new one waits for the typing to pause: the next key cancels it. */
+    /**
+     * Null when it did not come. The one kept on disk serves while the artist page would not ask again either; a new one waits for
+     * the typing to pause: the next key cancels it.
+     */
     suspend fun of(artistId: String): ArtistPage? {
         synchronized(pages) { pages[artistId] }?.let { return it }
-        delay(SearchPrediction.PAGE_PAUSE_MS)
-        val page = YouTube.artist(artistId).getOrNull()
-        currentCoroutineContext().ensureActive()
+        val savedAt = ArtistPageCache.savedAt(context, artistId)
+        val fresh = savedAt != null &&
+            ArtistPageCache.keptIsEnough(savedAt, System.currentTimeMillis(), ArtistCompletedData.CHECK_EVERY_MS, saverOnMobile = false)
+        val kept = if (fresh) ArtistPageCache.load(context, artistId) else null
+        val page = kept ?: run {
+            delay(SearchPrediction.PAGE_PAUSE_MS)
+            val answer = YouTube.artist(artistId).getOrNull()
+            currentCoroutineContext().ensureActive()
+            answer?.also { ArtistPageCache.save(context, artistId, it) }
+        }
         return page?.also { synchronized(pages) { pages[artistId] = it } }
     }
 
