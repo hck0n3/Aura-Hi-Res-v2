@@ -958,7 +958,8 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
             val fresh = android.os.SystemClock.elapsedRealtime() - at < 60_000L
             if (fresh && dataSpec.position > 0 && nonNullPlayback.streamUrl.toUri().getQueryParameter("itag") != deadItag) {
                 throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(
-                    403, null, null, emptyMap(), dataSpec, ByteArray(0),
+                    // Row 2300: named by its link (`mime=audio`), so onPlayerError never takes it for a failure of the picture.
+                    403, null, null, emptyMap(), dataSpec.withUri(nonNullPlayback.streamUrl.toUri()), ByteArray(0),
                 )
             }
         }

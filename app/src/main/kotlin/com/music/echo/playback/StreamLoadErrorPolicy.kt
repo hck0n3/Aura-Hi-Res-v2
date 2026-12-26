@@ -31,7 +31,9 @@ internal class StreamLoadErrorPolicy(
             (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         }
         if (code == null) return super.getRetryDelayMsFor(loadErrorInfo)
-        return if (refreshesDeadUrl(loadErrorInfo.errorCount, loadErrorInfo.loadEventInfo.dataSpec.key, dropDeadUrl)) 0L else C.TIME_UNSET
+        // Row 2300: the audio half of a video carries the "yt-video-<id>" key; its link is the song's, kept under the plain id.
+        val key = loadErrorInfo.loadEventInfo.dataSpec.key?.removePrefix("yt-video-")
+        return if (refreshesDeadUrl(loadErrorInfo.errorCount, key, dropDeadUrl)) 0L else C.TIME_UNSET
     }
 
     internal companion object {

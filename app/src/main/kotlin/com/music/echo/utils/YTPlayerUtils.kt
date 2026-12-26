@@ -348,6 +348,10 @@ object YTPlayerUtils {
             .distinct()
             .sortedDescending()
 
+    /** Row 2300: a new link of the [itag] stream of [videoId], never one from the extraction kept above. Blocks: a load's thread. */
+    fun freshVideoLink(videoId: String, itag: Int): String? =
+        runCatching { extractNewPipe(videoId) }.getOrDefault(emptyList()).firstOrNull { it.first == itag }?.second
+
     fun forgetNewPipeStreams(videoId: String) {
         synchronized(newPipeMemo) { newPipeMemo.remove(videoId) }
     }

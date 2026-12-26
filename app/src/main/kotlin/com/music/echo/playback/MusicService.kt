@@ -14211,6 +14211,11 @@ class MusicService :
             .build()
     }
 
+    /** Row 2300: the fresh link of a video whose link YouTube refused while it plays. */
+    private val videoLinkRefresh = VideoLinkRefresh { videoId, itag ->
+        iad1tya.echo.music.utils.YTPlayerUtils.freshVideoLink(videoId, itag)
+    }
+
     private val videoDataSourceFactory: DataSource.Factory by lazy {
         ResolvingDataSource.Factory(
             DefaultDataSource.Factory(
@@ -14263,7 +14268,13 @@ class MusicService :
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                 )
             }
-            dataSpec
+            val videoId = dataSpec.key?.takeIf { it.startsWith("yt-video-") }?.removePrefix("yt-video-") ?: return@Factory dataSpec
+            val itemUrl = dataSpec.uri.toString()
+            val link = videoLinkRefresh.linkFor(itemUrl, videoId)
+                ?: throw androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(
+                    403, null, null, emptyMap(), dataSpec, ByteArray(0),
+                )
+            if (link == itemUrl) dataSpec else dataSpec.withUri(link.toUri())
         }
     }
 
@@ -15054,8 +15065,6 @@ class MusicService :
             androidx.media3.extractor.DefaultExtractorsFactory()
         ).setLoadErrorHandlingPolicy(
             StreamLoadErrorPolicy { key ->
-                // Audio only: a video load keeps the fatal path it has today.
-                if (key.startsWith("yt-video-")) return@StreamLoadErrorPolicy false
                 // No itag to compare the fresh link with = no in-place retry (the fatal path re-reads the header).
                 val itag = songUrlCache[key]?.url
                     ?.let { runCatching { android.net.Uri.parse(it).getQueryParameter("itag") }.getOrNull() }
@@ -15092,6 +15101,7 @@ class MusicService :
             },
         )
         val videoFactory = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(videoDataSourceFactory)
+            .setLoadErrorHandlingPolicy(VideoLoadErrorPolicy(videoLinkRefresh))
         return object : androidx.media3.exoplayer.source.MediaSource.Factory {
             override fun getSupportedTypes(): IntArray = default.supportedTypes
             override fun setDrmSessionManagerProvider(
