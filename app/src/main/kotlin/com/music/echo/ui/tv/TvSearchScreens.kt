@@ -218,8 +218,9 @@ internal fun TvSearchScreen(navController: NavController) {
                 )
             }
             TvAccentPill(
-                text = stringResource(R.string.tv_search_speak),
+                text = stringResource(if (voice.active) R.string.listening else R.string.tv_search_speak),
                 icon = AuraIcons.Mic,
+                active = voice.active,
                 onClick = { ActionLog.tap(ActionId.SEARCH_VOICE); voice.launch() },
                 modifier = if (query.text.isNotEmpty()) Modifier.focusRequester(memory.fallback) else Modifier,
             )

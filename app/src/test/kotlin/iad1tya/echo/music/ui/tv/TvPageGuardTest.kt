@@ -79,6 +79,24 @@ class TvPageGuardTest {
     }
 
     @Test
+    fun `a mood lands the remote on its own shelves, never on the ones of the mood before`() {
+        val home = main("ui/tv/TvHomeScreen.kt")
+        assertTrue(home.contains("if (move.chip != selectedChip || move.from === homePage || (opening && moodPages == 0)) return@LaunchedEffect"))
+        assertTrue(home.contains("moodTarget = if (selectedChip != chip) TvMoodMove(chip, homePage) else null"))
+    }
+
+    @Test
+    fun `Tu biblioteca has one colour, its picture's`() {
+        val library = main("ui/tv/TvLibraryScreen.kt")
+        assertFalse(library.contains(".tvCoverWash(") || library.contains("rememberTvPlayingTint()"))
+    }
+
+    @Test
+    fun `the voice button says it is listening`() {
+        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("active = voice.active,"))
+    }
+
+    @Test
     fun `the glass is two still gradients, never a sampled backdrop`() {
         val glass = main("ui/tv/TvPage.kt").substringAfter("internal fun Modifier.tvGlass(").substringBefore("\n    }\n")
         assertTrue(glass.contains(".drawWithCache {"))

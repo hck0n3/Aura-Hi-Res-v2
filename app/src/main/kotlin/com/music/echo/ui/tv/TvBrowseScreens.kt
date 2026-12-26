@@ -213,10 +213,9 @@ internal fun TvBrowseScreen(
     val covers = remember(result) {
         result?.items.orEmpty().asSequence().flatMap { it.items }.mapNotNull { it.thumbnail?.takeIf(String::isNotBlank) }.distinct().take(3).toList()
     }
-    val tint = rememberTvCoverTint(covers.firstOrNull(), listArt = true).value
-    val colour = if (covers.isEmpty()) TvColors.Ground else tvGroundOf(tint)
+    val tint = rememberTvCoverTint(covers.firstOrNull(), listArt = true)
     val listState = rememberLazyListState()
-    Column(Modifier.fillMaxSize().tvGround().tvColourPage(colour)) {
+    Column(Modifier.fillMaxSize().tvGround().tvColourPage { if (covers.isEmpty()) TvColors.Ground else tvGroundOf(tint.value) }) {
         Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = TvSpacing.Edge)) {
             Column(Modifier.fillMaxWidth(0.5f).padding(top = 14.dp)) {
                 TvKicker(stringResource(R.string.mood_and_genres), color = TvColors.OnGround.copy(alpha = 0.8f))

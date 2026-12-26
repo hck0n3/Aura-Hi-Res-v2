@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +66,7 @@ import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 /** One place under the title. */
 @Stable
 internal class TvPlace(
+    val key: String,
     val title: String,
     val icon: ImageVector,
     val look: TvPosterLook,
@@ -97,6 +99,7 @@ internal fun LazyItemScope.TvHomeTop(
     onPlay: (() -> Unit)?,
     places: List<TvPlace>,
     picks: List<TvPick>,
+    picksLoading: Boolean,
     memory: TvFocusMemory,
     onFocused: () -> Unit,
 ) {
@@ -120,7 +123,7 @@ internal fun LazyItemScope.TvHomeTop(
                             lines = 2,
                             modifier = Modifier.width(TvHomeTitleWidth).height(TvHomeTitleHeight),
                         )
-                        TvHomePlay(onPlay)
+                        TvHomePlay(onPlay, Modifier.tvRemembers(memory, "home_play"))
                     }
                     if (plan != null) {
                         Row(
@@ -140,7 +143,7 @@ internal fun LazyItemScope.TvHomeTop(
                     }
                 }
                 // «Tu año en Aura» (December 1 – January 16, nothing otherwise): its rule and actions, whole on this first screen.
-                Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp)) {
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp).tvRemembers(memory, "home_wrapped")) {
                     AuraTvFocusScope {
                         AuraWrappedHomeCard(
                             navController = navController,
@@ -158,9 +161,11 @@ internal fun LazyItemScope.TvHomeTop(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = TvSpacing.Edge).focusGroup(),
             ) {
-                AuraMusicRequestCard(modifier = Modifier.weight(1f), tv = true)
-                places.forEach { TvPlacePill(it.title, it.icon, it.look, it.onClick, Modifier.weight(1f), it.busy) }
+                AuraMusicRequestCard(modifier = Modifier.weight(1f).tvRemembers(memory, "home_request"), tv = true)
+                places.forEach { TvPlacePill(it.title, it.icon, it.look, it.onClick, Modifier.weight(1f).tvRemembers(memory, it.key), it.busy) }
             }
+            // Its room is kept while the feed loads; an account with nothing to show has no title over an empty row.
+            if (picks.isEmpty() && !picksLoading) return@TvPage
             Text(
                 text = stringResource(R.string.home_bc_top_picks),
                 style = TvType.Shelf.copy(fontSize = 21.sp),
@@ -169,12 +174,24 @@ internal fun LazyItemScope.TvHomeTop(
             )
             Box(Modifier.fillMaxWidth().height(TvPickHeight + TvLargeRowInset * 2)) {
                 val row = rememberLazyListState()
-                TvLargeRow(row) {
+                val seen = remember { TvPicksSeen(picks.firstOrNull()?.key) }
+                // Cards that arrive before the first one show at once, unless the remote is already in the row.
+                LaunchedEffect(picks.firstOrNull()?.key) {
+                    val first = picks.firstOrNull()?.key
+                    if (first != seen.first && !seen.focused) row.scrollToItem(0)
+                    seen.first = first
+                }
+                TvLargeRow(row, Modifier.onFocusChanged { seen.focused = it.hasFocus }) {
                     items(picks, key = { it.key }) { TvPickCard(it, memory) }
                 }
             }
         },
     )
+}
+
+/** What [TvHomeTop]'s row last started with, and whether the remote is in it. Plain fields: nothing is drawn from them. */
+private class TvPicksSeen(var first: String?) {
+    var focused = false
 }
 
 private val TvHomeTitleWidth: Dp = 300.dp
@@ -185,13 +202,13 @@ internal val TvPickHeight: Dp = 170.dp
 
 /** The big scalloped ▶ of the phone's hero; focused, a white ring of its own shape. Dimmed while there is nothing to play yet. */
 @Composable
-private fun TvHomePlay(onPlay: (() -> Unit)?) {
+private fun TvHomePlay(onPlay: (() -> Unit)?, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val label = stringResource(R.string.play)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .tvFocusScale(focused, 1.06f)
             .size(TvHomePlaySize)
             .then(if (focused) Modifier.background(TvColors.FocusOutline, AuraHomePlayShape) else Modifier)
@@ -249,8 +266,7 @@ private fun TvPickCard(pick: TvPick, memory: TvFocusMemory) {
         modifier = Modifier
             .size(TvLargeCardWidth, TvPickHeight)
             .tvFocusScale(focused, 1.04f)
-            .tvRemembered(memory, pick.key)
-            .onFocusChanged { if (it.isFocused) memory.key = pick.key }
+            .tvRemembers(memory, pick.key)
             .clip(shape)
             .background(TvColors.GroundRaised)
             .then(if (focused || pick.active) Modifier.border(3.dp, if (focused) TvColors.FocusOutline else AuraPalette.Teal, shape) else Modifier)

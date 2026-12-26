@@ -1,5 +1,11 @@
 package iad1tya.echo.music.ui.tv
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -95,12 +101,12 @@ internal fun tvLibraryShortcuts(
 ): List<TvLibraryShortcut> = buildList {
     fun door(key: String, route: String) = add(TvLibraryShortcut(key, labels[key].orEmpty(), route))
     if (showLiked) door("liked", "auto_playlist/liked")
-    if (showExported) door("exported", "auto_playlist/exported")
-    if (showExportedVideos) door("exported_videos", "auto_playlist/exported_videos")
-    if (showTop) door("top", "top_playlist/$topSize")
     if (showDownloaded) door("downloaded", "auto_playlist/downloaded")
+    if (showTop) door("top", "top_playlist/$topSize")
     door("favorite_albums", "favorite_albums")
     door("podcasts", "podcasts")
+    if (showExported) door("exported", "auto_playlist/exported")
+    if (showExportedVideos) door("exported_videos", "auto_playlist/exported_videos")
     door("local", "local_songs")
     door("history", "history")
     door("stats", "stats")
@@ -245,10 +251,22 @@ internal fun TvLibraryScreen(
     val database = LocalDatabase.current
     val likedCovers by remember(database) { database.latestLikedCovers(TV_LIBRARY_DOOR_COVERS) }.collectAsState(initial = emptyList())
     val downloadedCovers by remember(database) { database.latestDownloadedCovers(TV_LIBRARY_DOOR_COVERS) }.collectAsState(initial = emptyList())
-    val doorCovers = remember(likedCovers, downloadedCovers, albums) {
-        listOf("liked", "downloaded", "favorite_albums")
-            .zip(tvDoorCovers(listOf(likedCovers, downloadedCovers, albums.map { it.album.thumbnailUrl })))
+    val localCovers by remember(database) { database.latestLocalCovers(TV_LIBRARY_DOOR_COVERS) }.collectAsState(initial = emptyList())
+    // Asked once per visit: these two are read from the listening history, which grows with every song.
+    val heardCovers by produceState(emptyList<String?>() to emptyList<String?>(), database) {
+        value = withContext(Dispatchers.IO) {
+            database.topSongsByPlays(0L, TV_LIBRARY_DOOR_COVERS).first().map { it.song.thumbnailUrl } to
+                database.recentEventsWithSong(TV_LIBRARY_DOOR_COVERS).first().map { it.song.song.thumbnailUrl }
+        }
+    }
+    val doorCovers = remember(likedCovers, downloadedCovers, albums, localCovers, heardCovers) {
+        listOf("liked", "downloaded", "top", "favorite_albums", "local", "history")
+            .zip(tvDoorCovers(listOf(likedCovers, downloadedCovers, heardCovers.first, albums.map { it.album.thumbnailUrl }, localCovers, heardCovers.second)))
             .toMap()
+    }
+    // The page's picture: an artist of the library, else the last song liked.
+    val backdrop = remember(artists, likedCovers) {
+        artists.firstNotNullOfOrNull { it.artist.thumbnailUrl?.takeIf(String::isNotBlank) } ?: likedCovers.firstOrNull()
     }
     val doors = when (filter) {
         TvLibraryFilter.ALL -> shortcuts
@@ -265,13 +283,10 @@ internal fun TvLibraryScreen(
         stringResource(R.string.filter_albums),
         stringResource(R.string.filter_artists),
     )
-    val wash = rememberTvPlayingTint()
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .tvGround()
-            .tvCoverWash(wash),
-    ) {
+    Box(Modifier.fillMaxSize().tvGround()) {
+        TvBackdrop(backdrop, Modifier.tvBleedUnderTopBar().graphicsLayer { alpha = TV_LIBRARY_BACKDROP }, widthFraction = 0.8f, heightFraction = 1f, wash = true)
+    }
+    Column(Modifier.fillMaxSize()) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 10.dp),
@@ -389,3 +404,6 @@ private val TvLibraryDoorHeight = 66.dp
 
 /** Covers read for a door, so two doors that share songs still show different ones. */
 private const val TV_LIBRARY_DOOR_COVERS = 4
+
+/** How strong the page's picture is under its tiles. */
+private const val TV_LIBRARY_BACKDROP = 0.45f

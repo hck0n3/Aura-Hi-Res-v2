@@ -239,11 +239,12 @@ internal fun TvFitText(
 /** The small accent line over a page's title («BUENAS TARDES», «RECIÉN SALIDO», «ESTADO DE ÁNIMO»). */
 @Composable
 internal fun TvKicker(text: String, modifier: Modifier = Modifier, color: Color = TvColors.Kicker) {
-    Text(text = text.uppercase(), style = TvType.Kicker, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    TvFitText(text.uppercase(), TvType.Kicker, modifier, color)
 }
 
-/** A page's tint over its ground, from the top corner: its own colour, still. */
-internal fun Modifier.tvColourPage(color: Color): Modifier = this.drawWithCache {
+/** A page's tint over its ground, from the top corner: its own colour, read in the draw phase only. */
+internal fun Modifier.tvColourPage(ground: () -> Color): Modifier = this.drawWithCache {
+    val color = ground()
     val bar = TvTopBarHeight.toPx()
     val full = Size(size.width, size.height + bar)
     val slope = Brush.linearGradient(

@@ -1532,6 +1532,9 @@ interface DatabaseDao {
     @Query("SELECT thumbnailUrl FROM song WHERE isDownloaded = 1 AND thumbnailUrl <> '' GROUP BY thumbnailUrl ORDER BY MAX(dateDownload) DESC LIMIT :limit")
     fun latestDownloadedCovers(limit: Int): Flow<List<String>>
 
+    @Query("SELECT thumbnailUrl FROM song WHERE isLocal = 1 AND thumbnailUrl <> '' GROUP BY thumbnailUrl ORDER BY MAX(rowid) DESC LIMIT :limit")
+    fun latestLocalCovers(limit: Int): Flow<List<String>>
+
     @Query(
         "SELECT thumbnailUrl FROM song WHERE totalPlayTime > 0 AND thumbnailUrl <> '' " +
             "GROUP BY thumbnailUrl ORDER BY MAX(totalPlayTime) DESC LIMIT :limit",

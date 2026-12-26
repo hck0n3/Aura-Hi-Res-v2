@@ -36,9 +36,11 @@ class TvHomeBackdropGuardTest {
         // Review: «chosen» is its own flag, never «the focus equals the seed» (the remote on the first card would be moved by a
         // newer feed); every card that writes the focus sets it.
         assertFalse(home.contains("seeded"))
-        val cardWrites = home.lines().filter { it.contains("onFocused") && it.contains("focus.value = ") }
+        val cardWrites = home.lines().filter { it.contains("onFocused") && it.contains("focus.value = ") && !it.contains("heroSeed?.let") }
         assertTrue(cardWrites.isNotEmpty())
         assertTrue(cardWrites.joinToString("\n"), cardWrites.all { it.contains("; chosen = true }") })
+        // The first page is not a card: while the remote is on it, the day's artist that arrives later still reaches the backdrop.
+        assertTrue(home.contains("onFocused = { heroSeed?.let { focus.value = it }; chosen = false },"))
         // Review: both kept across navigation, so coming back draws the card the remote left from the first frame, never the
         // seed and then a jump to the restored card.
         assertTrue(home.contains("val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }"))
@@ -128,12 +130,12 @@ class TvHomeBackdropGuardTest {
         assertFalse(components.contains("AuraAmbientMotion") || components.contains("auraBloom("))
         assertEquals(256, TV_WASH_RASTER_PX)
         assertTrue(main("ui/newui/AuraBloom.kt").contains("internal suspend fun extractAuraBloom("))
-        // Only Inicio's backdrop washes: the album, list, artist and Novedades backdrops are as they were (their pages keep the
+        // Only Inicio's backdrop washes, and Tu biblioteca's since the design of 2026-12-26 (row 2288): the album, list, artist and Novedades backdrops are as they were (their pages keep the
         // playing / own cover's tint of the 2.0.70-beta1, `Modifier.tvCoverWash`).
         val washers = File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()
             .filter { it.extension == "kt" && it.readText().contains("wash = true") }
             .map { it.name }
-        assertEquals(listOf("TvHomeScreen.kt"), washers)
+        assertEquals(setOf("TvHomeScreen.kt", "TvLibraryScreen.kt"), washers.toSet())
         // Merged with that branch: Inicio has ONE colour, this one; never the playing cover's tint painted over it.
         val home = main("ui/tv/TvHomeScreen.kt")
         assertFalse(home.contains(".tvCoverWash(") || home.contains("rememberTvPlayingTint()"))

@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import com.music.innertube.pages.HomePage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -57,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.res.stringResource
@@ -183,8 +185,8 @@ internal fun TvHomeScreen(
         if (chip != null) playerConnection.setActiveMood(params = chip.endpoint?.params, title = chip.title)
         else playerConnection.setActiveMood(null, null)
     }
-    var moodTarget by remember { mutableStateOf<Boolean?>(null) }
-    if (selectedChip != null) BackHandler { moodTarget = false; viewModel.toggleChip(selectedChip) }
+    var moodTarget by remember { mutableStateOf<TvMoodMove?>(null) }
+    if (selectedChip != null) BackHandler { moodTarget = TvMoodMove(null, homePage); viewModel.toggleChip(selectedChip) }
 
     // Owner 2026-12-18: both generated lists always on, no switch.
     val aiSongs = aiRecommendedSongs
@@ -347,17 +349,18 @@ internal fun TvHomeScreen(
 
     val shelfReady = !feed.hero.isNullOrEmpty() || homePage != null || !keepListening.isNullOrEmpty()
     memory.RestoreFocus(ready = shelfReady)
-    // The tab pressed again: back to the top, the remote on the first row (the chips, the first mood shelf or «Acceso rápido» —
-    // whichever the list starts with).
+    // The tab pressed again: back to the top, the remote on the first page.
     memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
     // A mood opens its shelves on the pages below: the remote goes to the first one, and Back returns it to the moods.
     val moodShelf = remember { FocusRequester() }
     val moodTiles = remember { FocusRequester() }
     val moodPages = homePage?.sections.orEmpty().count { it.items.isNotEmpty() }
     val moodRow = if (homePage?.chips.isNullOrEmpty()) 1 else 2
-    LaunchedEffect(moodTarget, selectedChip, moodPages) {
-        val opening = moodTarget ?: return@LaunchedEffect
-        if (opening != (selectedChip != null) || (opening && moodPages == 0)) return@LaunchedEffect
+    LaunchedEffect(moodTarget, selectedChip, homePage) {
+        // The chip changes first and its page just after: until then the shelves are still the ones of [TvMoodMove.from].
+        val move = moodTarget ?: return@LaunchedEffect
+        val opening = move.chip != null
+        if (move.chip != selectedChip || move.from === homePage || (opening && moodPages == 0)) return@LaunchedEffect
         listState.animateScrollToItem(if (opening) moodRow else moodRow - 1)
         repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
             if (tvRequestFocus(if (opening) moodShelf else moodTiles)) {
@@ -471,12 +474,12 @@ internal fun TvHomeScreen(
         else stringResource(R.string.home_genre_mix, mix.genre?.genre.orEmpty())
     }
     val places = listOf(
-        TvPlace(likedTitle, AuraIcons.HeartFilled, TvPlaces.Liked) { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked") },
-        TvPlace(topTitle, AuraIcons.Music, TvPlaces.Top) { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize") },
-        TvPlace(downloadedTitle, AuraIcons.Downloaded, TvPlaces.Downloaded) {
+        TvPlace("home_liked", likedTitle, AuraIcons.HeartFilled, TvPlaces.Liked) { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked") },
+        TvPlace("home_top", topTitle, AuraIcons.Music, TvPlaces.Top) { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize") },
+        TvPlace("home_downloaded", downloadedTitle, AuraIcons.Downloaded, TvPlaces.Downloaded) {
             ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded")
         },
-        TvPlace(shuffleTitle, AuraIcons.Shuffle, TvPlaces.Shuffle, busy = isRandomizing) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
+        TvPlace("home_shuffle", shuffleTitle, AuraIcons.Shuffle, TvPlaces.Shuffle, busy = isRandomizing) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
     )
 
     // «Destacados para ti», as on the phone's row (row 1054): asked for once Inicio's own shelves are there, never with Ahorro de datos,
@@ -490,6 +493,7 @@ internal fun TvHomeScreen(
         onPauseOrDispose { loading?.cancel() }
     }
     val pickRow by AuraTopPicksSource.row.collectAsState()
+    val pickMixIds = AuraTopPicksSource.mixIds(pickRow.takeIf { picksOn })
     val playPick: (AuraTopPickExtra, String) -> Unit = { pick, shown ->
         ActionLog.tap(ActionId.TV_HOME_ITEM)
         AuraTopPicksSource.tap(
@@ -507,6 +511,7 @@ internal fun TvHomeScreen(
         )
     }
     val heroCovers = feed.hero.orEmpty().mapNotNull { it.song.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct()
+    val fillers = remember { IntArray(1) }
     val picks = buildList {
         feed.newFromArtists?.firstOrNull()?.let { release ->
             val tile = release.toTvTile(kinds)
@@ -566,7 +571,9 @@ internal fun TvHomeScreen(
             }
         }
         // The row is never half empty.
-        feed.hero.orEmpty().distinctBy { it.id }.take((TV_LARGE_CARDS_PER_ROW - size).coerceAtLeast(0)).forEach { song ->
+        // A song already shown stays when more cards arrive: the remote may be on it.
+        fillers[0] = maxOf(fillers[0], TV_LARGE_CARDS_PER_ROW - size)
+        feed.hero.orEmpty().distinctBy { it.id }.take(fillers[0]).forEach { song ->
             val tile = song.toTvTile(kinds)
             add(
                 TvPick(
@@ -616,25 +623,31 @@ internal fun TvHomeScreen(
                         },
                         places = places,
                         picks = picks,
+                        picksLoading = !picksReady,
                         memory = memory,
-                        onFocused = { heroSeed?.let { focus.value = it }; chosen = true },
+                        // Not a card: the backdrop goes on following the day's artist, also when it arrives or changes later.
+                        onFocused = { heroSeed?.let { focus.value = it }; chosen = false },
                     )
                 }
 
                 homePage?.chips?.takeIf { it.isNotEmpty() }?.let { chips ->
                     item(key = "tv_home_chips") {
                         TvPage(listState, "tv_home_chips", hero = { TvHomeHero(focus) }) {
-                            TvTilePage(moodsPageTitle, chips.size, Modifier.focusRequester(moodTiles)) { index, tile ->
+                            TvTilePage(
+                                moodsPageTitle, chips.size,
+                                // Moved on before the answer: it no longer pulls the remote back.
+                                Modifier.focusRequester(moodTiles).onFocusChanged { if (!it.hasFocus && moodTarget?.chip != null && moodTarget?.chip != selectedChip) moodTarget = null },
+                            ) { index, tile ->
                                 val chip = chips[index]
                                 TvColourCard(
                                     title = chip.title,
                                     look = tvMoodLook(index),
                                     selected = selectedChip == chip,
-                                    modifier = tile,
+                                    modifier = tile.tvRemembers(memory, "mood_" + chip.title),
                                     onFocused = { focus.value = TvTile("mood_" + chip.title, chip.title, null, null); chosen = true },
                                     onClick = {
                                         ActionLog.tap(ActionId.TV_HOME_CHIP)
-                                        if (selectedChip != chip) moodTarget = true
+                                        moodTarget = if (selectedChip != chip) TvMoodMove(chip, homePage) else null
                                         viewModel.toggleChip(chip)
                                     },
                                 )
@@ -700,7 +713,8 @@ internal fun TvHomeScreen(
                         }
                         HomeSection.NewFromArtists -> feed.newFromArtists?.let { ytShelf("tv_new_from", newFromTitle, it, null, null) }
                         HomeSection.Mixes -> {
-                            feed.mixesYt?.let { ytShelf("tv_mixes_yt", mixesTitle, it, null, null) }
+                            // A mix «Destacados para ti» shows is not repeated here (row 928), as on the phone.
+                            feed.mixesYt?.filter { it.id !in pickMixIds }?.takeIf { it.isNotEmpty() }?.let { ytShelf("tv_mixes_yt", mixesTitle, it, null, null) }
                             feed.localMixes.forEachIndexed { i, mix ->
                                 val title = dailyMixTitles.getOrNull(i) ?: mixesTitle
                                 mix.daily?.let { daily ->
@@ -766,7 +780,7 @@ internal fun TvHomeScreen(
                                             TvColourCard(
                                                 title = seeAllTitle,
                                                 look = TvPlaces.Shuffle,
-                                                modifier = tile,
+                                                modifier = tile.tvRemembers(memory, "tv_all_moods"),
                                                 onFocused = { focus.value = TvTile("tv_all_moods", moodsTitle, null, null); chosen = true },
                                                 onClick = { ActionLog.tap(ActionId.TV_HOME_SEE_ALL); navController.navigate("mood_and_genres") },
                                             )
@@ -777,7 +791,7 @@ internal fun TvHomeScreen(
                                                 look = tvGenreLook(mood.stripeColor),
                                                 covers = listOfNotNull(art),
                                                 listArt = true,
-                                                modifier = tile,
+                                                modifier = tile.tvRemembers(memory, "genre_" + mood.title),
                                                 onFocused = { focus.value = TvTile("genre_" + mood.title, mood.title, null, art, listArt = true); chosen = true },
                                                 onClick = {
                                                     ActionLog.tap(ActionId.TV_HOME_CHIP)
@@ -824,6 +838,9 @@ private fun TvTilePage(title: String, count: Int, modifier: Modifier = Modifier,
 
 private val TvHomeTileWidth = 161.6.dp
 private val TvHomeTileHeight = 96.dp
+
+/** Where the remote goes once Inicio shows [chip]'s shelves (null: its own again) in place of [from]. */
+private class TvMoodMove(val chip: HomePage.Chip?, val from: HomePage?)
 
 /** The first page of Inicio, and the key of the day's artist behind it. */
 private const val TV_HOME_TOP = "tv_home_top"
@@ -945,7 +962,7 @@ internal fun TvHero(tile: TvTile?, modifier: Modifier = Modifier) {
         TvFitText(tile.title, TvType.Page.copy(fontSize = 48.sp), Modifier.weight(1f, fill = false), min = 18.sp, lines = 3)
         if (!tile.subtitle.isNullOrBlank()) {
             Spacer(Modifier.height(6.dp))
-            Text(tile.subtitle, style = TvType.Label, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TvFitText(tile.subtitle, TvType.Label, lines = 2)
         }
         if (!tile.description.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))

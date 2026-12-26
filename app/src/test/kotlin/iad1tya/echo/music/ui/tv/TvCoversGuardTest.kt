@@ -39,7 +39,7 @@ class TvCoversGuardTest {
         val home = main("ui/tv/TvHomeScreen.kt")
         // The four places of Inicio are pills with their own glyph (row 2288), never a cover that may be missing.
         for (place in listOf("likedTitle, AuraIcons.HeartFilled", "topTitle, AuraIcons.Music", "downloadedTitle, AuraIcons.Downloaded", "shuffleTitle, AuraIcons.Shuffle")) {
-            assertTrue(place, home.contains("TvPlace($place, TvPlaces."))
+            assertTrue(place, Regex("TvPlace\\(\"home_\\w+\", ${Regex.escape(place)}, TvPlaces\\.").containsMatchIn(home))
         }
         val library = main("ui/tv/TvLibraryScreen.kt")
         assertTrue(library.contains("icon = tvLibraryDoorIcon(door.key)"))
@@ -67,11 +67,13 @@ class TvCoversGuardTest {
         val page = main("ui/tv/TvHomeTop.kt")
         // «Pedir música»'s pill runs the request: it is in a plain Row, always composed while the remote is at the other end.
         val pills = page.substring(page.indexOf("            Row(\n                horizontalArrangement = Arrangement.spacedBy(12.dp),"), page.indexOf("R.string.home_bc_top_picks"))
-        assertTrue(pills.contains("AuraMusicRequestCard(modifier = Modifier.weight(1f), tv = true)") && !pills.contains("Lazy"))
+        assertTrue(pills.contains("AuraMusicRequestCard(modifier = Modifier.weight(1f).tvRemembers(memory, \"home_request\"), tv = true)") && !pills.contains("Lazy"))
         assertTrue(pills.contains("places.forEach { TvPlacePill("))
         // The backdrop goes back to the day's artist from anywhere on the page, «Pedir música» too.
         assertTrue(page.contains("onFocusChanged { if (it.hasFocus) onFocused() }"))
-        assertTrue(home.contains("onFocused = { heroSeed?.let { focus.value = it }; chosen = true },"))
+        assertTrue(home.contains("onFocused = { heroSeed?.let { focus.value = it }; chosen = false },"))
+        // Back returns to the place, not to the last card.
+        assertTrue(pills.contains("Modifier.weight(1f).tvRemembers(memory, it.key), it.busy)"))
         assertEquals(listOf("a", "b", "c", null), tvDoorCovers(listOf(listOf("a"), listOf("a", "b"), listOf("", null, "b", "c"), emptyList())))
         assertEquals("one cover only: repeated rather than bare", listOf("a", "a"), tvDoorCovers(listOf(listOf("a"), listOf("a"))))
         // Every place of the Aura Inicio's quick access is still there, with its own route and tap.

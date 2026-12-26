@@ -65,8 +65,8 @@ class TvShellGuardTest {
         val all = tvLibraryShortcuts(true, true, true, true, true, "50", labels).map { it.route }
         assertEquals(
             listOf(
-                "auto_playlist/liked", "auto_playlist/exported", "auto_playlist/exported_videos", "top_playlist/50",
-                "auto_playlist/downloaded", "favorite_albums", "podcasts", "local_songs", "history", "stats",
+                "auto_playlist/liked", "auto_playlist/downloaded", "top_playlist/50", "favorite_albums", "podcasts",
+                "auto_playlist/exported", "auto_playlist/exported_videos", "local_songs", "history", "stats",
             ),
             all,
         )

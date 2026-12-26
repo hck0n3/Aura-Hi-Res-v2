@@ -401,9 +401,9 @@ internal fun TvPillButton(
     }
 }
 
-/** The page's main action as a pill in Aura's accent («Reproducir», «Hablar»). Focused: a white ring around it. */
+/** The page's main action as a pill in Aura's accent («Reproducir», «Hablar»). Focused: a white ring around it. [active]: a white fill. */
 @Composable
-internal fun TvAccentPill(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TvAccentPill(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, active: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Row(
@@ -415,7 +415,7 @@ internal fun TvAccentPill(text: String, icon: ImageVector, onClick: () -> Unit, 
             .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
             .padding(if (focused) 5.dp else 0.dp)
             .clip(TvShapes.Pill)
-            .background(AuraPalette.Teal)
+            .background(if (active) TvColors.OnGround else AuraPalette.Teal)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (focused) 13.dp else 18.dp)
             .fillMaxHeight(),
