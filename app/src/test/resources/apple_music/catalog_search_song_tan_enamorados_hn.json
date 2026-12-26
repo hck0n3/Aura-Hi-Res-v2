@@ -1,0 +1,383 @@
+{
+ "results": {
+  "songs": {
+   "data": [
+    {
+     "id": "307808925",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Las Mejores Canciones de Ricardo Montaner",
+      "durationInMillis": 289867,
+      "artwork": {
+       "width": 1425,
+       "height": 1425,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/5e/42/fa/5e42fa0d-76b2-68de-bf43-c8261f90942c/mzi.pkqvglih.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1814706381",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Ricardo Montaner 2",
+      "durationInMillis": 258173,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f8/7a/0c/f87a0cb9-0e6a-0651-2c2c-82b1e4a36ba0/5034644696843.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "73372140",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Lo Mejor... Con la London Metropolitan Orchestra",
+      "durationInMillis": 289867,
+      "artwork": {
+       "width": 1424,
+       "height": 1424,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music/y2005/m06/d23/h13/s06.ikswbiby.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "42017057",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Ricardo Montaner Con la London Metropolitan Orchestra",
+      "durationInMillis": 289867,
+      "artwork": {
+       "width": 1454,
+       "height": 1400,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Features124/v4/ed/7e/e7/ed7ee7cf-b1a5-6f21-dc79-823f23afd061/dj.gufmlhvd.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "140645164",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Las #1 de Ricardo Montaner",
+      "durationInMillis": 289867,
+      "artwork": {
+       "width": 1425,
+       "height": 1425,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music/83/00/23/mzi.xeqssjrv.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1671232082",
+     "type": "songs",
+     "attributes": {
+      "name": "TAN ENAMORADOS (feat. Ricardo Montaner)",
+      "artistName": "Il Volo",
+      "albumName": "TRES VOCES UN ALMA",
+      "durationInMillis": 273815,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/28/1a/e7/281ae710-02ae-5756-f303-559561be39f1/196589894823.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1280000369",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Espinoza Paz & Ricardo Montaner",
+      "albumName": "Ida y Vuelta (Edición Especial)",
+      "durationInMillis": 220067,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/05/ae/50/05ae504f-0768-c66b-6e07-c5a08661f54e/886446730127.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1277566755",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Espinoza Paz & Ricardo Montaner",
+      "albumName": "Ida y Vuelta",
+      "durationInMillis": 220104,
+      "artwork": {
+       "width": 1500,
+       "height": 1500,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/b2/c5/b8/b2c5b811-c2d2-cb08-978b-b6cfc5e567af/886446731995.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1797637042",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados (Versión Montaner)",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Ricardo Montaner (Versión Montaner)",
+      "durationInMillis": 265467,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f7/a1/d5/f7a1d52f-d9fc-1bf2-3bff-beeecc981fa6/199066703182.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "6811695696",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados (Rerecorded)",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Ricardo Montaner 2 (Rerecorded)",
+      "durationInMillis": 265467,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c3/06/1e/c3061eac-bb86-dd4c-1a47-f3d2315082ff/44a61a91-564d-4dc5-bfee-b5c089ba347d.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1116817637",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados (feat. La London Metropolitan)",
+      "artistName": "Ricardo Montaner",
+      "albumName": "iCollection",
+      "durationInMillis": 290880,
+      "artwork": {
+       "width": 2400,
+       "height": 2400,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music20/v4/2f/e7/06/2fe70699-1191-a066-181f-3243cf757f65/190296994531.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "466348279",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Las Mejores Baladas del Pop: Ricardo Montaner",
+      "durationInMillis": 289867,
+      "artwork": {
+       "width": 1425,
+       "height": 1425,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music/3d/1a/b0/mzi.nmualuyt.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1842992336",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados (En Vivo)",
+      "artistName": "Ricardo Montaner",
+      "albumName": "VIVO: VELEZ 2007 (VOL. 2) [En Vivo]",
+      "durationInMillis": 293344,
+      "artwork": {
+       "width": 3001,
+       "height": 3001,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/80/75/ea/8075ea90-08a1-0d39-8c99-b328c5dde195/5026854062075.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1566227311",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Éxitos Inolvidables Pop, Vol. 1",
+      "durationInMillis": 289867,
+      "artwork": {
+       "width": 2400,
+       "height": 2400,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/2c/ff/68/2cff68fa-aad1-bf4d-8c29-401a75f31b9f/190296676147.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1784822088",
+     "type": "songs",
+     "attributes": {
+      "name": "Ricardo Montaner",
+      "artistName": "Mariachi Estrella De México",
+      "albumName": "Soy de Jalisco",
+      "durationInMillis": 496489,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/21/aa/fd21aafd-b2c8-63bb-f128-f3e2dcc80f42/8447352383337.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1631012028",
+     "type": "songs",
+     "attributes": {
+      "name": "Te Hubieras Ido Antes",
+      "artistName": "Julión Álvarez y su Norteño Banda",
+      "albumName": "Soy Lo Que Quiero... Indispensable",
+      "durationInMillis": 191413,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a4/53/7e/a4537eeb-1219-e011-c3fa-4c1471e8f79e/19UMGIM98433.rgb.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "42017135",
+     "type": "songs",
+     "attributes": {
+      "name": "Déjame Llorar",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Ricardo Montaner Con la London Metropolitan Orchestra",
+      "durationInMillis": 312333,
+      "artwork": {
+       "width": 1454,
+       "height": 1400,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Features124/v4/ed/7e/e7/ed7ee7cf-b1a5-6f21-dc79-823f23afd061/dj.gufmlhvd.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1277566370",
+     "type": "songs",
+     "attributes": {
+      "name": "Aunque Ahora Estés Con Él",
+      "artistName": "Ricardo Montaner",
+      "albumName": "Ida y Vuelta",
+      "durationInMillis": 214720,
+      "artwork": {
+       "width": 1500,
+       "height": 1500,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/b2/c5/b8/b2c5b811-c2d2-cb08-978b-b6cfc5e567af/886446731995.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1840430245",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Fede Friedmann",
+      "albumName": "Mi Humilde Homenaje: Ricardo Montaner",
+      "durationInMillis": 253031,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/1a/67/82/1a67827f-5bd7-30d4-cef9-fbe66b049217/898303.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1063855135",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Paco Barron",
+      "albumName": "Tributo a Ricardo Montaner",
+      "durationInMillis": 174498,
+      "artwork": {
+       "width": 1500,
+       "height": 1500,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music69/v4/d3/7d/11/d37d115b-8067-113f-cece-dab32b8f5ef3/190374124775.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "294292174",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados",
+      "artistName": "Los Play Backs",
+      "albumName": "Karaoke Canta Como Ricardo Montaner",
+      "durationInMillis": 205880,
+      "artwork": {
+       "width": 709,
+       "height": 709,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music/07/b9/bc/mzi.bmtjxzsh.tif/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1832579592",
+     "type": "songs",
+     "attributes": {
+      "name": "Ay Amor (En Vivo)",
+      "artistName": "Ricardo Montaner",
+      "albumName": "VIVO: VELEZ 2007 (VOL.1) [En Vivo]",
+      "durationInMillis": 412872,
+      "artwork": {
+       "width": 3001,
+       "height": 3001,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2a/96/6c/2a966c7e-0249-d6e2-e2b4-7322355b9bab/5034644916569.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1409023534",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados (Made Popular By Ricardo Montaner) [Karaoke Version]",
+      "artistName": "Party Tyme Karaoke",
+      "albumName": "Party Tyme Karaoke - Latin Pop Hits 11",
+      "durationInMillis": 257836,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/c0/fc/c1/c0fcc1db-dbbc-d548-8e27-bbb00ba557aa/00610017704107.rgb.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "873155493",
+     "type": "songs",
+     "attributes": {
+      "name": "Tan Enamorados (Karaoke Version) [Originally Performed By Ricardo Montaner]",
+      "artistName": "Albert 2 Stone",
+      "albumName": "Greatest Karaoke Hits, Vol. 329 (Karaoke Version)",
+      "durationInMillis": 205831,
+      "artwork": {
+       "width": 1440,
+       "height": 1440,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music6/v4/b5/d4/14/b5d41464-a28c-d641-e470-feeeb36cefcd/cover.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    },
+    {
+     "id": "1814224940",
+     "type": "songs",
+     "attributes": {
+      "name": "El Amor De Mi Vida (En Vivo)",
+      "artistName": "La Adictiva",
+      "albumName": "La Adictiva (En Vivo)",
+      "durationInMillis": 231599,
+      "artwork": {
+       "width": 3000,
+       "height": 3000,
+       "url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/ed/8a/ae/ed8aae75-4f5b-26b8-c90a-9ae002e155f2/199350671432.jpg/{w}x{h}bb.jpg"
+      }
+     }
+    }
+   ]
+  }
+ }
+}
