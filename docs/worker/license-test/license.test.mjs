@@ -157,3 +157,94 @@ test("verify: email_ok on a normal purchase only when the email matched Gumroad"
   assert.equal((await verify(e, { license_key: "K", device_id: "a", email: "buyer@mail.com" })).email_ok, true);
   assert.equal((await verify(e, { license_key: "K", device_id: "a" })).email_ok, undefined);
 });
+
+// --- people (owner 2026-12-26): one person, 3 devices; shared, two people with one device each ---
+const A = "a".repeat(32), B = "b".repeat(32), C = "c".repeat(32);
+const buyer = (e, device_id, person, extra = {}) =>
+  verify(e, { license_key: "K", device_id, email: "buyer@mail.com", person, ...extra });
+const activeEnv = () => { gumroad({ email: "buyer@mail.com" }); return env(); };
+const ids = (e) => JSON.parse(e.store.get("K")).devices.map((d) => d.id).sort();
+
+test("people: one person fits three devices, not four", async () => {
+  const e = activeEnv();
+  for (const id of ["a1", "a2", "a3"]) assert.equal((await buyer(e, id, A)).status, "active", id);
+  assert.deepEqual(await buyer(e, "a4", A), { status: "device_mismatch", reason: "device_limit" });
+});
+test("people: two people fit with one device each, and neither can add another", async () => {
+  const e = activeEnv();
+  assert.equal((await buyer(e, "a1", A)).status, "active");
+  assert.equal((await buyer(e, "b1", B)).status, "active");
+  assert.deepEqual(await buyer(e, "a2", A), { status: "device_mismatch", reason: "shared" });
+  assert.deepEqual(await buyer(e, "b2", B), { status: "device_mismatch", reason: "shared" });
+  assert.deepEqual(await buyer(e, "c1", C), { status: "device_mismatch", reason: "people_limit" });
+  assert.equal((await buyer(e, "a1", A)).status, "active");
+});
+test("people: a friend cannot join while the owner has two devices, before or after signing in", async () => {
+  const e = activeEnv();
+  await buyer(e, "a1", A);
+  await buyer(e, "a2", A);
+  assert.equal((await buyer(e, "b1", B)).reason, "shared");
+  assert.equal((await buyer(e, "b1", "")).status, "active"); // not signed in yet: it could be the owner's third
+  assert.equal((await buyer(e, "b1", B)).reason, "shared");
+  assert.equal((await buyer(e, "a1", A)).status, "active");
+  assert.equal((await buyer(e, "a2", A)).status, "active");
+});
+test("people: sharing frees the owner's other devices and keeps the place for the friend", async () => {
+  const e = activeEnv();
+  for (const id of ["a1", "a2", "a3"]) await buyer(e, id, A);
+  assert.equal((await buyer(e, "a1", A, { share: true })).status, "active");
+  assert.deepEqual(ids(e), ["a1"]);
+  assert.equal((await buyer(e, "a2", A)).reason, "shared"); // the freed ones cannot take it back first
+  assert.equal((await verify(e, { license_key: "K", device_id: "a3", email: "buyer@mail.com" })).reason, "shared"); // old app
+  assert.equal((await buyer(e, "b1", "")).status, "active");
+  assert.equal((await buyer(e, "a2", A)).reason, "shared");
+  assert.equal((await buyer(e, "b1", B)).status, "active");
+  assert.equal((await buyer(e, "a1", A)).status, "active");
+  assert.deepEqual(ids(e), ["a1", "b1"]);
+});
+test("people: sharing again keeps the friend who is already in", async () => {
+  const e = activeEnv();
+  await buyer(e, "a1", A);
+  await buyer(e, "b1", B);
+  await buyer(e, "a1", A, { share: true });
+  assert.deepEqual(ids(e), ["a1", "b1"]);
+});
+test("people: sharing needs the purchase email", async () => {
+  const e = activeEnv();
+  assert.equal((await verify(e, { license_key: "K", device_id: "a1", person: A, share: true })).status, "email_needed");
+  assert.equal(e.store.size, 0);
+});
+test("people: when the friend stops using it, or never came, the owner gets three devices back", () => {
+  const gone = [{ id: "a1", last_seen: NOW, p: A }, { id: "b1", last_seen: NOW - 3 * DAY, p: B }];
+  assert.equal(decideBinding(gone, "a2", NOW, 3, { person: A }).allowed, true);
+  const alone = [{ id: "a1", last_seen: NOW, p: A }];
+  assert.equal(decideBinding(alone, "a2", NOW, 3, { person: A, heldAt: NOW - 1000 }).allowed, false);
+  assert.equal(decideBinding(alone, "a2", NOW, 3, { person: A, heldAt: NOW - 2 * DAY }).allowed, true);
+});
+test("people: devices already in use before this rule keep their place", async () => {
+  const e = activeEnv();
+  for (const id of ["a1", "a2", "b1"]) await verify(e, { license_key: "K", device_id: id, email: "buyer@mail.com" });
+  for (const id of ["a1", "a2", "b1"]) {
+    assert.equal((await verify(e, { license_key: "K", device_id: id, email: "buyer@mail.com" })).status, "active", id);
+  }
+});
+test("people: updating the app does not throw out a device that was already in", async () => {
+  const e = activeEnv();
+  for (const id of ["a1", "a2", "b1"]) await verify(e, { license_key: "K", device_id: id, email: "buyer@mail.com" });
+  for (const [id, p] of [["b1", B], ["a1", A], ["a2", A], ["b1", B]]) assert.equal((await buyer(e, id, p)).status, "active", id);
+});
+test("people: a malformed person counts as an old app, and the master key stays unlimited", async () => {
+  const e = activeEnv();
+  e.MASTER_KEYS = "M";
+  assert.equal((await buyer(e, "a1", "someone@mail.com")).status, "active");
+  assert.ok(!e.store.get("K").includes("someone"));
+  for (const [id, p] of [["m1", A], ["m2", B], ["m3", C], ["m4", A]]) {
+    assert.deepEqual(await verify(e, { license_key: "M", device_id: id, person: p }), { status: "active", master: true });
+  }
+});
+test("people: the answer says how many devices are in use, so sharing can warn first", async () => {
+  const e = activeEnv();
+  assert.equal((await buyer(e, "a1", A)).devices, 1);
+  assert.equal((await buyer(e, "a2", A)).devices, 2);
+  assert.equal((await buyer(e, "a1", A, { share: true })).devices, 1);
+});

@@ -7,6 +7,12 @@ const INACTIVITY_MS = 2 * 24 * 60 * 60 * 1000; // auto-release after 2 days idle
 // `email` y coincide con el de Gumroad; sin correo todo sigue como antes (UN equipo por clave). Se cambia con la variable
 // MAX_DEVICES del Worker, sin tocar la app.
 const DEFAULT_MAX_DEVICES = 3;
+// Reparto por persona (pedido del dueño 2026-12-26): una sola persona usa hasta MAX_DEVICES equipos; compartida, como máximo dos
+// personas con UN equipo cada una. La app manda `person`, una huella opaca (nunca el correo ni la cuenta): "" = la app sabe de
+// personas pero aún no hay sesión; sin el campo = app antigua, que sigue contando como siempre.
+const MAX_PEOPLE = 2;
+// Al compartir, el lugar de la otra persona queda guardado este tiempo aunque aún no haya entrado.
+const SHARE_HOLD_MS = 24 * 60 * 60 * 1000;
 // Lista de modelos en orden de CALIDAD, no de disponibilidad a secas (reporte del dueño
 // 2026-09-04: "la IA crea las playlists más RÁPIDO pero NADA QUE VER con lo que pido").
 // Probes en vivo con el payload exacto de la app: cuando el 70B intermite (capacidad de
@@ -86,14 +92,21 @@ export default {
       const now = Date.now();
       const raw = await env.LICENSES.get(licenseKey);
       const maxDevices = parseMaxDevices(env.MAX_DEVICES);
-      const decision = decideBinding(parseBinding(raw), deviceId, now, emailOk ? maxDevices : 1);
+      const share = body.share === true;
+      if (share && !emailOk) return json({ status: "email_needed" });
+      const decision = decideBinding(parseBinding(raw), deviceId, now, emailOk ? maxDevices : 1, {
+        person: parsePerson(body.person),
+        share,
+        heldAt: parseHold(raw),
+      });
       if (decision.allowed) {
         await env.LICENSES.put(licenseKey, JSON.stringify(decision.binding));
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas ni tienen límite.
-        return json(emailOk ? { status: "active", email_ok: true } : { status: "active" });
+        // `devices`: cuántos equipos activos hay contando este, para que quien comparte sepa si va a soltar otros.
+        return json(emailOk ? { status: "active", email_ok: true, devices: decision.binding.devices.length } : { status: "active" });
       }
-      return json({ status: "device_mismatch" });
+      return json({ status: "device_mismatch", reason: decision.reason });
     } catch (e) {
       return json({ status: "error" });
     }
@@ -124,16 +137,63 @@ function parseBinding(raw) {
   return [];
 }
 
+function parsePerson(v) {
+  if (v === "") return "";
+  return typeof v === "string" && /^[0-9a-f]{32}$/.test(v) ? v : undefined;
+}
+
+function parseHold(raw) {
+  try {
+    const at = JSON.parse(raw).share_at;
+    return Number.isFinite(at) ? at : 0;
+  } catch (e) { return 0; }
+}
+
 // Pura (se prueba sola). Con limit = 1 es EXACTAMENTE la regla de siempre: entra el equipo que ya estaba, o cualquiera si
-// el anterior lleva más de 2 días sin conectarse. Con limit > 1 caben hasta `limit` equipos activos a la vez.
-function decideBinding(devices, deviceId, now, limit) {
+// el anterior lleva más de 2 días sin conectarse. Con limit > 1 caben hasta `limit` equipos activos de UNA persona, o uno
+// por persona cuando son dos. Un equipo que ya estaba dentro con la misma persona nunca pierde su lugar por esta cuenta;
+// solo se mira al que entra y al que cambia de persona. `share` (lo pide el equipo que comparte, tras avisar a su dueño)
+// suelta los demás equipos y guarda un lugar para la otra persona.
+function decideBinding(devices, deviceId, now, limit, { person, share = false, heldAt = 0 } = {}) {
   const live = devices.filter((d) => d.id === deviceId || now - d.last_seen <= INACTIVITY_MS);
   const mine = live.find((d) => d.id === deviceId);
-  if (!mine && live.length >= limit) return { allowed: false };
-  const next = live.filter((d) => d.id !== deviceId);
-  next.push({ id: deviceId, last_seen: now });
+  let others = live.filter((d) => d.id !== deviceId);
+  let hold = now - heldAt <= SHARE_HOLD_MS ? heldAt : 0;
+  // Una app antigua, o sin sesión en este momento, no borra lo que ya se sabía de este equipo.
+  const p = person || (mine && mine.p) || person;
+
+  if (share) {
+    // Quien ya comparte conserva a la otra persona; sus propios equipos (y los de dueño desconocido) se sueltan.
+    others = p ? others.filter((d) => d.p && d.p !== p).slice(-1) : [];
+    hold = others.length ? 0 : now;
+  } else if (limit > 1 || !mine) {
+    const settled = mine && (mine.p === undefined || p === mine.p);
+    if (!settled) {
+      const reason = refusal(others, p, limit, hold);
+      if (reason) return { allowed: false, reason };
+    }
+    if (p && others.some((d) => d.p && d.p !== p)) hold = 0; // la otra persona ya entró
+  }
+
+  const me = { id: deviceId, last_seen: now };
+  if (p !== undefined) me.p = p;
   // Los equipos inactivos se sueltan; los activos se conservan (un equipo que entra SIN correo no echa a los demás).
-  return { allowed: true, binding: { devices: next.slice(-10), device_id: deviceId, last_seen: now } };
+  const binding = { devices: [...others, me].slice(-10), device_id: deviceId, last_seen: now };
+  if (hold) binding.share_at = hold;
+  return { allowed: true, binding };
+}
+
+// Por qué no cabe un equipo de la persona `p` junto a `others`, o null si cabe.
+function refusal(others, p, limit, hold) {
+  if (others.length >= limit) return "device_limit";
+  if (limit === 1) return null;
+  const people = new Set(others.map((d) => d.p).filter(Boolean));
+  if (p) people.add(p);
+  if (people.size > MAX_PEOPLE) return "people_limit";
+  if (people.size === MAX_PEOPLE) return others.length >= MAX_PEOPLE || others.some((d) => d.p === p) ? "shared" : null;
+  // Lugar guardado para la otra persona: cabe ella (o quien aún no inició sesión), no otro equipo de quien comparte.
+  if (hold && others.length && (others.length >= MAX_PEOPLE || p === undefined || others.some((d) => d.p === p))) return "shared";
+  return null;
 }
 
 async function handleAi(request, env) {
