@@ -206,10 +206,15 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         const val NOW_WORK_NAME = "auto_backup_now"
         private val runLock = kotlinx.coroutines.sync.Mutex()
 
-        /** The copies of the account in use: safe on every start, the next one keeps its date. */
+        /**
+         * The copies of the account in use: safe on every start, the next one keeps its date. Row 2298: always on, it first runs
+         * over the empty library of a new install, so a try that left no copy is made again at the next start, not a week later.
+         */
         suspend fun scheduleFromPrefs(context: Context) {
             val prefs = context.dataStore.data.first()
             schedule(context, prefs[AutoBackupFrequencyKey].toEnum(AutoBackupFrequency.WEEKLY))
+            val noCopy = maxOf(prefs[AutoBackupLastEmptyKey] ?: 0L, prefs[AutoBackupLastFailedKey] ?: 0L, prefs[AutoBackupLastDbFailedKey] ?: 0L)
+            if (noCopy > (prefs[AutoBackupLastOkKey] ?: 0L)) runOnce(context)
         }
 
         /** UPDATE keeps the cadence in step with the setting. */

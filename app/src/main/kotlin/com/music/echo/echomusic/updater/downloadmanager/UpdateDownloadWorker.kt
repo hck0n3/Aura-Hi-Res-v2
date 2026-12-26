@@ -265,7 +265,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
     }
 
     /** Publishes the verified APK: user-visible copy, housekeeping, "tap to install" notification. */
-    private fun finish(apk: File, version: String, dir: File): Result {
+    private suspend fun finish(apk: File, version: String, dir: File): Result {
         if (version.startsWith("nightly-r")) {
             version.removePrefix("nightly-r").toIntOrNull()?.let { runNumber ->
                 context.getSharedPreferences("update_settings", Context.MODE_PRIVATE)
@@ -285,7 +285,14 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             PublicDownloads.saveApk(context, apk, publicName)
         }
 
-        DownloadNotificationManager.showDownloadComplete(version)
+        // Row 2298: the notification's tap goes straight to the system installer, so the copy is made now.
+        val copied = when (iad1tya.echo.music.echomusic.updater.UpdateBackup.beforeInstall(context)) {
+            iad1tya.echo.music.echomusic.updater.UpdateBackup.Outcome.FAILED,
+            iad1tya.echo.music.echomusic.updater.UpdateBackup.Outcome.RESTORING,
+            -> false
+            else -> true
+        }
+        DownloadNotificationManager.showDownloadComplete(version, apk.absolutePath, copied)
         return Result.success(
             workDataOf(
                 "file_path" to apk.absolutePath,

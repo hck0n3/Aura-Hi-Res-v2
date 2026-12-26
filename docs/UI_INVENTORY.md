@@ -8054,4 +8054,4 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | Copias de seguridad ▸ «Copia automática» | Ya no tiene interruptor: dice «Siempre activa…» y cómo fue la última copia. «Frecuencia» sigue igual; «Carpeta» dice «Descargas/Aura» mientras no se elija otra | `BackupAndRestore.kt` |
 | Ajustes ▸ Actualización ▸ «Instalar» y «Descarga directa» | Antes de seguir guarda la copia («Guardando copia de seguridad…»); si falla, pregunta: «Reintentar» o «Instalar igualmente» | `echomusicupdater.kt` |
 | Tarjeta de actualización, si falla la copia | «Posponer», «Reintentar» (nuevo) e «Instalar igualmente», en dos líneas | `UpdateBanner.kt` |
-| Notificación «Actualización lista» | Abre Ajustes ▸ Actualización, no el instalador | `downloadnotificationmanager.kt` |
+| Notificación «Actualización lista» | Igual que antes; la copia se hace al terminar la descarga. Si no se pudo, abre Ajustes ▸ Actualizaciones | `downloadnotificationmanager.kt` |

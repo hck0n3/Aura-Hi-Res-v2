@@ -356,7 +356,8 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
             // still there; later, the library is copied as it is then.
             val reuse = !skipBackup &&
                 UpdateBannerRules.reuseBackup(backupDoneFor, version, backupDoneAt, android.os.SystemClock.elapsedRealtime()) &&
-                UpdateBackup.lastCopyStillThere()
+                UpdateBackup.lastCopyStillThere() ||
+                !skipBackup && UpdateBackup.freshCopy()
             if (!skipBackup && !reuse) {
                 step = UpdateBannerRules.Step.BACKING_UP
                 when (UpdateBackup.beforeInstall(context)) {

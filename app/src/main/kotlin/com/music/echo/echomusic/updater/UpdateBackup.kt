@@ -56,6 +56,13 @@ object UpdateBackup {
     @Volatile
     private var lastCopy: (() -> Boolean)? = null
 
+    @Volatile
+    private var lastCopyAt = 0L
+
+    /** Row 2298: a copy written minutes ago is this install's too (rule 7, and repeated taps never push older copies out). */
+    suspend fun freshCopy(): Boolean =
+        android.os.SystemClock.elapsedRealtime() - lastCopyAt in 0L..UpdateBannerRules.REUSE_WINDOW_MS && lastCopyStillThere()
+
     /** Whether the copy the last [beforeInstall] wrote in this run of the app is still there (IO: lists or queries its folder). */
     suspend fun lastCopyStillThere(): Boolean = withContext(Dispatchers.IO) {
         val check = lastCopy ?: return@withContext false
@@ -154,6 +161,7 @@ object UpdateBackup {
             }
         }
         result.copy?.let { copy ->
+            lastCopyAt = android.os.SystemClock.elapsedRealtime()
             lastCopy = if (used != null) {
                 { used.exists(copy) }
             } else {

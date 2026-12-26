@@ -319,6 +319,10 @@ fun UpdateScreen(navController: NavHostController) {
         savingCopy = true
         scope.launch {
             try {
+                if (!UpdateBackup.restoreRunning() && UpdateBackup.freshCopy()) {
+                    next()
+                    return@launch
+                }
                 when (UpdateBackup.beforeInstall(context)) {
                     UpdateBackup.Outcome.FAILED -> afterFailedCopy = next
                     UpdateBackup.Outcome.RESTORING ->
