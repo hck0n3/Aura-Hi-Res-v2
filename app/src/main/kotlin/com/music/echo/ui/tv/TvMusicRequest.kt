@@ -50,6 +50,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -342,7 +343,13 @@ private fun TvMusicRequestContent(
     // lista» once saved, a ✕) leaves nothing focused: the page hands the remote back to the microphone (row 960's rule).
     var pageFocused by remember { mutableStateOf(false) }
     var focusLost by remember { mutableIntStateOf(0) }
-    LaunchedEffect(focusLost) { if (focusLost > 0) toMic() }
+    // Compose tells the page «no focus» and then «focus» on every move between two of its controls: only a focus still missing a
+    // frame later was lost. Without the wait each press of the remote went back up to the microphone.
+    LaunchedEffect(focusLost) {
+        if (focusLost == 0) return@LaunchedEffect
+        withFrameNanos { }
+        if (!pageFocused) toMic()
+    }
     // The remote starts on the field (no keyboard until OK); on the microphone while a search is still running.
     LaunchedEffect(Unit) {
         repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
