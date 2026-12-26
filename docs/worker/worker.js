@@ -98,7 +98,9 @@ export default {
       const devices = parseBinding(raw);
       const person = parsePerson(body.person);
       // Sin escribir el correo (dueño 2026-12-26: «que solo lean el QR y se pueda activar»): la cuenta de Google ya dice de quién es.
-      const owner = emailOk || (await isBuyer(person, licenseKey, gum.email)) || onlyTheirs(devices, deviceId, now, person);
+      // Quien ya está dentro pasa siempre por la regla de personas: si no, tres equipos sin correo podrían acabar siendo de tres.
+      const inside = devices.some((d) => d.id === deviceId);
+      const owner = emailOk || inside || (await isBuyer(person, licenseKey, gum.email)) || onlyTheirs(devices, deviceId, now, person);
       const decision = decideBinding(devices, deviceId, now, owner ? maxDevices : 1, {
         person,
         share,
@@ -108,8 +110,7 @@ export default {
       if (decision.allowed) {
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas ni tienen límite.
-        // `by_account`: este Worker reconoce a la persona por su cuenta, así que el teléfono no tiene que pedir el correo.
-        if (!emailOk) return json({ status: "active", ...(owner ? { by_account: true } : {}) });
+        if (!emailOk) return json({ status: "active" });
         // Para el teléfono que va a compartir: cuántos equipos son suyos (contando este) y si ya hay otra persona dentro.
         return json({ status: "active", email_ok: true, devices: decision.own, ...(decision.shared ? { shared: true } : {}) });
       }
@@ -207,7 +208,7 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
     // Quien ya comparte conserva a la otra persona; sus propios equipos (y los de dueño desconocido) se sueltan.
     others = others.filter(isOther).slice(-1);
     hold = others.length ? 0 : now;
-  } else if (limit > 1 || !mine) {
+  } else {
     const settled = mine && (mine.p === undefined || !signedIn || same(mine.p, p));
     if (!settled) {
       const reason = refusal(others, p, limit, hold);
@@ -218,9 +219,6 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
       }
     }
     if (others.some(isOther)) hold = 0; // la otra persona ya entró
-  } else if (known(mine) && others.length) {
-    // Activar sin el correo no comprueba personas: el equipo sigue, pero no se apunta a otra mientras haya más dentro.
-    p = mine.p;
   }
 
   const me = { id: deviceId, last_seen: now };

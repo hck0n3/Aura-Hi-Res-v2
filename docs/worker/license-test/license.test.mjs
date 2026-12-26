@@ -306,7 +306,7 @@ test("people: typing the key without the email is no way around the two people",
   const e = activeEnv();
   for (const id of ["a1", "a2", "a3"]) await buyer(e, id, A);
   assert.equal((await buyer(e, "a3", B)).reason, "shared");
-  assert.equal((await verify(e, { license_key: "K", device_id: "a3", person: B })).status, "active");
+  assert.equal((await verify(e, { license_key: "K", device_id: "a3", person: B })).reason, "shared");
   assert.equal((await buyer(e, "a3", B)).reason, "shared");
   assert.equal((await buyer(e, "a3", A)).status, "active");
 });
@@ -331,7 +331,7 @@ test("no email: three devices on the same account, and the fourth is one too man
   gumroad({ email: "buyer@mail.com" });
   const e = env();
   for (const id of ["a", "b", "c"]) {
-    assert.deepEqual(await verify(e, { license_key: "K", device_id: id, person: [ANA] }), { status: "active", by_account: true }, id);
+    assert.deepEqual(await verify(e, { license_key: "K", device_id: id, person: [ANA] }), { status: "active" }, id);
   }
   assert.equal((await verify(e, { license_key: "K", device_id: "d", person: [ANA] })).status, "device_mismatch");
 });
@@ -343,6 +343,14 @@ test("no email: another account, or nobody signed in, is still one device", asyn
   assert.equal((await verify(e, { license_key: "K", device_id: "b", person: [] })).status, "device_mismatch");
   assert.equal((await verify(e, { license_key: "K", device_id: "b" })).status, "device_mismatch");
   assert.equal((await verify(e, { license_key: "K", device_id: "a", person: [ANA] })).status, "active");
+});
+test("no email: three devices of one account do not end up being three people's", async () => {
+  gumroad({ email: "buyer@mail.com" });
+  const e = env();
+  for (const id of ["a", "b", "c"]) await verify(e, { license_key: "K", device_id: id, person: [ANA] });
+  assert.equal((await verify(e, { license_key: "K", device_id: "b", person: [LUIS] })).status, "device_mismatch");
+  assert.equal((await verify(e, { license_key: "K", device_id: "c", person: ["c".repeat(32)] })).status, "device_mismatch");
+  assert.equal((await verify(e, { license_key: "K", device_id: "b", person: [ANA] })).status, "active");
 });
 test("no email: refused before signing in, let in once the phone's account is there", async () => {
   gumroad({ email: "buyer@mail.com" });

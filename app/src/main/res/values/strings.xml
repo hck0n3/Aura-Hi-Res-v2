@@ -1035,9 +1035,10 @@
     <string name="tvlink_share_cancel">Don\'t share</string>
     <string name="tvlink_share_already">You already share your license with one person, which is the most it allows. Their place is free after 2 days without using Aura.</string>
     <string name="tvlink_email_title">What email did you buy Aura with?</string>
-    <string name="tvlink_email_body">It is asked only once. With it, your other devices activate just by reading the QR.</string>
+    <string name="tvlink_email_body">Type it once and your other devices will activate just by reading the QR.</string>
     <string name="tvlink_email_label">Purchase email</string>
     <string name="tvlink_email_wrong">That is not the email Aura was bought with. It is on your Gumroad receipt.</string>
+    <string name="tvlink_email_failed">Your license could not be checked. Look at it in Settings.</string>
     <string name="tvlink_email_skip">Send without the email</string>
     <string name="tvlink_share_needs_email">This license was activated without the purchase email, so it works on one device only and cannot be shared.</string>
     <string name="tvlink_license_on">Aura license activated on this device</string>

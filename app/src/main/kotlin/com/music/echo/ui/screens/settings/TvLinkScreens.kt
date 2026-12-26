@@ -52,6 +52,7 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.AccountEmailKey
 import iad1tya.echo.music.constants.DataSyncIdKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
@@ -77,6 +78,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.utils.isLoggedCookie
 import iad1tya.echo.music.utils.rememberPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -125,7 +127,6 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
     val receiver = remember { TvLinkRelay.Receiver() }
     val state by receiver.state.collectAsState()
     val device = remember { TvLinkRelay.thisDevice() }
-    val scope = rememberCoroutineScope()
     val (ownVisitorData) = rememberPreference(VisitorDataKey, "")
     // null = not tried yet; set once completeLogin answers for the session that arrived with [code].
     var signInOk by remember(code) { mutableStateOf<Boolean?>(null) }
@@ -202,7 +203,8 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             { session.dataSyncId },
             pairing,
         ) { ok ->
-            scope.launch {
+            // Not this screen's scope: leaving it does not stop the sign-in, nor the license that waits for it.
+            context.applicationScope.launch(Dispatchers.Main) {
                 if (waitsForAccount) tellLicense(if (ok) activate() else license!!)
                 importing = false
                 signInOk = ok
@@ -575,7 +577,8 @@ fun TvLinkSendScreen(
                                     when (status) {
                                         LicenseStatus.ACTIVE -> if (mine) send(true) else askToShare()
                                         LicenseStatus.EMAIL_MISMATCH -> phase = confirm(emailFor = mine, emailProblem = R.string.tvlink_email_wrong)
-                                        else -> phase = confirm(emailFor = mine, emailProblem = R.string.tvlink_err_network)
+                                        LicenseStatus.NETWORK_ERROR -> phase = confirm(emailFor = mine, emailProblem = R.string.tvlink_err_network)
+                                        else -> phase = confirm(emailFor = mine, emailProblem = R.string.tvlink_email_failed)
                                     }
                                 }
                             },
