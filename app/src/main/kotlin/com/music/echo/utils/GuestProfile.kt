@@ -88,7 +88,7 @@ object GuestProfile {
         // Automatic backup (the guest never backs up over the owner's copies)
         "auto_backup_enabled", "auto_backup_folder", "auto_backup_anchor", "auto_backup_anchor_at", "auto_backup_last_ok_folder",
         // Taste and personal lists
-        "dislikedItems", "artistDropRecords", "onboardingGenres", "onboardingArtistsDone", "weeklyDiscoveryHistory", "weeklyDiscoveryAttemptMs",
+        "taste_ai_consent_version", "dislikedItems", "artistDropRecords", "onboardingGenres", "onboardingArtistsDone", "weeklyDiscoveryHistory", "weeklyDiscoveryAttemptMs",
         "aiRecommendedPlaylist", "pinnedPodcasts", "podcastProgress", "wrapped_home_dismissed_year", "saveFollowedReleasesSince",
         "libraryPinsV1", "homeAutoPinnedV1", "savedExternalListsV1", "suppressedPlaylistIds",
         "exportingSongIds", "exportedSongIds", "exportedVideoIds", "exportedFileUris",

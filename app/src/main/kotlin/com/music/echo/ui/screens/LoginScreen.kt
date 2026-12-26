@@ -157,16 +157,23 @@ internal fun completeLogin(
                     prefs[AccountChannelHandleKey] = info.channelHandle.orEmpty()
                     pairing(prefs)
                 }
-                // Another account than the library's: it opens in its own, and the app restarts there.
+                // Another account than the library's: it opens in its own, and the app restarts there. While the person is asked
+                // whose a library is, the one in use goes on with its own session.
                 val arriving = AccountProfiles.namesOf(cookie, info.channelHandle, info.email, info.name, dataSyncId)
-                if (AccountProfiles.isAnotherAccount(context, arriving)) {
-                    restoreSession()
-                    runCatching { AccountProfiles.handOver(context, arriving, storeSession) }.onFailure {
-                        Timber.w("Login: the account's own library could not be prepared: %s", it.javaClass.simpleName)
-                        withContext(Dispatchers.Main) { onFinished?.invoke(false) }
+                if (context.dataStore.data.first()[InnerTubeCookieKey] != cookie) restoreSession()
+                val library = runCatching { AccountProfiles.libraryOf(context, arriving) }
+                    .onFailure { Timber.w("Login: the account's library could not be told: %s", it.javaClass.simpleName) }.getOrNull()
+                if (library?.inUse != true) {
+                    if (library != null) {
+                        runCatching { AccountProfiles.handOver(context, library.profile, arriving, storeSession) }
+                            .onFailure { Timber.w("Login: the account's own library could not be prepared: %s", it.javaClass.simpleName) }
                     }
+                    withContext(Dispatchers.Main) { onFinished?.invoke(false) }
                     return@launch
                 }
+                YouTube.cookie = cookie
+                YouTube.dataSyncId = dataSyncId
+                YouTube.visitorData = visitorData
 
                 runCatching {
                     withContext(Dispatchers.IO) {

@@ -1947,6 +1947,10 @@ enum class ActionId(val code: String) {
     TVLINK_SETUP_SKIP("UI.TVLINK.SETUP_SKIP"),
     TVLINK_SETUP_ON_DEVICE("UI.TVLINK.SETUP_ON_DEVICE"),
 
+    // ── Whose library is it (row 2293), ui/screens/AccountLibraryQuestion.kt ──
+    ACCOUNT_LIBRARY_MINE("UI.ACCOUNT.LIBRARY_MINE"),
+    ACCOUNT_LIBRARY_OTHER("UI.ACCOUNT.LIBRARY_OTHER"),
+
     // ── The mandatory Google account (owner 2026-12-26), ui/screens/GoogleAccountGate.kt ──
     GOOGLE_GATE_SIGN_IN("UI.GOOGLE_GATE.SIGN_IN"),
     GOOGLE_GATE_PHONE_ACCOUNT("UI.GOOGLE_GATE.PHONE_ACCOUNT"),

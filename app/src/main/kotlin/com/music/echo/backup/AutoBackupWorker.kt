@@ -17,6 +17,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import iad1tya.echo.music.db.MusicDatabaseEntryPoint
+import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.utils.CrashHandler
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.viewmodels.BackupRestoreViewModel
@@ -164,6 +165,13 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private val runLock = kotlinx.coroutines.sync.Mutex()
 
         /** On = (re)schedule at [frequency] (UPDATE keeps the cadence in step with the setting); off = cancel. */
+        /** The copies of the account in use, if it wants them: safe on every start, the next one keeps its date. */
+        suspend fun scheduleFromPrefs(context: Context) {
+            val prefs = context.dataStore.data.first()
+            if (prefs[AutoBackupEnabledKey] != true) return
+            schedule(context, true, prefs[AutoBackupFrequencyKey].toEnum(AutoBackupFrequency.WEEKLY))
+        }
+
         fun schedule(context: Context, enabled: Boolean, frequency: AutoBackupFrequency) {
             val wm = WorkManager.getInstance(context)
             if (!enabled) {

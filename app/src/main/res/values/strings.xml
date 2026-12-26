@@ -1017,6 +1017,11 @@
     <string name="tvlink_send">It\'s mine</string>
     <string name="tvlink_send_mine_desc">It gets your Google account, your Aura license and your library.</string>
     <string name="tvlink_send_other">It belongs to someone else</string>
+    <string name="account_library_title">Is this library yours?</string>
+    <string name="account_library_in_use">This device already has a library, and Aura cannot tell which Google account it belongs to. If it is not yours, you start with an empty one and this one is kept for its owner.</string>
+    <string name="account_library_waiting">Another library is kept on this device, and Aura cannot tell which Google account it belongs to. If it is not yours, it stays kept for its owner.</string>
+    <string name="account_library_mine">It\'s mine</string>
+    <string name="account_library_other">It\'s not mine</string>
     <string name="tvlink_send_other_desc">It gets your Aura license only. They sign in with their own Google account and see nothing of yours.</string>
     <string name="tvlink_license_on">Aura license activated on this device</string>
     <string name="tvlink_license_failed">The license could not be activated on this device; you can enter it by hand</string>

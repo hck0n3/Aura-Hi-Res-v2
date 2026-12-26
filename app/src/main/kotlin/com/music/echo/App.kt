@@ -264,7 +264,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // process that is about to die. scheduleNonCriticalWork() above keeps its own identical guard.
         if (!isDefaultProcess()) return
 
-        applicationScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AccountProfiles.remember(this@App) }
+        applicationScope.launch(Dispatchers.IO) { iad1tya.echo.music.utils.AccountProfiles.identify(this@App) }
 
         // HALLAZGO-060 (diferido de la fila 178) + auditoría de latencia de entrada: un ÚNICO colector
         // de proceso publica cada emisión del DataStore de ajustes en PrefsBridge, para que las ~640
@@ -522,6 +522,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 .onFailure { onScheduleFailed(it, "Failed to schedule YouTube Music library sync") }
             runCatching { iad1tya.echo.music.spotifyimport.SpotifyAutoSyncWorker.scheduleFromPrefs(this@App) }
                 .onFailure { onScheduleFailed(it, "Failed to schedule Spotify auto-sync") }
+            // Row 2293: the queue is the phone's, and another account turning its own copies off took these out of it.
+            runCatching { iad1tya.echo.music.backup.AutoBackupWorker.scheduleFromPrefs(this@App) }
+                .onFailure { onScheduleFailed(it, "Failed to schedule the automatic backup") }
         }
     }
 

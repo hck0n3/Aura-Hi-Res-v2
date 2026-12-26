@@ -43,18 +43,46 @@ class AccountProfilesTest {
         assertTrue(same(ana, names(email = "ANA@example.com", session = "2")))
         assertTrue("another channel of the same Google account", same(ana, names("@ana-dj", "ana@example.com", session = "2")))
         assertTrue("a new handle on the same channel", same(names("@ana", sync = "c1"), names("@ana2", session = "2", sync = "c1")))
-        assertTrue("the name when there is nothing else", same(names("@ana", name = "Ana"), names(email = "ana@example.com", name = "Ana", session = "2")))
-        assertTrue(same(names(name = "Ana"), names(name = "Ana", session = "2")))
+    }
+
+    private val first = AccountProfiles.FIRST
+
+    private fun match(state: AccountProfiles.State, arriving: Set<String>, empty: Boolean = false) = AccountProfiles.match(state, arriving, empty)
+
+    private fun sure(profile: String?) = AccountProfiles.Match(profile)
+
+    private fun ask(vararg profiles: String) = AccountProfiles.Match(null, profiles.toList())
+
+    @Test
+    fun `with nothing to compare the person is asked, and the name never decides`() {
+        val state = AccountProfiles.State(names = mapOf(first to names("@ana", name = "Ana")))
+        assertEquals("another handle", sure(null), match(state, names("@ana.g", name = "Ana", session = "2")))
+        assertEquals(ask(first), match(state, names(email = "ana@example.com", name = "Ana", session = "2")))
+        assertEquals(ask(first), match(state, names(name = "Ana", session = "2")))
+        assertEquals(ask(first), match(state, names(email = "luis@example.com", name = "Luis", session = "2")))
+        // One that is waiting is offered too: its owner would never find it again.
+        val both = AccountProfiles.State("b", names = mapOf(first to names("@ana"), "b" to names("@luis", "luis@example.com")))
+        assertEquals(ask(first), match(both, names(email = "ana@example.com", session = "2")))
     }
 
     @Test
-    fun `in doubt they are two accounts`() {
-        val ana = names("@ana", name = "Ana")
-        assertFalse(same(ana, names(handle = "@luis", session = "2")))
-        assertFalse("nothing to compare", same(ana, names(email = "luis@example.com", session = "2")))
-        assertFalse("an account without a channel", same(ana, names(name = "Luis", session = "2")))
-        assertFalse("two people with one name", same(ana, names("@ana.g", name = "Ana", session = "2")))
-        assertNull(AccountProfiles.profileOf(AccountProfiles.State(names = mapOf(AccountProfiles.FIRST to ana)), names(name = "Luis", session = "2")))
+    fun `a library with something in it is never handed over in silence`() {
+        // Signed in while YouTube did not answer: only its session is known.
+        val session = AccountProfiles.State(names = mapOf(first to names()))
+        assertEquals(sure(first), match(session, names("@ana")))
+        assertEquals(ask(first), match(session, names("@luis", session = "2")))
+        // Updated while signed out.
+        assertEquals(ask(first), match(AccountProfiles.State(), names("@luis")))
+        assertEquals("an empty one is whoever's arrives", sure(first), match(AccountProfiles.State(), names("@luis"), empty = true))
+        assertTrue(AccountProfiles.isNameless(session))
+        assertFalse(AccountProfiles.isNameless(session.copy(names = mapOf(first to names("@ana")))))
+    }
+
+    @Test
+    fun `what the page does not know is nobody's name`() {
+        for (word in listOf("undefined", "null", " ", "")) assertTrue(word, names(sync = word).all { it.startsWith("session:") })
+        val bridge = main("ui/screens/LoginSessionBridge.kt")
+        assertTrue(bridge.contains("if (newDataSyncId != null && isKnown(newDataSyncId))"))
     }
 
     @Test
@@ -65,17 +93,13 @@ class AccountProfilesTest {
     }
 
     @Test
-    fun `a library nobody owns is taken by whoever arrives, and every other account gets its own`() {
-        val ana = names("@ana")
-        val luis = names("@luis", session = "2")
-        val fresh = AccountProfiles.State()
-        assertEquals(AccountProfiles.FIRST, AccountProfiles.profileOf(fresh, ana))
-        val owned = fresh.copy(names = mapOf(AccountProfiles.FIRST to ana))
-        assertEquals(AccountProfiles.FIRST, AccountProfiles.profileOf(owned, names("@ana", session = "3")))
-        assertNull("a new one", AccountProfiles.profileOf(owned, luis))
-        val both = owned.copy(active = "b", names = owned.names + ("b" to luis))
-        assertEquals("back to Ana's", AccountProfiles.FIRST, AccountProfiles.profileOf(both, names("@ana", session = "4")))
-        assertEquals("b", AccountProfiles.profileOf(both, names("@luis", session = "5")))
+    fun `every account finds its own library`() {
+        val owned = AccountProfiles.State(names = mapOf(first to names("@ana")))
+        assertEquals(sure(first), match(owned, names("@ana", session = "3")))
+        assertEquals("a new one", sure(null), match(owned, names("@luis", session = "2")))
+        val both = owned.copy(active = "b", names = owned.names + ("b" to names("@luis", session = "2")))
+        assertEquals("back to Ana's", sure(first), match(both, names("@ana", session = "4")))
+        assertEquals(sure("b"), match(both, names("@luis", session = "5")))
     }
 
     // ── The files ─────────────────────────────────────────────────────────────────────────────────
@@ -176,6 +200,32 @@ class AccountProfilesTest {
         assertEquals(AccountProfiles.State(), AccountProfiles.read(temp.newFolder()))
     }
 
+    @Test
+    fun `profiles that cannot be read are never taken for none`() {
+        val dir = temp.newFolder()
+        dir.put("no_backup/accounts/state.txt", "")
+        assertTrue(runCatching { AccountProfiles.read(dir) }.isFailure)
+        AccountProfiles.resume(dir)
+        assertEquals("", dir.text("no_backup/accounts/state.txt"))
+        val library = main("utils/AccountProfiles.kt").substringAfter("suspend fun libraryOf(").substringBefore("\n    }\n")
+        assertFalse("a failure refuses the sign-in", library.contains("runCatching"))
+        assertTrue(library.contains("check(state.next == null)"))
+    }
+
+    @Test
+    fun `a database never keeps the last plays of another one`() {
+        val phone = temp.newFolder()
+        phone.put("databases/song.db", "luis's library")
+        phone.put("databases/song.db-wal", "luis's last plays")
+        AccountProfiles.waiting(phone, first).put("databases/song.db", "ana's library")
+        AccountProfiles.write(phone, AccountProfiles.State(active = "b", next = first, out = true))
+        AccountProfiles.resume(phone)
+        assertEquals("ana's library", phone.text("databases/song.db"))
+        assertNull(phone.text("databases/song.db-wal"))
+        val all = File(phone, "databases").listFiles()!!.map { it.readText() }
+        assertTrue("nothing is deleted", all.containsAll(listOf("luis's library", "luis's last plays")))
+    }
+
     // ── The wiring ────────────────────────────────────────────────────────────────────────────────
 
     @Test
@@ -189,16 +239,27 @@ class AccountProfilesTest {
     @Test
     fun `the session of another account is never stored in the library in use`() {
         val login = main("ui/screens/LoginScreen.kt")
-        val own = login.indexOf("if (AccountProfiles.isAnotherAccount(context, arriving)) {")
+        val own = login.indexOf("AccountProfiles.libraryOf(context, arriving)")
         assertTrue(own in 0 until login.indexOf("context.dataStore.edit { storeSession(it) }"))
         assertTrue(own < login.indexOf("syncUtils.syncLibraryAfterLogin()"))
-        assertTrue(login.substring(own).substringBefore("return@launch").contains("restoreSession()"))
+        assertTrue("the library in use goes on with its session", login.lastIndexOf("restoreSession()", own) > login.indexOf("val arriving ="))
+        assertTrue(login.substring(own).substringBefore("return@launch").contains("if (library?.inUse != true) {"))
         val page = main("ui/screens/YouTubeLoginActivity.kt")
         assertEquals(1, Regex(Regex.escape("it[InnerTubeCookieKey] = sessionCookie")).findAll(page).count())
         assertTrue(page.contains("AccountProfiles.isUnclaimed(applicationContext)) dataStore.edit { it[InnerTubeCookieKey] = sessionCookie }"))
         // The phone's sync room goes with the account it came with.
         val tv = main("ui/screens/settings/TvLinkScreens.kt")
         assertTrue(tv.indexOf("val pairing: (MutablePreferences) -> Unit = {") in 0 until tv.indexOf("DeviceSyncCodeKey] = syncCode!!"))
+    }
+
+    @Test
+    fun `the question is asked on both sign-in screens, and the identity again at the start`() {
+        assertTrue(main("MainActivity.kt").contains("ui.screens.AccountLibraryQuestion()"))
+        assertTrue(main("ui/screens/YouTubeLoginActivity.kt").contains("AccountProfiles.question.collect"))
+        val app = main("App.kt")
+        assertTrue(app.contains("AccountProfiles.identify(this@App)"))
+        assertTrue("another account turned its copies off", app.contains("AutoBackupWorker.scheduleFromPrefs(this@App)"))
+        assertTrue("consent is a person's", "taste_ai_consent_version" in GuestProfile.NOT_COPIED)
     }
 
     // ── The devices of one licence ────────────────────────────────────────────────────────────────

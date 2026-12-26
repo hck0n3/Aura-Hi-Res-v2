@@ -892,6 +892,7 @@ class MainActivity : ComponentActivity() {
             // Terms & Conditions gate OUTSIDE the license gate: until the user accepts the current
             // TermsInfo.TERMS_VERSION, the acceptance screen renders INSTEAD of everything else
             // (license flow included, untouched behind it). Re-appears only when the version bumps.
+            iad1tya.echo.music.ui.screens.AccountLibraryQuestion()
             iad1tya.echo.music.legal.TermsGate {
                 // Registry row 872: the new welcome's permissions step, after the terms and before the licence (both
                 // untouched). A pass-through for every install that predates the welcome (WelcomeFlow).

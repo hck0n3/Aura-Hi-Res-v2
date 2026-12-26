@@ -19,15 +19,18 @@ class LoginSessionBridge(
 ) {
     @JavascriptInterface
     fun onRetrieveVisitorData(newVisitorData: String?) {
-        if (newVisitorData != null) {
+        if (newVisitorData != null && isKnown(newVisitorData)) {
             onVisitorData(newVisitorData)
         }
     }
 
     @JavascriptInterface
     fun onRetrieveDataSyncId(newDataSyncId: String?) {
-        if (newDataSyncId != null) {
+        if (newDataSyncId != null && isKnown(newDataSyncId)) {
             onDataSyncId(newDataSyncId.substringBefore("||"))
         }
     }
+
+    /** What the page does not know yet arrives as the word itself, and would name two accounts alike. */
+    private fun isKnown(value: String) = value.isNotBlank() && value != "undefined" && value != "null"
 }

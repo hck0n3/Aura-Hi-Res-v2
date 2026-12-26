@@ -86,6 +86,14 @@ class YouTubeLoginActivity : ComponentActivity() {
             // Never the stored dataSyncId: it is the last account's, and this session may be another's (AccountProfiles).
         }
 
+        lifecycleScope.launch {
+            var shown: AlertDialog? = null
+            iad1tya.echo.music.utils.AccountProfiles.question.collect { asked ->
+                shown?.dismiss()
+                shown = asked?.let { accountLibraryDialog(this@YouTubeLoginActivity, it).apply { show() } }
+            }
+        }
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.WHITE)
             settings.javaScriptEnabled = true
