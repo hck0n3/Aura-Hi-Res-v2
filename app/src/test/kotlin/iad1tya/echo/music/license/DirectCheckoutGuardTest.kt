@@ -22,7 +22,8 @@ class DirectCheckoutGuardTest {
     }
 
     @Test fun theWelcomeScreenGoesStraightToThePaymentAndSurvivesProcessDeath() {
-        assertEquals(2, Regex("onSubscribe = \\{ openCheckout = true; showEntry = true \\}").findAll(gate).count())
+        // The welcome, the ended trial and, since row 2296, the shared license.
+        assertEquals(3, Regex("onSubscribe = \\{ openCheckout = true; showEntry = true \\}").findAll(gate).count())
         assertTrue(gate.contains("openCheckoutOnStart = openCheckout,"))
         assertTrue(gate.contains("var showEntry by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }"))
         assertTrue("the opening check keeps a restored key screen", gate.contains("LaunchedEffect(Unit) { refresh(closeEntry = false) }"))
