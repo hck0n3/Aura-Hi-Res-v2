@@ -1619,7 +1619,7 @@ private fun AuraPlayerShape(
     // (AuraPalette.kt), so the sheet, the queue and every other new screen go black together instead of
     // the queue alone — which is what made dragging the queue up and down flip between two grounds in
     // one gesture.
-    val ground = rememberAuraGround(mediaMetadata?.id, mediaMetadata?.thumbnailUrl)
+    val ground = rememberAuraGround(mediaMetadata?.id, iad1tya.echo.music.ui.player.PlayingSongCover.of(mediaMetadata))
     // Owner 2026-12-02 («reproductor estilo Tidal»): the ground no longer beats with the music. The rhythm
     // capture (Visualizer + a per-frame smoothing loop while expanded) fed only that pulse, so it is gone
     // with it; the colours are unchanged and the drift is calmer ([AURA_PLAYER_GROUND_MOTION]).
@@ -4197,7 +4197,7 @@ private fun AuraPlayerShape(
                                             .background(AuraPalette.coverPlaceholder(mediaMetadata?.id)),
                                     ) {
                                         AuraStableCoverImage(
-                                            url = mediaMetadata?.thumbnailUrl,
+                                            url = iad1tya.echo.music.ui.player.PlayingSongCover.of(mediaMetadata),
                                             contentScale = if (cropAlbumArt || mediaMetadata?.isVideoSong == true) {
                                                 ContentScale.Crop
                                             } else {

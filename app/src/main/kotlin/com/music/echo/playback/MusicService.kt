@@ -2802,10 +2802,13 @@ class MusicService :
     private var lyricsSessionPlayer: LyricsLineSessionPlayer? = null
     private var sessionLyrics: Triple<String?, List<iad1tya.echo.music.lyrics.LyricsEntry>, Long> = Triple(null, emptyList(), 0L)
 
-    /** What the media session is given for [p]: [p] itself, or with the switch on its lyrics-line wrapper. Main thread. */
+    /** Row 2283: the cover the session shows for a song (id to url or none); null until one was found in this run. Main thread. */
+    private var sessionCover: Pair<String, String?>? = null
+
+    /** What the media session is given for [p]: [p] itself, or its wrapper with the switch on or a cover to show. Main thread. */
     @androidx.annotation.OptIn(UnstableApi::class)
     private fun sessionPlayerFor(p: Player): Player {
-        if (!notificationLyricsHint) {
+        if (!notificationLyricsHint && sessionCover == null) {
             lyricsSessionPlayer?.detach()
             lyricsSessionPlayer = null
             return p
@@ -2816,6 +2819,7 @@ class MusicService :
             lyricsSessionPlayer = w
             val (id, lines, offset) = sessionLyrics
             w.setLyrics(id, lines, offset)
+            sessionCover?.let { (song, url) -> w.setCover(song, url) }
             w.setActive(getSystemService(android.os.PowerManager::class.java)?.isInteractive != false)
         }
     }
@@ -4172,6 +4176,25 @@ class MusicService :
                 sessionLyrics = triple
                 lyricsSessionPlayer?.setLyrics(triple.first, triple.second, triple.third)
             }
+
+        // Row 2283: the cover the big player finds for a song uploaded as a video, for the mini player, the ground and the session too.
+        combine(
+            currentMediaMetadata.distinctUntilChangedBy { it?.id to it?.isVideoSong },
+            dataStore.data.map { it[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false }.distinctUntilChanged(),
+        ) { song, dataSaver -> song to dataSaver }.collectLatest(scope) { (song, dataSaver) ->
+            if (song == null || iad1tya.echo.music.utils.DeviceForm.isTelevision(this@MusicService)) return@collectLatest
+            val covers = if (dataSaver) kotlinx.coroutines.flow.flowOf(null)
+            else iad1tya.echo.music.ui.player.VideoSongCoverCache.coversOf(database, song)
+            covers.distinctUntilChanged().collect { url ->
+                iad1tya.echo.music.ui.player.PlayingSongCover.set(song.id, url)
+                if (url != null || sessionCover != null) {
+                    sessionCover = song.id to url
+                    refreshSessionPlayer()
+                    lyricsSessionPlayer?.setCover(song.id, url)
+                }
+                if (url != null) iad1tya.echo.music.ui.newui.AuraBloomCache.recolor(this@MusicService, song.id, url)
+            }
+        }
 
         // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.
         currentMediaMetadata.distinctUntilChangedBy { it?.id }.collect(scope) { meta ->
