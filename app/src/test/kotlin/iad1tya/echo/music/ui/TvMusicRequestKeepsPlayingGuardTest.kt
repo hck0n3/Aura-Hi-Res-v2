@@ -54,6 +54,7 @@ class TvMusicRequestKeepsPlayingGuardTest {
         val focus = main("playback/MusicService.kt")
             .substringAfter("private fun handleAudioFocusChange(").substringBefore("private fun requestAudioFocus()")
         assertTrue(focus.contains("if (softFocusChanges && (player.isPlaying || fadingPlayer?.isPlaying == true)) fadeOutThenPauseForFocus()"))
+        assertTrue("only when really paused: a song held behind a loading list never dips", focus.contains("if (softFocusChanges && !fidelityModeHint && !player.playWhenReady) {"))
         val silent = focus.indexOf("focusDuckLevel = 0f")
         assertTrue("silent before it plays, then up", silent in 0 until focus.indexOf("player.play()"))
         assertTrue(focus.contains("focusDuckJob = scope.launch { glideFocusDuck(focusDuckGain) }"))

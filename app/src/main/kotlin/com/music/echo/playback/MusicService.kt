@@ -5204,7 +5204,7 @@ class MusicService :
 
                     if (castConnectionHandler?.isCasting?.value != true) {
                         Timber.tag(TAG).i("START_CAUSE=focus_resume")
-                        if (softFocusChanges && !fidelityModeHint) {
+                        if (softFocusChanges && !fidelityModeHint && !player.playWhenReady) {
                             focusDuckJob?.cancel()
                             focusDuckLevel = 0f
                             focusDuckJob = scope.launch { glideFocusDuck(focusDuckGain) }
