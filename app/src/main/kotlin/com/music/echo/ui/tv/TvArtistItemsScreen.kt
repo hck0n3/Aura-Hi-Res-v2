@@ -79,6 +79,7 @@ import iad1tya.echo.music.ui.newui.rememberAuraSongItemsDownloadState
 import iad1tya.echo.music.ui.newui.toAuraDownloadItem
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.utils.ActionId
@@ -464,8 +465,11 @@ internal fun TvArtistSectionGridScreen(navController: NavController) {
         mediaAlbumId = mediaMetadata?.album?.id,
         onClick = { item ->
             ActionLog.tap(ActionId.TV_ART_ALL_ITEM)
-            // A list of the artist page (Spotify's or Apple's) opens its list, without playing.
-            if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
+            // Owner 2026-12-26: a videos section goes on with its other videos. A list of the artist page (Spotify's or Apple's) opens its
+            // list, without playing.
+            if (item is SongItem && ArtistMusicVideos.isVideosShelf(section.title, items)) {
+                tvPlayArtistVideo(scope, playerConnection, section.title, items, null, section.musicVideos, item)
+            } else if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
                 is SongItem -> auraArtistSectionPlaySong(scope, playerConnection, section.musicVideos, item, TvPlayerOpen::request)
                 is AlbumItem -> navController.navigateOnce("album/${item.id}")
                 is ArtistItem -> navController.navigateOnce("artist/${item.id}")
