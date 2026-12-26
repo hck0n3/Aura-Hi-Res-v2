@@ -57,8 +57,10 @@ class AuraTopPicksExtrasGuardTest {
         val kept = source.substringAfter("private suspend fun keptPage(").substringBefore("\n    }\n")
         assertTrue(kept.contains("ArtistPageCache.savedAt(context, artistId)") && kept.contains("ArtistPageCache.load(context, artistId)"))
         assertTrue(kept.contains("!in 0 until ArtistCompletedData.CHECK_EVERY_MS) return null"))
-        // Every other request waits for a tap.
-        val beforeQueue = source.substringBefore("suspend fun queue(")
+        // Every other request waits for a tap, but the page of «Tu sonido de hoy»'s artist (row 2305): kept on disk first, read once.
+        val dayArtist = source.substringAfter("suspend fun dayArtistMotion(").substringBefore("\n    }\n")
+        assertTrue(dayArtist.contains("keptPage(context, id) ?: runCatching { YouTube.artist(id).getOrNull() }"))
+        val beforeQueue = source.substringBefore("suspend fun queue(").replace(dayArtist, "")
         assertEquals(1, Regex("""YouTube\.[a-zA-Z]+\(""").findAll(beforeQueue).count())
         val queue = source.substringAfter("suspend fun queue(")
         assertTrue(queue.startsWith("pick: AuraTopPickExtra, title: String, database: MusicDatabase): Queue? = withContext(Dispatchers.IO) {"))
@@ -102,7 +104,7 @@ class AuraTopPicksExtrasGuardTest {
         assertEquals("one place asks", 1, Regex(Regex.escape("AuraTopPicksSource.load(")).findAll(home).count())
         val callers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }
             .filter { it.readText().contains("AuraTopPicksSource.") }.map { it.name }.toSet()
-        assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt", "TvHomeScreen.kt"), callers)
+        assertEquals(setOf("AuraHomeScreen.kt", "AuraTopPicks.kt", "TvHomeScreen.kt", "AuraHomeHeroMotion.kt"), callers)
         // Owner 2026-12-26 (row 2288): the TV has the row too, with the same limits.
         val tv = main("ui/tv/TvHomeScreen.kt")
         assertTrue(tv.contains("val picksOn = !perfOn && !dataSaver && !feed.hero.isNullOrEmpty()"))

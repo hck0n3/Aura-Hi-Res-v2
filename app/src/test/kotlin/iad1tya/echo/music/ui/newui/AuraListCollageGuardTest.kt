@@ -472,7 +472,7 @@ class AuraListCollageGuardTest {
         val tv = main("ui/tv/TvComponents.kt")
         assertTrue(
             tv.contains(
-                "onLoading = { if (stored != null) whole.started() },\n                    onSuccess = {\n                        if (!whole.failed) AuraInternetProof.note(it.result)\n                        if (stored != null) {\n                            whole.painted(it.result.memoryCacheKey)",
+                "onLoading = { if (stored != null) whole.started() },\n                        onSuccess = {\n                            if (!whole.failed) AuraInternetProof.note(it.result)\n                            if (stored != null) {\n                                whole.painted(it.result.memoryCacheKey)",
             ),
         )
     }
