@@ -173,6 +173,7 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
             },
     ) {
         val wide = maxWidth >= 720.dp
+        val roomy = maxWidth >= 840.dp
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
             Image(
                 painter = painterResource(R.drawable.share_app_rings),
@@ -204,8 +205,11 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(28.dp))
                 OnlyOne()
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    AuraShareApp.System.entries.forEach { SystemCard(it, it == only, Modifier.weight(1f)) { pick(it) } }
+                // Five in a row leave a name too little room below 840 dp.
+                AuraShareApp.System.entries.chunked(if (roomy) 5 else 3).forEach { row ->
+                    Row(Modifier.padding(bottom = 14.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        row.forEach { SystemCard(it, it == only, Modifier.weight(1f)) { pick(it) } }
+                    }
                 }
             } else {
                 Heading(big = false)
