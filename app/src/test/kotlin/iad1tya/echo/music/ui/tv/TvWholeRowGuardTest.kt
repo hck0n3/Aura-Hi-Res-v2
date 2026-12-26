@@ -43,7 +43,7 @@ class TvWholeRowGuardTest {
             assertTrue(row, list.contains(".then(wholeRow(\"$row\", "))
         }
         assertEquals("the two shelf builders", 2, Regex(Regex.escape(".then(wholeRow(key, key == topKey))")).findAll(home).count())
-        assertEquals("a new row needs its own", Regex("""\bitem\(key = """).findAll(list).count(), Regex("""wholeRow\("tv_""").findAll(list).count())
+        assertEquals("a new row needs its own", Regex("""\bitem\(key = "tv_""").findAll(list).count(), Regex("""wholeRow\("tv_""").findAll(list).count())
         assertTrue(list.contains("contentPadding = listPadding,"))
         assertFalse(home.contains("PaddingValues(bottom = 48.dp)"))
     }

@@ -507,7 +507,8 @@ internal fun TvHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .tvGround(),
+            .tvGround()
+            .onSizeChanged { head.page = it.height },
     ) {
         TvHomeBackdrop(focus, spareTiles)
         // Away from the first row the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
@@ -518,7 +519,7 @@ internal fun TvHomeScreen(
         val homeSeen = remember(homeVisit) { iad1tya.echo.music.ui.newui.AuraHomeSeenSink(context) { listState.isScrollInProgress } }
         // Fresh review 2: the hero folding or a new feed moves the shelves without a scroll; they look again once it settles.
         LaunchedEffect(homeSeen, heroOpen, feed) { homeSeen.layoutChanged() }
-        CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize().onSizeChanged { head.page = it.height }) {
+        CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize()) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(
                 state = listState,
