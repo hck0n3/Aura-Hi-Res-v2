@@ -76,6 +76,18 @@ internal fun rememberVideoSongCover(albumId: String?, artistId: String?, song: M
     return answer
 }
 
+/** Row 2283: the cover [VideoSongCoverCache.coverOf] found for the song playing, for everything that shows it outside the big player. */
+internal object PlayingSongCover {
+    private var current by mutableStateOf<Pair<String, String>?>(null)
+
+    fun set(songId: String, url: String?) {
+        current = url?.let { songId to it }
+    }
+
+    /** What [song] shows: that cover while it is the one playing, else its own picture. */
+    fun of(song: MediaMetadata?): String? = current?.takeIf { it.first == song?.id }?.second ?: song?.thumbnailUrl
+}
+
 internal object VideoSongCoverCache {
     /** A page's answer: [url] null = the page has no cover. A request that failed has none ([FAILED]). */
     private class PageAnswer(val url: String?)
@@ -112,6 +124,17 @@ internal object VideoSongCoverCache {
         // A page that was not in time and answered afterwards: the next appearance asks again (it is then cached, no new request).
         if (lateAnswers.remove(key)) return false
         return memo.real || pages && SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS
+    }
+
+    /** Row 2283: the cover the big player shows for [song], with the same rules, answers and requests; null = its own picture. */
+    suspend fun coverOf(database: MusicDatabase, song: MediaMetadata): String? {
+        if (!song.isVideoSong || !isVideoFrameCover(song.thumbnailUrl)) return null
+        val album = song.album?.id?.takeIf { it.isNotBlank() }
+        val artist = song.artists.firstOrNull()?.id?.takeIf { it.isNotBlank() }
+        val pages = !iad1tya.echo.music.utils.LeanMode.isOn()
+        val answer = if (settled(album, artist, song.id, pages)) answered(album, artist, song.id, pages)
+        else resolve(database, album, artist, song, pages) { AppForeground.visible.first { it } }
+        return (answer as? VideoSongCover.Found)?.url
     }
 
     private val lateAnswers: MutableSet<String> = ConcurrentHashMap.newKeySet()
