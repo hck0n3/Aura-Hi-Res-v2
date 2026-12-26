@@ -29,23 +29,26 @@ class TvHomeBackdropGuardTest {
     fun `Inicio has its backdrop and hero before the remote reaches a card, and never loses them by itself`() {
         val home = main("ui/tv/TvHomeScreen.kt")
         // Seeded from the hero shelf, whatever its kind; a newer feed's first card while the remote has chosen none.
-        assertTrue(home.contains("val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)"))
+        // Row 2288: the day's artist («Tu sonido de hoy») comes before them.
+        assertTrue(home.contains("val heroSeed = dayTile ?: feed.hero?.firstOrNull()?.toTvTile(kinds)"))
         assertTrue(home.contains("if (heroSeed != null && !chosen) focus.value = heroSeed"))
         assertFalse("the focus never starts empty again", home.contains("mutableStateOf<TvTile?>(null)"))
         // Review: «chosen» is its own flag, never «the focus equals the seed» (the remote on the first card would be moved by a
         // newer feed); every card that writes the focus sets it.
         assertFalse(home.contains("seeded"))
-        val cardWrites = home.lines().filter { it.contains("onFocused") && it.contains("focus.value = ") }
+        val cardWrites = home.lines().filter { it.contains("onFocused") && it.contains("focus.value = ") && !it.contains("heroSeed?.let") }
         assertTrue(cardWrites.isNotEmpty())
         assertTrue(cardWrites.joinToString("\n"), cardWrites.all { it.contains("; chosen = true }") })
+        // The first page is not a card: while the remote is on it, the day's artist that arrives later still reaches the backdrop.
+        assertTrue(home.contains("onFocused = { heroSeed?.let { focus.value = it }; chosen = false },"))
         // Review: both kept across navigation, so coming back draws the card the remote left from the first frame, never the
         // seed and then a jump to the restored card.
         assertTrue(home.contains("val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }"))
         assertTrue(home.contains("var chosen by rememberSaveable { mutableStateOf(false) }"))
         // A card without artwork keeps the one behind it; row 1236 fourth review: each artwork travels with its own list flag.
-        assertTrue(home.contains("TvBackdrop(url = painted?.url, modifier = place, wash = true, listArt = painted?.listArt == true)"))
-        // The hero still reads the same focus (the fold, row of TvHomeHeroFoldGuardTest, is untouched).
-        assertTrue(home.contains("TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })"))
+        assertTrue(home.contains("TvBackdrop(painted?.url, place, widthFraction = 0.8f, heightFraction = 1f, wash = true, listArt = painted?.listArt == true)"))
+        // The hero of every page reads the same focus.
+        assertTrue(home.contains("hero = { TvHomeHero(focus) }"))
     }
 
     /** Row 2262 (owner 2026-12-24): «el fondo nunca se tiene que quedar sin ningún fondo el inicio». */
@@ -69,7 +72,7 @@ class TvHomeBackdropGuardTest {
         assertTrue("asked again when the network is back", backdrop.contains("NetworkReload(onReload = { attempt++ })"))
         assertTrue("the last visit's, first frame included", backdrop.contains("mutableStateOf(TvHomeArt.painted)") && backdrop.contains("TvHomeArt.saved(context)"))
         // The hero too, whatever shelf has the first card; and the offline Inicio has its backdrop.
-        assertTrue(home.contains("val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()"))
+        assertTrue(home.contains("val heroSeed = dayTile ?: feed.hero?.firstOrNull()?.toTvTile(kinds) ?: spareTiles.firstOrNull()"))
         assertTrue(home.substringAfter("if (offlineState.offline) {").substringBefore("return").contains("TvHomeBackdrop(rememberUpdatedState(heroSeed), spareTiles"))
         // Its page paints an opaque ground of its own (phone, tablet): off here, or the backdrop would never be seen.
         assertTrue(home.contains("ownGround = false)"))
@@ -127,12 +130,12 @@ class TvHomeBackdropGuardTest {
         assertFalse(components.contains("AuraAmbientMotion") || components.contains("auraBloom("))
         assertEquals(256, TV_WASH_RASTER_PX)
         assertTrue(main("ui/newui/AuraBloom.kt").contains("internal suspend fun extractAuraBloom("))
-        // Only Inicio's backdrop washes: the album, list, artist and Novedades backdrops are as they were (their pages keep the
+        // Only Inicio's backdrop washes, and Tu biblioteca's since the design of 2026-12-26 (row 2288): the album, list, artist and Novedades backdrops are as they were (their pages keep the
         // playing / own cover's tint of the 2.0.70-beta1, `Modifier.tvCoverWash`).
         val washers = File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()
             .filter { it.extension == "kt" && it.readText().contains("wash = true") }
             .map { it.name }
-        assertEquals(listOf("TvHomeScreen.kt"), washers)
+        assertEquals(setOf("TvHomeScreen.kt", "TvLibraryScreen.kt"), washers.toSet())
         // Merged with that branch: Inicio has ONE colour, this one; never the playing cover's tint painted over it.
         val home = main("ui/tv/TvHomeScreen.kt")
         assertFalse(home.contains(".tvCoverWash(") || home.contains("rememberTvPlayingTint()"))

@@ -10,7 +10,7 @@ import org.junit.Test
  * Registry row 1042 (owner 2026-12-09) + owner 2026-12-11: the new design's Inicio opens on «Tu sonido de hoy» — the day's artist
  * from the user's own play history, the shared account pill and the same chips on the photo, the greeting, the title, the faces
  * and a ▶ that plays the quick picks with that artist first — on phone and on unfolded foldable / tablet (capped height).
- * Landscape (compact height), TV / car and the previous design keep their Inicio; nothing moves by itself.
+ * The TV since 2026-12-26 (row 2288). Landscape (compact height), car and the previous design keep their Inicio; nothing moves by itself.
  */
 class AuraHomeHeroGuardTest {
     private val root: File by lazy {
@@ -41,10 +41,11 @@ class AuraHomeHeroGuardTest {
         assertTrue(header.indexOf("} else if (newHome) {") < header.indexOf("AuraBitChordHomeTitle(") && header.indexOf("AuraBitChordHomeTitle(") < header.indexOf("AuraScreenHeader("))
         assertTrue("same wordmark and greeting", header.contains("wordmark = wordmark,") && header.contains("greeting = auraGreeting(),"))
         assertTrue(header.contains("name = remember(accountName) { auraFirstName(accountName)?.uppercase() },"))
-        // The TV never draws it.
+        // Owner 2026-12-26 (row 2288, «Como en la PC»): the TV opens on it too, in a layout of its own and never the phone's.
         for (tv in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()) {
-            assertFalse(tv.name, tv.readText().contains("AuraHomeHero"))
+            assertFalse(tv.name, tv.readText().contains("AuraHomeHero("))
         }
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("val heroPlan = rememberAuraHomeHeroPlan(enabled = !offlineState.offline, songs = quickPicks)"))
     }
 
     @Test

@@ -40,7 +40,7 @@ class TvMenuHostGuardTest {
     }
 
     @Test
-    fun `the panel is a flat window of its own, the first control takes the focus, no glass`() {
+    fun `the panel is a window of its own, the first control takes the focus, no blur`() {
         val host = main("ui/tv/TvMenuHost.kt")
         val panel = host.substringAfter("internal fun TvMenuPanel(").substringBefore("internal fun rememberTvMenuRowFocus(")
         // A window of its own: Back closes it and the opener gets its focus back (no in-window panel, no modal stack).
@@ -51,9 +51,10 @@ class TvMenuHostGuardTest {
         assertTrue(panel.contains("LocalOverlayHazeState provides null"))
         assertTrue(panel.contains(".tvInitialFocus(content)"))
         assertTrue(panel.contains(".focusGroup()"))
-        assertTrue(panel.contains(".background(TvColors.GroundRaised)"))
+        // Owner 2026-12-26 (row 2288): glass, painted as two still gradients (TvPageGuardTest).
+        assertTrue(panel.contains(".tvGlass(TvMenuShape, TvGlass.Menu)"))
         assertTrue(panel.contains("AuraTvFocusScope { content(this) }"))
-        // Rule 7: no blur or glass on a TV GPU, and not the in-window modal that would steal the opener's focus.
+        // Rule 7: no blur or sampled glass on a TV GPU, and not the in-window modal that would steal the opener's focus.
         assertFalse(host.contains("tvModalFocusGroup"))
         assertFalse(host.contains("floatingWindowGlass"))
         assertFalse(host.contains("hazeChild"))

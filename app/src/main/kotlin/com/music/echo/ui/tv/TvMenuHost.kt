@@ -5,7 +5,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -28,7 +27,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -63,11 +61,11 @@ import kotlinx.coroutines.delay
 internal val LocalTvMenuSkin = staticCompositionLocalOf { false }
 
 /** The panel's width: the avatar menu's ([TvAuraMenu]). */
-internal val TvMenuPanelWidth: Dp = 380.dp
+internal val TvMenuPanelWidth: Dp = 360.dp
 
 /** The panel's corners and its rows' (the avatar menu's card and [TvMenuRow]). */
-internal val TvMenuShape = RoundedCornerShape(14.dp)
-internal val TvMenuRowShape = RoundedCornerShape(10.dp)
+internal val TvMenuShape = RoundedCornerShape(28.dp)
+internal val TvMenuRowShape = RoundedCornerShape(16.dp)
 
 /**
  * A ⋯ menu or a page in the TV form. A dialog window, as the avatar menu: the remote cannot wander onto the screen behind it,
@@ -133,10 +131,9 @@ internal fun TvMenuPanel(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .width(TvMenuPanelWidth)
-                            .clip(TvMenuShape)
+                            .tvGlass(TvMenuShape, TvGlass.Menu)
                             // A tap on the card must not reach the dismiss detector behind it.
                             .pointerInput(Unit) { detectTapGestures { } }
-                            .background(TvColors.GroundRaised)
                             .padding(start = contentPadding, end = contentPadding, top = 10.dp, bottom = 12.dp)
                             .then(if (initialFocus == null) Modifier.tvInitialFocus(content) else Modifier)
                             .focusGroup(),
@@ -184,6 +181,7 @@ internal fun rememberTvMenuRowFocus(): MutableState<Boolean>? =
  * (one outline, read in the draw phase only).
  */
 internal fun Modifier.tvMenuRowPlate(focus: MutableState<Boolean>, shape: Shape = TvMenuRowShape): Modifier = this
+    .tvWholeInView()
     .onFocusChanged { focus.value = it.isFocused }
     .drawBehind { if (focus.value) drawOutline(shape.createOutline(size, layoutDirection, this), TvColors.OnGround) }
 

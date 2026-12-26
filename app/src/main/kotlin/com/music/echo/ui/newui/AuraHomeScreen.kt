@@ -3325,7 +3325,7 @@ private fun auraGreeting(): String = remember(LocalTime.now().hour) {
  * a guest, an empty name or an e-mail address keep the plain greeting. Drawn only; nothing here reaches a log.
  */
 @Composable
-private fun auraGreetingFor(accountName: String?): String {
+internal fun auraGreetingFor(accountName: String?): String {
     val greeting = auraGreeting()
     val first = remember(accountName) { auraFirstName(accountName) }
     return if (first != null) "$greeting, ${first.uppercase()}" else greeting

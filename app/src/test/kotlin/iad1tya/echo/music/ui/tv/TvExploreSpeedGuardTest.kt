@@ -26,19 +26,18 @@ class TvExploreSpeedGuardTest {
         val home = main("ui/tv/TvHomeScreen.kt")
         assertTrue(home.contains("private const val TV_HOME_SHELF = \"tv_home_shelf\""))
         // Both shelf builders (YouTube items and local songs) and the two shelves written out in place.
-        assertEquals(2, Regex(Regex.escape("item(key = key, contentType = TV_HOME_SHELF) {\n            TvShelf(")).findAll(home).count())
+        assertEquals(2, Regex(Regex.escape("item(key = key, contentType = TV_HOME_SHELF) {\n            TvPage(listState, key, hero = { TvHomeHero(focus) }) { TvShelf(")).findAll(home).count())
         assertTrue(home.contains("item(key = \"tv_keep_local\", contentType = TV_HOME_SHELF) {\n"))
         assertTrue(home.contains("item(key = \"tv_podcasts\", contentType = TV_HOME_SHELF) {\n"))
         assertTrue(home.contains("item(key = \"tv_moods\", contentType = \"tv_moods\") {\n"))
         // Every TvShelf on Inicio is drawn by an item of the shelf type.
         val shelves = home.split("TvShelf(").drop(1).size
-        assertEquals(4, shelves)
-        assertEquals(shelves, Regex("contentType = TV_HOME_SHELF\\) \\{\\s+TvShelf\\(").findAll(home).count())
+        assertEquals("the pinned lists' own shelf is the fifth (row 2288)", 5, shelves)
+        assertEquals(shelves, Regex("contentType = TV_HOME_SHELF\\) \\{\\s+TvPage\\([^\\n]+\\) \\{\\s+TvShelf\\(").findAll(home).count())
         // The rows other guards pin by their exact text are as they were (TvCoversGuardTest, TvWrappedGuardTest,
         // MusicRequestCardGuardTest), and the shelf items' own keys too (TvShellGuardTest).
-        assertTrue(home.contains("item(key = \"tv_home_wrapped\")"))
         assertTrue(home.contains("item(key = \"tv_home_chips\")"))
-        assertTrue(home.contains("item(key = \"tv_home_quick\")"))
+        assertTrue(home.contains("item(key = TV_HOME_TOP)"))
         assertTrue(home.contains("items(list.distinctBy { it.id }, key = { it.id }) { yt ->"))
     }
 

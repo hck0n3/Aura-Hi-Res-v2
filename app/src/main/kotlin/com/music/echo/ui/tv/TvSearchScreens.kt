@@ -1,9 +1,11 @@
 package iad1tya.echo.music.ui.tv
 
 import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,18 +27,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,11 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -61,12 +67,16 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.YouTube
@@ -84,6 +94,7 @@ import iad1tya.echo.music.constants.SearchSource
 import iad1tya.echo.music.constants.SearchSourceKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.SearchHistory
+import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraLocalSearchResults
 import iad1tya.echo.music.ui.newui.AuraOfflineSearchResults
@@ -101,7 +112,6 @@ import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.viewmodels.OnlineSearchViewModel
-import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -180,10 +190,13 @@ internal fun TvSearchScreen(navController: NavController) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvSpacing.Edge, vertical = 12.dp),
+                .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = 10.dp)
+                .height(TvSearchBarHeight)
+                .tvGlass(TvShapes.Pill)
+                .padding(end = 8.dp),
         ) {
             TvSearchField(
                 value = query,
@@ -192,14 +205,7 @@ internal fun TvSearchScreen(navController: NavController) {
                     if (effectiveSource == SearchSource.LOCAL) R.string.search_library else R.string.search_yt_music,
                 ),
                 onSubmit = { ActionLog.tap(ActionId.TV_SEARCH_SUBMIT); onSearch(query.text) },
-                modifier = Modifier.weight(1f),
-            )
-            TvCircleButton(
-                icon = AuraIcons.Mic,
-                contentDescription = stringResource(R.string.voice_search),
-                active = voice.active,
-                onClick = { ActionLog.tap(ActionId.SEARCH_VOICE); voice.launch() },
-                modifier = if (query.text.isNotEmpty()) Modifier.focusRequester(memory.fallback) else Modifier,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             if (!offlineMode) {
                 TvChip(
@@ -211,6 +217,13 @@ internal fun TvSearchScreen(navController: NavController) {
                     },
                 )
             }
+            TvAccentPill(
+                text = stringResource(if (voice.active) R.string.listening else R.string.tv_search_speak),
+                icon = AuraIcons.Mic,
+                active = voice.active,
+                onClick = { ActionLog.tap(ActionId.SEARCH_VOICE); voice.launch() },
+                modifier = if (query.text.isNotEmpty()) Modifier.focusRequester(memory.fallback) else Modifier,
+            )
         }
 
         if (query.text.isNotEmpty()) {
@@ -241,43 +254,44 @@ internal fun TvSearchScreen(navController: NavController) {
             return@Column
         }
 
+        // The list starts with the recent searches: composed before the database answers, it would stay on the tabs under them.
+        if (historyOrNull == null) return@Column
+
         // The Aura tabs' own view models, asked only while their tab is open (as when the tabs themselves were shown here).
         val trending = if (tab == 1) rememberTvTrending(navController) else null
         val newAlbums = if (tab == 2) rememberTvNewAlbums() else null
+        val foot = with(LocalDensity.current) { TvPageFoot.toPx() }
+        CompositionLocalProvider(LocalTvLargeCards provides true, LocalBringIntoViewSpec provides remember(foot) { TvWholeSpec(foot) }) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(bottom = 48.dp),
+            contentPadding = PaddingValues(bottom = 20.dp),
             modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),
         ) {
             if (history.isNotEmpty()) {
                 item(key = "tv_recent") {
-                    TvShelf(
-                        title = stringResource(R.string.tv_recent_searches),
-                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory),
-                    ) {
-                        items(history.take(20), key = { it.id }) { entry ->
-                            TvCard(
-                                tile = TvTile(key = "q_" + entry.id, title = entry.query, subtitle = null, artworkUrl = entry.thumbnailUrl, icon = AuraIcons.History),
-                                memory = memory,
-                                onClick = {
-                                    ActionLog.tap(ActionId.TV_SEARCH_RECENT)
-                                    query = TextFieldValue(entry.query, TextRange(entry.query.length))
-                                    onSearch(entry.query)
-                                },
-                                // «Borrar entrada del historial» (UI_INVENTORY §11.1): a long press on the remote's OK.
-                                onLongClick = {
-                                    ActionLog.tap(ActionId.TV_SEARCH_RECENT_DELETE)
-                                    scope.launch(Dispatchers.IO) { database.query { delete(entry) } }
-                                },
-                            )
-                        }
-                    }
+                    TvRecentSearches(
+                        entries = history.take(20),
+                        memory = memory,
+                        modifier = Modifier.tvWholeOnly(listState, "tv_recent").tvBringWhole(),
+                        onOpen = { entry ->
+                            ActionLog.tap(ActionId.TV_SEARCH_RECENT)
+                            query = TextFieldValue(entry.query, TextRange(entry.query.length))
+                            onSearch(entry.query)
+                        },
+                        // «Borrar entrada del historial» (UI_INVENTORY §11.1): a long press on the remote's OK.
+                        onDelete = { entry ->
+                            ActionLog.tap(ActionId.TV_SEARCH_RECENT_DELETE)
+                            scope.launch(Dispatchers.IO) { database.query { delete(entry) } }
+                        },
+                    )
                 }
             }
             item(key = "tv_search_tabs") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
+                        .tvWholeOnly(listState, "tv_search_tabs")
+                        .tvBringWhole()
                         .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
                         .focusRestorer()
                         .tvTop(memory, history.isEmpty())
@@ -312,20 +326,89 @@ internal fun TvSearchScreen(navController: NavController) {
                         }
                     }
                 } else {
-                    tvGenreSections(moods, "tv_search_moods", memory) { entry ->
+                    tvGenreSections(moods, "tv_search_moods", memory, listState) { entry ->
                         ActionLog.tap(ActionId.SEARCHTAB_GENRE)
                         navController.navigate(tvGenreRoute(entry))
                     }
                 }
             } else if (trending != null) {
                 // «Tendencias» and «Álbumes nuevos» too: rows of THIS list, never a list in a 720 dp box (taller than the screen).
-                tvTrendingShelves(trending, memory)
+                tvTrendingShelves(trending, memory, listState)
             } else if (newAlbums != null) {
-                tvNewAlbumRows(newAlbums, memory, kinds, actions)
+                tvNewAlbumRows(newAlbums, memory, kinds, actions, listState)
+            }
+        }
+        }
+    }
+}
+
+/** «Búsquedas recientes»: two rows of glass pills with their cover and the whole search, more to the right. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TvRecentSearches(
+    entries: List<SearchHistory>,
+    memory: TvFocusMemory,
+    onOpen: (SearchHistory) -> Unit,
+    onDelete: (SearchHistory) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rows = if (entries.size > TV_RECENTS_PER_ROW) 2 else 1
+    val inset = with(LocalDensity.current) { TvLargeRowInset.toPx() }
+    Column(modifier.padding(bottom = 4.dp)) {
+        TvSectionTitle(stringResource(R.string.tv_recent_searches), Modifier.padding(bottom = 2.dp))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides remember(inset) { TvWholeSpec(inset) }) {
+            LazyHorizontalGrid(
+                rows = GridCells.Fixed(rows),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(TvLargeRowInset),
+                modifier = Modifier
+                    .padding(horizontal = TvSpacing.Edge - TvLargeRowInset)
+                    .fillMaxWidth()
+                    .height(TvRecentHeight * rows + 10.dp * (rows - 1) + TvLargeRowInset * 2)
+                    .tvTop(memory)
+                    .focusRestorer(),
+            ) {
+                items(entries, key = { it.id }) { entry ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val focused by interaction.collectIsFocusedAsState()
+                    val tileKey = "q_" + entry.id
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        modifier = Modifier
+                            .size(TvRecentWidth, TvRecentHeight)
+                            .tvFocusScale(focused, 1.03f)
+                            .tvRemembered(memory, tileKey)
+                            .onFocusChanged { if (it.isFocused) memory.key = tileKey }
+                            .tvGlass(TvShapes.Pill)
+                            .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
+                            .combinedClickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Button,
+                                onLongClick = { onDelete(entry) },
+                                onClick = { onOpen(entry) },
+                            )
+                            .padding(start = 5.dp, end = 14.dp),
+                    ) {
+                        if (entry.thumbnailUrl == null) {
+                            TvIconPlate(icon = AuraIcons.History, size = 40.dp, shape = CircleShape)
+                        } else {
+                            AuraCover(thumbnailUrl = entry.thumbnailUrl, size = 40.dp, seed = tileKey, shape = CircleShape, decodeTo = 160)
+                        }
+                        TvFitText(entry.query, TvType.PlayerArtist, Modifier.weight(1f).heightIn(max = 40.dp), min = 10.sp, lines = 2)
+                    }
+                }
             }
         }
     }
 }
+
+private const val TV_RECENTS_PER_ROW = 3
+private val TvRecentWidth = 281.dp
+private val TvRecentHeight = 50.dp
+private val TvSearchBarHeight = 58.dp
 
 /**
  * The wide rounded field of the reference; focused, the white outline. Reaching it with the remote does not raise the TV
@@ -349,7 +432,7 @@ internal fun TvSearchField(
         onValueChange = onValueChange,
         readOnly = !editing,
         singleLine = true,
-        textStyle = TvType.Body.copy(color = TvColors.OnGround),
+        textStyle = TvType.Shelf.copy(color = TvColors.OnGround, fontWeight = FontWeight.Medium),
         cursorBrush = SolidColor(TvColors.OnGround),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
@@ -372,18 +455,14 @@ internal fun TvSearchField(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(TvShapes.Pill)
-                    .background(TvColors.GroundRaised)
-                    .border(if (focused) 3.dp else 1.dp, if (focused) TvColors.FocusOutline else TvColors.OnGroundMuted, TvShapes.Pill)
-                    // Spotify's field (photo be060cbc): 36 dp tall, full width under the bar.
-                    .heightIn(min = TvControlHeight)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .fillMaxSize()
+                    .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
+                    .padding(horizontal = 20.dp),
             ) {
-                Icon(AuraIcons.Search, contentDescription = null, tint = TvColors.OnGroundMuted, modifier = Modifier.size(18.dp))
+                Icon(AuraIcons.Search, contentDescription = null, tint = TvColors.OnGround, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f)) {
-                    if (value.text.isEmpty()) Text(placeholder, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.text.isEmpty()) TvFitText(placeholder, TvType.Shelf.copy(fontWeight = FontWeight.Medium), color = TvColors.OnGround.copy(alpha = 0.85f), min = 12.sp)
                     inner()
                 }
             }

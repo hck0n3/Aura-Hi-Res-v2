@@ -37,6 +37,7 @@ import iad1tya.echo.music.ui.newui.auraInterInForce
 import iad1tya.echo.music.ui.newui.auraMenuRowLabel
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
+import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
 import iad1tya.echo.music.ui.tv.tvMenuRowInk
 import iad1tya.echo.music.ui.tv.tvMenuRowPlate
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
@@ -73,17 +74,18 @@ fun Material3MenuGroup(
     val divider = skin.hairline
     val ink = skin.ink
     val inkMuted = skin.inkMuted
+    val tvMenu = LocalTvMenuSkin.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize()
             .clip(shape)
-            .background(fill)
-            .then(Modifier.border(1.dp, skin.line, shape)),
+            // Row 2288: in a TV menu the rows lie on the panel's own glass, so no box is ever left cut at its edges.
+            .then(if (tvMenu) Modifier else Modifier.background(fill).border(1.dp, skin.line, shape)),
     ) {
         items.forEachIndexed { index, item ->
-            if (index > 0) {
+            if (index > 0 && !tvMenu) {
                 // Hairline inset to where the title starts (16 dp padding + 24 dp icon + 16 dp gap), like Apple Music's
                 // context menu. A row without an icon starts at the plain padding.
                 Spacer(

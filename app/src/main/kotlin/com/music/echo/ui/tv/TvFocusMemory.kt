@@ -37,6 +37,10 @@ internal class TvFocusMemory(initialKey: String?) {
 internal fun Modifier.tvRemembered(memory: TvFocusMemory?, cardKey: String): Modifier =
     if (memory != null && cardKey == memory.key) this.focusRequester(memory.requester) else this
 
+/** A control that is not a [TvCard] and Back must return to: remembered as [cardKey] while the remote is on it. */
+internal fun Modifier.tvRemembers(memory: TvFocusMemory, cardKey: String): Modifier =
+    this.tvRemembered(memory, cardKey).onFocusChanged { if (it.hasFocus) memory.key = cardKey }
+
 /** Marks the screen's first row as [TvFocusMemory.top] (only when [isTop]: one row per screen). */
 internal fun Modifier.tvTop(memory: TvFocusMemory, isTop: Boolean = true): Modifier =
     if (isTop) this.focusRequester(memory.top).onFocusChanged { memory.topHasFocus = it.hasFocus } else this
