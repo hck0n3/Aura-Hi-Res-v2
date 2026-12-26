@@ -1946,6 +1946,11 @@ enum class ActionId(val code: String) {
     TVLINK_SETUP_SKIP("UI.TVLINK.SETUP_SKIP"),
     TVLINK_SETUP_ON_DEVICE("UI.TVLINK.SETUP_ON_DEVICE"),
 
+    // ── The mandatory Google account (owner 2026-12-26), ui/screens/GoogleAccountGate.kt ──
+    GOOGLE_GATE_SIGN_IN("UI.GOOGLE_GATE.SIGN_IN"),
+    GOOGLE_GATE_PHONE_ACCOUNT("UI.GOOGLE_GATE.PHONE_ACCOUNT"),
+    GOOGLE_GATE_ON_DEVICE("UI.GOOGLE_GATE.ON_DEVICE"),
+
     // ── TV shell in the style of Spotify on Google TV (owner 2026-12-03), ui/tv ──
     TV_ART_ABOUT("UI.TV.ART_ABOUT"),
     TV_ART_ALL_ITEM("UI.TV.ART_ALL_ITEM"),

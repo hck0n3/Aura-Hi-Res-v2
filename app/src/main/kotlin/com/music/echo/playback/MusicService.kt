@@ -82,6 +82,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import iad1tya.echo.music.MainActivity
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.AudioNormalizationKey
 import iad1tya.echo.music.constants.SafeVolumeEnabledKey
 import iad1tya.echo.music.constants.SpatialAudioEnabledKey
@@ -207,6 +208,7 @@ import iad1tya.echo.music.utils.NetworkConnectivityObserver
 import iad1tya.echo.music.utils.ScrobbleManager
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.YTPlayerUtils
+import iad1tya.echo.music.utils.confirmGoogleAccountMissing
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.getNonBlocking
@@ -4689,6 +4691,17 @@ class MusicService :
         // Row 1639: the first Keystore open of the stored license key (and its one-time migration) happens here, off the main
         // thread, before a play from the car or a widget asks playbackBlocked on it. Nothing is logged.
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.license.LicenseManager.storedKey(this@MusicService) } }
+        // Owner 2026-12-26: signing out stops the music (refuseSignedOutPlayback).
+        dataStore.data
+            .map { it[InnerTubeCookieKey] }
+            .distinctUntilChanged()
+            .map { confirmGoogleAccountMissing(it) }
+            .distinctUntilChanged()
+            .collect(scope) { missing ->
+                googleAccountIsMissing = missing
+                if (missing && player.playWhenReady) refuseSignedOutPlayback()
+                if (missing) pauseEveryOutput()
+            }
         // Registry 765: one-time repair of Listen Together durations stored in milliseconds (flag-gated, off main).
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.listentogether.RoomDurationRepair.runOnce(this@MusicService, database) } }
         // Row 2005: songs saved with their length as the artist get their real artists back (off main, one small request, only if any).
@@ -12284,9 +12297,27 @@ class MusicService :
                 runCatching { Toast.makeText(this, R.string.license_playback_blocked, Toast.LENGTH_LONG).show() }
                 "blocked_license"
             }
+            googleAccountIsMissing -> {
+                runCatching { Toast.makeText(this, R.string.google_account_playback_blocked, Toast.LENGTH_LONG).show() }
+                "blocked_no_account"
+            }
             else -> { cast.play(); "play" }
         }
         Timber.tag(TAG).i("START_CAUSE=external_cast_%s", action)
+        return true
+    }
+
+    /**
+     * Owner 2026-12-26: a Google account is mandatory, also for the notification, the car and the widgets, which play without the
+     * screen's gate (GoogleAccountGate). Main thread; false until the stored session was read once, just after the service starts.
+     */
+    private var googleAccountIsMissing = false
+
+    private fun refuseSignedOutPlayback(): Boolean {
+        if (!googleAccountIsMissing) return false
+        Timber.tag(TAG).i("START_CAUSE=blocked_no_account")
+        player.pause()
+        runCatching { Toast.makeText(this, R.string.google_account_playback_blocked, Toast.LENGTH_LONG).show() }
         return true
     }
 
@@ -12344,6 +12375,7 @@ class MusicService :
         // Owner 2026-12-01: once the trial is over nothing plays — the notification, Bluetooth, Android Auto and the widgets
         // reached this player without the screen's license gate. Local check, no network (LicenseManager.playbackBlocked).
         if (playWhenReady && refuseUnlicensedPlayback()) return
+        if (playWhenReady && refuseSignedOutPlayback()) return
         // Owner 2026-12-17: Play on a song by an artist in «No recomendar» moves on (or pauses) and says why.
         if (playWhenReady && !onlyShowingMirror && !inListenRoom) scope.launch { skipNotRecommendedArtist() }
         // While another of the user's devices is controlled from here, this player only holds its mirror: like the cast guard

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="google_account_title">Sign in with your Google account</string>
+    <string name="google_account_body">That is how Aura brings your playlists, artists and likes, and recommends music you will like.</string>
+    <string name="google_account_sign_in">Sign in with Google</string>
+    <string name="google_account_from_phone">Use an account on this phone</string>
+    <string name="google_account_playback_blocked">Aura needs your Google account to play. Open Aura and sign in.</string>
+    <string name="google_account_phone_without">Your phone has no Google account signed in in Aura. Sign in there and scan the new code.</string>
+</resources>
