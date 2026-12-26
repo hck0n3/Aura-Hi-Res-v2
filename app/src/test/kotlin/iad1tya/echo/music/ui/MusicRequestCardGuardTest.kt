@@ -141,7 +141,7 @@ class MusicRequestCardGuardTest {
 
         // TV Inicio: the first of its places, no longer under the last shelf; the phone's Inicio unchanged.
         val tvHome = main("ui/tv/TvHomeTop.kt")
-        val request = tvHome.indexOf("AuraMusicRequestCard(modifier = Modifier.weight(1f), tv = true)")
+        val request = tvHome.indexOf("AuraMusicRequestCard(modifier = Modifier.weight(1f).tvRemembers(memory, \"home_request\"), tv = true)")
         assertTrue(request in 0 until tvHome.indexOf("places.forEach { TvPlacePill("))
         assertFalse(tvHome.contains("tv_home_request"))
         assertFalse(main("ui/newui/AuraHomeScreen.kt").substringAfter("AuraMusicRequestCard(").substringBefore("\n                    }").contains("tv ="))

@@ -242,7 +242,10 @@ class AccountProfilesTest {
         val own = login.indexOf("AccountProfiles.libraryOf(context, arriving)")
         assertTrue(own in 0 until login.indexOf("context.dataStore.edit { storeSession(it) }"))
         assertTrue(own < login.indexOf("syncUtils.syncLibraryAfterLogin()"))
-        assertTrue("the library in use goes on with its session", login.lastIndexOf("restoreSession()", own) > login.indexOf("val arriving ="))
+        // A sync of the library in use may be running: the session is put in use only once the library is its own.
+        assertEquals(1, Regex.fromLiteral("YouTube.cookie = cookie").findAll(login).count())
+        assertTrue(own < login.indexOf("YouTube.cookie = cookie") && login.indexOf("return@launch", own) < login.indexOf("YouTube.cookie = cookie"))
+        assertTrue(login.contains("YouTube.accountInfoOf(cookie, visitorData, dataSyncId).onSuccess"))
         assertTrue(login.substring(own).substringBefore("return@launch").contains("if (library?.inUse != true) {"))
         val page = main("ui/screens/YouTubeLoginActivity.kt")
         assertEquals(1, Regex(Regex.escape("it[InnerTubeCookieKey] = sessionCookie")).findAll(page).count())
@@ -259,7 +262,10 @@ class AccountProfilesTest {
         val app = main("App.kt")
         assertTrue(app.contains("AccountProfiles.identify(this@App)"))
         assertTrue("another account turned its copies off", app.contains("AutoBackupWorker.scheduleFromPrefs(this@App)"))
-        assertTrue("consent is a person's", "taste_ai_consent_version" in GuestProfile.NOT_COPIED)
+        assertTrue("leaving the question closes the page, with no error and no second question", main("ui/screens/YouTubeLoginActivity.kt").contains("onDeclined = { finish() }"))
+        for (own in listOf("taste_ai_consent_version", "auto_backup_last_ok", "auto_backup_last_full_size", "auto_backup_shrunk", "update_backup_last_size", "update_backup_anchor")) {
+            assertTrue("$own is a person's", own in GuestProfile.NOT_COPIED)
+        }
     }
 
     // ── The devices of one licence ────────────────────────────────────────────────────────────────

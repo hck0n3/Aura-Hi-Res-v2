@@ -87,6 +87,9 @@ object GuestProfile {
         "openRouterApiKey", "deeplApiKey",
         // Automatic backup (the guest never backs up over the owner's copies)
         "auto_backup_enabled", "auto_backup_folder", "auto_backup_anchor", "auto_backup_anchor_at", "auto_backup_last_ok_folder",
+        "auto_backup_last_ok", "auto_backup_last_failed", "auto_backup_last_db_failed", "auto_backup_last_empty",
+        "auto_backup_last_full_size", "auto_backup_shrunk",
+        "update_backup_last_size", "update_backup_anchor", "update_backup_largest_size", "update_backup_largest_name",
         // Taste and personal lists
         "taste_ai_consent_version", "dislikedItems", "artistDropRecords", "onboardingGenres", "onboardingArtistsDone", "weeklyDiscoveryHistory", "weeklyDiscoveryAttemptMs",
         "aiRecommendedPlaylist", "pinnedPodcasts", "podcastProgress", "wrapped_home_dismissed_year", "saveFollowedReleasesSince",

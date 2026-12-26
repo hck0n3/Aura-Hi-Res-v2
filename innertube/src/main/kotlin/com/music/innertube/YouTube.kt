@@ -1663,11 +1663,18 @@ object YouTube {
     }
 
     suspend fun accountInfo(): Result<AccountInfo> = runCatching {
-        innerTube.accountMenu(WEB_REMIX).body<AccountMenuResponse>()
-            .actions[0].openPopupAction.popup.multiPageMenuRenderer
+        innerTube.accountMenu(WEB_REMIX).body<AccountMenuResponse>().accountInfo()
+    }
+
+    /** Whose this session is, without putting it in use: every other request goes on with the one that is. */
+    suspend fun accountInfoOf(cookie: String, visitorData: String?, dataSyncId: String?): Result<AccountInfo> = runCatching {
+        innerTube.accountMenu(WEB_REMIX, cookie, visitorData, dataSyncId).body<AccountMenuResponse>().accountInfo()
+    }
+
+    private fun AccountMenuResponse.accountInfo(): AccountInfo =
+        actions[0].openPopupAction.popup.multiPageMenuRenderer
             .header?.activeAccountHeaderRenderer
             ?.toAccountInfo()!!
-    }
 
     suspend fun feedback(tokens: List<String>): Result<Boolean> = runCatching {
         innerTube.feedback(WEB_REMIX, tokens).body<FeedbackResponse>().feedbackResponses.all { it.isProcessed }
