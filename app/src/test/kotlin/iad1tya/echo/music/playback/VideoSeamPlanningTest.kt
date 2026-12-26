@@ -72,6 +72,9 @@ class VideoSeamPlanningTest {
             .substringAfter("private fun enterVideoModeInternal(").substringBefore("// NOTE (historical)")
         assertTrue(enter.contains("service.beginInstantVideoSwap {"))
         assertFalse("never published out of step", enter.contains("service.tryInstantVideoSwap()"))
+        val disarm = playback("VideoModeCoordinator.kt")
+            .substringAfter("private fun disarmVideoModeKeepAudio() {").substringBefore("\n    }\n")
+        assertTrue("back on the song, its crossfade is armed again", disarm.contains("service.scheduleCrossfade()"))
     }
 
     @Test
