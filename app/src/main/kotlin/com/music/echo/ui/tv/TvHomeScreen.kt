@@ -1,5 +1,9 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -337,6 +341,35 @@ internal fun TvHomeScreen(
     val heroRow: (String) -> Modifier = { key ->
         Modifier.onFocusChanged { if (it.hasFocus) focusedRow = key else if (focusedRow == key) focusedRow = null }
     }
+    // Owner 2026-12-26 («Tu año» cut in half in Inicio): no row is ever left cut above the focused one ([tvWholeRow]). The heights
+    // are plain fields, read only while a focus move scrolls the list.
+    val density = LocalDensity.current
+    val head = remember { TvHomeHead() }
+    val currentHasChips by rememberUpdatedState(!homePage?.chips.isNullOrEmpty())
+    val wholeRow: (String, Boolean) -> Modifier = { key, isTop ->
+        Modifier.tvWholeRow(
+            density = density,
+            above = {
+                when {
+                    key == "tv_home_chips" -> head.wrapped
+                    key == "tv_home_quick" || isTop -> head.wrapped + if (currentHasChips) head.chips else 0
+                    else -> 0
+                }
+            },
+            // The list's height once the hero has folded or opened for this row, never one of its animation.
+            viewport = { head.page - if (isTop) with(density) { TvHomeHeroHeight.roundToPx() } else 0 },
+        )
+    }
+    val endRoom = remember { mutableStateOf(48.dp) }
+    val listPadding = remember { TvEndPadding(endRoom) }
+    LaunchedEffect(density) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val rows = info.visibleItemsInfo
+            if (rows.isEmpty() || rows.last().index != info.totalItemsCount - 1) null
+            else tvEndRoom(info.viewportSize.height, rows.asReversed().map { it.size })
+        }.collect { room -> if (room != null) endRoom.value = with(density) { room.toDp() } }
+    }
     LaunchedEffect(Unit) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
             .collect { (last, total) ->
@@ -380,7 +413,7 @@ internal fun TvHomeScreen(
             TvShelf(
                 title = title,
                 onPlayAll = playAll,
-                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey).then(heroRow(key)),
+                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey).then(heroRow(key)).then(wholeRow(key, key == topKey)),
             ) {
                 items(list.distinctBy { it.id }, key = { it.id }) { yt ->
                     val tile = yt.toTvTile(kinds)
@@ -414,7 +447,7 @@ internal fun TvHomeScreen(
             TvShelf(
                 title = title,
                 onPlayAll = playAllSongs(title, songs),
-                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey),
+                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey).then(wholeRow(key, key == topKey)),
             ) {
                 items(songs.distinctBy { it.id }, key = { it.id }) { song ->
                     val tile = song.toTvTile(kinds)
@@ -485,11 +518,11 @@ internal fun TvHomeScreen(
         val homeSeen = remember(homeVisit) { iad1tya.echo.music.ui.newui.AuraHomeSeenSink(context) { listState.isScrollInProgress } }
         // Fresh review 2: the hero folding or a new feed moves the shelves without a scroll; they look again once it settles.
         LaunchedEffect(homeSeen, heroOpen, feed) { homeSeen.layoutChanged() }
-        CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalAuraHomeSeen provides homeSeen) { Column(Modifier.fillMaxSize().onSizeChanged { head.page = it.height }) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = 48.dp),
+                contentPadding = listPadding,
                 modifier = Modifier
                     .fillMaxSize()
                     .onFocusChanged { listFocused = it.hasFocus }
@@ -503,7 +536,7 @@ internal fun TvHomeScreen(
                 item(key = "tv_home_wrapped") {
                     Box(
                         contentAlignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = TvSpacing.Edge).then(heroRow("tv_home_wrapped")),
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { head.wrapped = it.height }.padding(horizontal = TvSpacing.Edge).then(heroRow("tv_home_wrapped")).then(wholeRow("tv_home_wrapped", true)),
                     ) {
                         AuraTvFocusScope {
                             AuraWrappedHomeCard(
@@ -523,7 +556,7 @@ internal fun TvHomeScreen(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
-                            modifier = Modifier.padding(bottom = 12.dp).focusRestorer().tvTop(memory, topKey == "tv_home_chips").then(heroRow("tv_home_chips")),
+                            modifier = Modifier.onSizeChanged { head.chips = it.height }.padding(bottom = 12.dp).focusRestorer().tvTop(memory, topKey == "tv_home_chips").then(heroRow("tv_home_chips")).then(wholeRow("tv_home_chips", true)),
                         ) {
                             items(chips, key = { it.title }) { chip ->
                                 TvChip(
@@ -584,6 +617,7 @@ internal fun TvHomeScreen(
                             .focusRestorer()
                             .tvTop(memory, topKey == "tv_home_quick")
                             .then(heroRow("tv_home_quick"))
+                            .then(wholeRow("tv_home_quick", topKey == "tv_home_quick"))
                             // The scroll is the focus group the restorer above needs; a second one between them breaks it.
                             .horizontalScroll(rememberScrollState())
                             .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp),
@@ -618,7 +652,7 @@ internal fun TvHomeScreen(
                             feed.keepListeningYt?.let { ytShelf("tv_keep_yt", keepTitle, it, null, null) }
                             feed.keepListeningLocal?.let { local ->
                                 item(key = "tv_keep_local", contentType = TV_HOME_SHELF) {
-                                    TvShelf(title = keepTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                                    TvShelf(title = keepTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).then(wholeRow("tv_keep_local", false))) {
                                         items(local, key = { it.id }) { li ->
                                             val tile = li.toTvTile(kinds)
                                             TvCard(
@@ -662,7 +696,7 @@ internal fun TvHomeScreen(
                         HomeSection.LastYearFavorites -> feed.lastYearFavorites?.let { songShelf("tv_last_year", lastYearTitle, it, null) }
                         HomeSection.Podcasts -> if (pinnedPodcasts.isNotEmpty()) {
                             item(key = "tv_podcasts", contentType = TV_HOME_SHELF) {
-                                TvShelf(title = podcastsTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                                TvShelf(title = podcastsTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).then(wholeRow("tv_podcasts", false))) {
                                     items(pinnedPodcasts, key = { it.id }) { show ->
                                         val tile = TvTile(show.id, show.title, show.author, show.artworkUrl)
                                         TvCard(
@@ -695,7 +729,7 @@ internal fun TvHomeScreen(
                         }
                         HomeSection.MoodAndGenres -> explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
                             item(key = "tv_moods", contentType = "tv_moods") {
-                                Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                                Column(Modifier.padding(bottom = TvSpacing.ShelfGap).then(wholeRow("tv_moods", false))) {
                                     TvSectionTitle(moodsTitle, Modifier.padding(bottom = 12.dp))
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -734,6 +768,21 @@ internal fun TvHomeScreen(
 
 /** Inicio's hero, at its full height (folded to 0 when the list leaves the top). */
 internal val TvHomeHeroHeight = 200.dp
+
+/** The px heights of Inicio's page and of the rows over «Acceso rápido» (0: not there). Plain fields: nothing is drawn from them. */
+private class TvHomeHead {
+    var page: Int = 0
+    var wrapped: Int = 0
+    var chips: Int = 0
+}
+
+/** Only a bottom padding, read while the list measures: a new [room] never recomposes Inicio. */
+private class TvEndPadding(private val room: State<Dp>) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+    override fun calculateTopPadding(): Dp = 0.dp
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+    override fun calculateBottomPadding(): Dp = room.value
+}
 
 /** 982 (T19): the slot type all of Inicio's shelves share, so a shelf scrolled away is reused by another shelf only. */
 private const val TV_HOME_SHELF = "tv_home_shelf"

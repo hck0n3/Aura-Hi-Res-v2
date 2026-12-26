@@ -1,5 +1,8 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.relocation.bringIntoViewResponder
+import androidx.compose.foundation.relocation.BringIntoViewResponder
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -320,6 +323,48 @@ internal class TvKeylineSpec(private val keylinePx: Float) : BringIntoViewSpec {
 
 /** Where the focused item of a TV list lands: under the shelf title (vertical), at the side margin (rows). */
 internal val TvKeyline: Dp = 48.dp
+
+/** Room left above a row that [tvWholeRow] brings to the top: a focused «Reproducir todo» grows without touching the edge. */
+internal val TvRowTopRoom: Dp = 4.dp
+
+/**
+ * How many px of rows stay above the focused one: all of them ([above]) when they fit with it in [viewport], else none. Never a
+ * part of a row. Pure, for test.
+ */
+internal fun tvRowsKeptAbove(above: Int, focusedBottom: Float, viewport: Int): Int =
+    if (above > 0 && above + focusedBottom <= viewport) above else 0
+
+/**
+ * A row of a vertical TV list that is never left with a cut row above it (owner 2026-12-26, «Tu año» in Inicio): whatever is
+ * focused inside, the list scrolls to this row's own top, or to the top of the [above] px of rows before it when they all fit in
+ * [viewport]. It asks [TvKeylineSpec] for a place [TvKeyline] below the wanted top, so the list still animates as before.
+ */
+@Suppress("DEPRECATION")
+internal fun Modifier.tvWholeRow(density: Density, above: () -> Int = { 0 }, viewport: () -> Int = { 0 }): Modifier =
+    this.bringIntoViewResponder(
+        object : BringIntoViewResponder {
+            override fun calculateRectForParent(localRect: Rect): Rect = with(density) {
+                val kept = tvRowsKeptAbove(above(), localRect.bottom + TvRowTopRoom.toPx(), viewport())
+                val top = TvKeyline.toPx() - if (kept > 0) kept.toFloat() else TvRowTopRoom.toPx()
+                Rect(localRect.left, top, localRect.right, top + localRect.height)
+            }
+
+            override suspend fun bringChildIntoView(localRect: () -> Rect?) = Unit
+        },
+    )
+
+/**
+ * The room under the last row of a TV list, so its end also starts at a whole row: the [viewport] less the last rows
+ * ([fromEnd], the last one first) that fit in it. Pure, for test.
+ */
+internal fun tvEndRoom(viewport: Int, fromEnd: List<Int>): Int {
+    var rows = 0
+    for (height in fromEnd) {
+        if (rows + height > viewport) break
+        rows += height
+    }
+    return if (rows == 0) 0 else viewport - rows
+}
 
 /**
  * The destinations of the top bar, in the owner's order (decision 1, 2026-12-03): Inicio · Buscar · Novedades · Tu biblioteca.
