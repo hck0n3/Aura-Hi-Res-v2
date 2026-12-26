@@ -36,6 +36,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +72,7 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.newListMixesIn
+import iad1tya.echo.music.playback.requestedListMixesIn
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playlistimport.MusicRequestFocus
 import iad1tya.echo.music.playlistimport.MusicRequestFocusFilter
@@ -151,7 +153,12 @@ fun AuraMusicRequestCard(
     // Only while that request's list is still the queue: a song the user put on afterwards is paused as for any request.
     // Row 2200 (owner 2026-12-23): with «Transición DJ» on, what plays goes on while it searches; the list comes in with the mix.
     val keepCurrent = (state as? MusicRequestUiState.Working)?.replaces?.let { musicRequestPlaysList(it, playerConnection.service.currentQueue.contextId) } == true ||
-        (searching && playerConnection.service.newListMixesIn())
+        (searching && playerConnection.service.newListMixesIn()) ||
+        (tv && searching && playerConnection.service.requestedListMixesIn()) // row 2286
+    if (tv) DisposableEffect(sheetOpen || searching) {
+        playerConnection.service.softFocusChanges = sheetOpen || searching
+        onDispose { playerConnection.service.softFocusChanges = false }
+    }
     LaunchedEffect(searching) {
         if (searching && !keepCurrent) {
             // Se queda pausada MIENTRAS dure la búsqueda: si algo la reanuda (el reconocimiento de voz suelta el foco de
@@ -189,7 +196,11 @@ fun AuraMusicRequestCard(
         )
         // A song kept paused stays paused: a filter change is not a «play». The paused state reaches the load itself; a pause()
         // after playQueue would be undone when the list ends loading.
-        playerConnection.playQueue(queue, playWhenReady = current == null || playerConnection.player.playWhenReady)
+        if (tv && current == null) {
+            playerConnection.playRequestedList(queue)
+        } else {
+            playerConnection.playQueue(queue, playWhenReady = current == null || playerConnection.player.playWhenReady)
+        }
         // La hoja NO se cierra: empieza a sonar ya (como siempre) y la hoja pasa a mostrar el resultado con sus
         // primeras canciones y «Guardar como lista» (YouTube Music hace lo mismo con su estación). Se cierra al
         // tocar fuera o con atrás.

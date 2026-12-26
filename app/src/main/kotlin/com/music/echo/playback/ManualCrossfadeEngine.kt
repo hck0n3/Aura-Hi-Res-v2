@@ -47,6 +47,7 @@ import timber.log.Timber
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Unit): Boolean {
+    if (_videoMode.value) return false // row 2286: a video keeps its one player
     val out = player
     val fromId = out.currentMediaItem?.mediaId ?: return false
     // Row 1506: «Transición suave» off no longer refuses it; its slider's length (default 6 s) is kept with the switch off.

@@ -35,6 +35,7 @@ internal fun MusicService.tryManualDjChange(
     newQueue: Boolean = false,
     landed: () -> Boolean = { true },
     action: () -> Unit,
+    requested: Boolean = false,
 ): Boolean {
     if (commitPendingManualChange()) return false
     // Row 1501: a new list is loading behind the song that still plays; a skip on the copy it replaces is not run.
@@ -42,9 +43,9 @@ internal fun MusicService.tryManualDjChange(
     val p = player
     val allowed = ManualDjTransition.shouldTransition(
         changesSong = changesSong(),
-        djOn = crossfadeDjHint,
+        djOn = crossfadeDjHint || requested,
         fidelity = fidelityModeHint,
-        video = _videoMode.value,
+        video = _videoMode.value && !requested,
         casting = castConnectionHandler?.isCasting?.value == true,
         listenTogether = inListenRoom,
         remote = iad1tya.echo.music.devicesync.RemotePlayback.active,
@@ -81,7 +82,7 @@ internal fun MusicService.tryManualDjChange(
         return false
     }
 
-    val filter = playerDjFilters[p]
+    val filter = playerDjFilters[p].takeIf { crossfadeDjHint } // row 2286: a requested list also fades with «Transición DJ» off, unfiltered
     val fromId = p.currentMediaItem?.mediaId
     val startVolume = p.volume
     // Row 1360: a paused or loading song has nothing to fade out: the change runs now and only the fade-in plays.
@@ -256,6 +257,55 @@ internal fun MusicService.newListMixesIn(): Boolean = ManualDjTransition.shouldT
 )
 
 /**
+ * Row 2286 (owner 2026-12-26, on the TV: «cuando pido música en android tv hay cortes feos», and he chose «Sigue sonando y se
+ * mezcla»): true when a list from «Pedir música» comes in over what sounds ([playRequestedList]), «Transición DJ» on or off.
+ */
+internal fun MusicService.requestedListMixesIn(): Boolean = ManualDjTransition.shouldTransition(
+    changesSong = player.mediaItemCount > 0,
+    djOn = true,
+    fidelity = fidelityModeHint,
+    video = false,
+    casting = castConnectionHandler?.isCasting?.value == true,
+    listenTogether = inListenRoom,
+    remote = iad1tya.echo.music.devicesync.RemotePlayback.active,
+    crossfading = false,
+    worthFading = playerVolumeInitialized && ManualFadeIn.worthFading(isMuted.value, playerVolume.value),
+)
+
+/**
+ * Row 2286: [playQueueManually] for a list asked for in the TV's «Pedir música». With «Transición DJ» off the song that sounds still
+ * plays until the new one does and the two cross-fade, without the DJ filters. Over a video, or with «Alto rendimiento», the
+ * change stays on one player: a fade-out, the load, a fade-in.
+ */
+internal fun MusicService.playRequestedList(queue: Queue, playWhenReady: Boolean = true) {
+    if (crossfadeDjHint && !_videoMode.value) return playQueueManually(queue, playWhenReady)
+    val running = crossfadeJob
+    val hold = manualHold
+    if (isCrossfading && running?.isActive == true && (hold == null || hold.blending) && player.isPlaying && requestedListMixesIn()) {
+        crossfadeHurry = true // row 1593: the blend under way ends first, in ~320 ms
+        scope.launch {
+            running.join()
+            playRequestedList(queue, playWhenReady)
+        }
+        return
+    }
+    var generation = Int.MIN_VALUE
+    val playingAtTap = player.playWhenReady
+    val start = {
+        playQueue(queue, playWhenReady = playWhenReady && !(playingAtTap && !player.playWhenReady)) // row 1375
+        generation = queueGeneration
+    }
+    val mixed = tryManualDjChange(
+        changesSong = { player.mediaItemCount > 0 },
+        newQueue = true,
+        landed = { queue.preloadItem != null || initialLoadPendingGeneration != generation },
+        action = start,
+        requested = true,
+    )
+    if (!mixed) start()
+}
+
+/**
  * Row 2201 (owner 2026-12-23, «cuando esté la transición DJ nada la tiene que pausar … incluso en pedir música»): a list picked or
  * asked for by voice on another device (Assistant, Android Auto, a watch: `onSetMediaItems`) while a song sounds with «Transición
  * DJ» on comes in with the mix, as a list started in the app does ([playQueueManually]), instead of media3 replacing the queue at
@@ -348,6 +398,6 @@ internal fun MusicService.commitPendingManualChange(): Boolean {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 private fun MusicService.runManualChange(action: () -> Unit) {
-    playerDjFilters[player]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
+    if (crossfadeDjHint) playerDjFilters[player]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
     runCatching { action() }.onFailure { timber.log.Timber.tag(TAG).e(it, "Manual DJ transition: song change failed") }
 }
