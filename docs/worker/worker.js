@@ -178,7 +178,7 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
   let hold = now - heldAt <= SHARE_HOLD_MS ? heldAt : 0;
   const signedIn = !!person && person.length > 0;
   // Una app antigua, o sin sesión en este momento, no borra lo que ya se sabía de este equipo.
-  const p = signedIn || !mine ? person : mine.p;
+  let p = signedIn || !mine ? person : mine.p;
   // Con `p` y no con `person`: un invitado, o quien cerró sesión un momento, sigue siendo el equipo de quien ya se sabía.
   const isOther = (d) => !!p && p.length > 0 && known(d) && !same(d.p, p);
 
@@ -197,6 +197,9 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
       }
     }
     if (others.some(isOther)) hold = 0; // la otra persona ya entró
+  } else if (known(mine) && others.length) {
+    // Activar sin el correo no comprueba personas: el equipo sigue, pero no se apunta a otra mientras haya más dentro.
+    p = mine.p;
   }
 
   const me = { id: deviceId, last_seen: now };

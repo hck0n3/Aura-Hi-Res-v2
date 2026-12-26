@@ -302,3 +302,18 @@ test("verify: a write refused for coming too soon is tried again", async () => {
   assert.equal((await buyer(e, "a1", A)).status, "active");
   assert.deepEqual(ids(e), ["a1"]);
 });
+test("people: typing the key without the email is no way around the two people", async () => {
+  const e = activeEnv();
+  for (const id of ["a1", "a2", "a3"]) await buyer(e, id, A);
+  assert.equal((await buyer(e, "a3", B)).reason, "shared");
+  assert.equal((await verify(e, { license_key: "K", device_id: "a3", person: B })).status, "active");
+  assert.equal((await buyer(e, "a3", B)).reason, "shared");
+  assert.equal((await buyer(e, "a3", A)).status, "active");
+});
+test("people: one device without the email can change account", async () => {
+  const e = activeEnv();
+  const alone = (person) => verify(e, { license_key: "K", device_id: "a1", person });
+  await alone(A);
+  assert.equal((await alone(B)).status, "active");
+  assert.deepEqual(JSON.parse(e.store.get("K")).devices[0].p, B);
+});

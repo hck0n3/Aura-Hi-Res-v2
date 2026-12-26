@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -395,6 +396,7 @@ fun TvLinkSendScreen(
     // and must replace the old code and its confirmation, never send to the dead one.
     var input by rememberSaveable(initialCode) { mutableStateOf(initialCode?.let(TvLinkCode::normalize)?.let(TvLinkCode::pretty).orEmpty()) }
     var phase by remember(initialCode) { mutableStateOf<SendPhase>(SendPhase.Idle) }
+    val latestCode by rememberUpdatedState(initialCode)
     val (cookie) = rememberPreference(InnerTubeCookieKey, "")
     // Owner 2026-12-01: the QR also carries the Aura license, so a phone with a license and no Google session can set the TV up too.
     val licenseKey = remember { LicenseManager.storedKey(context) }
@@ -497,8 +499,8 @@ fun TvLinkSendScreen(
                         phase = SendPhase.Checking
                         scope.launch {
                             val info = LicenseManager.shareInfo(context)
-                            // Another code typed meanwhile: this answer is for a device nobody is asking about any more.
-                            if (phase !is SendPhase.Checking || TvLinkCode.normalize(input) != p.code) return@launch
+                            // Another code typed or scanned meanwhile: this answer is for a device nobody is asking about any more.
+                            if (latestCode != initialCode || phase !is SendPhase.Checking || TvLinkCode.normalize(input) != p.code) return@launch
                             fun confirm(ownDevices: Int? = null, refused: Int? = null) = SendPhase.Confirm(p.code, p.device, p.tvKey, ownDevices, refused)
                             when {
                                 info == null -> phase = SendPhase.Failed(TvLinkRelay.Failure.NETWORK)
