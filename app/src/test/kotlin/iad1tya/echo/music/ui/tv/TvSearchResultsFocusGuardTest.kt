@@ -51,4 +51,13 @@ class TvSearchResultsFocusGuardTest {
         assertTrue(search.contains("modifier = Modifier.tvTop(memory, yt.id == firstGridId),"))
         assertTrue("a Todo with only podcasts marks the podcasts shelf as the top", search.contains(".tvTop(memory, firstShown == -1)"))
     }
+
+    /** Row 2298: podcasts answer from another service, often first; alone in the list they held it, and the remote, at its end. */
+    @Test
+    fun `row 2298 - the podcasts wait for the results they go under`() {
+        val shelf = search.indexOf("item(key = \"tv_result_podcasts\")")
+        assertTrue("the podcasts shelf moved: update this test", shelf >= 0)
+        val gate = search.substring(search.lastIndexOf("val podcasts = viewModel.podcastResults", shelf), shelf)
+        assertTrue(gate.contains("if (summary != null && podcasts.isNotEmpty()) {"))
+    }
 }

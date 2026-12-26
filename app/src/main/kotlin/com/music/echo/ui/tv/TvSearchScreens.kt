@@ -624,8 +624,9 @@ internal fun TvSearchResultScreen(
                         }
                     }
                 }
+                // The podcasts often answer first: drawn alone, the list stayed on them (its last row) when the results came above.
                 val podcasts = viewModel.podcastResults
-                if (podcasts.isNotEmpty()) {
+                if (summary != null && podcasts.isNotEmpty()) {
                     item(key = "tv_result_podcasts") {
                         TvShelf(
                             title = stringResource(R.string.podcasts),
