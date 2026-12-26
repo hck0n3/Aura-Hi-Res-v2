@@ -37,6 +37,10 @@ class TvMusicRequestKeepsPlayingGuardTest {
         assertTrue(mixes.contains("djOn = true,") && mixes.contains("video = false,") && mixes.contains("fidelity = fidelityModeHint,"))
         val play = engine.substringAfter("internal fun MusicService.playRequestedList(").substringBefore("\n}\n")
         assertTrue(play.contains("requested = true,") && play.contains("newQueue = true,") && play.contains("if (!mixed) start()"))
+        assertTrue(
+            "a video still getting in step never takes over mid fade (row 2284)",
+            play.indexOf("teardownInstantVideoSwap(\"requested list\")") in 0 until play.indexOf("tryManualDjChange("),
+        )
         assertTrue("a pause while the last blend ends is kept", play.contains("playRequestedList(queue, playWhenReady && player.playWhenReady)"))
         val entry = engine.substringAfter("internal fun MusicService.tryManualDjChange(").substringBefore("lateinit var self: Job")
         assertTrue(entry.contains("djOn = crossfadeDjHint || requested,"))

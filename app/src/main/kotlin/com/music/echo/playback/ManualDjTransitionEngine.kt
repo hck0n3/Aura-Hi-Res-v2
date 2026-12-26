@@ -289,6 +289,8 @@ internal fun MusicService.playRequestedList(queue: Queue, playWhenReady: Boolean
         }
         return
     }
+    // A video still getting in step (row 2284) must not take over in the middle of the fade-out: it would keep its level.
+    if (_videoMode.value) teardownInstantVideoSwap("requested list")
     var generation = Int.MIN_VALUE
     val playingAtTap = player.playWhenReady
     val start = {
