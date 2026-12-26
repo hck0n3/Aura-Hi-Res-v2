@@ -1,0 +1,280 @@
+{
+ "contents": [
+  {
+   "sectionListRenderer": {
+    "contents": [
+     {
+      "musicShelfRenderer": {
+       "contents": [
+        {
+         "searchSuggestionRenderer": {
+          "suggestion": {
+           "runs": [
+            {
+             "text": "hillson",
+             "bold": true
+            },
+            {
+             "text": "g worship"
+            }
+           ]
+          },
+          "navigationEndpoint": {
+           "searchEndpoint": {
+            "query": "hillsong worship"
+           }
+          },
+          "icon": {
+           "iconType": "SEARCH"
+          }
+         }
+        },
+        {
+         "searchSuggestionRenderer": {
+          "suggestion": {
+           "runs": [
+            {
+             "text": "hillson",
+             "bold": true
+            },
+            {
+             "text": "g united"
+            }
+           ]
+          },
+          "navigationEndpoint": {
+           "searchEndpoint": {
+            "query": "hillsong united"
+           }
+          },
+          "icon": {
+           "iconType": "SEARCH"
+          }
+         }
+        },
+        {
+         "musicResponsiveListItemRenderer": {
+          "thumbnail": {
+           "musicThumbnailRenderer": {
+            "thumbnail": {
+             "thumbnails": [
+              {
+               "url": "https://yt3.googleusercontent.com/bBEwS8YNMjkHUKGlmwFSW06x3TCDXrPUMvQv3rlmai3gVZJKAW0alb0o_azPggOWZ0aPbdbE0-Qzbw=w120-h120-p-l90-rj",
+               "width": 120,
+               "height": 120
+              }
+             ]
+            },
+            "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_CIRCLE",
+            "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
+           }
+          },
+          "flexColumns": [
+           {
+            "musicResponsiveListItemFlexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Hillsong Worship"
+               }
+              ]
+             }
+            }
+           },
+           {
+            "musicResponsiveListItemFlexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "36,1 M usuarios mensuales"
+               }
+              ]
+             }
+            }
+           }
+          ],
+          "menu": {
+           "menuRenderer": {
+            "items": [
+             {
+              "menuNavigationItemRenderer": {
+               "text": {
+                "runs": [
+                 {
+                  "text": "Aleatorio"
+                 }
+                ]
+               },
+               "icon": {
+                "iconType": "MUSIC_SHUFFLE"
+               },
+               "navigationEndpoint": {
+                "watchPlaylistEndpoint": {
+                 "playlistId": "RDAOORiNTZh5MD9bcOhfcgo6iQ"
+                }
+               }
+              }
+             },
+             {
+              "menuNavigationItemRenderer": {
+               "text": {
+                "runs": [
+                 {
+                  "text": "Iniciar mix"
+                 }
+                ]
+               },
+               "icon": {
+                "iconType": "MIX"
+               },
+               "navigationEndpoint": {
+                "watchPlaylistEndpoint": {
+                 "playlistId": "RDEMORiNTZh5MD9bcOhfcgo6iQ"
+                }
+               }
+              }
+             }
+            ]
+           }
+          },
+          "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "UClLLt3Gfr07OVs3qgWrOWjQ",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+             }
+            }
+           }
+          },
+          "itemHeight": "MUSIC_RESPONSIVE_LIST_ITEM_HEIGHT_MEDIUM"
+         }
+        },
+        {
+         "musicResponsiveListItemRenderer": {
+          "thumbnail": {
+           "musicThumbnailRenderer": {
+            "thumbnail": {
+             "thumbnails": [
+              {
+               "url": "https://yt3.googleusercontent.com/5T0h9_y1Ypf6NM_P9h_pE-uQpZh0tEr2RBceQ601Xt1LV7sDr3UUKFGXjbZ0WRrib-Pqf5ebvM_xug=w544-h544-l90-rj",
+               "width": 544,
+               "height": 544
+              }
+             ]
+            },
+            "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+            "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+           }
+          },
+          "overlay": {
+           "musicItemThumbnailOverlayRenderer": {
+            "content": {
+             "musicPlayButtonRenderer": {
+              "playNavigationEndpoint": {
+               "watchPlaylistEndpoint": {
+                "playlistId": "RDCLAK5uy_lGijwrgdF3idIR0G2Ylhg3pVSYzAafxHM"
+               }
+              }
+             }
+            },
+            "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+            "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+           }
+          },
+          "flexColumns": [
+           {
+            "musicResponsiveListItemFlexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Presenting Hillsong Worship"
+               }
+              ]
+             }
+            }
+           },
+           {
+            "musicResponsiveListItemFlexColumnRenderer": {
+             "text": {
+              "runs": [
+               {
+                "text": "Lista de reproducción"
+               },
+               {
+                "text": " • "
+               },
+               {
+                "text": "YouTube Music"
+               }
+              ]
+             }
+            }
+           }
+          ],
+          "menu": {
+           "menuRenderer": {
+            "items": [
+             {
+              "menuNavigationItemRenderer": {
+               "text": {
+                "runs": [
+                 {
+                  "text": "Aleatorio"
+                 }
+                ]
+               },
+               "icon": {
+                "iconType": "MUSIC_SHUFFLE"
+               },
+               "navigationEndpoint": {
+                "watchPlaylistEndpoint": {
+                 "playlistId": "RDCLAK5uy_lGijwrgdF3idIR0G2Ylhg3pVSYzAafxHM"
+                }
+               }
+              }
+             },
+             {
+              "menuNavigationItemRenderer": {
+               "text": {
+                "runs": [
+                 {
+                  "text": "Iniciar mix"
+                 }
+                ]
+               },
+               "icon": {
+                "iconType": "MIX"
+               },
+               "navigationEndpoint": {
+                "watchPlaylistEndpoint": {
+                 "playlistId": "RDAMPLRDCLAK5uy_lGijwrgdF3idIR0G2Ylhg3pVSYzAafxHM"
+                }
+               }
+              }
+             }
+            ]
+           }
+          },
+          "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "VLRDCLAK5uy_lGijwrgdF3idIR0G2Ylhg3pVSYzAafxHM",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+             }
+            }
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

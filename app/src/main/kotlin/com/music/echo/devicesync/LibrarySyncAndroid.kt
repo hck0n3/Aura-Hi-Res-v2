@@ -130,7 +130,7 @@ object LibrarySyncAndroid {
     @Volatile private var removedOnDisk: Pair<Triple<String, Long, Long>, RemovedOnDevices>? = null
 
     /**
-     * Row 2290: the license's room carries the account now. The ledger of the room it had goes on in [room], so what was deleted stays
+     * Row 2293: the license's room carries the account now. The ledger of the room it had goes on in [room], so what was deleted stays
      * deleted; the new room is empty, so it is read from the start.
      */
     @Synchronized

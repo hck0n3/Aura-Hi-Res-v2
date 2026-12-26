@@ -57,7 +57,7 @@ object BackupCrypto {
     /**
      * The secret behind the copies: the typed pairing code when there is one, else the license key + purchase email; null when
      * neither exists (nothing to protect the copy with, so none is made). [account]: the Google account, since one license serves several
-     * people and each one's copies are their own (row 2290); without it, the space all of them shared before.
+     * people and each one's copies are their own (row 2293); without it, the space all of them shared before.
      */
     fun secretFor(normalizedCode: String?, licenseKey: String?, email: String?, account: String? = null): String? = when {
         normalizedCode != null -> "code:$normalizedCode"

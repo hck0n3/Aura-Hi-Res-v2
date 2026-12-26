@@ -136,6 +136,9 @@ object AuraBloomCache {
     /** Media ids whose extraction is currently running, so two screens never decode the same cover. */
     private val inFlight = HashSet<String>()
 
+    /** Row 2283: ids whose entry comes from [recolor]; an extraction of their old picture never replaces it. The song playing's stays. */
+    private val recolored = HashSet<String>()
+
     /** Returns the stored bloom for [mediaId], or [AuraBloomColors.Brand] when nothing was stored. */
     fun get(mediaId: String?): AuraBloomColors {
         if (mediaId.isNullOrEmpty()) return AuraBloomColors.Brand
@@ -181,10 +184,21 @@ object AuraBloomCache {
     fun put(mediaId: String, entry: AuraBloomEntry) {
         if (mediaId.isEmpty()) return
         inFlight.remove(mediaId)
+        if (mediaId in recolored) return
+        store(mediaId, entry)
+    }
+
+    private fun store(mediaId: String, entry: AuraBloomEntry) {
         if (entries.put(mediaId, entry) == null) {
             insertionOrder.addLast(mediaId)
             while (insertionOrder.size > MAX_ENTRIES) {
-                entries.remove(insertionOrder.removeFirst())
+                val oldest = insertionOrder.removeFirst()
+                if (iad1tya.echo.music.ui.player.PlayingSongCover.isShownFor(oldest)) {
+                    insertionOrder.addLast(oldest)
+                } else {
+                    entries.remove(oldest)
+                    recolored.remove(oldest)
+                }
             }
         }
     }
@@ -195,6 +209,16 @@ object AuraBloomCache {
         entries.clear()
         insertionOrder.clear()
         inFlight.clear()
+        recolored.clear()
+    }
+
+    /** Row 2283: [mediaId]'s colours from the cover that took its picture's place ([thumbnailUrl]), over the ones it had. */
+    suspend fun recolor(context: android.content.Context, mediaId: String, thumbnailUrl: String) {
+        val entry = runCatching { extractAuraBloom(context, thumbnailUrl, withFlatGround = true) }.getOrNull() ?: return
+        synchronized(this) {
+            recolored.add(mediaId)
+            store(mediaId, entry)
+        }
     }
 
     /**

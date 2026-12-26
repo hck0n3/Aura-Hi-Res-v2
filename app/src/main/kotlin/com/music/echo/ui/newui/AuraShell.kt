@@ -1349,7 +1349,7 @@ fun AuraMiniPlayer(
         }
         val ground = rememberAuraGround(
             mediaMetadata?.id,
-            mediaMetadata?.thumbnailUrl,
+            iad1tya.echo.music.ui.player.PlayingSongCover.of(mediaMetadata),
             styleOverride = miniStyle,
         )
         // Row 1022: with the new design's flat ground the pill's default styles fade to that flat colour (its raised step)
@@ -1565,7 +1565,7 @@ fun AuraMiniPlayer(
                 }
                 if (!(videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) || !miniVideoFrameShown) {
                     AuraStableCoverImage(
-                        url = mediaMetadata?.thumbnailUrl,
+                        url = iad1tya.echo.music.ui.player.PlayingSongCover.of(mediaMetadata),
                         contentScale = ContentScale.Crop,
                         decodeTo = 128,
                         seed = mediaMetadata?.id,

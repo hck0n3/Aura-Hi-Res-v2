@@ -444,16 +444,18 @@ class VideoModeCoordinator(private val service: MusicService) {
         val gen = videoSwapGeneration.incrementAndGet()
         // Still the same item with its video renderer merely switched off: switch it back on, audio never stops.
         if (service.trySoftVideoReenter()) return
-        if (!service.tryInstantVideoSwap()) {
+        val normalPath = {
             service.teardownInstantVideoSwap("video mode on via normal path")
             service._videoMode.value = true
             // Do NOT pause downloads until swapToVideo actually commits. Pausing here and then
             // early-outing (no video / resolve fail) left Exo downloads frozen and the player
             // download icon stuck with no tap response.
             applyVideoToCurrent(swapGeneration = gen, forceExplicit = forceExplicit)
-        } else {
-            pauseOfflineDownloadsForVideoPlayback()
         }
+        val tookOver = service.beginInstantVideoSwap {
+            if (videoSwapGeneration.get() == gen && service._videoMode.value) normalPath()
+        }
+        if (!tookOver) normalPath()
         // No pre-built next video: with music first the next track always starts as music.
     }
 
@@ -973,6 +975,7 @@ class VideoModeCoordinator(private val service: MusicService) {
         service._videoMode.value = false
         service._videoUrl.value = null
         resumeOfflineDownloadsAfterVideoPlayback()
+        if (!service.isCrossfading) service.scheduleCrossfade() // row 2284: aligning the video called it off
     }
 
     /** Swap the current item's source URI to [url] (the muxed stream) so the factory builds a video source

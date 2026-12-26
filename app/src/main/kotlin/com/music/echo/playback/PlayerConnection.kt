@@ -465,6 +465,13 @@ class PlayerConnection(
         }
     }
 
+    /** Row 2286: a list from the TV's «Pedir música» ([MusicService.playRequestedList]). */
+    fun playRequestedList(queue: Queue, playWhenReady: Boolean = true) {
+        if (playWhenReady && !player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("queue")
+        Timber.tag(TAG).i("PLAY_QUEUE src=request playing=%b", player.playWhenReady)
+        service.playRequestedList(queue, playWhenReady)
+    }
+
     /**
      * The Enhanced Shuffle context of the live queue, or null. Read at click time by the player's
      * shuffle button so it can offer «continuar o empezar de cero» exactly as the list screens do.

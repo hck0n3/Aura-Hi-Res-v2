@@ -1,8 +1,18 @@
-# Aura Hi-Res v2.0.80-beta6 — «No recomendar» no deja rastro
+# Aura Hi-Res v2.0.80-beta7 — Tu cuenta de Google, y música sin cortes en la TV
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 6 — lo nuevo
+## Beta 7 — lo nuevo
+
+- 1. **Tu cuenta de Google:** ahora Aura pide entrar con Google para usarla, también en la TV con el código QR. Si ya habías entrado, no cambia nada.
+- 2. **Pedir música en la TV:** la música sigue sonando mientras Aura busca y se mezcla con lo que pediste, sin cortes.
+- 3. **Título del video en la TV:** ahora sale pequeño, en la esquina y siempre completo.
+- 4. **Portadas en alta en todas partes:** el mini reproductor, el fondo y la notificación muestran la misma portada nítida que el reproductor grande.
+- 5. **Sin cortes al pasar a video:** la música sigue sonando mientras se abre el video, también en aleatorio y en la TV.
+- 6. **Respuesta de Pedir música en la TV:** pantalla nueva con tu lista a la vista y el botón «Ver en el reproductor», y la lista ya no se sube sola al bajar con el control.
+- 7. **Buscador más preciso:** mientras escribes, Aura responde igual que en la PC: primero lo que de verdad buscas, con sus canciones y álbumes, en el teléfono y la TV.
+
+## Beta 6
 
 - 1. **No recomendar:** lo que marcas desaparece de todos lados, también de tus listas, tu biblioteca y el radar de novedades. Solo sale si lo buscas, y vuelve al quitarlo de Ajustes ▸ Ocultos.
 - 2. **Portadas en alta calidad:** las canciones subidas a YouTube por otra persona muestran en el reproductor la portada oficial de su disco cuando existe.

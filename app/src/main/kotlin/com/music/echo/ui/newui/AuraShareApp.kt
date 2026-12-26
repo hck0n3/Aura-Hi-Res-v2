@@ -91,7 +91,7 @@ object AuraShareApp {
         Tv("tv", "Android TV", "Y dispositivos anteriores, desde Android 8", R.drawable.os_tv, "Android TV y dispositivos anteriores"),
         Windows("windows", "Windows", "Windows 10 y 11", R.drawable.os_windows),
         Mac("mac", "Mac", "Chip Apple, macOS 15", R.drawable.os_mac),
-        Linux("linux", "Linux", "AppImage, 64 bits", R.drawable.os_linux),
+        Linux("linux", "Linux", "Mint, Ubuntu, Fedora y más, 64 bits", R.drawable.os_linux),
     }
 
     /** The page, or the page with [only] picked. */

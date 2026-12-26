@@ -165,7 +165,7 @@ fun BackupAndRestore(
 
     var cloudStatus by remember { mutableStateOf("") }
     var showCloudRestoreConfirm by rememberSaveable { mutableStateOf(false) }
-    // Row 2290: the copies made before each Google account had its own space may be somebody else's who uses the same license.
+    // Row 2293: the copies made before each Google account had its own space may be somebody else's who uses the same license.
     var olderCopy by remember { mutableStateOf<String?>(null) }
     olderCopy?.let { older ->
         androidx.compose.material3.AlertDialog(

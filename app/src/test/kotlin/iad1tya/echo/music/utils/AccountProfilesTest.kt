@@ -13,7 +13,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * Registry row 2290 (owner 2026-12-26: «al iniciar sesión en Aura sale todo mi contenido de mi correo personal en otro usuario»):
+ * Registry row 2293 (owner 2026-12-26: «al iniciar sesión en Aura sale todo mi contenido de mi correo personal en otro usuario»):
  * every Google account has its own library, and one account's never reaches another.
  */
 class AccountProfilesTest {

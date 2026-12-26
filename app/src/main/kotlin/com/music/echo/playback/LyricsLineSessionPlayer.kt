@@ -1,5 +1,6 @@
 package iad1tya.echo.music.playback
 
+import android.net.Uri
 import android.os.Handler
 import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
@@ -14,7 +15,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Owner 2026-12-21 («la línea que suena en la notificación»): what the media session shows of [player], with the synced
  * lyrics line playing in the artist's place. Only the session (notification, lock screen, car, watch) reads this wrapper;
  * the app keeps the real player. The line changes once per lyrics line, and only while [active] (screen on, switch on):
- * one Handler post per line, nothing per frame. Main thread only, like the player.
+ * one Handler post per line, nothing per frame. Main thread only, like the player. Row 2283: also the cover found for a song whose own
+ * picture is a frame of its video ([setCover]).
  */
 @UnstableApi
 class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
@@ -27,6 +29,7 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
     private var offsetMs = 0L
     private var active = false
     private var line: String? = null
+    private var cover: Pair<String, Uri>? = null
 
     private val tick = Runnable { refresh() }
 
@@ -61,6 +64,14 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
         refresh()
     }
 
+    /** The cover of song [mediaId] in its picture's place; null = its own. */
+    fun setCover(mediaId: String, url: String?) {
+        val next = url?.let { mediaId to Uri.parse(it) }
+        if (next == cover) return
+        cover = next
+        announce()
+    }
+
     /** Detaches everything this wrapper hung on [wrapped], the session's listeners included (their proxies sit there). */
     fun detach() {
         handler.removeCallbacks(tick)
@@ -72,7 +83,7 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
     }
 
     // The player's own «metadata changed» carries its metadata; the session is given this wrapper's (with the line) instead.
-    private inner class LineProxy(private val target: Player.Listener) : Player.Listener by target {
+    private inner class LineProxy(private val target: Player.Listener) : ForwardingPlayerListener(target) {
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = target.onMediaMetadataChanged(getMediaMetadata())
     }
 
@@ -91,7 +102,9 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
     }
 
     override fun getMediaMetadata(): MediaMetadata {
-        val base = super.getMediaMetadata()
+        val own = super.getMediaMetadata()
+        val base = cover?.takeIf { it.first == wrapped.currentMediaItem?.mediaId }
+            ?.let { own.buildUpon().setArtworkUri(it.second).setArtworkData(null, null).build() } ?: own
         // Between a song change and the refresh it triggers, the old song's line must not sit under the new title.
         if (lyricsId != wrapped.currentMediaItem?.mediaId) return base
         val shown = line ?: return base
@@ -106,18 +119,22 @@ class LyricsLineSessionPlayer(val wrapped: Player) : ForwardingPlayer(wrapped) {
         val next = current.getOrNull(index)?.text?.takeIf { it.isNotBlank() }
         if (next != line) {
             line = next
-            val metadata = getMediaMetadata()
-            val events = Player.Events(FlagSet.Builder().add(Player.EVENT_MEDIA_METADATA_CHANGED).build())
-            for (l in listeners) {
-                l.onMediaMetadataChanged(metadata)
-                l.onEvents(this, events)
-            }
+            announce()
         }
         if (!active || current.isEmpty() || !wrapped.isPlaying) return
         val upcoming = current.getOrNull(index + 1) ?: return
         val speed = wrapped.playbackParameters.speed.takeIf { it > 0f } ?: 1f
         val waitMs = ((upcoming.time - position) / speed).toLong().coerceIn(MIN_WAIT_MS, MAX_WAIT_MS)
         handler.postDelayed(tick, waitMs)
+    }
+
+    private fun announce() {
+        val metadata = getMediaMetadata()
+        val events = Player.Events(FlagSet.Builder().add(Player.EVENT_MEDIA_METADATA_CHANGED).build())
+        for (l in listeners) {
+            l.onMediaMetadataChanged(metadata)
+            l.onEvents(this, events)
+        }
     }
 
     private companion object {

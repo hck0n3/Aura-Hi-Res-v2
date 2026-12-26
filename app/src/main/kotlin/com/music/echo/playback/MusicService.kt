@@ -229,6 +229,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -324,6 +325,9 @@ class MusicService :
 
     /** Row 2240: a permanent focus loss is fading the music out and has not paused it yet. Main thread. */
     private var focusLossFading = false
+
+    /** Row 2286: the TV's «Pedir música» is open or searching: a focus loss and return (its dictation) fade instead of cutting. */
+    internal var softFocusChanges = false
 
     /** Row 2240: the duck as it sounds now. Written on Main, read on the playback thread by every player's audio sink. */
     @Volatile private var focusDuckLevel = 1f
@@ -2620,6 +2624,7 @@ class MusicService :
     // path runs byte-identically. Max 2 ExoPlayers ever: prepareSecondaryPlayer tears this one down first,
     // and pre-prepare is skipped while any crossfade secondary/fading player exists.
     private var instantVideoPlayer: ExoPlayer? = null
+    private var unheardVideoUrl: String? = null
     private var instantVideoPlayerId: String? = null
     private var instantVideoPlayerUrl: String? = null
     // Position the pre-player was prepared (and started buffering) at. Its playable window is roughly
@@ -2804,10 +2809,13 @@ class MusicService :
     private var lyricsSessionPlayer: LyricsLineSessionPlayer? = null
     private var sessionLyrics: Triple<String?, List<iad1tya.echo.music.lyrics.LyricsEntry>, Long> = Triple(null, emptyList(), 0L)
 
-    /** What the media session is given for [p]: [p] itself, or with the switch on its lyrics-line wrapper. Main thread. */
+    /** Row 2283: the cover the session shows for a song (id to url or none); null until one was found in this run. Main thread. */
+    private var sessionCover: Pair<String, String?>? = null
+
+    /** What the media session is given for [p]: [p] itself, or its wrapper with the switch on or a cover to show. Main thread. */
     @androidx.annotation.OptIn(UnstableApi::class)
     private fun sessionPlayerFor(p: Player): Player {
-        if (!notificationLyricsHint) {
+        if (!notificationLyricsHint && sessionCover == null) {
             lyricsSessionPlayer?.detach()
             lyricsSessionPlayer = null
             return p
@@ -2818,6 +2826,7 @@ class MusicService :
             lyricsSessionPlayer = w
             val (id, lines, offset) = sessionLyrics
             w.setLyrics(id, lines, offset)
+            sessionCover?.let { (song, url) -> w.setCover(song, url) }
             w.setActive(getSystemService(android.os.PowerManager::class.java)?.isInteractive != false)
         }
     }
@@ -4175,6 +4184,25 @@ class MusicService :
                 lyricsSessionPlayer?.setLyrics(triple.first, triple.second, triple.third)
             }
 
+        // Row 2283: the cover the big player finds for a song uploaded as a video, for the mini player, the ground and the session too.
+        combine(
+            currentMediaMetadata.distinctUntilChangedBy { it?.id to it?.isVideoSong },
+            dataStore.data.map { it[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false }.distinctUntilChanged(),
+        ) { song, dataSaver -> song to dataSaver }.collectLatest(scope) { (song, dataSaver) ->
+            if (song == null || iad1tya.echo.music.utils.DeviceForm.isTelevision(this@MusicService)) return@collectLatest
+            val covers = if (dataSaver) kotlinx.coroutines.flow.flowOf(null)
+            else iad1tya.echo.music.ui.player.VideoSongCoverCache.coversOf(database, song)
+            covers.distinctUntilChanged().collect { url ->
+                iad1tya.echo.music.ui.player.PlayingSongCover.set(song.id, url)
+                if (url != null || sessionCover != null) {
+                    sessionCover = song.id to url
+                    refreshSessionPlayer()
+                    lyricsSessionPlayer?.setCover(song.id, url)
+                }
+                if (url != null) iad1tya.echo.music.ui.newui.AuraBloomCache.recolor(this@MusicService, song.id, url)
+            }
+        }
+
         // Owner 2026-12-21: a podcast show plays at the speed it was last listened at; music gets its own speed back.
         currentMediaMetadata.distinctUntilChangedBy { it?.id }.collect(scope) { meta ->
             val podcast = iad1tya.echo.music.podcast.PodcastSpeedMemory.isPodcastId(meta?.id, meta?.duration ?: -1)
@@ -5196,7 +5224,8 @@ class MusicService :
         setFocusDuck(AudioFocusPolicy.duckGain(focusChange, focusDuckGain)) // rows 1509, 1516
         if (decision.pause) {
             Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
-            if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()
+            if (softFocusChanges && (player.isPlaying || fadingPlayer?.isPlaying == true)) fadeOutThenPauseForFocus()
+            else if (focusChange == AudioFocusPolicy.FOCUS_LOSS && player.isPlaying) fadeOutThenPauseForFocus() else pauseForFocus()
         }
         // Row 2240: a duck never touched the player's volume, so its end does not either (a fade in course owns it).
         if (!wasDucked) decision.volume?.let { player.volume = it * sleepFadeGain }
@@ -5213,6 +5242,11 @@ class MusicService :
 
                     if (castConnectionHandler?.isCasting?.value != true) {
                         Timber.tag(TAG).i("START_CAUSE=focus_resume")
+                        if (softFocusChanges && !fidelityModeHint && !player.playWhenReady) {
+                            focusDuckJob?.cancel()
+                            focusDuckLevel = 0f
+                            focusDuckJob = scope.launch { glideFocusDuck(focusDuckGain) }
+                        }
                         player.play()
                     }
                     wasPlayingBeforeAudioFocusLoss = false
@@ -14529,20 +14563,23 @@ class MusicService :
             releaseInstantVideoPlayer("live position outside pre-buffered window")
             return false
         }
-        // MED (shuffle order): the instant path rebuilds the queue in TIMELINE order (addMediaItems around
-        // the current period), which does NOT carry the live shuffle order. With shuffle ON, skip the fast
-        // path entirely and let the normal swapToVideo path — which keeps the running player and its shuffle
-        // order intact — handle the toggle instead.
-        if (old.shuffleModeEnabled) {
-            releaseInstantVideoPlayer("shuffle enabled — preserve order via normal path")
+        // MED (shuffle order): addMediaItems below rebuilds the queue in TIMELINE order, so the live shuffle order is
+        // carried over apart (row 2284); without it, the normal path keeps the running player and its order.
+        val shuffleOrder = if (old.shuffleModeEnabled) shuffleOrderOf(old) else null
+        if (old.shuffleModeEnabled && shuffleOrder == null) {
+            releaseInstantVideoPlayer("shuffle order not readable — preserve it via normal path")
             return false
         }
         var committed = false
         return try {
             // ---- PRE-COMMIT (old player untouched; a throw here falls back with zero side effects) ----
             val playing = old.playWhenReady
-            pre.seekTo(livePos) // keyframe-aligned (CLOSEST_SYNC since prepare), same as swapToVideo's seek
+            val inStep = playing && pre.playWhenReady && VideoSeamPlanning.sameMoment(pre.currentPosition - livePos)
             pre.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+            if (!inStep) {
+                pre.playWhenReady = false
+                pre.seekTo(livePos)
+            }
             // Adopt the LIVE queue around the already-playing period (addMediaItems never rebuilds it),
             // so the published player has the exact up-to-date queue — no stale-copy divergence.
             val curIdx = old.currentMediaItemIndex
@@ -14553,6 +14590,7 @@ class MusicService :
                 pre.addMediaItems((curIdx + 1 until old.mediaItemCount).map { old.getMediaItemAt(it) })
             }
             pre.repeatMode = old.repeatMode
+            shuffleOrder?.let { pre.setShuffleOrder(DefaultShuffleOrder(it, System.currentTimeMillis())) }
             pre.shuffleModeEnabled = old.shuffleModeEnabled
             // Audit phase 1 (2026-12-17): keep the user's tempo/pitch, as the crossfade swap does (CrossfadeEngine).
             pre.playbackParameters = old.playbackParameters
@@ -14589,24 +14627,29 @@ class MusicService :
                 Timber.tag(TAG).e(e, "Instant-video swap: failed to swap player in MediaSession")
             }
             refreshSessionPlayer() // owner 2026-12-21: the lyrics-line wrapper, when on
-            pre.volume = if (isMuted.value) 0f else playerVolume.value
-            pre.playWhenReady = playing
+            if (!inStep) {
+                pre.volume = if (isMuted.value) 0f else playerVolume.value
+                pre.playWhenReady = playing
+            }
             _videoMode.value = true
             videoCoordinator.pauseOfflineDownloadsForVideoPlayback()
             _videoUrl.value = url
             // Old player: silence, detach its surface, full release (mirrors cleanupCrossfade's teardown).
             // NO clearMediaItems: redundant before release() and races media3 transition eval (CRASH_REPORTS #2/#5).
-            runCatching {
-                old.volume = 0f
-                old.stop()
-                old.clearVideoSurface()
+            val retireOld = {
+                runCatching {
+                    old.volume = 0f
+                    old.stop()
+                    old.clearVideoSurface()
+                }
+                playerSilenceProcessors.remove(old)
+                playerNormProcessors.remove(old)
+                playerLimiterProcessors.remove(old)
+                playerEqProcessors.remove(old)?.let { eq -> equalizerService.removeAudioProcessor(eq) }
+                runCatching { old.release() }
+                syncAudioEffectSessions() // row 723: external equalizers move from the released player's session to pre's
             }
-            playerSilenceProcessors.remove(old)
-            playerNormProcessors.remove(old)
-            playerLimiterProcessors.remove(old)
-            playerEqProcessors.remove(old)?.let { eq -> equalizerService.removeAudioProcessor(eq) }
-            runCatching { old.release() }
-            syncAudioEffectSessions() // row 723: external equalizers move from the released player's session to pre's
+            if (inStep) changeOverToInstantVideo(old, pre, retireOld) else retireOld()
             videoSwapMark("INSTANT swap published (pre-prepared dual player)")
             swapLogPath("instant")
             true
@@ -14627,6 +14670,128 @@ class MusicService :
         }
     }
 
+    /** The order [p] shuffles its queue in, or null when it does not cover the whole queue. */
+    private fun shuffleOrderOf(p: ExoPlayer): IntArray? {
+        val timeline = p.currentTimeline
+        val order = IntArray(timeline.windowCount)
+        var filled = 0
+        var window = timeline.getFirstWindowIndex(true)
+        while (window != C.INDEX_UNSET && filled < order.size) {
+            order[filled++] = window
+            window = timeline.getNextWindowIndex(window, Player.REPEAT_MODE_OFF, true)
+        }
+        return order.takeIf { filled == it.size }
+    }
+
+    /**
+     * Row 2284: the sound passes from [old] to the already published [pre], which plays the same moment in step with it.
+     * [pre] was playing before this service listened to it, so what its play event sets up is asked for here.
+     */
+    private fun changeOverToInstantVideo(old: ExoPlayer, pre: ExoPlayer, retireOld: () -> Unit) {
+        val level = old.volume
+        old.pauseAtEndOfMediaItems = true
+        setupLoudnessEnhancer()
+        scheduleCrossfade()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var written = pre.volume
+            try {
+                for (step in 1..VideoSeamPlanning.FADE_STEPS) {
+                    delay(VideoSeamPlanning.FADE_STEP_MS)
+                    // Paused, or its volume set by someone else (mute, sleep timer, focus): that one counts.
+                    if (player !== pre || !pre.playWhenReady || pre.volume != written) break
+                    val share = VideoSeamPlanning.share(step)
+                    pre.volume = level * share
+                    written = pre.volume
+                    old.volume = level * (1f - share)
+                }
+            } finally {
+                if (player === pre && pre.volume == written) pre.volume = level
+                retireOld()
+            }
+        }
+    }
+
+    /**
+     * Row 2284: starts the muted pre-player so that it plays the same moment as the running one, which nobody stops
+     * meanwhile. It returns when both are in step or after [VideoSeamPlanning.TRIES]; [tryInstantVideoSwap] decides on
+     * what it finds then.
+     */
+    private suspend fun alignInstantVideoPlayer(id: String) {
+        scheduleCrossfade() // video mode is on: its preload would drop this player before it is published
+        try {
+            var startupMs = VideoSeamPlanning.FIRST_STARTUP_MS
+            for (attempt in 0 until VideoSeamPlanning.TRIES) {
+                val old = player
+                val pre = instantVideoPlayer ?: return
+                fun stands() = instantVideoPlayer === pre && player === old && old.currentMediaItem?.mediaId == id &&
+                    old.playWhenReady && old.playbackState == Player.STATE_READY
+                val speed = old.playbackParameters.speed
+                pre.playWhenReady = false
+                pre.playbackParameters = old.playbackParameters
+                pre.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
+                val leadMs = VideoSeamPlanning.leadMs(attempt)
+                val meetMs = old.currentPosition + (leadMs * speed).toLong()
+                pre.seekTo(meetMs)
+                var waitMs = VideoSeamPlanning.waitMs(meetMs, old.currentPosition, speed, startupMs)
+                while (stands() && waitMs in 1..leadMs) {
+                    delay(minOf(waitMs, VideoSeamPlanning.READING_EVERY_MS))
+                    waitMs = VideoSeamPlanning.waitMs(meetMs, old.currentPosition, speed, startupMs)
+                }
+                if (!stands()) return
+                if (waitMs > 0 || !instantVideoPlayerFilled(pre)) {
+                    // The song was moved back, or the seek had to load again: once it is filled, another try.
+                    val deadline = android.os.SystemClock.elapsedRealtime() + VideoSeamPlanning.REFILL_MS
+                    while (stands() && !instantVideoPlayerFilled(pre) && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        delay(VideoSeamPlanning.READING_EVERY_MS)
+                    }
+                    if (!stands()) return
+                    continue
+                }
+                pre.playWhenReady = true
+                delay(VideoSeamPlanning.SETTLE_MS)
+                val gaps = ArrayList<Long>(VideoSeamPlanning.READINGS)
+                while (stands() && gaps.size < VideoSeamPlanning.READINGS) {
+                    gaps.add(pre.currentPosition - old.currentPosition)
+                    delay(VideoSeamPlanning.READING_EVERY_MS)
+                }
+                if (!stands()) return
+                val gapMs = VideoSeamPlanning.median(gaps)
+                if (VideoSeamPlanning.inStep(gapMs)) return
+                startupMs = VideoSeamPlanning.startupMs(startupMs, gapMs, speed)
+            }
+        } catch (e: CancellationException) {
+            if (scope.isActive && !_videoMode.value) scheduleCrossfade() // back to the song before the video came
+            throw e
+        }
+    }
+
+    private fun instantVideoPlayerFilled(pre: ExoPlayer): Boolean =
+        pre.playbackState == Player.STATE_READY &&
+            pre.bufferedPosition >= player.currentPosition + INSTANT_VIDEO_MIN_BUFFER_AHEAD_MS + 500L
+
+    /**
+     * The Video toggle over a pre-player that is ready: in step first, then published. False when there is nothing to
+     * publish (the caller takes the normal path); [onFallback] runs that path when it falls through later.
+     */
+    internal fun beginInstantVideoSwap(onFallback: () -> Unit): Boolean {
+        val id = instantVideoPlayerId
+        val pre = instantVideoPlayer
+        if (id == null || pre == null || player.currentMediaItem?.mediaId != id ||
+            pre.playbackState != Player.STATE_READY ||
+            pre.bufferedPosition < player.currentPosition + INSTANT_VIDEO_MIN_BUFFER_AHEAD_MS ||
+            !player.playWhenReady || player.playbackState != Player.STATE_READY
+        ) {
+            return tryInstantVideoSwap()
+        }
+        _videoMode.value = true
+        seamlessEntryJob?.cancel()
+        seamlessEntryJob = scope.launch {
+            alignInstantVideoPlayer(id)
+            if (isActive && !tryInstantVideoSwap() && player.currentMediaItem?.mediaId == id) onFallback()
+        }
+        return true
+    }
+
     /** Release the speculative pre-player + its processor bookkeeping + the factory registration.
      *  No-op when nothing is prepared. Never touches the main player, crossfade, or video state. */
     private fun releaseInstantVideoPlayer(reason: String) {
@@ -14638,6 +14803,7 @@ class MusicService :
         instantSwapItems.clear()
         if (pre == null) return
         Timber.tag(TAG).d("Instant-video pre-player released: $reason")
+        unheardVideoUrl = pre.currentMediaItem?.localConfiguration?.uri?.toString()
         pre.removeListener(instantVideoPlayerListener)
         playerSilenceProcessors.remove(pre)
         playerNormProcessors.remove(pre)
@@ -14687,8 +14853,8 @@ class MusicService :
         if (item.mediaId != id || id.isEmpty() || id.isLocalMediaId() || id.startsWith("http", ignoreCase = true)) return false
         if (castConnectionHandler?.isCasting?.value == true) return false
         if (isCrossfading || fadingPlayer != null || secondaryPlayer != null) return false
-        // The instant publish rebuilds the queue in timeline order and does not carry a shuffle order.
-        if (old.shuffleModeEnabled) return false
+        // The instant publish rebuilds the queue in timeline order: only with the shuffle order at hand (row 2284).
+        if (old.shuffleModeEnabled && shuffleOrderOf(old) == null) return false
         // A buffering / idle / paused player is exactly when the plain rebuild is inaudible or the safe one.
         if (old.playbackState != Player.STATE_READY || !old.playWhenReady) return false
         // The merged source needs the item's normal AUDIO uri to merge back in.
@@ -14709,7 +14875,8 @@ class MusicService :
                 val ready = pre.playbackState == Player.STATE_READY &&
                     runCatching { pre.bufferedPosition }.getOrDefault(0L) >= livePos + INSTANT_VIDEO_MIN_BUFFER_AHEAD_MS + 500L
                 if (ready) {
-                    published = tryInstantVideoSwap()
+                    alignInstantVideoPlayer(id)
+                    published = isActive && tryInstantVideoSwap()
                     break
                 }
                 delay(60)
@@ -15763,6 +15930,13 @@ class MusicService :
         // user content — so this honors the no-personal-data logging rule.
         StreamHealth.rebuffers(playbackStats.totalRebufferCount)
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
+        // Row 2284: a video player dropped while it got in step (it holds that one item) was never heard: not a play.
+        if (eventTime.timeline.windowCount == 1 && unheardVideoUrl != null &&
+            mediaItem.localConfiguration?.uri?.toString() == unheardVideoUrl
+        ) {
+            unheardVideoUrl = null
+            return
+        }
         val historyDurationMs = historyDurationMsHint
         recordPlayOutcome(mediaItem, playbackStats.totalPlayTimeMs)
 
