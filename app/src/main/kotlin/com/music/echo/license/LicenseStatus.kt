@@ -38,9 +38,6 @@ object LicenseStatusParser {
             false
         }
 
-    /** The account of this device may hand a master key to somebody else: only its owner's (owner 2026-12-26). */
-    fun canShareMaster(body: String): Boolean = field(body, "can_share") == "true"
-
     /** Another person is using the license already. */
     fun sharedNow(body: String): Boolean = field(body, "shared") == "true"
 

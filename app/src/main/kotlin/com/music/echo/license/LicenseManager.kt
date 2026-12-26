@@ -32,7 +32,6 @@ object LicenseManager {
     private const val KEY_EMAIL = "purchase_email"
     private const val KEY_EMAIL_SEALED = "purchase_email_sealed"
     private const val KEY_MASTER = "master_key"
-    private const val KEY_MASTER_CAN_SHARE = "master_can_share"
     private const val KEY_SHARED = "blocked_by_share"
 
     /** Last resolved gate state, cached so re-verification can happen in the background without
@@ -162,11 +161,10 @@ object LicenseManager {
     fun blockedByShare(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARED, false)
 
     /**
-     * Whether «Es de otra persona» is offered. Owner 2026-12-26: whoever was activated with a master key cannot pass it on; the key is
-     * the same for all, so the Worker tells its owner by the Google account. Never known yet: not offered.
+     * Whether «Es de otra persona» is offered. Never for a master key (owner 2026-12-26: «los que fueron activados con la licencia
+     * Aura Master no pueden compartir a otra persona»; «solo yo, de manera manual con la clave»): that one is only typed by hand.
      */
-    fun mayShare(context: Context): Boolean =
-        storedKey(context) != null && (!isMasterKey(context) || prefs(context).getBoolean(KEY_MASTER_CAN_SHARE, false))
+    fun mayShare(context: Context): Boolean = storedKey(context) != null && !isMasterKey(context)
 
     /** The account in use as the server counts people, or null for a guest, who is here on the owner's license. */
     private suspend fun person(context: Context, key: String): List<String>? =
@@ -190,7 +188,7 @@ object LicenseManager {
     /** Keeps a place for one more person and lets go of this person's other devices. False: nothing changed, nothing may be sent. */
     suspend fun share(context: Context): Boolean = withContext(Dispatchers.IO) {
         val key = storedKey(context) ?: return@withContext false
-        if (isMasterKey(context)) return@withContext mayShare(context)
+        if (!mayShare(context)) return@withContext false
         val email = storedEmail(context) ?: return@withContext false
         backend.verifyDetailed(key, DeviceId.get(context), email, person(context, key), share = true).status == LicenseStatus.ACTIVE
     }
@@ -279,7 +277,6 @@ object LicenseManager {
         if (result.status == LicenseStatus.NETWORK_ERROR) return
         prefs(context).edit()
             .putBoolean(KEY_SHARED, result.status == LicenseStatus.DEVICE_SHARED)
-            .putBoolean(KEY_MASTER_CAN_SHARE, result.canShareMaster)
             .apply()
     }
 

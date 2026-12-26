@@ -273,13 +273,3 @@ test("people: a device in use before the rule keeps its place even if it updates
   await buyer(e, "a2", A);
   assert.equal((await buyer(e, "b1", B)).status, "active");
 });
-test("master: only the owner's Google account is offered to share it (owner 2026-12-26)", async () => {
-  const { createHash } = await import("node:crypto");
-  const tag = (mail) => createHash("sha256").update(`aura-person:M|mail:${mail}`).digest("hex").slice(0, 32);
-  const ask = (e, person) => verify(e, { license_key: "M", device_id: "m1", person });
-  const e = env({ MASTER_KEYS: "M", MASTER_OWNERS: "Owner@Mail.com, second@mail.com" });
-  assert.equal((await ask(e, [tag("owner@mail.com")])).can_share, true);
-  assert.equal((await ask(e, [C[0], tag("second@mail.com")])).can_share, true);
-  for (const p of [[tag("friend@mail.com")], [], undefined]) assert.equal((await ask(e, p)).can_share, undefined);
-  assert.equal((await ask(env({ MASTER_KEYS: "M" }), [tag("owner@mail.com")])).can_share, undefined);
-});

@@ -76,11 +76,7 @@ export default {
       // 2026-11-24 (fila 850): nunca empareja por correo. El correo escrito no se puede comprobar y quien conociera la clave y el
       // correo de otro entraba en su grupo; por eso nunca lleva `email_ok` (ninguna app empareja por él) y `master: true` avisa
       // a la app nueva para que deje de emparejar sola con un correo guardado (lo guarda solo para la copia en la nube, fila 851). Se empareja con un código escrito.
-      // Orden del dueño 2026-12-26: quien fue activado con la clave maestra no puede pasarla a otra persona. La clave es la misma
-      // para todos, así que el dueño se distingue por su cuenta de Google: MASTER_OWNERS (secreto del Worker) lleva sus correos.
-      // Sin ese secreto nadie comparte. `can_share` solo decide si la app OFRECE compartir; no limita equipos.
-      const canShare = await isMasterOwner(env.MASTER_OWNERS, licenseKey, parsePerson(body.person));
-      return json(canShare ? { status: "active", master: true, can_share: true } : { status: "active", master: true });
+      return json({ status: "active", master: true });
     }
 
     const gum = await verifyGumroad(env.PRODUCT_ID, licenseKey);
@@ -147,20 +143,6 @@ const MAX_NAMES = 8;
 function parsePerson(v) {
   if (!Array.isArray(v)) return undefined;
   return v.filter((n) => typeof n === "string" && /^[0-9a-f]{32}$/.test(n)).slice(0, MAX_NAMES);
-}
-
-// La misma huella que calculan las apps para un correo de Google (`license/LicensePerson.kt`, `crates/license/src/person.rs`).
-async function mailTag(licenseKey, email) {
-  const bytes = new TextEncoder().encode(`aura-person:${licenseKey}|mail:${email}`);
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
-}
-
-async function isMasterOwner(owners, licenseKey, person) {
-  if (!person || !person.length) return false;
-  const emails = (owners || "").split(",").map(normalizeEmail).filter(Boolean);
-  const tags = await Promise.all(emails.map((e) => mailTag(licenseKey, e)));
-  return same(tags, person);
 }
 
 const known = (d) => Array.isArray(d.p) && d.p.length > 0;

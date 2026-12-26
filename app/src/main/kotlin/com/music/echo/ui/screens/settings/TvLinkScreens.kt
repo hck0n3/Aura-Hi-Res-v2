@@ -492,8 +492,8 @@ fun TvLinkSendScreen(
                             fun confirm(ownDevices: Int? = null, refused: Int? = null) = SendPhase.Confirm(p.code, p.device, p.tvKey, ownDevices, refused)
                             when {
                                 info == null -> phase = SendPhase.Failed(TvLinkRelay.Failure.NETWORK)
-                                info.masterKey && !info.canShareMaster -> phase = confirm()
-                                info.masterKey -> send(false)
+                                // Told just now that it is a master key: the button is gone.
+                                info.masterKey -> phase = confirm()
                                 !info.emailVerified -> phase = confirm(refused = R.string.tvlink_share_needs_email)
                                 info.sharedNow -> phase = confirm(refused = R.string.tvlink_share_already)
                                 info.ownDevices > 1 -> phase = confirm(ownDevices = info.ownDevices)

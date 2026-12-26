@@ -36,20 +36,18 @@ class LicensePersonTest {
         assertEquals(LicenseStatus.DEVICE_MISMATCH, LicenseStatusParser.parse("""{"status":"device_mismatch","reason":"device_limit"}"""))
         assertEquals(3, LicenseStatusParser.ownDevices("""{"status":"active","email_ok":true,"devices":3}"""))
         assertTrue(LicenseStatusParser.sharedNow("""{"status":"active","email_ok":true,"devices":1,"shared":true}"""))
-        assertTrue(LicenseStatusParser.canShareMaster("""{"status":"active","master":true,"can_share":true}"""))
         // A server from before this rule, and garbage.
         for (body in listOf("""{"status":"active","email_ok":true}""", """{"status":"active","master":true}""", "<html>")) {
             assertEquals(1, LicenseStatusParser.ownDevices(body))
             assertFalse(LicenseStatusParser.sharedNow(body))
-            assertFalse(LicenseStatusParser.canShareMaster(body))
         }
     }
 
     @Test
-    fun `whoever got a master key is not offered to pass it on, and nothing is sent before the place is kept`() {
+    fun `a master key is never passed on by QR, and nothing is sent before the place is kept`() {
         val manager = main("license/LicenseManager.kt")
-        assertTrue(manager.contains("(!isMasterKey(context) || prefs(context).getBoolean(KEY_MASTER_CAN_SHARE, false))"))
-        assertTrue(manager.contains("if (isMasterKey(context)) return@withContext mayShare(context)"))
+        assertTrue(manager.contains("fun mayShare(context: Context): Boolean = storedKey(context) != null && !isMasterKey(context)"))
+        assertTrue(manager.contains("if (!mayShare(context)) return@withContext false"))
         val screen = main("ui/screens/settings/TvLinkScreens.kt")
         assertTrue(screen.contains("if (LicenseManager.mayShare(context)) {"))
         val send = screen.substringAfter("val send = { mine: Boolean ->")

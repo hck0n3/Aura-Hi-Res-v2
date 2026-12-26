@@ -30,7 +30,6 @@ class LicenseBackendClient(
         val status: LicenseStatus,
         val emailVerified: Boolean,
         val masterKey: Boolean = false,
-        val canShareMaster: Boolean = false,
         val sharedNow: Boolean = false,
         val ownDevices: Int = 1,
     )
@@ -68,7 +67,6 @@ class LicenseBackendClient(
                 status,
                 active && LicenseStatusParser.emailVerified(body),
                 active && LicenseStatusParser.masterKey(body),
-                canShareMaster = active && LicenseStatusParser.canShareMaster(body),
                 sharedNow = active && LicenseStatusParser.sharedNow(body),
                 ownDevices = LicenseStatusParser.ownDevices(body),
             )
