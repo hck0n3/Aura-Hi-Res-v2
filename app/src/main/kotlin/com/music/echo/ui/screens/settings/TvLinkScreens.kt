@@ -444,6 +444,14 @@ fun TvLinkSendScreen(
                     val send = { mine: Boolean ->
                         phase = SendPhase.Sending(p.code, p.device)
                         scope.launch {
+                            // Sharing stops this person's other devices: not for a code that is gone by now.
+                            if (!mine) {
+                                val still = TvLinkRelay.helloOf(p.code)
+                                if (still is TvLinkRelay.Outcome.Failed) {
+                                    phase = SendPhase.Failed(still.why)
+                                    return@launch
+                                }
+                            }
                             // The place of the other person first: without it their device would be turned away.
                             if (!mine && !LicenseManager.share(context)) {
                                 phase = SendPhase.Failed(TvLinkRelay.Failure.NETWORK)
@@ -489,6 +497,8 @@ fun TvLinkSendScreen(
                         phase = SendPhase.Checking
                         scope.launch {
                             val info = LicenseManager.shareInfo(context)
+                            // Another code typed meanwhile: this answer is for a device nobody is asking about any more.
+                            if (phase !is SendPhase.Checking || TvLinkCode.normalize(input) != p.code) return@launch
                             fun confirm(ownDevices: Int? = null, refused: Int? = null) = SendPhase.Confirm(p.code, p.device, p.tvKey, ownDevices, refused)
                             when {
                                 info == null -> phase = SendPhase.Failed(TvLinkRelay.Failure.NETWORK)

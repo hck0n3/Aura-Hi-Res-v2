@@ -957,7 +957,7 @@
     <string name="account_library_waiting">En este dispositivo hay otra biblioteca guardada y Aura no sabe de qué cuenta de Google es. Si no es tuya, sigue guardada para su dueño.</string>
     <string name="account_library_mine">Es mía</string>
     <string name="account_library_other">No es mía</string>
-    <string name="tvlink_send_other_desc">Recibe solo tu licencia. Entra con su propia cuenta y no ve nada tuyo. Al compartirla, cada quien usa 1 equipo.</string>
+    <string name="tvlink_send_other_desc">Recibe solo tu licencia. Entra con su propia cuenta y no ve nada tuyo. Al compartirla, cada quien usa 1 equipo. Su Aura debe tener la última versión.</string>
     <string name="tvlink_share_in_use">Estás usando %1$d equipos</string>
     <string name="tvlink_share_title">¿Compartir tu licencia con otra persona?</string>
     <plurals name="tvlink_share_warning">

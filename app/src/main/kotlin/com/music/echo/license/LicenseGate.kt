@@ -57,7 +57,8 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
         SubscriptionEntryScreen(
             onActivated = { refresh() },
             onBack = { showEntry = false; openCheckout = false },
-            initialKey = LicenseManager.storedKey(context).orEmpty(),
+            // Blocked by a shared license, that key is of no use here: the field waits for another one.
+            initialKey = if (LicenseManager.blockedByShare(context)) "" else LicenseManager.storedKey(context).orEmpty(),
             openCheckoutOnStart = openCheckout,
         )
         return
@@ -89,7 +90,11 @@ fun LicenseGate(appContent: @Composable () -> Unit) {
         AppState.SUBSCRIPTION_EXPIRED -> RenewScreen(onActivated = { refresh() })
         AppState.NEEDS_CONNECTION -> NeedsConnectionScreen(onRetry = { refresh() })
         AppState.DEVICE_BLOCKED ->
-            if (LicenseManager.blockedByShare(context)) DeviceSharedScreen(onRetry = { refresh() })
+            if (LicenseManager.blockedByShare(context)) DeviceSharedScreen(
+                onRetry = { refresh() },
+                onHaveSubscription = { openCheckout = false; showEntry = true },
+                onSubscribe = { openCheckout = true; showEntry = true },
+            )
             else DeviceBlockedScreen(onRetry = { refresh() }, onEnterEmail = { showEntry = true })
     }
 }

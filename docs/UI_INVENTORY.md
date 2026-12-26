@@ -8045,4 +8045,4 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | Dónde | Qué hay ahora | Código |
 |---|---|---|
 | Agregar nuevo dispositivo ▸ «Es de otra persona» | Si quien comparte usa más equipos, pregunta antes: «Estás usando N equipos», «Compartir y usar solo este» y «No compartir». Si ya comparte con alguien, o activó sin el correo de la compra, el botón queda apagado y dice por qué. Con Aura Master no sale: el dueño la activa escribiendo la clave a mano | `TvLinkScreens.kt` |
-| Pantalla nueva «Esta licencia está compartida» | En el equipo que no cabe: «Suscribirme desde US$3.74» y «Reintentar» | `license/LicenseScreens.kt` (`DeviceSharedScreen`) |
+| Pantalla nueva «Esta licencia está compartida» | En el equipo que no cabe: «Suscribirme desde US$3.74» y «Ya me suscribí» (los dos por la pantalla de la clave), «Entrar con otra cuenta de Google» (no en modo invitado) y «Reintentar» | `license/LicenseScreens.kt` (`DeviceSharedScreen`) |

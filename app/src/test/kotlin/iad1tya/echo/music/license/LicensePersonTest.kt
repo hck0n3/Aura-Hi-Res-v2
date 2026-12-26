@@ -29,6 +29,34 @@ class LicensePersonTest {
     }
 
     @Test
+    fun `a brand channel is the same person as the account behind it`() {
+        val personal = LicensePerson.tags("KEY-1", null, "123||", null)
+        val brand = LicensePerson.tags("KEY-1", null, "777||123", null)
+        assertEquals(1, personal.size)
+        assertEquals(2, brand.size)
+        assertTrue(brand.containsAll(personal))
+    }
+
+    @Test
+    fun `whoever is turned away by a shared license can enter another key or another account`() {
+        val gate = main("license/LicenseGate.kt").substringAfter("DeviceSharedScreen(")
+        assertTrue(gate.contains("onSubscribe = { openCheckout = true; showEntry = true }"))
+        assertTrue(gate.contains("onHaveSubscription = { openCheckout = false; showEntry = true }"))
+        val screen = main("license/LicenseScreens.kt").substringAfter("fun DeviceSharedScreen(").substringBefore("fun DeviceBlockedScreen(")
+        assertTrue(screen.contains("YouTubeLoginActivity::class.java"))
+        assertFalse(screen.contains("openGumroad("))
+    }
+
+    @Test
+    fun `no device stops for a code that is gone, nor is the license sent to a code replaced meanwhile`() {
+        val screen = main("ui/screens/settings/TvLinkScreens.kt")
+        val send = screen.substringAfter("val send = { mine: Boolean ->")
+        assertTrue(send.indexOf("TvLinkRelay.helloOf(p.code)") in 0 until send.indexOf("LicenseManager.share(context)"))
+        val ask = screen.substringAfter("val askToShare = {")
+        assertTrue(ask.indexOf("TvLinkCode.normalize(input) != p.code) return@launch") in 0 until ask.indexOf("send(false)"))
+    }
+
+    @Test
     fun `the server's answers about sharing`() {
         for (reason in listOf("shared", "people_limit")) {
             assertEquals(LicenseStatus.DEVICE_SHARED, LicenseStatusParser.parse("""{"status":"device_mismatch","reason":"$reason"}"""))
@@ -46,7 +74,7 @@ class LicensePersonTest {
     @Test
     fun `a master key is never passed on by QR, and nothing is sent before the place is kept`() {
         val manager = main("license/LicenseManager.kt")
-        assertTrue(manager.contains("fun mayShare(context: Context): Boolean = storedKey(context) != null && !isMasterKey(context)"))
+        assertTrue(manager.replace(Regex("\\s+"), " ").contains("fun mayShare(context: Context): Boolean = storedKey(context) != null && !isMasterKey(context) && !iad1tya.echo.music.utils.GuestProfile.active"))
         assertTrue(manager.contains("if (!mayShare(context)) return@withContext false"))
         val screen = main("ui/screens/settings/TvLinkScreens.kt")
         assertTrue(screen.contains("if (LicenseManager.mayShare(context)) {"))

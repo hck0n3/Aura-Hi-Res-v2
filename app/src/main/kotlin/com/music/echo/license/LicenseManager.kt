@@ -163,8 +163,10 @@ object LicenseManager {
     /**
      * Whether «Es de otra persona» is offered. Never for a master key (owner 2026-12-26: «los que fueron activados con la licencia
      * Aura Master no pueden compartir a otra persona»; «solo yo, de manera manual con la clave»): that one is only typed by hand.
+     * Nor in guest mode: the license is the owner's to share.
      */
-    fun mayShare(context: Context): Boolean = storedKey(context) != null && !isMasterKey(context)
+    fun mayShare(context: Context): Boolean =
+        storedKey(context) != null && !isMasterKey(context) && !iad1tya.echo.music.utils.GuestProfile.active
 
     /** The account in use as the server counts people, or null for a guest, who is here on the owner's license. */
     private suspend fun person(context: Context, key: String): List<String>? =

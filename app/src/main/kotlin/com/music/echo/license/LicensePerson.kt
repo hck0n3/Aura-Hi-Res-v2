@@ -21,10 +21,13 @@ import kotlinx.coroutines.flow.first
 object LicensePerson {
     /** All the names that outlive a session go, as Google leaves some out: one in common is the same person. The email goes first. */
     fun tags(licenseKey: String, email: String?, dataSyncId: String?, handle: String?): List<String> =
-        listOfNotNull(tag(licenseKey, "mail", email), tag(licenseKey, "sync", dataSyncId), tag(licenseKey, "handle", handle))
+        (listOf(tag(licenseKey, "mail", email)) +
+            // `channel||user` on a brand channel, `user||` on the personal one: both go, or one account would be two people.
+            dataSyncId.orEmpty().split("||").map { tag(licenseKey, "sync", it) } +
+            tag(licenseKey, "handle", handle)).filterNotNull()
 
     private fun tag(licenseKey: String, kind: String, raw: String?): String? {
-        val value = raw.orEmpty().substringBefore("||").trim().lowercase()
+        val value = raw.orEmpty().trim().lowercase()
         if (value.isEmpty() || value == "undefined" || value == "null") return null
         return MessageDigest.getInstance("SHA-256").digest("aura-person:${licenseKey.trim()}|$kind:$value".toByteArray())
             .joinToString("") { "%02x".format(it) }.take(32)

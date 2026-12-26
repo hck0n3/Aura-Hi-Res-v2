@@ -273,3 +273,32 @@ test("people: a device in use before the rule keeps its place even if it updates
   await buyer(e, "a2", A);
   assert.equal((await buyer(e, "b1", B)).status, "active");
 });
+test("people: a guest, or someone signed out, on a shared license does not turn the other person out", async () => {
+  for (const person of [undefined, []]) {
+    const e = activeEnv();
+    await buyer(e, "a1", A);
+    await buyer(e, "b1", B);
+    assert.deepEqual(await buyer(e, "a1", person), { status: "active", email_ok: true, devices: 1, shared: true });
+    await buyer(e, "a1", person, { share: true });
+    assert.deepEqual(ids(e), ["a1", "b1"]);
+  }
+});
+test("people: a device let in signed out gives the kept place back when it turns out to be the owner's", async () => {
+  const e = activeEnv();
+  await buyer(e, "a1", A);
+  await buyer(e, "a1", A, { share: true });
+  assert.equal((await buyer(e, "tv", [])).status, "active");
+  assert.equal((await buyer(e, "tv", A)).reason, "shared");
+  assert.deepEqual(ids(e), ["a1"]);
+  assert.equal((await buyer(e, "a2", A)).reason, "shared"); // still kept
+  assert.equal((await buyer(e, "b1", [])).status, "active");
+  assert.equal((await buyer(e, "b1", B)).status, "active");
+});
+test("verify: a write refused for coming too soon is tried again", async () => {
+  const e = activeEnv();
+  const put = e.LICENSES.put;
+  let refused = 0;
+  e.LICENSES.put = async (k, v) => { if (!refused++) throw new Error("429"); return put(k, v); };
+  assert.equal((await buyer(e, "a1", A)).status, "active");
+  assert.deepEqual(ids(e), ["a1"]);
+});

@@ -100,8 +100,8 @@ export default {
         share,
         heldAt: parseHold(raw),
       });
+      if (decision.binding) await store(env, licenseKey, decision.binding);
       if (decision.allowed) {
-        await env.LICENSES.put(licenseKey, JSON.stringify(decision.binding));
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas ni tienen límite.
         if (!emailOk) return json({ status: "active" });
@@ -114,6 +114,17 @@ export default {
     }
   },
 };
+
+// KV admite una escritura por segundo en la misma clave, y compartir hace dos seguidas (preguntar y guardar el lugar).
+async function store(env, key, binding) {
+  const value = JSON.stringify(binding);
+  try {
+    await env.LICENSES.put(key, value);
+  } catch (e) {
+    await new Promise((done) => setTimeout(done, 1100));
+    await env.LICENSES.put(key, value);
+  }
+}
 
 function normalizeEmail(v) {
   return typeof v === "string" ? v.trim().toLowerCase() : "";
@@ -168,7 +179,8 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
   const signedIn = !!person && person.length > 0;
   // Una app antigua, o sin sesión en este momento, no borra lo que ya se sabía de este equipo.
   const p = signedIn || !mine ? person : mine.p;
-  const isOther = (d) => signedIn && known(d) && !same(d.p, p);
+  // Con `p` y no con `person`: un invitado, o quien cerró sesión un momento, sigue siendo el equipo de quien ya se sabía.
+  const isOther = (d) => !!p && p.length > 0 && known(d) && !same(d.p, p);
 
   if (share) {
     // Quien ya comparte conserva a la otra persona; sus propios equipos (y los de dueño desconocido) se sueltan.
@@ -178,7 +190,11 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
     const settled = mine && (mine.p === undefined || !signedIn || same(mine.p, p));
     if (!settled) {
       const reason = refusal(others, p, limit, hold);
-      if (reason) return { allowed: false, reason };
+      if (reason) {
+        // Entró sin cuenta y al iniciar sesión no cabe: suelta el lugar que ocupó, que puede ser el guardado para la otra persona.
+        const passing = mine && Array.isArray(mine.p) && mine.p.length === 0;
+        return passing ? { allowed: false, reason, binding: bindingOf(others, hold) } : { allowed: false, reason };
+      }
     }
     if (others.some(isOther)) hold = 0; // la otra persona ya entró
   }
@@ -186,10 +202,16 @@ function decideBinding(devices, deviceId, now, limit, { person, share = false, h
   const me = { id: deviceId, last_seen: now };
   if (p !== undefined) me.p = p;
   // Los equipos inactivos se sueltan; los activos se conservan (un equipo que entra SIN correo no echa a los demás).
-  const binding = { devices: [...others, me].slice(-10), device_id: deviceId, last_seen: now };
-  if (hold) binding.share_at = hold;
+  const binding = bindingOf([...others, me], hold);
   const guests = others.filter(isOther).length;
   return { allowed: true, binding, own: others.length - guests + 1, shared: guests > 0 };
+}
+
+function bindingOf(devices, hold) {
+  const last = devices[devices.length - 1];
+  const binding = { devices: devices.slice(-10), ...(last ? { device_id: last.id, last_seen: last.last_seen } : {}) };
+  if (hold) binding.share_at = hold;
+  return binding;
 }
 
 // Por qué no cabe un equipo de la persona `p` junto a `others`, o null si cabe.

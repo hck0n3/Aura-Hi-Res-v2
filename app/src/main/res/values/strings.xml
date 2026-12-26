@@ -1022,7 +1022,7 @@
     <string name="account_library_waiting">Another library is kept on this device, and Aura cannot tell which Google account it belongs to. If it is not yours, it stays kept for its owner.</string>
     <string name="account_library_mine">It\'s mine</string>
     <string name="account_library_other">It\'s not mine</string>
-    <string name="tvlink_send_other_desc">It gets your license only. They sign in with their own account and see nothing of yours. Once shared, each of you uses 1 device.</string>
+    <string name="tvlink_send_other_desc">It gets your license only. They sign in with their own account and see nothing of yours. Once shared, each of you uses 1 device. Their Aura must be the latest version.</string>
     <string name="tvlink_share_in_use">You are using %1$d devices</string>
     <string name="tvlink_share_title">Share your license with someone else?</string>
     <plurals name="tvlink_share_warning">

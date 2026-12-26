@@ -527,14 +527,26 @@ fun NeedsConnectionScreen(onRetry: () -> Unit) {
 
 /** Owner 2026-12-26: two people share the license, one device each, and this one does not fit. */
 @Composable
-fun DeviceSharedScreen(onRetry: () -> Unit) {
+fun DeviceSharedScreen(onRetry: () -> Unit, onHaveSubscription: () -> Unit, onSubscribe: () -> Unit) {
     val context = LocalContext.current
     LicenseScaffold(
         subtitle = "Esta licencia está compartida",
         hint = "La usan dos personas, con un equipo cada una. Para usar Aura aquí, deja de usarla 2 días en tu otro equipo " +
             "o suscríbete.",
     ) {
-        PrimaryButton("Suscribirme desde $SUBSCRIPTION_PRICE", onClick = { openGumroad(context) })
+        // Through the key screen, which catches the new key on return.
+        PrimaryButton("Suscribirme desde $SUBSCRIPTION_PRICE", onClick = onSubscribe)
+        Spacer(Modifier.height(12.dp))
+        SecondaryOutlinedButton("Ya me suscribí", onClick = onHaveSubscription)
+        if (!iad1tya.echo.music.utils.GuestProfile.active) {
+            // Whoever changed account on a device of their own would have no way back: Ajustes is behind this screen.
+            Spacer(Modifier.height(12.dp))
+            SecondaryOutlinedButton("Entrar con otra cuenta de Google", onClick = {
+                context.startActivity(
+                    android.content.Intent(context, iad1tya.echo.music.ui.screens.YouTubeLoginActivity::class.java),
+                )
+            })
+        }
         Spacer(Modifier.height(12.dp))
         SecondaryOutlinedButton("Reintentar", onClick = onRetry)
     }
