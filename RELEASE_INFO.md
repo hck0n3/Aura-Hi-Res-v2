@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.80-beta7 — Tu cuenta de Google, y música sin cortes en la TV
+# Aura Hi-Res v2.0.80-beta8 — Comparte tu licencia
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 7 — lo nuevo
+## Beta 8 — lo nuevo
+
+- 1. **Comparte tu licencia:** una persona usa hasta 3 equipos, o dos personas con 1 equipo cada una, cada quien con su música.
+- 2. **Términos y privacidad:** explican cómo se comparte la licencia. Aura te pide aceptarlos otra vez al actualizar.
+
+## Beta 7
 
 - 1. **Tu cuenta de Google:** ahora Aura pide entrar con Google para usarla, también en la TV con el código QR. Si ya habías entrado, no cambia nada.
 - 2. **Pedir música en la TV:** la música sigue sonando mientras Aura busca y se mezcla con lo que pediste, sin cortes.
