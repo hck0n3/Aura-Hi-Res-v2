@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,6 +60,7 @@ import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.GuestProfile
+import iad1tya.echo.music.utils.confirmGoogleAccountMissing
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.googleAccountMissing
 import iad1tya.echo.music.utils.isLoggedCookie
@@ -84,6 +86,12 @@ fun GoogleAccountGate(appContent: @Composable () -> Unit) {
     }
     if (!googleAccountMissing(cookie, GuestProfile.active)) {
         appContent()
+        return
+    }
+    val context = LocalContext.current
+    val missing by produceState<Boolean?>(null, cookie) { value = context.confirmGoogleAccountMissing(cookie) }
+    if (missing != true) {
+        if (missing == false) appContent() else Box(Modifier.fillMaxSize().background(Color.Black))
         return
     }
     val remote = rememberIsTvOrCar()
@@ -158,18 +166,18 @@ private fun PhoneSignIn() {
                     .padding(horizontal = 26.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.Bottom,
             ) {
-                Text("AURA HI-RES", color = AuraPalette.OnGround, fontSize = 13.sp, letterSpacing = 2.6.sp, fontWeight = FontWeight.Bold)
+                Text("AURA HI-RES", color = TvColors.OnGround, fontSize = 13.sp, letterSpacing = 2.6.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
                 Text(
                     stringResource(R.string.google_account_title),
                     style = AuraType.ScreenTitle.copy(fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold),
-                    color = AuraPalette.OnGround,
+                    color = TvColors.OnGround,
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
                     stringResource(R.string.google_account_body),
                     style = AuraType.RowSubtitle.copy(fontSize = 16.sp, lineHeight = 24.sp),
-                    color = AuraPalette.OnGroundMuted,
+                    color = TvColors.OnGroundMuted,
                 )
                 Spacer(Modifier.height(28.dp))
                 WelcomePillButton(

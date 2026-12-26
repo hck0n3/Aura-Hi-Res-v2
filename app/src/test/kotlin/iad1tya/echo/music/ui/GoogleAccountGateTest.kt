@@ -38,10 +38,25 @@ class GoogleAccountGateTest {
         val refuse = body.indexOf("if (playWhenReady && refuseSignedOutPlayback()) return")
         assertTrue(refuse in 0 until body.indexOf("skipNotRecommendedArtist()"))
         assertTrue("signing out stops the music", service.contains("if (missing && player.playWhenReady) refuseSignedOutPlayback()"))
+        assertTrue("also what is casting", service.contains("if (missing) pauseEveryOutput()"))
     }
 
     @Test
     fun `a guest needs the owner's account`() {
         assertTrue(main("ui/screens/GoogleAccountGate.kt").contains("if (!context.ownerHasGoogleAccount()) GuestProfile.switchTo(context, guest = false)"))
+    }
+
+    @Test
+    fun `a cookie typed by hand is stored only once YouTube accepts it`() {
+        val login = main("ui/screens/YouTubeLoginActivity.kt")
+        assertTrue(login.contains("tryCompleteWithCookie(input.text.toString().trim(), typed = true)"))
+        assertTrue(login.contains("if (!typed) applicationScope.launch { dataStore.edit { it[InnerTubeCookieKey] = sessionCookie } }"))
+    }
+
+    @Test
+    fun `a stored session that could not be decrypted is still an account`() {
+        assertTrue(main("utils/DataStore.kt").contains(".let { it.isNullOrEmpty() || SecretCrypto.decryptOrNull(it) != null }"))
+        assertTrue(main("ui/screens/GoogleAccountGate.kt").contains("context.confirmGoogleAccountMissing(cookie)"))
+        assertTrue(main("playback/MusicService.kt").contains(".map { confirmGoogleAccountMissing(it) }"))
     }
 }

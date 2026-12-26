@@ -55,6 +55,17 @@ internal suspend fun Context.seedGuestSettings() {
 internal suspend fun Context.ownerHasGoogleAccount(): Boolean =
     !applicationContext.rawSettingsDataStore.data.first()[InnerTubeCookieKey].isNullOrEmpty()
 
+/**
+ * [googleAccountMissing] with the two cases the decrypted [cookie] cannot tell: a session that is stored but that the Keystore
+ * could not open this time (it reads as empty) is still an account, and a guest needs the owner's.
+ */
+internal suspend fun Context.confirmGoogleAccountMissing(cookie: String?): Boolean = when {
+    GuestProfile.active -> !ownerHasGoogleAccount()
+    isLoggedCookie(cookie) -> false
+    else -> applicationContext.rawSettingsDataStore.data.first()[InnerTubeCookieKey]
+        .let { it.isNullOrEmpty() || SecretCrypto.decryptOrNull(it) != null }
+}
+
 // HALLAZGO-060 (diferido de la fila 178) + auditoría de latencia de entrada: snapshot de proceso
 // NO BLOQUEANTE del DataStore de ajustes. Un único colector (arrancado en App.onCreate, solo el
 // proceso por defecto, en IO) publica aquí cada emisión; las ~640 semillas de rememberPreference y

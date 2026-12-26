@@ -362,6 +362,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var navController: NavHostController
     private var pendingIntent: Intent? = null
 
+    // Signing out and in builds the whole app again (GoogleAccountGate): the link it was opened with is not followed twice.
+    private var launchIntentHandled = false
+
     /** Row 2032: the screen a tapped notice opens, kept until the navigation graph exists (a cold start). */
     private val noticeRoute = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
@@ -534,12 +537,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        // Before super: the app's listener, called by it, takes the intent and clears this one.
+        if (!::navController.isInitialized) pendingIntent = intent
         super.onNewIntent(intent)
-        if (::navController.isInitialized) {
-            handleDeepLinkIntent(intent, navController)
-        } else {
-            pendingIntent = intent
-        }
+        if (::navController.isInitialized) handleDeepLinkIntent(intent, navController)
     }
 
     // The invite link's data is consumed when it is read: a rotation keeps the unanswered question only through here.
@@ -2185,9 +2186,10 @@ class MainActivity : ComponentActivity() {
                     if (pendingIntent != null) {
                         handleDeepLinkIntent(pendingIntent!!, navController)
                         pendingIntent = null
-                    } else {
+                    } else if (!launchIntentHandled) {
                         handleDeepLinkIntent(intent, navController)
                     }
+                    launchIntentHandled = true
                 }
 
                 // Row 2032 (owner 2026-12-22): a tapped notice always lands where it says. It waits for the graph (navigating
@@ -2388,6 +2390,7 @@ class MainActivity : ComponentActivity() {
 
                 DisposableEffect(Unit) {
                     val listener = Consumer<Intent> { intent ->
+                        pendingIntent = null
                         handleDeepLinkIntent(intent, navController)
                     }
 

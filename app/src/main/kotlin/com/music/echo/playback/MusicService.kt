@@ -208,6 +208,7 @@ import iad1tya.echo.music.utils.NetworkConnectivityObserver
 import iad1tya.echo.music.utils.ScrobbleManager
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.YTPlayerUtils
+import iad1tya.echo.music.utils.confirmGoogleAccountMissing
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.getNonBlocking
@@ -4669,11 +4670,14 @@ class MusicService :
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.license.LicenseManager.storedKey(this@MusicService) } }
         // Owner 2026-12-26: signing out stops the music (refuseSignedOutPlayback).
         dataStore.data
-            .map { iad1tya.echo.music.utils.googleAccountMissing(it[InnerTubeCookieKey], iad1tya.echo.music.utils.GuestProfile.active) }
+            .map { it[InnerTubeCookieKey] }
+            .distinctUntilChanged()
+            .map { confirmGoogleAccountMissing(it) }
             .distinctUntilChanged()
             .collect(scope) { missing ->
                 googleAccountIsMissing = missing
                 if (missing && player.playWhenReady) refuseSignedOutPlayback()
+                if (missing) pauseEveryOutput()
             }
         // Registry 765: one-time repair of Listen Together durations stored in milliseconds (flag-gated, off main).
         scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.listentogether.RoomDurationRepair.runOnce(this@MusicService, database) } }
