@@ -5,6 +5,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 ## Beta 6 — lo nuevo
 
 - 1. **No recomendar:** lo que marcas desaparece de todos lados, también de tus listas, tu biblioteca y el radar de novedades. Solo sale si lo buscas, y vuelve al quitarlo de Ajustes ▸ Ocultos.
+- 2. **Portadas en alta calidad:** las canciones subidas a YouTube por otra persona muestran en el reproductor la portada oficial de su disco cuando existe.
 
 ## Beta 5
 
