@@ -291,7 +291,7 @@ class YouTubeLoginActivity : ComponentActivity() {
                 appContext.applicationScope.launch {
                     val stored = appContext.dataStore.data.first()[InnerTubeCookieKey]
                     if (!isLoggedCookie(stored)) {
-                        completeLogin(appContext, sync, webCookie!!, { lastVisitorData }, { lastDataSyncId }, null)
+                        completeLogin(appContext, sync, webCookie!!, { lastVisitorData }, { lastDataSyncId }, onFinished = null)
                     }
                 }
             }
