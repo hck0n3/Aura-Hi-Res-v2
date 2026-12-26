@@ -202,7 +202,7 @@ internal fun AuraSettingsIndexHost(
     val licenseChange by LicenseManager.resolvedChanges.collectAsState()
     val subState = remember(licenseChange) { LicenseManager.lastResolvedState(context) }
     val showSubscribeEntry = BuildConfig.REQUIRE_SUBSCRIPTION &&
-        subState != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE
+        subState != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE && subState != LicenseLogic.AppState.NEEDS_CONNECTION
     BackHandler(showSubscribe) { showSubscribe = false }
     // Review of row 1136: «Suscripción Pro» open in the right pane lights its own row, not the page underneath it.
     val subscribeInPane = showSubscribe && screensInPane

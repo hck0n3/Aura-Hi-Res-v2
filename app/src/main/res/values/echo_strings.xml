@@ -1256,7 +1256,7 @@
     <string name="device_sync_this_device">This device</string>
     <string name="device_sync_privacy">The code never leaves this device: the server only sees a fingerprint of it. While paired, the server does see what you are playing (titles, artists and covers).</string>
     <string name="device_sync_sheet_title">My devices</string>
-    <string name="device_sync_sheet_empty">Activate your license with the purchase email, or pair with a code in Settings ▸ Sync devices</string>
+    <string name="device_sync_sheet_empty">No other device connected right now. Open Aura on it, or pair another in Settings ▸ Sync devices</string>
     <string name="device_sync_sheet_open_settings">Open settings</string>
     <string name="device_sync_playing_on">Playing on %1$s</string>
     <string name="device_sync_paused_on">Paused on %1$s</string>

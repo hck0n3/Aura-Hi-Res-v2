@@ -12305,7 +12305,7 @@ class MusicService :
         val action = when {
             cast.castIsPlaying.value -> { cast.pause(); "pause" }
             iad1tya.echo.music.license.LicenseManager.playbackBlocked(this) -> {
-                runCatching { Toast.makeText(this, R.string.license_playback_blocked, Toast.LENGTH_LONG).show() }
+                runCatching { Toast.makeText(this, licenseBlockedText(), Toast.LENGTH_LONG).show() }
                 "blocked_license"
             }
             googleAccountIsMissing -> {
@@ -12332,6 +12332,10 @@ class MusicService :
         return true
     }
 
+    private fun licenseBlockedText(): Int =
+        if (iad1tya.echo.music.license.LicenseManager.blockedOffline(this)) R.string.license_playback_offline
+        else R.string.license_playback_blocked
+
     private fun refuseUnlicensedPlayback(): Boolean {
         if (!iad1tya.echo.music.license.LicenseManager.playbackBlocked(this)) return false
         Timber.tag(TAG).i("START_CAUSE=blocked_license")
@@ -12342,7 +12346,7 @@ class MusicService :
             try {
                 runCatching { iad1tya.echo.music.license.LicenseManager.evaluate(this@MusicService) }
                 if (iad1tya.echo.music.license.LicenseManager.playbackBlocked(this@MusicService)) {
-                    android.widget.Toast.makeText(this@MusicService, R.string.license_playback_blocked, android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this@MusicService, licenseBlockedText(), android.widget.Toast.LENGTH_LONG).show()
                 } else {
                     Timber.tag(TAG).i("LICENSE_RECHECK ok, resuming")
                     player.play()

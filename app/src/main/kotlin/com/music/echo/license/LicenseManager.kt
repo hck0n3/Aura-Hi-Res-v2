@@ -39,9 +39,24 @@ object LicenseManager {
 
     /** Last resolved gate state, cached so re-verification can happen in the background without
      *  flashing the "verificando licencia" screen every time the app opens. */
-    fun lastResolvedState(context: Context): LicenseLogic.AppState? =
-        prefs(context).getString(KEY_LAST_STATE, null)
-            ?.let { runCatching { LicenseLogic.AppState.valueOf(it) }.getOrNull() }
+    fun lastResolvedState(context: Context): LicenseLogic.AppState? {
+        val p = prefs(context)
+        val last = p.getString(KEY_LAST_STATE, null)?.let { runCatching { LicenseLogic.AppState.valueOf(it) }.getOrNull() }
+        // A trial noted before the key came in (row 2297) says nothing about a device that has one.
+        return last.takeUnless { keyIsStored(p) && it in KEYLESS_STATES }
+    }
+
+    private val KEYLESS_STATES =
+        setOf(LicenseLogic.AppState.FIRST_RUN, LicenseLogic.AppState.DEMO, LicenseLogic.AppState.DEMO_EXPIRED)
+
+    /** Without opening it. */
+    private fun keyIsStored(p: SharedPreferences): Boolean = p.contains(KEY_SUB_SEALED) || p.contains(KEY_SUB)
+
+    /** For a device that [playbackBlocked] stopped: activated, only too long offline, so there is nothing to buy or to try. */
+    fun blockedOffline(context: Context): Boolean =
+        storedKey(context) != null && lastResolvedState(context).let {
+            it != LicenseLogic.AppState.SUBSCRIPTION_EXPIRED && it != LicenseLogic.AppState.DEVICE_BLOCKED
+        }
 
     /**
      * Owner 2026-12-01: «cuando termina el periodo de prueba la app la sigue utilizando por medio de la barra de tareas; tiene
@@ -302,6 +317,19 @@ object LicenseManager {
             .apply()
     }
 
+    /**
+     * Writes what [evaluate] concluded about [key]. False, and nothing written, when another key was activated while the server
+     * answered: that activation wins.
+     */
+    @Synchronized
+    private fun settle(context: Context, key: String?, state: LicenseLogic.State, resolved: LicenseLogic.AppState): Boolean {
+        val stored = load(context)
+        if (stored.subscriptionKey != null && stored.subscriptionKey != key) return false
+        save(context, state.copy(lastVerifiedAt = maxOf(state.lastVerifiedAt, stored.lastVerifiedAt)))
+        saveResolved(context, resolved)
+        return true
+    }
+
     fun isOnline(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
@@ -342,8 +370,7 @@ object LicenseManager {
     /** Full evaluation used by the gate at startup. Verifies online (Worker) when possible. */
     suspend fun evaluate(context: Context): LicenseLogic.AppState = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        var state = LicenseLogic.touch(load(context), now)
-        save(context, state)
+        var state = synchronized(this@LicenseManager) { LicenseLogic.touch(load(context), now).also { save(context, it) } }
 
         val key = state.subscriptionKey
         if (key == null) {
@@ -352,8 +379,6 @@ object LicenseManager {
             // start time; offline we keep whatever local state we have (offline grace).
             if (isOnline(context)) {
                 val demo = backend.fetchDemo(DeviceId.get(context), start = false)
-                // Activated while the server answered (the phone's QR): the trial has nothing to say any more.
-                if (load(context).subscriptionKey != null) return@withContext evaluate(context)
                 if (demo != null && demo.hasDemo) {
                     val elapsed = (demo.serverTime - demo.startedAt).coerceAtLeast(0L)
                     val serverStart = now - elapsed
@@ -361,26 +386,21 @@ object LicenseManager {
                     // glitch or a re-register can't extend/restart the 3-day demo). Only earlier wins.
                     val start = if (state.demoStartedAt > 0L) minOf(state.demoStartedAt, serverStart) else serverStart
                     state = state.copy(demoStartedAt = start, lastSeenAt = now)
-                    save(context, state)
                 }
             }
-            return@withContext LicenseLogic.resolve(state, LicenseLogic.VerifyOutcome.UNVERIFIED, now)
-                .also { saveResolved(context, it) }
+            val resolved = LicenseLogic.resolve(state, LicenseLogic.VerifyOutcome.UNVERIFIED, now)
+            return@withContext if (settle(context, null, state, resolved)) resolved else evaluate(context)
         }
 
         val outcome = if (isOnline(context)) {
             val status = verifyStored(context, key)
-            // Another key was activated meanwhile: this answer is about the old one.
-            if (load(context).subscriptionKey.let { it != null && it != key }) return@withContext evaluate(context)
-            if (status == LicenseStatus.ACTIVE) {
-                state = LicenseLogic.withVerifiedNow(state, now)
-                save(context, state)
-            }
+            if (status == LicenseStatus.ACTIVE) state = LicenseLogic.withVerifiedNow(state, now)
             outcomeOf(status)
         } else {
             LicenseLogic.VerifyOutcome.UNVERIFIED
         }
-        LicenseLogic.resolve(state, outcome, now).also { saveResolved(context, it) }
+        val resolved = LicenseLogic.resolve(state, outcome, now)
+        if (settle(context, key, state, resolved)) resolved else evaluate(context)
     }
 
     /** Called from the "Ya me suscribí" entry screen. Saves the key only when verification is ACTIVE. */
@@ -390,7 +410,7 @@ object LicenseManager {
             if (key.isEmpty()) return@withContext LicenseStatus.INVALID_KEY
             val email = rawEmail?.trim()?.takeIf { it.isNotEmpty() }
             val result = backend.verifyDetailed(key, DeviceId.get(context), email, person(context, key))
-            if (result.status == LicenseStatus.ACTIVE) {
+            if (result.status == LicenseStatus.ACTIVE) synchronized(this@LicenseManager) {
                 val now = System.currentTimeMillis()
                 val sameKey = load(context).subscriptionKey == key
                 saveMaster(context, MasterKeyPolicy.markAfterActive(isMasterKey(context), result.masterKey, sameKey))

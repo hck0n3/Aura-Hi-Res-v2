@@ -118,8 +118,15 @@ class MasterKeyPolicyTest {
         val activate = manager.substringAfter("suspend fun activateSubscription(").substringBefore("suspend fun reverify(")
         assertTrue(activate.contains("saveResolved(context, LicenseLogic.AppState.SUBSCRIPTION_ACTIVE)"))
         val evaluate = manager.substringAfter("suspend fun evaluate(").substringBefore("suspend fun activateSubscription(")
-        val trialAnswer = evaluate.indexOf("backend.fetchDemo(")
-        assertTrue(evaluate.indexOf("if (load(context).subscriptionKey != null) return@withContext evaluate(context)") > trialAnswer)
+        assertTrue(evaluate.contains("if (settle(context, null, state, resolved)) resolved else evaluate(context)"))
+        assertTrue(evaluate.contains("if (settle(context, key, state, resolved)) resolved else evaluate(context)"))
+        assertFalse("only settle() writes the outcome", evaluate.contains("saveResolved("))
+        assertTrue(manager.contains("if (stored.subscriptionKey != null && stored.subscriptionKey != key) return false"))
+        assertTrue("a trial noted before the key is not shown", manager.contains("return last.takeUnless { keyIsStored(p) && it in KEYLESS_STATES }"))
+        assertTrue(
+            "nothing to buy for lack of a connection",
+            read("$main/ui/newui/AuraSettingsScreen.kt").contains("&& subState != LicenseLogic.AppState.NEEDS_CONNECTION"),
+        )
         for (screen in listOf("ui/newui/AuraSettingsScreen.kt" to "remember(licenseChange)", "ui/tv/TvShell.kt" to "remember(showSubscribe, licenseChange)")) {
             val code = read("$main/${screen.first}")
             assertTrue(code.contains("LicenseManager.resolvedChanges.collectAsState()"))

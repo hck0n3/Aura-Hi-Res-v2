@@ -1158,7 +1158,7 @@
     <string name="device_sync_this_device">Este dispositivo</string>
     <string name="device_sync_privacy">El código nunca sale de este dispositivo: el servidor solo ve una huella suya. Mientras estés emparejado, el servidor sí ve lo que suena (títulos, artistas y portadas).</string>
     <string name="device_sync_sheet_title">Mis dispositivos</string>
-    <string name="device_sync_sheet_empty">Activa tu licencia con el correo de la compra, o empareja con un código en Ajustes ▸ Sincronizar dispositivos</string>
+    <string name="device_sync_sheet_empty">Ningún otro aparato conectado ahora. Abre Aura en él, o empareja otro en Ajustes ▸ Sincronizar dispositivos</string>
     <string name="device_sync_sheet_open_settings">Abrir ajustes</string>
     <string name="device_sync_playing_on">Sonando en %1$s</string>
     <string name="device_sync_paused_on">En pausa en %1$s</string>
