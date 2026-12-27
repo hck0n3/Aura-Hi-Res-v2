@@ -32,7 +32,7 @@ object OwnArtistFollow {
         return rows + listOfNotNull(one)
     }
 
-    internal fun hasChannel(artist: ArtistEntity): Boolean = ArtistSyncPolicy.channelKey(artist.id).startsWith("UC")
+    internal fun hasChannel(artist: ArtistEntity): Boolean = ArtistSyncPolicy.subscriptionKey(artist).startsWith("UC")
 
     /** The channel taken back from an own artist since Aura opened, by [key]: following again is the same channel. */
     internal val takenBack = ConcurrentHashMap<String, ArtistEntity>()
@@ -59,10 +59,10 @@ fun MusicDatabase.isNameFollowed(name: String): Flow<Boolean> {
 suspend fun MusicDatabase.toggleOwnArtistFollow(own: ArtistEntity, shownFollowed: Boolean) {
     val key = OwnArtistFollow.key(own.name)
     if (!shownFollowed) {
-        val channel = key?.let { OwnArtistFollow.takenBack.remove(it) }
+        val channel = key?.let { OwnArtistFollow.takenBack[it] }
             ?: CloudStreamingLink.artistId(own.name)?.let { ArtistEntity(id = it, name = own.name) }
             ?: own
-        toggleArtistFollow(channel.id, channel, shownFollowed = false)
+        if (toggleArtistFollow(channel.id, channel, shownFollowed = false) && key != null) OwnArtistFollow.takenBack.remove(key)
         return
     }
     val followed = artistsBookmarkedByNameAsc().first().map { it.artist }
@@ -70,8 +70,11 @@ suspend fun MusicDatabase.toggleOwnArtistFollow(own: ArtistEntity, shownFollowed
         CloudStreamingLink.artistId(own.name)
     } else null
     OwnArtistFollow.toUnfollow(own, followed, streaming).forEach {
-        if (toggleArtistFollow(it.id, it, shownFollowed = true) && key != null && OwnArtistFollow.hasChannel(it)) {
-            OwnArtistFollow.takenBack[key] = ArtistEntity(id = it.id, name = it.name, thumbnailUrl = it.thumbnailUrl, channelId = it.channelId)
+        val again = key?.takeIf { _ -> OwnArtistFollow.hasChannel(it) }
+        // Before the write: the menu is drawn again as soon as it lands.
+        if (again != null) {
+            OwnArtistFollow.takenBack[again] = ArtistEntity(id = it.id, name = it.name, thumbnailUrl = it.thumbnailUrl, channelId = it.channelId)
         }
+        if (!toggleArtistFollow(it.id, it, shownFollowed = true) && again != null) OwnArtistFollow.takenBack.remove(again)
     }
 }

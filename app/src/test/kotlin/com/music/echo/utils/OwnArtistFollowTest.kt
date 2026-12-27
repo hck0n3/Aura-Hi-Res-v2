@@ -52,9 +52,10 @@ class OwnArtistFollowTest {
     @Test
     fun `a follow taken back is followed again on the same channel`() {
         val tap = main("utils/OwnArtistFollow.kt").substringAfter("fun MusicDatabase.toggleOwnArtistFollow(")
-        assertTrue(tap.indexOf("OwnArtistFollow.takenBack.remove(it)") in 0 until tap.indexOf("CloudStreamingLink.artistId(own.name)"))
+        assertTrue(tap.indexOf("OwnArtistFollow.takenBack[it]") in 0 until tap.indexOf("CloudStreamingLink.artistId(own.name)"))
         assertTrue(main("ui/menu/ArtistMenu.kt").contains("isSubscribed || OwnArtistFollow.canFollowAgain(artist.artist.name)"))
         for (path in listOf("ui/menu/ArtistMenu.kt", "viewmodels/ArtistViewModel.kt")) assertTrue(path, main(path).contains("database.toggleOwnArtistFollow("))
+        assertTrue("leaving the page keeps the tap", main("viewmodels/ArtistViewModel.kt").contains("(if (own) context.applicationScope else viewModelScope).launch(Dispatchers.IO) {"))
     }
 
     @Test

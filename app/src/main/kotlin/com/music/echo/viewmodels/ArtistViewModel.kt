@@ -35,6 +35,7 @@ import iad1tya.echo.music.utils.isNameFollowed
 import iad1tya.echo.music.utils.toggleArtistFollow
 import iad1tya.echo.music.utils.toggleOwnArtistFollow
 import iad1tya.echo.music.db.entities.ArtistEntity
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -1698,9 +1699,11 @@ class ArtistViewModel @Inject constructor(
         // check runs inside the toggle's transaction, and the guard is held until that write is committed.
         val shownFollowed = isSubscribed.value
         if (!toggleInFlight.compareAndSet(false, true)) return
-        viewModelScope.launch(Dispatchers.IO) {
+        // Row 2321: an own artist's channel may have to be looked up first; leaving the page does not lose the tap.
+        val own = iad1tya.echo.music.localmedia.isLocalArtistId(artistId)
+        (if (own) context.applicationScope else viewModelScope).launch(Dispatchers.IO) {
             try {
-                libraryArtist.value?.artist?.takeIf { iad1tya.echo.music.localmedia.isLocalArtistId(it.id) }?.let {
+                libraryArtist.value?.artist?.takeIf { own }?.let {
                     database.toggleOwnArtistFollow(it, shownFollowed)
                     return@launch
                 }
