@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta13 — Tu licencia, en tu cuenta
+# Aura Hi-Res v2.0.80-beta14 — El QR funciona aunque falle el servidor
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 13 — lo nuevo
+## Beta 14 — lo nuevo
+
+- 1. **QR aunque falle el servidor:** si el servidor de Aura no responde, el código QR funciona igual con los dos dispositivos en la misma wifi y Aura actualizada en ambos.
+
+## Beta 13
 
 - 1. **Licencia por QR:** una licencia recibida por QR puede quedar unida a la cuenta de Google con la que llegó. Si entras con otra cuenta, la app te lo explica.
 
