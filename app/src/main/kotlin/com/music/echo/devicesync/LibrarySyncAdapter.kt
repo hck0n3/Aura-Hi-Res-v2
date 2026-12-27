@@ -2,6 +2,7 @@ package iad1tya.echo.music.devicesync
 
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.AlbumEntity
+import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.Event
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
@@ -10,6 +11,7 @@ import iad1tya.echo.music.devicesync.LibrarySyncCore.Plan
 import iad1tya.echo.music.dislike.ArtistDropRecord
 import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.utils.ArtistSyncPolicy
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import timber.log.Timber
@@ -26,12 +28,16 @@ class LibrarySyncAdapter(
     private val pins: PinsBackend? = null,
     /** Row 2113: the listens deleted here, waiting to be told; null = none (tests). */
     private val removedPlays: RemovedPlays? = null,
+    /** Row 2315: the follow taps; null = none (tests). */
+    private val followTaps: FollowTaps? = null,
 ): LibraryBackend {
     override fun removedPlays(): List<String> = removedPlays?.load().orEmpty()
 
     override fun forgetRemovedPlays(lines: List<String>) {
         removedPlays?.forget(lines)
     }
+
+    override fun followTapsHere(): Set<String> = followTaps?.load()?.keys.orEmpty()
 
     override suspend fun playsHere(keys: List<String>): Set<String> = keys.filterTo(HashSet()) { key ->
         val play = LibrarySyncCore.parse(key) as? LibrarySyncCore.Key.Play ?: return@filterTo false
@@ -91,6 +97,8 @@ class LibrarySyncAdapter(
                 )
             }
         }
+
+        followTaps?.let { facts.putAll(it.load()) }
 
         // The History screen (owner 2026-10-31: «el historial no está sincronizado»): the most recent listens, one create-only register
         // each. The second is the wall-clock time read as UTC, so every device rebuilds exactly the same moment.
@@ -242,6 +250,33 @@ class LibrarySyncAdapter(
                 continue
             }
             database.syncSetAlbumSaved(id, if (saved) now else null)
+            applied++
+        }
+
+        // 4c. Row 2315: artists followed or unfollowed on another device. Kept as taps first, so they are never taken for a change
+        // made here; and, like the likes above, never sent to this device's account: a follow is stored as already there, an
+        // unfollow as already confirmed.
+        followTaps?.remember(plan.follows.associate { LibrarySyncCore.followKey(it.channelId) to it.value })
+        for ((channel, _, follow) in plan.follows) {
+            database.withTransaction {
+                val rows = artistRowsOfChannelInTransaction(ArtistSyncPolicy.aliasIds(channel))
+                if (follow == null) {
+                    rows.filter { it.followedByUserAt != null }.forEach {
+                        update(
+                            it.copy(followedByUserAt = null, bookmarkedAt = null, ytmSyncedAt = null, unfollowedByUserAt = now, unfollowConfirmedAt = now),
+                        )
+                    }
+                    return@withTransaction
+                }
+                if (rows.isEmpty()) {
+                    insert(ArtistEntity(id = channel, name = follow.name, thumbnailUrl = follow.cover.ifBlank { null }, channelId = channel))
+                }
+                rows.ifEmpty { artistRowsOfChannelInTransaction(listOf(channel)) }.filter { it.followedByUserAt == null }.forEach {
+                    update(
+                        it.copy(followedByUserAt = now, bookmarkedAt = now, ytmSyncedAt = now, unfollowedByUserAt = null, unfollowConfirmedAt = null),
+                    )
+                }
+            }
             applied++
         }
 

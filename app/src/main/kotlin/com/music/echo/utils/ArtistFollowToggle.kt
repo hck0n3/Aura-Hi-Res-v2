@@ -2,7 +2,16 @@ package iad1tya.echo.music.utils
 
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
+import com.music.innertube.YouTube
+import iad1tya.echo.music.devicesync.FollowTaps
+import iad1tya.echo.music.devicesync.LibrarySyncCore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 
 /**
@@ -60,7 +69,35 @@ suspend fun MusicDatabase.toggleArtistFollow(
         Timber.w("ARTIST_FOLLOW_TAP failed: %s", e.javaClass.simpleName)
         return false
     }
+    if (toggled) CoroutineScope(Dispatchers.IO).launch { tellDevices(db, artistId, fallback) }
     return toggled
+}
+
+private val telling = Mutex()
+
+/** Row 2315: what the tap left goes to the user's other devices, under the channel the button subscribes. */
+private suspend fun tellDevices(db: MusicDatabase, artistId: String, fallback: ArtistEntity?) {
+    try {
+        val stored = db.artistRowsOfChannelInTransaction(ArtistSyncPolicy.aliasIds(artistId))
+        val channel = (listOfNotNull(fallback?.channelId) + stored.mapNotNull { it.channelId })
+            .firstNotNullOfOrNull { ArtistSyncPolicy.knownChannel(artistId, it) }?.let(ArtistSyncPolicy::channelKey)
+            ?: YouTube.getChannelId(ArtistSyncPolicy.channelKey(artistId))
+        if (!channel.startsWith("UC")) return
+        telling.withLock {
+            // As it is now, not as this tap left it: another tap may have come while the channel was asked.
+            db.setArtistChannelIdIfMissing(artistId, channel)
+            val followed = db.isAnyArtistFollowed(channelIds(artistId, channel)).first()
+            val row = fallback ?: stored.firstOrNull()
+            FollowTaps.here?.tapped(
+                channel,
+                if (followed) LibrarySyncCore.FollowMeta(row?.name.orEmpty().ifBlank { return }, row?.thumbnailUrl.orEmpty()) else null,
+            )
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.w("ARTIST_FOLLOW_TAP not told to devices: %s", e.javaClass.simpleName)
+    }
 }
 
 /** Every id [artistId]'s subscription can be stored under: both spellings of the page id and of its [channelId] when known. */

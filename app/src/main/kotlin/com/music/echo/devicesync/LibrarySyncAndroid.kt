@@ -53,7 +53,7 @@ object LibrarySyncAndroid {
             prefs.edit().remove(sinceKey).commit()
         }
         return LibrarySync(
-            adapter = LibrarySyncAdapter(database, dislikes, LibraryPinsBackend(context, database), RemovedPlays.of(context.filesDir)),
+            adapter = LibrarySyncAdapter(database, dislikes, LibraryPinsBackend(context, database), RemovedPlays.of(context.filesDir), FollowTaps.of(context.filesDir)),
             store = LibraryLedgerStore(ledgerFile),
             sinceStore = object : SinceStore {
                 override fun get() = prefs.getLong(sinceKey, 0L)
@@ -93,10 +93,12 @@ object LibrarySyncAndroid {
                 val pinsJob = scope.launch {
                     context.dataStore.data.map { it[LibraryPinsKey] }.distinctUntilChanged().drop(1).debounce(1_000L).collect { kick(true) }
                 }
+                val followsJob = scope.launch { FollowTaps.tapsHere.drop(1).collect { kick(true) } }
                 val stop: () -> Unit = {
                     runCatching { database.invalidationTracker.removeObserver(observer) }
                     job.cancel()
                     pinsJob.cancel()
+                    followsJob.cancel()
                 }
                 stop
             },

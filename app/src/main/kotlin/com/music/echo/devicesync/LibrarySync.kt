@@ -324,7 +324,7 @@ class LibrarySync(
         }
         for (reg in applied) {
             if (reg.parked) continue
-            if (reg.value == LibrarySyncCore.OFF) base.remove(reg.key) else base[reg.key] = reg.value
+            if (reg.value == LibrarySyncCore.OFF && !LibrarySyncCore.isFollow(reg.key)) base.remove(reg.key) else base[reg.key] = reg.value
         }
     }
 
@@ -413,11 +413,15 @@ class LibrarySync(
         // Row 740: which key each playlist had before this batch and has with it, so a register only reaches the list it names.
         val before = LibrarySyncCore.PlaylistIds.of(ledger)
         var plan = LibrarySyncCore.plan(accepted, before, LibrarySyncCore.PlaylistIds.of(ledger, accepted))
-        val known = ledger.values.count { it.value != LibrarySyncCore.OFF && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) }
+        val known = ledger.values.count {
+            it.value != LibrarySyncCore.OFF && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) && !LibrarySyncCore.isFollow(it.key)
+        }
         var held = emptyList<Reg>()
         if (LibrarySyncCore.brakeTrips(plan.removalCount, known)) {
             // A pile of removals at once is not a person tidying up. Keep every addition, hold every removal, and say so.
-            held = accepted.filter { it.value == LibrarySyncCore.OFF && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) }
+            held = accepted.filter {
+                it.value == LibrarySyncCore.OFF && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) && !LibrarySyncCore.isFollow(it.key)
+            }
             accepted = accepted - held.toSet()
             plan = LibrarySyncCore.plan(accepted, before, LibrarySyncCore.PlaylistIds.of(ledger, accepted + held.map { it.copy(parked = true) }))
             Timber.tag(TAG).w("LIB_SYNC held removals=%d known=%d", held.size, known)
@@ -474,6 +478,13 @@ class LibrarySync(
             placed.forEach { ledger[it.key] = it }
             store.append(placed)
         }
+        // Row 2315: follow taps an older version of the app took from the room without knowing what they were.
+        val follows = ledger.values.filter { LibrarySyncCore.isFollow(it.key) && !it.parked }
+        if (follows.isNotEmpty()) {
+            val here = adapter.followTapsHere()
+            val missed = follows.filter { it.key !in here }
+            if (missed.isNotEmpty()) adapter.apply(LibrarySyncCore.plan(missed))
+        }
         pushDiffLocked()
         // Row 900: from here the offline stamp dates every change; the journal's baseline is not needed, and the room's clock is
         // remembered for a change journaled after the next reboot (JournalRules.realTime).
@@ -493,6 +504,7 @@ class LibrarySync(
     private suspend fun removalsNeverSeenHereLocked(accepted: List<Reg>, ledger: Map<String, Reg>, after: LibrarySyncCore.PlaylistIds): List<Reg> {
         val candidates = accepted.filter {
             it.value == LibrarySyncCore.OFF && it.key !in ledger && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) &&
+                !LibrarySyncCore.isFollow(it.key) &&
                 LibrarySyncCore.parse(it.key)?.let { k -> !renamedList(k, after) } == true
         }
         if (candidates.isEmpty()) return emptyList()
@@ -702,6 +714,9 @@ interface LibraryBackend {
 
     /** Row 2113: which of these `hv:` listens the History here still has, however old. */
     suspend fun playsHere(keys: List<String>): Set<String> = emptySet()
+
+    /** Row 2315: the `fo:` keys this device keeps ([FollowTaps]). */
+    fun followTapsHere(): Set<String> = emptySet()
 }
 
 /** The ledger's storage. */

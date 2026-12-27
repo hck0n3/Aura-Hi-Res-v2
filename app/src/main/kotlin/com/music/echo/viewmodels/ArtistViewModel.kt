@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -1669,7 +1670,12 @@ class ArtistViewModel @Inject constructor(
     // the id the page was opened under: the library sync stores the account's artists under the id
     // YouTube lists them with, which is not always the one a song or an album links to. Only a tap and
     // the library sync's subscription read-back write that column; opening a page never does (row 700).
-    val isSubscribed = database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artistId))
+    // Row 2315: and of the channel the page's button subscribes, which is usually another id: a follow made on another device is
+    // stored under it, and the open page must show it.
+    val isSubscribed = snapshotFlow { artistPage?.artist?.channelId }
+        .flatMapLatest { channel ->
+            database.isAnyArtistFollowed((ArtistSyncPolicy.aliasIds(artistId) + channel?.let(ArtistSyncPolicy::aliasIds).orEmpty()).distinct())
+        }
         .stateIn(viewModelScope, SharingStarted.Lazily, false)
 
     /**
