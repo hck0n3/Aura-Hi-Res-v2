@@ -209,8 +209,13 @@ constructor(@ApplicationContext private val context: Context) {
             out.channel.truncate(from.length())
             out.fd.sync()
         }
-        val written = context.contentResolver.openInputStream(uri) ?: throw IOException("not there to read back")
-        if (!written.use(::hashOf).contentEquals(from.inputStream().use(::hashOf))) throw IOException("written differently")
+        val written = try {
+            context.contentResolver.openInputStream(uri)?.use(::hashOf)
+        } catch (e: Exception) {
+            // Its card came out, or the permission went, once written: not the refusal [writeNow] takes for an untouched song.
+            throw IOException("not there to read back", e)
+        }
+        if (!written.contentEquals(from.inputStream().use(::hashOf))) throw IOException("written differently")
     }
 
     private fun hashOf(input: java.io.InputStream): ByteArray {

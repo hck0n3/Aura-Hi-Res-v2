@@ -16,6 +16,8 @@ class LocalTagWriterGuardTest {
         val steps = listOf("sameMusic(before, after", "keep(before, uri, rescue)", "copyIn(after, uri)", "copyIn(rescue, uri)", "forget(rescue)\n        }").map(write::indexOf)
         assertTrue(steps.toString(), steps.all { it >= 0 } && steps == steps.sorted())
         assertTrue(writer.contains("written differently"))
+        // Lost after writing it is not «refused before the first byte», which would drop the kept song.
+        assertTrue(writer.contains("throw IOException(\"not there to read back\", e)"))
         assertFalse(writer.contains("\"rwt\")"))
     }
 
