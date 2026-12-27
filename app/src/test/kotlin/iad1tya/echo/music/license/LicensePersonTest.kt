@@ -121,7 +121,7 @@ class LicensePersonTest {
         assertTrue("the first account that signs in, when the phone did not say", manager.contains("putStringSet(KEY_OWNER, owner + person)"))
         val stored = manager.substringAfter("suspend fun verifyStoredDetailed(")
         assertTrue("before the server gives it a place", stored.indexOf("heldByAnother(") in 0 until stored.indexOf("backend.verifyDetailed("))
-        assertTrue("typing the key forgets the QR", manager.contains("putBoolean(KEY_BY_QR, qrOwner != null)"))
+        assertTrue("typing the key forgets the QR", manager.contains("sent = qrOwner != null,") && manager.contains("putBoolean(KEY_BY_QR, byQr)"))
         assertTrue(main("ui/screens/settings/TvLinkScreens.kt").contains("licenseOwner = if (mine) LicenseManager.ownerTags(context) else emptyList(),"))
     }
 
