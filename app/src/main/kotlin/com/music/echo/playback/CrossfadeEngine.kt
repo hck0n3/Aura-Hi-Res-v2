@@ -1607,6 +1607,7 @@ internal fun MusicService.performCrossfadeSwap() {
         }
         // Row 1586: the configured fade, or the stretched blend of a fade-out tier fire (a manual change never stretches).
         val configured = CrossfadePlanning.automaticBlendMs(crossfadeDuration.toLong(), fpRemaining, fadeOutTier = fadeOutBlend)
+            .let { if (manualSwap) crossfadeSettingMs.toLong() else it } // row 2315: only the end of a song is mixed longer
         var durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
         // Owner 2026-12-17: an outgoing that already started falling during the ready-wait keeps that same ramp.
         if (outDurMs != null) durOut = outDurMs
@@ -1636,6 +1637,7 @@ internal fun MusicService.performCrossfadeSwap() {
         var inSounded = false
         // Row 1588: the tape stop or loop roll of this fade was handed to the outgoing filter (once).
         var djFxFired = false
+        var djSpinFired = false // row 2315: and the start of the new song's turntable to the incoming one
         // Row 2312: this mix's own volumes, so its effect is heard; null keeps the crossfade's curve (also for a leaving song
         // that was already falling). Planned again when a held manual change is released.
         fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
@@ -1739,6 +1741,7 @@ internal fun MusicService.performCrossfadeSwap() {
                             djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS,
                             latencyMs = ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.beatMs, beatMediaMs = djFade.beatMediaMs,
                             heardMediaMs = fp?.currentPosition ?: 0L, speed = djMixOutSpeed(),
+                            tapeMs = djFade.tapeMs,
                         )
                     }
                     if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && fxOutP >= DjMixCurves.TAPE_STOP_AT) {
@@ -1753,6 +1756,13 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (!djInReleased) {
                     djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // row 1587
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
+                    if (!djSpinFired && !outHeld && shape != null && inElapsed > 0L && djFade.style == DjOutStyle.DECKS) { // row 2315
+                        djSpinFired = true
+                        djIn?.spinUp(
+                            fadeMs = durIn, atMs = inElapsed + ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.inBeatMs,
+                            speed = djMixInSpeed(),
+                        )
+                    }
                 }
 
                 // Release the lyrics pin on AUDIBILITY, not on ramp progress. Without this the pin

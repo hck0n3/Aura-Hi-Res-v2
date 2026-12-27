@@ -51,6 +51,20 @@ enum class DjOutStyle(val log: String, val echo: Boolean, val incomingHighPass: 
 
     /** «Rebobinado»: the record is thrown backwards and slows to a stop. */
     BACKSPIN("backspin", echo = false, incomingHighPass = true),
+
+    // Row 2315: [DjTail].
+
+    /** «Espacio»: the leaving song darkens and floats away into a huge hall. */
+    SPACE("space", echo = false, incomingHighPass = false),
+
+    /** «Eco de cinta»: one beat of it goes from ear to ear until it is gone. */
+    TAPE_ECHO("tape-echo", echo = false, incomingHighPass = false),
+
+    /** «Freno con eco»: a long turntable stop that leaves its echo and a hall behind. */
+    BRAKE_ECHO("brake-echo", echo = false, incomingHighPass = false),
+
+    /** «Cambio de platos»: its turntable is stopped while the new song's is started ([DjSpinUp]). */
+    DECKS("decks", echo = false, incomingHighPass = false),
 }
 
 /** Row 1587: the outgoing and incoming filter settings of each [DjOutStyle] at a fade progress (pure, unit-tested). */
@@ -64,6 +78,9 @@ object DjOutStyles {
     /** Row 2312: how much of the low-pass sweep [DjOutStyle.LOW_PASS_ECHO] runs. */
     const val LOW_PASS_ECHO_SHARE = 0.6f
 
+    /** Row 2315: [DjOutStyle.SPACE] darkens a little slower than the plain sweep. */
+    const val SPACE_SHARE = 0.89f
+
     /** The filter type on the outgoing song. The open styles use a fully open low-pass (transparent), as the sweep starts. */
     fun outgoingFilter(style: DjOutStyle): CrossfadeDjFilterAudioProcessor.FilterType =
         if (style == DjOutStyle.HIGH_PASS || style == DjOutStyle.RISER) CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
@@ -74,6 +91,7 @@ object DjOutStyles {
         DjOutStyle.LOW_PASS -> CrossfadeDjSweep.lowPassCutoffHz(p)
         // Row 2312: it stops darkening at about 500 Hz, or its repeats would be too dull to be heard.
         DjOutStyle.LOW_PASS_ECHO -> CrossfadeDjSweep.lowPassCutoffHz(p * LOW_PASS_ECHO_SHARE)
+        DjOutStyle.SPACE -> CrossfadeDjSweep.lowPassCutoffHz(p * SPACE_SHARE)
         DjOutStyle.HIGH_PASS, DjOutStyle.RISER -> highPassOutCutoffHz(p)
         else -> CrossfadeDjSweep.LOW_PASS_START_HZ
     }

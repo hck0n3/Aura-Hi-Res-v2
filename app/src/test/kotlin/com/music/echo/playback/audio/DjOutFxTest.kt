@@ -199,6 +199,12 @@ class DjOutFxTest {
         assertTrue(out.contains("if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) {"))
         assertTrue(out.contains("atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS"))
         assertTrue(out.contains("djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.ECHO_CUT))"))
+        // Row 2315: only the change of turntables touches the new song, and a manual change keeps the crossfade's length.
+        val spin = engine.substringAfter("if (!djInReleased) {\n                    djIn?.sweep(").substringBefore("spinUp(")
+        assertTrue(spin.contains("!outHeld && shape != null") && spin.contains("djFade.style == DjOutStyle.DECKS"))
+        assertTrue(engine.contains(".let { if (manualSwap) crossfadeSettingMs.toLong() else it }"))
+        val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        assertTrue(service.contains("get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MIX_MS) else crossfadeSettingMs"))
         assertFalse(engine.contains("djIn?.outFx(") || engine.contains("djIn?.cutSource("))
         assertTrue(engine.contains("val fadeIn = shape?.inGain(inP) ?: crossfadeGains(curve, inP).first"))
     }

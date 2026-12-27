@@ -32,7 +32,8 @@ data class DjFlavor(
 
         /** The styles whose sound a flavour changes; the others always use [STANDARD]. */
         fun varies(style: DjOutStyle): Boolean =
-            style == DjOutStyle.ECHO || style == DjOutStyle.LOW_PASS_ECHO || style == DjOutStyle.REVERB || style == DjOutStyle.TAPE_STOP
+            style == DjOutStyle.ECHO || style == DjOutStyle.LOW_PASS_ECHO || style == DjOutStyle.REVERB || style == DjOutStyle.TAPE_STOP ||
+                style == DjOutStyle.TAPE_ECHO // row 2315: its delay
 
         /**
          * Fresh review: the tape stop starts at [DjMixCurves.TAPE_STOP_AT] of the outgoing fade ([fadeOutMs]) and never outlasts it:

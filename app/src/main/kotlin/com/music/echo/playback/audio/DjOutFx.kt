@@ -28,6 +28,8 @@ class DjOutFx(
     /** How fast the song is played after this filter: the mix is measured in time heard, the audio here in time of the song. */
     speed: Float = 1f,
     latencyMs: Long = 0L,
+    /** Row 2315: between the repeats of a tape echo. */
+    tapeMs: Double = 375.0,
 ) {
     private val fadeFrames = (fadeMs.coerceAtLeast(1L) * speed * sampleRate / 1_000.0).toLong().coerceAtLeast(1L)
     private val firstFrame = (leadMs * speed * sampleRate / 1_000.0).toLong()
@@ -54,6 +56,9 @@ class DjOutFx(
     private var spinAt = -1
 
     private val gateBeat = beatFrames(beatMs)
+    private val tail = if (style in DjTail.STYLES) { // row 2315
+        DjTail(style, sampleRate, channels, fadeFrames, gateBeat, (tapeMs * sampleRate / 1_000.0).toInt().coerceAtLeast(1))
+    } else null
     private var gateFrom = (DjMixShape.GATE_AT * fadeFrames).toLong()
     private var gate = 1f
 
@@ -84,6 +89,7 @@ class DjOutFx(
     /** One sample [x] of channel [c], channels in frame order (audio thread). */
     fun process(c: Int, x: Float): Float {
         if (c == 0) frame()
+        if (tail != null) return tail.process(c, x)
         return when (style) {
             DjOutStyle.RADIO -> {
                 var y = x.toDouble()
@@ -102,6 +108,7 @@ class DjOutFx(
     private fun frame() {
         n++
         p = n.toFloat() / fadeFrames
+        tail?.frame(p)
         when (style) {
             DjOutStyle.RADIO -> amount = comeIn() * DjMixCurves.smoothstep((p - 0.05f) / 0.2f)
             DjOutStyle.JET -> {
@@ -227,7 +234,7 @@ class DjOutFx(
         /** The styles this class plays. */
         val STYLES = setOf(
             DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN, DjOutStyle.GATE, DjOutStyle.RISER, DjOutStyle.BACKSPIN,
-        )
+        ) + DjTail.STYLES
         /** How far the chain's clock may be from what the player reports (as [DjVarispeed]). */
         private const val CLOCK_AHEAD_MS = 5_000.0
         private const val CLOCK_BEHIND_MS = 200.0

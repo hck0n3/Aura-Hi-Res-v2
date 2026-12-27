@@ -36,7 +36,7 @@ class DjEffectAlwaysHeardTest {
             val picks = (0 until 300).map { p.next(eligible, hardEnding = false, manual = it % 2 == 0, nowMs = it * 5_000L, loopRollPossible = false) }
             assertFalse(DjOutStyle.CLEAN in picks)
             for (i in 1 until picks.size) assertTrue("seed $seed at $i", picks[i] != picks[i - 1])
-            assertEquals(eligible, picks.toSet()) // row 2314: three effects, all of them
+            assertEquals(eligible, picks.toSet()) // rows 2314, 2315: all of them
         }
     }
 
@@ -57,7 +57,7 @@ class DjEffectAlwaysHeardTest {
         val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/DjMixEngine.kt").readText()
         assertEquals(
             2,
-            Regex(Regex.escape("val style = djMix.styles.next(\n        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls))), // rows 2231, 2312"))
+            Regex(Regex.escape("val style = djMix.styles.next(\n        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls))") + "(, crossfadeSettingMs)?\\), // rows 2231, 2312")
                 .findAll(engine).count(),
         )
         assertFalse(engine.contains("eligible = DjGenreTable.eligible(outCls, inCls),"))

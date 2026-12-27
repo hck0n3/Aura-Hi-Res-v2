@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjOutStyle
+import iad1tya.echo.music.playback.audio.DjTail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +42,7 @@ class DjPairAndPhraseTest {
         for (seed in listOf(1, 7, 2026)) {
             val unknown = shares(DjPairFit.UNKNOWN, seed)
             val clash = shares(DjPairFit.CLASH, seed)
-            val hide = setOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP)
+            val hide = setOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP) + DjTail.STYLES // row 2315
             fun sum(m: Map<DjOutStyle, Double>, s: Set<DjOutStyle>) = s.sumOf { m[it] ?: 0.0 }
             assertTrue("clean $clash vs $unknown", (clash[DjOutStyle.CLEAN] ?: 0.0) < 0.6 * (unknown[DjOutStyle.CLEAN] ?: 0.0))
             assertTrue("hiding styles", sum(clash, hide) > sum(unknown, hide) + 0.08)

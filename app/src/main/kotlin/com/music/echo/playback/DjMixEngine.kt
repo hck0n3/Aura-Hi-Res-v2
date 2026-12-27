@@ -6,8 +6,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import iad1tya.echo.music.playback.audio.DjMixShape
 import iad1tya.echo.music.playback.audio.DjOutFx
 import iad1tya.echo.music.playback.audio.DjOutStyle
+import iad1tya.echo.music.playback.audio.DjTail
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.DjAudioProbe
@@ -523,6 +525,8 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         rollBeatMs = if (roll) 60_000.0 / (outFacts?.bpmZ ?: 120.0) else 0.0,
         beatMs = if (outBpm > 0f) 60_000.0 / outBpm else 0.0, // row 2312
         beatMediaMs = djMixBeatMediaMs(outFacts),
+        tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2315
+        inBeatMs = djMixIntroBeatMs(inId),
         flavor = flavor,
     )
 }
@@ -531,17 +535,23 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
  * Row 2312: [styles] without those the outgoing song cannot play now: the spin needs two channels, the loop roll the stream's
  * clock, and a song that already started falling (its new one was late) has no room left for an effect with a moment of its own.
  */
-private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>): Set<DjOutStyle> {
+private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = crossfadeDuration): Set<DjOutStyle> {
     val filter = fadingPlayer?.let { playerDjFilters[it] }
     val out = mutableSetOf<DjOutStyle>()
     if (filter?.stereo != true) out += DjOutStyle.PAN
     if (filter?.knowsStreamTime != true) out += DjOutStyle.LOOP_ROLL
+    // Row 2315: their volumes need the leaving song nearly whole ([DjFadePlan.shape]).
+    val left = fadingPlayer?.let { p -> p.duration.takeIf { it != C.TIME_UNSET }?.let { it - p.currentPosition } }
+    if (left != null && left < DjMixShape.MIN_OVERLAP * fadeMs) out += DjTail.STYLES
     if (earlyOutHandover) out += DjOutFx.STYLES + DjOutStyle.TAPE_STOP + DjOutStyle.LOOP_ROLL
     return (styles - out).ifEmpty { styles }
 }
 
 /** Row 2312: how fast the outgoing song is played (read only: its effects are timed in what is heard). */
 internal fun MusicService.djMixOutSpeed(): Float = fadingPlayer?.playbackParameters?.speed?.takeIf { it > 0f } ?: 1f
+
+/** Row 2315: and the incoming one (read only). */
+internal fun MusicService.djMixInSpeed(): Float = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f
 
 /** Row 2312: one beat of the outgoing song in its media ms, on the grid measured at its end; NaN when it has none. */
 private fun MusicService.djMixBeatMediaMs(f: DjTrackFactsStore.Facts?): Double {
@@ -583,16 +593,16 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
-        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls))), // rows 2231, 2312
+        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), crossfadeSettingMs), // rows 2231, 2312
         hardEnding = hard,
         manual = true,
         nowMs = android.os.SystemClock.elapsedRealtime(),
         loopRollPossible = false,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
-        fadeMs = crossfadeDuration.toLong(), // row 2312
+        fadeMs = crossfadeSettingMs.toLong(), // rows 2312, 2315
     )
-    val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDuration.toLong()) // row 2100
+    val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeSettingMs.toLong()) // row 2100
     djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
@@ -604,8 +614,14 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     return DjFadePlan(
         incomingTrimDb = trimDb, echoDelayMs = echoMs,
         beatMs = if (outBpm > 0f) 60_000.0 / outBpm else 0.0, // row 2312
+        tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2315
+        inBeatMs = djMixIntroBeatMs(inId),
         style = style, flavor = flavor)
 }
+
+/** Row 2315: the beat [id] starts with, in its own ms, or 0. */
+private fun MusicService.djMixIntroBeatMs(id: String?): Double =
+    id?.let { djMix.facts[it] }?.bpmA?.takeIf { it > 0.0 }?.let { 60_000.0 / it } ?: 0.0
 
 /**
  * Row 1474 (punto 4) — from [scheduleCrossfade]: the trigger delay, moved by at most half a bar (or half a beat) so the

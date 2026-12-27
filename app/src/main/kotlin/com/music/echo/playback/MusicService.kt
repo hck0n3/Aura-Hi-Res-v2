@@ -344,7 +344,12 @@ class MusicService :
         private set
 
     internal var crossfadeEnabled = false
-    internal var crossfadeDuration = 5000f
+    internal var crossfadeSettingMs = 5000f
+
+    /** The setting, or the length of a DJ mix at the end of a song when that is longer (row 2315). */
+    internal var crossfadeDuration: Float
+        get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MIX_MS) else crossfadeSettingMs
+        set(value) { crossfadeSettingMs = value }
     internal var crossfadeGapless = true
     internal var crossfadeTriggerJob: Job? = null
     // Builds + buffers the incoming player a few seconds BEFORE the fade so the transition has no gap.

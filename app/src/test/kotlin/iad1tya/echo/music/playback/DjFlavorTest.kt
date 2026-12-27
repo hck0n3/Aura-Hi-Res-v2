@@ -80,7 +80,7 @@ class DjFlavorTest {
     @Test
     fun `a style never plays the flavour it had the last time, and each one comes up`() {
         val picker = DjStylePicker(Random(7))
-        for (style in listOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP)) {
+        for (style in listOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP, DjOutStyle.TAPE_ECHO)) {
             var prev: DjFlavor? = null
             val seen = HashSet<DjFlavor>()
             repeat(60) {
@@ -167,8 +167,8 @@ class DjFlavorTest {
     @Test
     fun `the flavour reaches the effects and is logged`() {
         val dj = main("playback/DjMixEngine.kt")
-        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm, fadeOutMs = crossfadeDuration\.toLong\(\)\) // row 2100""").findAll(dj).count())
-        assertEquals(2, Regex("""DjMixPlanning\.echoDelayMs\(bpm = outBpm, beats = flavor\.echoBeats\)""").findAll(dj).count())
+        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm, fadeOutMs = crossfade(Duration|SettingMs)\.toLong\(\)\) // row 2100""").findAll(dj).count())
+        assertEquals("each fade: the echo's delay and the tape's (row 2315)", 4, Regex("""DjMixPlanning\.echoDelayMs\(bpm = outBpm, beats = flavor\.echoBeats\)""").findAll(dj).count())
         assertTrue(dj.contains("flavor = flavor,\n    )"))
         assertTrue(dj.contains("style = style, flavor = flavor)"))
         assertEquals(2, Regex("""flavor=\$\{iad1tya\.echo\.music\.playback\.audio\.DjFlavor\.ALL\.indexOf\(flavor\)\}""").findAll(dj).count())

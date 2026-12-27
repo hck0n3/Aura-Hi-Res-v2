@@ -109,6 +109,12 @@ internal object DjMixPlanning {
         return 10f.pow(trimDb * (1f - ease) / 20f)
     }
 
+    /**
+     * Row 2315 (owner 2026-12-27, «los siento cortos … las quiero lo más pro posible»): a DJ mix at the end of a song lasts at
+     * least this, whatever the crossfade's length; a manual change keeps the crossfade's.
+     */
+    const val MIN_MIX_MS = 8_000f
+
     /** Row 1473: the echo-out delay without a known tempo (an eighth-note-ish slap that suits most tempos). */
     const val ECHO_FIXED_MS = 375
 
@@ -177,6 +183,9 @@ internal class DjFadePlan(
     /** Row 2312: the leaving song's beat for [DjOutStyle.GATE], 0 = unknown, and one of its beats in media ms, NaN = unknown. */
     val beatMs: Double = 0.0,
     val beatMediaMs: Double = Double.NaN,
+    /** Row 2315: between the repeats of a tape echo, and the new song's beat in its own time (0 = unknown). */
+    val tapeMs: Double = 375.0,
+    val inBeatMs: Double = 0.0,
 ) {
     /**
      * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null

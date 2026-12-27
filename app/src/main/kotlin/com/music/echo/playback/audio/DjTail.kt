@@ -1,0 +1,289 @@
+package iad1tya.echo.music.playback.audio
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * Row 2315 (owner 2026-12-27, after hearing seven more effects: «1, 4, 5, 6 me gustarían esos … no quiero que las transiciones se
+ * corten de golpe, las quiero lo más pro posible»): what the leaving song does in [DjOutStyle.SPACE], [DjOutStyle.TAPE_ECHO],
+ * [DjOutStyle.BRAKE_ECHO] and [DjOutStyle.DECKS]. It goes little by little, and what it left on the tape or in the hall goes on
+ * without it. Used by [DjOutFx], which owns the clock; built on the main thread. Lengths in frames of the song. The numbers are
+ * design choices, the same as in Aura for PC (`crates/player/src/dj/graph.rs`).
+ */
+internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: Int, private val fadeFrames: Long, beatFrames: Long, tapeFrames: Int) {
+    private val beat = beatFrames.toFloat() / fadeFrames
+    private val edge = EDGE_SECONDS * sampleRate / fadeFrames
+    private val brakeAt = if (style == DjOutStyle.BRAKE_ECHO) LONG_BRAKE_AT else DECK_BRAKE_AT
+    private val brake = when (style) {
+        DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS -> {
+            val share = if (style == DjOutStyle.BRAKE_ECHO) LONG_BRAKE_LENGTH else DECK_BRAKE_LENGTH
+            DjVarispeed.brake(sampleRate, channels, (share * fadeFrames * 1_000.0 / sampleRate).toInt())
+        }
+        else -> null
+    }
+    private val tape = when (style) {
+        DjOutStyle.TAPE_ECHO -> DjTape(sampleRate, channels, tapeFrames, TAPE_FEEDBACK)
+        DjOutStyle.BRAKE_ECHO -> DjTape(sampleRate, channels, tapeFrames, BRAKE_TAPE_FEEDBACK)
+        else -> null
+    }
+    private val hall = DjHall(sampleRate, channels)
+    private var send = 0f
+    private var dry = 1f
+    private var braking = false
+
+    /** Once per frame, before its samples: [p] is where the mix is. */
+    fun frame(p: Float) {
+        braking = braking || brake != null && p >= brakeAt
+        when (style) {
+            DjOutStyle.SPACE -> {
+                send = rise(p, 0.05f, 0.4f) * (1f - rise(p, 0.62f, 0.2f))
+                dry = fall(p, 0.3f, 0.45f)
+            }
+            DjOutStyle.TAPE_ECHO -> {
+                send = ((p - TAPE_AT) / edge).coerceIn(0f, 1f) * (1f - (p - TAPE_AT - beat) / edge).coerceIn(0f, 1f)
+                dry = fall(p, TAPE_AT + beat / 2f, 0.14f)
+            }
+            DjOutStyle.BRAKE_ECHO -> send = rise(p, LONG_BRAKE_AT, 0.15f)
+            else -> send = rise(p, 0.2f, 0.2f)
+        }
+    }
+
+    /** One sample of channel [c], channels in frame order. */
+    fun process(c: Int, x: Float): Float {
+        val song = if (braking && brake != null) brake.process(c, x) else x
+        val sent = song * send
+        val left = when (style) {
+            DjOutStyle.SPACE -> SPACE_HALL * hall.process(c, sent)
+            DjOutStyle.TAPE_ECHO -> {
+                val repeats = tape!!.process(c, sent)
+                TAPE_RETURN * repeats + TAPE_HALL * hall.process(c, repeats)
+            }
+            DjOutStyle.BRAKE_ECHO -> BRAKE_TAPE * tape!!.process(c, sent) + BRAKE_HALL * hall.process(c, sent)
+            else -> DECK_HALL * hall.process(c, sent)
+        }
+        return song * dry + left
+    }
+
+    private fun rise(p: Float, from: Float, length: Float) = DjMixCurves.smoothstep((p - from) / length)
+
+    private fun fall(p: Float, from: Float, length: Float) = if (p <= from) 1f else cos((PI / 2).toFloat() * rise(p, from, length)).coerceAtLeast(0f)
+
+    companion object {
+        val STYLES = setOf(DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)
+
+        /** In shares of the mix: where each brake starts and how long it takes. */
+        const val LONG_BRAKE_AT = 0.12f
+        const val LONG_BRAKE_LENGTH = 0.5f
+        const val DECK_BRAKE_AT = 0.08f
+        const val DECK_BRAKE_LENGTH = 0.46f
+
+        /** Where the tape takes its beat of the song. */
+        const val TAPE_AT = 0.28f
+        private const val EDGE_SECONDS = 0.03f
+        private const val TAPE_FEEDBACK = 0.78f
+        private const val BRAKE_TAPE_FEEDBACK = 0.6f
+        private const val SPACE_HALL = 0.62f
+        private const val TAPE_RETURN = 1.4f
+        private const val TAPE_HALL = 0.4f
+        private const val BRAKE_TAPE = 0.6f
+        private const val BRAKE_HALL = 0.6f
+        private const val DECK_HALL = 0.5f
+    }
+}
+
+/** Row 2315: a tape echo; each repeat is darker and thinner than the one before, louder in one ear and then in the other. */
+internal class DjTape(sampleRate: Int, private val channels: Int, private val delay: Int, private val feedback: Float) {
+    // Two lines per channel, each feeding the other: the odd repeats and the even ones.
+    private val line = FloatArray(2 * channels * delay)
+    private val low = FloatArray(2 * channels)
+    private val last = FloatArray(2 * channels)
+    private val high = FloatArray(2 * channels)
+    private val dark = 1f - pole(DARK_HZ, sampleRate)
+    private val thin = pole(THIN_HZ, sampleRate)
+    private var at = 0
+
+    fun process(c: Int, x: Float): Float {
+        for (k in 2 * c..2 * c + 1) {
+            low[k] = settle(low[k] + dark * (line[k * delay + at] - low[k]))
+            high[k] = settle(thin * high[k] + (1f + thin) / 2f * (low[k] - last[k]))
+            last[k] = low[k]
+        }
+        val odd = high[2 * c]
+        val even = high[2 * c + 1]
+        line[2 * c * delay + at] = x + feedback * even
+        line[(2 * c + 1) * delay + at] = feedback * odd
+        if (c == channels - 1 && ++at >= delay) at = 0
+        return if (c % 2 == 1) NEAR * odd + FAR * even else FAR * odd + NEAR * even
+    }
+
+    companion object {
+        private const val DARK_HZ = 3_200.0
+        private const val THIN_HZ = 170.0
+        private const val NEAR = 1.15f
+        private const val FAR = 0.55f
+    }
+}
+
+/**
+ * Row 2315: a huge hall: eight damped combs side by side and four allpasses, with Freeverb's tunings (Jezar, public domain), a
+ * moment after the sound and without its bass. As loud as what goes in.
+ */
+internal class DjHall(sampleRate: Int, private val channels: Int) {
+    private val before = (0.02 * sampleRate).toInt().coerceAtLeast(1)
+    private val wait = FloatArray(before * channels)
+    private var waitAt = 0
+    private val lines = Array(channels) { c -> Array(TUNINGS.size) { k -> FloatArray(((TUNINGS[k] + STEREO_SPREAD * (c % 2)) * sampleRate / 44_100.0).roundToInt()) } }
+    private val at = Array(channels) { IntArray(TUNINGS.size) }
+    private val store = Array(channels) { FloatArray(COMBS) }
+    private val last = FloatArray(channels)
+    private val high = FloatArray(channels)
+    private val thin = pole(THIN_HZ, sampleRate)
+
+    fun process(c: Int, x: Float): Float {
+        val w = waitAt * channels + c
+        val input = wait[w]
+        wait[w] = x
+        if (c == channels - 1 && ++waitAt >= before) waitAt = 0
+        val mine = lines[c]
+        val pos = at[c]
+        val held = store[c]
+        var out = 0f
+        for (k in 0 until COMBS) {
+            val line = mine[k]
+            val i = pos[k]
+            val y = line[i]
+            held[k] = settle(y * (1f - DAMP) + held[k] * DAMP)
+            line[i] = input + held[k] * FEEDBACK
+            pos[k] = if (i + 1 >= line.size) 0 else i + 1
+            out += y
+        }
+        for (k in COMBS until TUNINGS.size) {
+            val line = mine[k]
+            val i = pos[k]
+            val y = line[i]
+            line[i] = settle(out + y * 0.5f)
+            out = y - out
+            pos[k] = if (i + 1 >= line.size) 0 else i + 1
+        }
+        high[c] = settle(thin * high[c] + (1f + thin) / 2f * (out - last[c]))
+        last[c] = out
+        return high[c] / LOUD
+    }
+
+    companion object {
+        private val TUNINGS = intArrayOf(1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617, 556, 441, 341, 225)
+        private const val COMBS = 8
+        private const val STEREO_SPREAD = 23
+        private const val FEEDBACK = 0.9f
+        private const val DAMP = 0.35f
+        private const val THIN_HZ = 140.0
+
+        /** The energy one click leaves in it, measured. */
+        private const val LOUD = 21.44f
+    }
+}
+
+/**
+ * Row 2315 ([DjOutStyle.DECKS]): the new song's turntable is started: silence, then its sound from a stop up to its own speed. One
+ * output sample per input sample, so it cannot read ahead of the song: what is heard while it starts is the song of a moment
+ * before, a whole number of its beats back, and at the end it is handed over to the song itself on that same beat.
+ */
+internal class DjSpinUp(
+    val sampleRate: Int,
+    val channels: Int,
+    fadeMs: Long,
+    /** How far along the mix the next sample is. */
+    atMs: Long,
+    /** The song's beat in its own time, 0 when it is not known: then it is looked for in the sound. */
+    beatMs: Double,
+    speed: Float = 1f,
+) {
+    private val fade = fadeMs.coerceAtLeast(1L) * speed * sampleRate / 1_000.0
+    private val start = ((SPIN_AT * fade) - atMs * speed * sampleRate / 1_000.0).toInt().coerceAtLeast(0)
+    private val length = (SPIN_LENGTH * fade).toInt().coerceAtLeast(1)
+    private val join = (JOIN_SECONDS * sampleRate).toInt()
+    private val fadeIn = (length * 0.25f).toInt().coerceAtLeast(1)
+    private val known = if (beatMs in 300.0..1_000.0) beatMs * sampleRate / 1_000.0 else 0.0
+    private val buf = FloatArray((start + length + join + 1) * channels)
+    private val hop = (sampleRate / 200).coerceAtLeast(1)
+    private val levels = FloatArray(start / hop + 1)
+    private val rises = FloatArray(levels.size)
+    private var n = -1
+    private var from = 0.0 // where in what was kept the turntable starts
+
+    fun matches(rate: Int, channelCount: Int): Boolean = rate == sampleRate && channelCount == channels
+
+    fun process(c: Int, x: Float): Float {
+        if (c == 0) {
+            n++
+            if (n == start) from = start + length / 2.0 - lag()
+        }
+        if (n >= start + length + join) return x
+        buf[n * channels + c] = x
+        if (n < start) {
+            levels[n / hop] += abs(x)
+            return 0f
+        }
+        val t = n - start
+        if (t < length) {
+            val u = t.toDouble() / length
+            return heard(c, from + length * u * u / 2.0) * DjMixCurves.smoothstep(t.toFloat() / fadeIn)
+        }
+        val share = (t - length).toFloat() / join
+        return heard(c, from + length / 2.0 + (t - length)) * (1f - share) + x * share
+    }
+
+    private fun heard(c: Int, at: Double): Float {
+        if (at < 0.0) return 0f
+        val i = at.toInt().coerceAtMost(n)
+        val j = (i + 1).coerceAtMost(n)
+        val f = (at - i).toFloat()
+        return buf[i * channels + c] * (1f - f) + buf[j * channels + c] * f
+    }
+
+    /** How far behind the song it plays: whole beats, enough for it never to need what has not come yet. */
+    private fun lag(): Double {
+        val beat = if (known > 0.0) known else findBeat()
+        return ceil(length / 2.0 / beat) * beat
+    }
+
+    /** The time after which the levels heard so far are most like themselves; half a second when there is none. */
+    private fun findBeat(): Double {
+        val count = start / hop
+        for (i in 1 until count) rises[i] = (levels[i] - levels[i - 1]).coerceAtLeast(0f)
+        var best = 0
+        var most = 0f
+        for (back in 60..minOf(200, count * 2 / 3)) {
+            var both = 0f
+            var a = 0f
+            var b = 0f
+            for (i in back until count) {
+                both += rises[i] * rises[i - back]
+                a += rises[i] * rises[i]
+                b += rises[i - back] * rises[i - back]
+            }
+            val like = if (a > 0f && b > 0f) both / sqrt(a * b) else 0f
+            if (like > most) {
+                most = like
+                best = back
+            }
+        }
+        return if (most > 0.3f) best.toDouble() * hop else 0.5 * sampleRate
+    }
+
+    companion object {
+        /** In shares of the mix. */
+        const val SPIN_AT = 0.3f
+        const val SPIN_LENGTH = 0.36f
+        private const val JOIN_SECONDS = 0.15f
+    }
+}
+
+private fun pole(hz: Double, sampleRate: Int): Float = exp(-2.0 * PI * hz / sampleRate).toFloat()
+
+private fun settle(x: Float): Float = if (abs(x) < 1e-15f) 0f else x
