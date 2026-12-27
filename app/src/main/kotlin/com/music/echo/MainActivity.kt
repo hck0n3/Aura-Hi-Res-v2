@@ -3472,7 +3472,9 @@ class MainActivity : ComponentActivity() {
 
                     // The music recognizer (Shazam-style) as a floating window, over whatever is showing. Its own host
                     // reads the open/close switch, so this composition does not recompose when it opens.
-                    iad1tya.echo.music.ui.screens.recognition.RecognitionWindowHost(navController)
+                    iad1tya.echo.music.ui.screens.recognition.RecognitionWindowHost(navController) {
+                        if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseAfterNavigate()
+                    }
 
                     // «Compartir» of a song: link / MP3 / video (row 520). A floating window like the recognizer's.
                     iad1tya.echo.music.ui.newui.ShareChoiceHost()

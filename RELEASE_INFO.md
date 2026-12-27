@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta16 — Sin los cortes al ritmo
+# Aura Hi-Res v2.0.80-beta17 — De la canción reconocida a su artista y su álbum
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 16 — lo nuevo
+## Beta 17 — lo nuevo
+
+- 1. **Canción reconocida:** ahora puedes ver su artista y su álbum.
+
+## Beta 16
 
 - 1. **Transiciones DJ:** se quitaron los cortes al ritmo.
 

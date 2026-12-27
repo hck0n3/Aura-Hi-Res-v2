@@ -1605,11 +1605,16 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.REC.PLAY` | «Reproducir en Aura» (resultado) |
 | `UI.REC.LIKE` | «Me gusta» (resultado) |
 | `UI.REC.ADD_TO_PLAYLIST` | «Añadir a lista de reproducción» (resultado) |
+| `UI.REC.VIEW_ARTIST` | «Ver artista» (resultado) |
+| `UI.REC.VIEW_ALBUM` | «Ver álbum» (resultado) |
+| `UI.REC.ARTIST_PICK` | Elegir uno de los artistas de la canción reconocida |
 | `UI.REC.AGAIN` | «Volver a escuchar» (resultado) |
 | `UI.REC.RESULT_CLOSE` | «Cerrar» (resultado) |
 | `UI.REC.PLAY_WIDE` | «Reproducir en Aura» (resultado, ventana ancha) |
 | `UI.REC.LIKE_WIDE` | «Me gusta» (resultado, ventana ancha) |
 | `UI.REC.ADD_TO_PLAYLIST_WIDE` | «Añadir a lista de reproducción» (resultado, ventana ancha) |
+| `UI.REC.VIEW_ARTIST_WIDE` | «Ver artista» (resultado, ventana ancha) |
+| `UI.REC.VIEW_ALBUM_WIDE` | «Ver álbum» (resultado, ventana ancha) |
 | `UI.REC.AGAIN_WIDE` | «Volver a escuchar» (resultado, ventana ancha) |
 | `UI.REC.RESULT_CLOSE_WIDE` | «Cerrar» (resultado, ventana ancha) |
 | `UI.REC.TRY_AGAIN` | «Inténtalo de nuevo» (sin resultado) |
