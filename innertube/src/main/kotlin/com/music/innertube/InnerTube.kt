@@ -18,6 +18,7 @@ import java.net.Inet6Address
 import java.net.Inet4Address
 import kotlin.io.encoding.ExperimentalEncodingApi
 import io.ktor.client.*
+import io.ktor.client.call.NoTransformationFoundException
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.*
 import io.ktor.client.plugins.*
@@ -27,8 +28,10 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.*
 import io.ktor.http.*
+import io.ktor.serialization.ContentConvertException
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.net.Proxy
 import java.io.IOException
@@ -53,6 +56,7 @@ fun retryableInnerTubeError(error: Throwable): Boolean =
 /**
  * Row 2300: [request] with the account, and without it when YouTube refuses the account's session (an expired cookie answers 401 to
  * everything that names the account). Without an account to sign with, it is asked once, as a guest. Offline is not a refusal.
+ * Row 2306: an answer to the account that cannot be read counts as one, so [request] reads it too.
  */
 suspend fun <T> accountOrGuest(withAccount: Boolean, request: suspend (login: Boolean) -> T): T {
     if (!withAccount) return request(false)
@@ -61,8 +65,16 @@ suspend fun <T> accountOrGuest(withAccount: Boolean, request: suspend (login: Bo
     } catch (refused: ResponseException) {
         Timber.w("ACCOUNT_REFUSED status=%d, asking as a guest", refused.response.status.value)
         request(false)
+    } catch (unread: Exception) {
+        if (!unreadableAnswer(unread)) throw unread
+        Timber.w("ACCOUNT_UNREADABLE %s, asking as a guest", unread.javaClass.simpleName)
+        request(false)
     }
 }
+
+/** YouTube answered, with something the models do not read: another shape, or not JSON at all. */
+private fun unreadableAnswer(error: Throwable): Boolean =
+    error is ContentConvertException || error is SerializationException || error is NoTransformationFoundException
 
 /**
  * Provide access to InnerTube endpoints.
@@ -270,7 +282,8 @@ class InnerTube {
         // Row 997: an ANONYMOUS search the user did not type (no cookie, SAPISIDHASH or onBehalfOfUser; visitorData kept, as
         // [browse]'s noLogin), so it never reaches their search history or recommendations. The user's own searches keep login.
         noLogin: Boolean = false,
-    ) = accountOrGuest(withAccount = !noLogin && cookie != null) { login -> withRetry {
+    ) = withRetry {
+        val login = !noLogin && cookie != null
         httpClient.post("search") {
             // Always attempt login on search so a logged-in user gets the same personalized
             // ranking as the official YouTube Music app. onBehalfOfUser goes only with the cookie:
@@ -290,7 +303,7 @@ class InnerTube {
             parameter("continuation", continuation)
             parameter("ctoken", continuation)
         }
-    } }
+    }
 
     suspend fun player(
         client: YouTubeClient,

@@ -20,12 +20,10 @@ import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.models.ItemsPage
 import iad1tya.echo.music.reco.SearchMemory
 import iad1tya.echo.music.utils.dataStore
-import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.net.URLDecoder
 import javax.inject.Inject
@@ -66,6 +64,8 @@ constructor(
     init {
         viewModelScope.launch {
             filter.collect { filter ->
+                // Another chip's failure is not this one's: the TV asks for it before the results.
+                hasFailed = false
                 if (filter == null) {
                     if (summaryPage == null) loadSummary()
                 } else {
@@ -89,37 +89,27 @@ constructor(
         }
     }
 
+    private suspend fun showSummary(page: SearchSummaryPage) {
+        val (hideExplicit, hideVideoSongs, hideYoutubeShorts) = hideFlags()
+        val answer = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(
+            page.filterExplicit(
+                hideExplicit,
+            ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts),
+        )
+        // Row 2040: the artists he goes back to first, under YouTube's top result.
+        summaryPage = SearchMemory.lift(query, answer, SearchMemory.learned(context, database, dislikeStore))
+    }
+
     private suspend fun loadSummary() {
         hasFailed = false
-        var attempt = 0
-        while (summaryPage == null && attempt < 3) {
-            YouTube
-                .searchSummary(query)
-                .onSuccess {
-                    val (hideExplicit, hideVideoSongs, hideYoutubeShorts) = hideFlags()
-                    val answer = iad1tya.echo.music.utils.UnavailableSongs.playableOnly(
-                        it.filterExplicit(
-                            hideExplicit,
-                        ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts),
-                    )
-                    // Row 2040: the artists he goes back to first, under YouTube's top result.
-                    summaryPage = SearchMemory.lift(query, answer, SearchMemory.learned(context, database, dislikeStore))
-                }.onFailure {
-                    reportException(it)
-                }
-            if (summaryPage == null) {
-                attempt++
-                delay(700L * attempt)
-            }
-        }
+        SearchRescue.summary(context, query)?.let { showSummary(it) }
         if (summaryPage == null) hasFailed = true
     }
 
     private suspend fun loadFiltered(filter: YouTube.SearchFilter) {
         hasFailed = false
-        YouTube
-            .search(query, filter)
-            .onSuccess { result ->
+        SearchRescue.filtered(context, query, filter)
+            ?.let { result ->
                 val (hideExplicit, hideVideoSongs, hideYoutubeShorts) = hideFlags()
                 val learned = SearchMemory.learned(context, database, dislikeStore)
                 viewStateMap[filter.value] =
@@ -138,8 +128,6 @@ constructor(
                             .let { SearchMemory.lift(query, it, learned) },
                         result.continuation,
                     )
-            }.onFailure {
-                reportException(it)
             }
         if (viewStateMap[filter.value] == null) hasFailed = true
     }

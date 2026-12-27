@@ -23,10 +23,8 @@ import iad1tya.echo.music.reco.SearchMemory
 import iad1tya.echo.music.ui.tv.tvRecentSearchCover
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
-import iad1tya.echo.music.utils.reportException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,17 +77,7 @@ constructor(
                     }
                 }
             }
-            var attempt = 0
-            var page: SearchSummaryPage? = null
-            while (page == null && attempt < 3) {
-                YouTube.searchSummary(q)
-                    .onSuccess { page = it }
-                    .onFailure { reportException(it) }
-                if (page == null) {
-                    attempt++
-                    delay(700L * attempt)
-                }
-            }
+            val page = SearchRescue.summary(context, q)
             val prefs = context.dataStore.data.first()
             val hideExplicit = prefs[HideExplicitKey] ?: false
             val hideVideoSongs = prefs[HideVideoSongsKey] ?: false
