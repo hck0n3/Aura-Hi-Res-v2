@@ -2461,7 +2461,7 @@ private fun AuraPlayerShape(
                                             .takeIf { it.isNotBlank() },
                                     ).joinToString(" ")
                                     withContext(Dispatchers.IO) {
-                                        resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
+                                        resolveOnlineAlbumBrowseId(query, album.takeIf { meta.id.isCloudMediaId() }, meta.artists.map { it.name })?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                     }
                                 } else {
                                     iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute)
@@ -2608,7 +2608,7 @@ private fun AuraPlayerShape(
                                                         .takeIf { it.isNotBlank() },
                                                 ).joinToString(" ")
                                                 withContext(Dispatchers.IO) {
-                                                    resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
+                                                    resolveOnlineAlbumBrowseId(query, album.takeIf { meta.id.isCloudMediaId() }, meta.artists.map { it.name })?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                                 }
                                             } else {
                                                 iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute)

@@ -15,8 +15,8 @@ import org.json.JSONObject
  * Blocking: call it off the main thread. [RcAllowList] is enforced here, before any request is built.
  * Never logs: request and error bodies can name paths, remotes and (in an rc error) echo the whole input.
  */
-class RcClient(private val port: Int, user: String, pass: String) {
-    private val authorization = Credentials.basic(user, pass)
+class RcClient(internal val port: Int, user: String, pass: String) {
+    internal val authorization = Credentials.basic(user, pass)
 
     // NO_PROXY: a proxy the user set for the catalog (row 864) must never see loopback traffic or its credentials.
     private val http = OkHttpClient.Builder()

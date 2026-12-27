@@ -64,8 +64,10 @@ class CloudDaemonLifecycleTest {
         assertEquals("rcd", cmd[4])
         assertTrue(cmd.contains("--rc-addr=127.0.0.1:40123"))
         assertTrue(cmd.contains("--ask-password=false"))
+        assertTrue("row 2319: the player asks for one file, its folders are not listed first", cmd.contains("--rc-serve"))
+        assertTrue("row 2319: a serve never waits for the cloud's change notices", cmd.contains("--disable=ChangeNotify"))
         for (arg in cmd) {
-            for (forbidden in listOf("--rc-no-auth", "--rc-serve", "--rc-web-gui", "--rc-user", "--rc-pass", "--rc-allow-origin", "--rc-files", "0.0.0.0", "localhost")) {
+            for (forbidden in listOf("--rc-no-auth", "--rc-web-gui", "--rc-user", "--rc-pass", "--rc-allow-origin", "--rc-files", "0.0.0.0", "localhost")) {
                 assertFalse("$forbidden in argv", arg.contains(forbidden))
             }
         }

@@ -74,7 +74,7 @@ object CloudStreams {
 
     /** The serve URL [uri] opened, or its cloud refused it. */
     internal fun noteAnswer(uri: Uri, ok: Boolean) {
-        serves.entries.firstOrNull { it.value.port == uri.port }?.let { answering[it.key] = ok }
+        serves.entries.firstOrNull { it.value.port == uri.port || isFileOf(it.value, it.key, uri) }?.let { answering[it.key] = ok }
     }
 
     private const val PLAYER_FIRST_MAX_MS = 30_000L
@@ -103,11 +103,22 @@ object CloudStreams {
     /** `http://127.0.0.1:<port>/<path, percent-encoded>`. In memory only. */
     fun url(serve: Serve, path: String): String = "http://127.0.0.1:${serve.port}/${CloudPaths.encode(path)}"
 
+    /**
+     * Row 2319: the same file asked for directly to the daemon (`--rc-serve`). The serve lists every folder on a song's path
+     * before opening it (OneDrive, 605 songs a folder: 15.7 s to the first byte against 1.85 s); this asks for the one file.
+     */
+    internal fun fileUrl(serve: Serve, remote: String, path: String): String =
+        "http://127.0.0.1:${serve.client.port}/%5B$remote:%5D/${CloudPaths.encode(path)}"
+
+    private fun isFileOf(serve: Serve, remote: String, uri: Uri): Boolean =
+        uri.port == serve.client.port && uri.pathSegments.firstOrNull() == "[$remote:]"
+
     /** The Authorization header for a URL of a serve of this process, or null (not a serve URL, or a serve now gone). */
     fun authorizationFor(uri: Uri): String? {
         if (uri.scheme != "http" || uri.host != "127.0.0.1") return null
         val port = uri.port
         return serves.values.firstOrNull { it.port == port }?.authorization
+            ?: serves.entries.firstOrNull { isFileOf(it.value, it.key, uri) }?.value?.client?.authorization
     }
 
     /** What the player (row 892) or the downloader (row 893) gets for a cloud song id. */
@@ -123,13 +134,19 @@ object CloudStreams {
         data class Failed(val failure: CloudFailure) : Target
     }
 
-    /** Starts the daemon and the serve if needed (blocking up to the daemon's start). Off the main thread. */
-    suspend fun target(context: Context, songId: String): Target {
+    /**
+     * Starts the daemon and the serve if needed (blocking up to the daemon's start). Off the main thread. Row 2319: [direct] starts
+     * sooner, but a read cut halfway is the caller's to resume (media3 does); the serve resumes it itself.
+     */
+    suspend fun target(context: Context, songId: String, direct: Boolean = true): Target {
         // A song new to the index may be in the library before the index file being written: then it waits for that write.
         val record = CloudLibraryStore.current(context).files.firstOrNull { it.id == songId }
             ?: CloudLibraryStore.read(context).files.firstOrNull { it.id == songId } ?: return Target.NotIndexed
         return try {
-            RcloneDaemon.use(context) { client -> Target.Ready(url(ensureServe(client, record.remote), record.path)) }
+            RcloneDaemon.use(context) { client ->
+                val serve = ensureServe(client, record.remote)
+                Target.Ready(if (direct) fileUrl(serve, record.remote, record.path) else url(serve, record.path))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

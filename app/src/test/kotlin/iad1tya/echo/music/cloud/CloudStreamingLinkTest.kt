@@ -1,5 +1,6 @@
 package iad1tya.echo.music.cloud
 
+import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.ArtistItem
 import iad1tya.echo.music.utils.RelatedRelevance
@@ -24,6 +25,23 @@ class CloudStreamingLinkTest {
         assertNull(CloudStreamingLink.pickArtist("Chino Monte", found))
         assertNull("not a channel", CloudStreamingLink.pickArtist("Crowder", listOf(artist("MPLA1", "Crowder"))))
         assertNull(CloudStreamingLink.pickArtist(" ", found))
+    }
+
+    @Test
+    fun `row 2320 - an album of the cloud opens that very album, never the first result`() {
+        fun album(id: String, title: String, by: String) = AlbumItem(browseId = id, playlistId = "p$id", title = title, artists = listOf(Artist(by, null)), thumbnail = "")
+        val found = listOf(album("other", "Grandes Éxitos", "Otra Banda"), album("remix", "Grandes Éxitos (Remixes)", "Vico C"), album("real", "Grandes exitos", "Vico C"))
+        fun pick(title: String, by: String, from: List<AlbumItem> = found) = CloudStreamingLink.pickAlbum(title, listOf(by), from)
+        assertEquals("real", pick("Grandes Éxitos", "Vico C"))
+        assertNull(pick("Aquel Que Había Muerto", "Vico C"))
+        assertNull(pick(" ", "Vico C"))
+        assertEquals("a store's tail", "single", pick("Coronando - Single", "Madiel Lara", listOf(album("single", "Coronando", "Madiel Lara"))))
+        assertEquals("the exact name first", "plain", pick("X", "A Band", listOf(album("deluxe", "X (Deluxe Edition)", "A Band"), album("plain", "X", "A Band"))))
+        assertNull("another record of it", pick("1989", "Taylor Swift", listOf(album("tv", "1989 (Taylor's Version)", "Taylor Swift"), album("live", "1989 (En vivo)", "Taylor Swift"))))
+        assertNull("a name inside another", pick("Greatest Hits", "Prince Royce", listOf(album("prince", "Greatest Hits", "Prince"))))
+        val open = File(generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile },
+            "app/src/main/kotlin/com/music/echo/utils/LocalToOnlineNavigation.kt").readText()
+        assertTrue("with none of that name, its own page", open.contains("CloudStreamingLink.albumId(cloudAlbum.title, artists) ?: cloudAlbum.id"))
     }
 
     @Test

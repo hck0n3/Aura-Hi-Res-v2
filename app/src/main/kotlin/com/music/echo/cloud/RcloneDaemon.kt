@@ -28,7 +28,8 @@ import timber.log.Timber
  *  - Started by [RcloneDaemon.use], which only cloud actions call (the cloud page of Ajustes; wave 2: playing a cloud
  *    song). Never at boot, never from the service or a worker: CloudDaemonLifecycleTest pins that no such file names it.
  *  - Listens on 127.0.0.1 only, on a random free port, behind a random basic-auth pair (16 + 32 random bytes) passed in
- *    the ENVIRONMENT (RCLONE_RC_USER / RCLONE_RC_PASS), never in argv. No --rc-no-auth, no --rc-serve, no web GUI.
+ *    the ENVIRONMENT (RCLONE_RC_USER / RCLONE_RC_PASS), never in argv. No --rc-no-auth, no web GUI. --rc-serve (row 2319)
+ *    hands the player one file by its path, behind that same pair.
  *  - Stops [IDLE_STOP_MS] after the last use (one delayed job, rescheduled on each release: no polling), with core/quit
  *    and then destroy(). An app process killed by Android takes the child with it; if one ever survives (or the process
  *    died mid-use), the pid recorded at start is killed on the next start, after checking /proc/<pid>/cmdline is ours.
@@ -61,6 +62,10 @@ object RcloneProcessPolicy {
         binary,
         "rcd",
         "--rc-addr=127.0.0.1:$port",
+        "--rc-serve",
+        // Row 2319: a serve first asks the cloud to be told of changes and waits for the answer; an account that is refused
+        // it (OneDrive does to some) left the serve waiting for ever, and the song with it.
+        "--disable=ChangeNotify",
         "--config=$config",
         "--cache-dir=$cacheDir",
         "--ask-password=false",

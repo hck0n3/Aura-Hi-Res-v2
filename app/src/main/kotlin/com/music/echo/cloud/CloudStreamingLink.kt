@@ -1,6 +1,7 @@
 package iad1tya.echo.music.cloud
 
 import com.music.innertube.YouTube
+import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
@@ -62,6 +63,27 @@ internal object CloudStreamingLink {
         if (found.none { it is ArtistItem }) return null
         return pickArtist(name, found).also { artists[key] = it.orEmpty() }
     }
+
+    /** What a store or a file's tag adds to an album's name; «(En vivo)» or «(Taylor's Version)» name another record. */
+    private val ALBUM_TAIL =
+        Regex("(?i)\\s*(?:[-–—]\\s*|[(\\[]\\s*)(?:\\d{4}\\s+)?(?:single|ep|deluxe|expanded|bonus|remaster(?:ed)?)\\b[^()\\[\\]]*[)\\]]?\\s*$")
+
+    /** The album whose name IS [title], by one of [artists]; the exact name before one that differs in its [ALBUM_TAIL]. Pure. */
+    fun pickAlbum(title: String, artists: List<String>, found: List<YTItem>): String? {
+        val name = RelatedRelevance.fold(title)
+        val key = RelatedRelevance.fold(title.replace(ALBUM_TAIL, ""))
+        if (key.isEmpty()) return null
+        val by = artists.flatMapTo(HashSet()) { RelatedRelevance.nameKeys(it) + RelatedRelevance.fold(it) }.filterTo(HashSet(), String::isNotEmpty)
+        val same = found.filterIsInstance<AlbumItem>().filter { album ->
+            album.browseId.isNotBlank() && RelatedRelevance.fold(album.title.replace(ALBUM_TAIL, "")) == key &&
+                album.artists.orEmpty().any { RelatedRelevance.fold(it.name) in by }
+        }
+        return (same.firstOrNull { RelatedRelevance.fold(it.title) == name } ?: same.firstOrNull())?.browseId
+    }
+
+    /** The streaming page of the album called [title] by one of [artists]; null when there is none, or the search failed. */
+    suspend fun albumId(title: String, artists: List<String>): String? =
+        search((listOf(title) + artists).joinToString(" ").trim(), YouTube.SearchFilter.FILTER_ALBUM)?.let { pickAlbum(title, artists, it) }
 
     /** The video ids of [own] files (the same songs on YouTube Music), to ask what is related to them. */
     suspend fun seedsOf(own: List<RelatedRelevance.PageSong>): List<String> = coroutineScope {

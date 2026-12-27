@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.80-beta17 — Transiciones DJ más largas y suaves
+# Aura Hi-Res v2.0.80-beta18 — Tu nube empieza más rápido
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 17 — lo nuevo
+## Beta 18 — lo nuevo
+
+- 1. **La nube empieza más rápido:** las canciones de tu nube suenan sin esperar a que se revisen las carpetas.
+- 2. **El álbum correcto:** desde una canción de la nube, «Ver álbum» abre ese álbum y no otro parecido.
+
+## Beta 17
 
 - 1. **Canción reconocida:** ahora puedes ver su artista y su álbum.
 - 2. **Suscripciones al instante:** el artista al que te suscribes en un aparato aparece suscrito en los demás. Hace falta esta versión en todos.
