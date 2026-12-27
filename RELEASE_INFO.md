@@ -5,6 +5,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 ## Beta 17 — lo nuevo
 
 - 1. **Canción reconocida:** ahora puedes ver su artista y su álbum.
+- 2. **Suscripciones al instante:** el artista al que te suscribes en un aparato aparece suscrito en los demás. Hace falta esta versión en todos.
 
 ## Beta 16
 
