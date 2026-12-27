@@ -17,16 +17,20 @@ class FollowTapsTest {
     @get:Rule val folder = TemporaryFolder()
 
     private val key = LibrarySyncCore.followKey("UC1")
-    private val on = LibrarySyncCore.encodeFollow(FollowMeta("Mora \"M\"", "https://x/y.jpg"))
+    private val mora = FollowMeta("Mora \"M\"", "https://x/y.jpg", on = true, at = 7)
+    private val on = LibrarySyncCore.encodeFollow(mora)
+    private val off = LibrarySyncCore.encodeFollow(mora.copy(on = false, at = 8))
 
     @Test
     fun `the register is the one Aura PC writes`() {
         assertEquals("fo:UC1", key)
         assertEquals(Key.Follow("UC1"), LibrarySyncCore.parse(key))
         assertNull(LibrarySyncCore.parse("fo:"))
-        assertEquals("{\"n\":\"Mora \\\"M\\\"\",\"c\":\"https://x/y.jpg\"}", on)
-        assertEquals(FollowMeta("Mora \"M\"", "https://x/y.jpg"), LibrarySyncCore.decodeFollow(on))
-        assertNull(LibrarySyncCore.decodeFollow("{\"n\":\"\",\"c\":\"\"}"))
+        assertEquals("{\"n\":\"Mora \\\"M\\\"\",\"c\":\"https://x/y.jpg\",\"on\":\"1\",\"at\":\"7\"}", on)
+        assertEquals(mora, LibrarySyncCore.decodeFollow(on))
+        assertFalse(LibrarySyncCore.decodeFollow(off)!!.on)
+        assertNull("nobody to show", LibrarySyncCore.decodeFollow("{\"n\":\"\",\"c\":\"\",\"on\":\"1\",\"at\":\"1\"}"))
+        assertNull(LibrarySyncCore.decodeFollow("0"))
     }
 
     @Test
@@ -34,14 +38,14 @@ class FollowTapsTest {
         val ledger = mapOf(key to Reg(key, 5, on))
         assertTrue("missing here is not an unfollow", LibrarySyncCore.localOps(emptyMap(), ledger, 10).isEmpty())
         assertTrue(JournalRules.observed(mapOf(key to on), emptyMap()).isEmpty())
-        assertEquals(listOf(Reg(key, 10, "0", pending = true)), LibrarySyncCore.localOps(mapOf(key to "0"), ledger, 10))
-        assertEquals("an artist only the account knew", listOf(Reg(key, 10, "0", pending = true)), LibrarySyncCore.localOps(mapOf(key to "0"), emptyMap(), 10))
+        assertEquals(listOf(Reg(key, 10, off, pending = true)), LibrarySyncCore.localOps(mapOf(key to off), ledger, 10))
+        assertEquals("an artist only the account knew", listOf(Reg(key, 10, off, pending = true)), LibrarySyncCore.localOps(mapOf(key to off), emptyMap(), 10))
     }
 
     @Test
     fun `a follow and an unfollow are planned, outside the mass-removal brake`() {
-        val plan = LibrarySyncCore.plan(listOf(Reg(key, 5, on), Reg("fo:UC2", 6, "0"), Reg("fo:UC3", 7, "?")))
-        assertEquals(listOf("UC1" to true, "UC2" to false), plan.follows.map { it.channelId to (it.meta != null) })
+        val plan = LibrarySyncCore.plan(listOf(Reg(key, 5, on), Reg("fo:UC2", 6, off), Reg("fo:UC3", 7, "?")))
+        assertEquals(listOf("UC1" to true, "UC2" to false), plan.follows.map { it.channelId to it.meta.on })
         assertEquals("kept as it came", on, plan.follows.first().value)
         assertEquals(setOf("fo:UC3"), plan.undecoded)
         assertEquals(0, plan.removalCount)
@@ -51,12 +55,12 @@ class FollowTapsTest {
     fun `the taps are kept on disk`() {
         val taps = FollowTaps.of(folder.root)
         assertTrue(taps.load().isEmpty())
-        taps.remember(mapOf(key to on, "fo:UC2" to "0"))
-        taps.remember(mapOf(key to "0"))
-        assertEquals(mapOf(key to "0", "fo:UC2" to "0"), FollowTaps.of(folder.root).load())
+        taps.remember(mapOf(key to on, "fo:UC2" to off))
+        taps.remember(mapOf(key to off))
+        assertEquals(mapOf(key to off, "fo:UC2" to off), FollowTaps.of(folder.root).load())
         val before = FollowTaps.tapsHere.value
-        taps.tapped("UC3", FollowMeta("A", ""))
-        taps.tapped("LAabcdefgh", FollowMeta("Local", ""))
+        taps.tapped("UC3", FollowMeta("A", "", true, 1))
+        taps.tapped("LAabcdefgh", FollowMeta("Local", "", true, 1))
         assertEquals(setOf(key, "fo:UC2", "fo:UC3"), taps.load().keys)
         assertEquals(before + 1, FollowTaps.tapsHere.value)
     }

@@ -190,7 +190,7 @@ class LibrarySyncSimulationTest {
         fun tapFollow(channel: String, on: Boolean) = synchronized(lock) {
             if (on) follows += channel else follows -= channel
             followTaps[LibrarySyncCore.followKey(channel)] =
-                if (on) LibrarySyncCore.encodeFollow(LibrarySyncCore.FollowMeta("Artista $channel", "")) else LibrarySyncCore.OFF
+                LibrarySyncCore.encodeFollow(LibrarySyncCore.FollowMeta("Artista $channel", "", on, System.nanoTime()))
         }
 
         override fun followTapsHere() = synchronized(lock) { followTaps.keys.toSet() }
@@ -293,7 +293,7 @@ class LibrarySyncSimulationTest {
             for ((id, on) in plan.albumSaves) if (on) { if (id in albums) savedAlbums += id else { unresolved++; unplaced += LibrarySyncCore.albumKey(id) } } else savedAlbums -= id
             for ((channel, value, meta) in plan.follows) {
                 followTaps[LibrarySyncCore.followKey(channel)] = value
-                if (meta != null) follows += channel else follows -= channel
+                if (meta.on) follows += channel else follows -= channel
             }
             for ((p, s) in plan.memberRemovals) targets.forRemoval(p).forEach { members -= it to s }
             for (p in plan.playlistRemovals) targets.forRemoval(p).forEach { row ->
@@ -427,8 +427,10 @@ class LibrarySyncSimulationTest {
         eventually("the tablet follows") { "UCband" in tablet.backend.follows }
         tablet.backend.tapFollow("UCband", false); tablet.changed()
         eventually("the phone no longer follows") { "UCband" !in phone.backend.follows }
-        settle()
-        assertTrue(room.value("fo:UCband") == LibrarySyncCore.OFF)
+        // The account gave it back behind the ledger's back: taking it off again is still said.
+        phone.backend.follows += "UCband"; tablet.backend.follows += "UCband"
+        tablet.backend.tapFollow("UCband", false); tablet.changed()
+        eventually("the phone hears the second unfollow") { "UCband" !in phone.backend.follows }
     }
 
     @Test
@@ -441,7 +443,7 @@ class LibrarySyncSimulationTest {
         // The account's own list, behind: the follow leaves the library, no tap did it.
         tablet.backend.follows.clear(); tablet.changed()
         settle()
-        assertTrue(room.value("fo:UCband") != LibrarySyncCore.OFF)
+        assertTrue(LibrarySyncCore.decodeFollow(room.value("fo:UCband")!!)!!.on)
         assertTrue("UCband" in phone.backend.follows)
     }
 
@@ -462,7 +464,7 @@ class LibrarySyncSimulationTest {
         updated.connect()
         eventually("the updated app follows") { "UCband" in updated.backend.follows }
         settle()
-        assertTrue(room.value("fo:UCband") != LibrarySyncCore.OFF)
+        assertTrue(LibrarySyncCore.decodeFollow(room.value("fo:UCband")!!)!!.on)
     }
 
     @Test
