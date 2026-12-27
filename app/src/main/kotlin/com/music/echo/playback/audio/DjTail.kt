@@ -41,15 +41,15 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
         braking = braking || brake != null && p >= brakeAt
         when (style) {
             DjOutStyle.SPACE -> {
-                send = rise(p, 0.05f, 0.4f) * (1f - rise(p, 0.62f, 0.2f))
-                dry = fall(p, 0.3f, 0.45f)
+                send = rise(p, 0.4f, 0.25f) * (1f - rise(p, 0.74f, 0.18f)) // row 2326: once both songs have sounded together
+                dry = fall(p, 0.52f, 0.33f)
             }
             DjOutStyle.TAPE_ECHO -> {
                 send = ((p - TAPE_AT) / edge).coerceIn(0f, 1f) * (1f - (p - TAPE_AT - beat) / edge).coerceIn(0f, 1f)
                 dry = fall(p, TAPE_AT + beat / 2f, 0.24f)
             }
             DjOutStyle.BRAKE_ECHO -> send = rise(p, LONG_BRAKE_AT, 0.15f)
-            else -> send = rise(p, 0.2f, 0.2f)
+            else -> send = rise(p, 0.52f, 0.16f)
         }
     }
 
@@ -77,13 +77,13 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
         val STYLES = setOf(DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)
 
         /** In shares of the mix: where each brake starts and how long it takes. */
-        const val LONG_BRAKE_AT = 0.12f
-        const val LONG_BRAKE_LENGTH = 0.58f
-        const val DECK_BRAKE_AT = 0.08f
-        const val DECK_BRAKE_LENGTH = 0.58f
+        const val LONG_BRAKE_AT = 0.46f
+        const val LONG_BRAKE_LENGTH = 0.42f
+        const val DECK_BRAKE_AT = 0.46f
+        const val DECK_BRAKE_LENGTH = 0.4f
 
         /** Where the tape takes its beat of the song. */
-        const val TAPE_AT = 0.28f
+        const val TAPE_AT = 0.5f
         private const val EDGE_SECONDS = 0.03f
         private const val TAPE_FEEDBACK = 0.84f
         private const val BRAKE_TAPE_FEEDBACK = 0.7f
@@ -290,8 +290,8 @@ internal class DjSpinUp(
 
     companion object {
         /** In shares of the mix. */
-        const val SPIN_AT = 0.3f
-        const val SPIN_LENGTH = 0.42f
+        const val SPIN_AT = 0.2f // row 2326: late enough to have heard its beat, also in a change by hand
+        const val SPIN_LENGTH = 0.24f
         private const val JOIN_SECONDS = 0.15f
     }
 }

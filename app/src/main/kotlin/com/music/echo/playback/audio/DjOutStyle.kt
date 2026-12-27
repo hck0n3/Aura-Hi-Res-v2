@@ -86,6 +86,17 @@ object DjOutStyles {
         if (style == DjOutStyle.HIGH_PASS || style == DjOutStyle.RISER) CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
         else CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS
 
+    /**
+     * Row 2326: where the sweep of [style] is at [p] of a mix with the volumes of [DjMixShape]: first both songs sound together as
+     * they are.
+     */
+    fun shapedSweep(style: DjOutStyle, p: Float): Float = when (style) {
+        DjOutStyle.LOW_PASS -> (p - 0.4f) / 0.55f
+        DjOutStyle.LOW_PASS_ECHO -> (p - 0.4f) / (0.85f * LOW_PASS_ECHO_SHARE)
+        DjOutStyle.SPACE -> (p - 0.35f) / (0.6f * SPACE_SHARE)
+        else -> p * 1.5f
+    }.coerceIn(0f, 1f)
+
     /** The outgoing cutoff at its sweep progress [p] (the row-1256 mapped progress). */
     fun outgoingCutoffHz(style: DjOutStyle, p: Float): Float = when (style) {
         DjOutStyle.LOW_PASS -> CrossfadeDjSweep.lowPassCutoffHz(p)

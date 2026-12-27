@@ -56,7 +56,7 @@ data class DjFlavor(
         const val SOUND_ALIKE = 1.15f
 
         /** Row 2318: the least a usual brake takes of the mix. */
-        const val BRAKE_SHARE = 0.45f
+        const val BRAKE_SHARE = 0.36f
 
         /** The tape stop's length for [flavor]. */
         fun tapeStopMs(flavor: DjFlavor): Int = Math.round(DjMixCurves.TAPE_STOP_MS * flavor.tapeStopScale)

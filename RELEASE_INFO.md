@@ -8,6 +8,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 2. **Corregir los datos de tus canciones:** cambia título, artista, álbum y portada, y queda guardado en el archivo (en el teléfono).
 - 3. **Canciones repetidas:** Aura te muestra las que tienes dos veces, la mejor primero; no borra nada (en el teléfono).
 - 4. **Listas automáticas:** pones las reglas y la lista se llena sola con tu música.
+- 5. **Transiciones DJ:** ahora las dos canciones suenan juntas un buen rato antes del efecto, en mezclas más largas.
 
 ## Beta 18
 

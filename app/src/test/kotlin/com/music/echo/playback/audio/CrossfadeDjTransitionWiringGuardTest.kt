@@ -71,7 +71,9 @@ class CrossfadeDjTransitionWiringGuardTest {
         // Row 1256: on curve 4 the outgoing progress is mapped so the sweep runs while the song is still loud.
         // Row 1587 (owner: «el efecto es muy repetitivo»): the filter of each side follows the transition's rotated style
         // (DjOutStyles; LOW_PASS is the row-1180 sweep), still on the row-1256 mapped progress.
-        assertTrue(outSweep.startsWith("DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP)))"))
+        assertTrue(outSweep.startsWith("DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, sweepP))"))
+        // Row 2326: with the mix's own volumes the sweep waits until both songs have sounded together.
+        assertTrue(engine.contains("val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, fxOutP) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP)"))
         val inSweep = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
         assertTrue(inSweep.contains("djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP))"))
         assertEquals(CrossfadeDjSweep.lowPassCutoffHz(0.3f), DjOutStyles.outgoingCutoffHz(DjOutStyle.LOW_PASS, 0.3f), 0f)
