@@ -159,6 +159,11 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         if (f.sampleRate > 0 && f.channelCount > 0) spinUp = DjSpinUp(f.sampleRate, f.channelCount, fadeMs, atMs, beatMs, speed)
     }
 
+    /** Row 2315: the mix is being hurried: the turntable gives way to the song itself, softly. */
+    fun letSpinGo() {
+        spinUp?.letGo = true
+    }
+
     /** Row 2312: what the picker needs to know of this song's audio: an effect it cannot play is not chosen. */
     val stereo: Boolean get() = inputAudioFormat.channelCount == 2
     val knowsStreamTime: Boolean get() = streamTimeKnown

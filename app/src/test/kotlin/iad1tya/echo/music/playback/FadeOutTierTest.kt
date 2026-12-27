@@ -174,7 +174,7 @@ class FadeOutTierTest {
         val swap = engine.substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("val fadeOutBlend = !manualSwap && tailFadeOutFiredId != null"))
         assertTrue(swap.indexOf("val fadeOutBlend") < swap.indexOf("crossfadeJob = scope.launch {"))
-        assertTrue(swap.contains("val configured = CrossfadePlanning.automaticBlendMs(crossfadeDuration.toLong(), fpRemaining, fadeOutTier = fadeOutBlend)"))
+        assertTrue(swap.contains("val configured = CrossfadePlanning.automaticBlendMs(crossfadeDurationOf(fadingPlayer).toLong(), fpRemaining, fadeOutTier = fadeOutBlend)"))
         assertTrue(swap.contains("val durIn = configured"))
         val detector = main("playback/audio/SilenceDetectorAudioProcessor.kt")
         assertTrue(detector.contains("fun isCurrentlyFadingOut(): Boolean = fadeOut.fadingOut"))

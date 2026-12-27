@@ -348,8 +348,12 @@ class MusicService :
 
     /** The setting, or the length of a DJ mix at the end of a song when that is longer (row 2315). */
     internal var crossfadeDuration: Float
-        get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MIX_MS) else crossfadeSettingMs
+        get() = crossfadeDurationOf(player)
         set(value) { crossfadeSettingMs = value }
+
+    /** The same for the song [leaving] plays: during a mix the one that ends is no longer in [player]. */
+    internal fun crossfadeDurationOf(leaving: Player?): Float =
+        if (djMixActive()) DjMixPlanning.mixMs(crossfadeSettingMs, leaving?.duration ?: C.TIME_UNSET) else crossfadeSettingMs
     internal var crossfadeGapless = true
     internal var crossfadeTriggerJob: Job? = null
     // Builds + buffers the incoming player a few seconds BEFORE the fade so the transition has no gap.
@@ -3413,6 +3417,7 @@ class MusicService :
     private fun applyFidelityMode(on: Boolean) {
         if (on == fidelityModeHint) return
         fidelityModeHint = on
+        if (crossfadeDjHint && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2315: the DJ mix turns off or on with it
         safeVolumeEnabledHint = iad1tya.echo.music.playback.audio.FidelityMode.effective(
             iad1tya.echo.music.playback.audio.FidelityMode.Stage.SAFE_VOLUME, safeVolumePrefHint, on,
         )
@@ -4676,7 +4681,11 @@ class MusicService :
             }
         dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: false }
             .distinctUntilChanged()
-            .collect(scope) { crossfadeDjHint = it } // row 1180
+            .collect(scope) { on ->
+                val changed = on != crossfadeDjHint
+                crossfadeDjHint = on // row 1180
+                if (changed && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2315: the song that plays ends with the new length
+            }
         // Row 1201: the sink taps feed the «Forma de onda» bar only while that style is the one selected.
         dataStore.data.map { it[iad1tya.echo.music.constants.SliderStyleKey] == iad1tya.echo.music.constants.SliderStyle.WAVEFORM.name }
             .distinctUntilChanged()

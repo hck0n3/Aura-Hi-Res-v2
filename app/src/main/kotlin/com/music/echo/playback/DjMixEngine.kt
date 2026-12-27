@@ -484,7 +484,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     // ending always leaves on an echo); a loop roll only where the outgoing beat grid places one inside the fade.
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)
-    val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDuration.toLong())
+    val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDurationOf(fadingPlayer).toLong())
     // Owner 2026-12-21: how the two beats meet — matched only as djMixStartTempo will run it: the plan of this pair, arrived on
     // time, and the incoming player really at the planned tempo (a preload made before the plan, or refused by it, is not).
     val outBpm = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA).toFloat() // row 2101
@@ -504,9 +504,9 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         loopRollPossible = rollMs >= 0.0,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
-        fadeMs = crossfadeDuration.toLong(), // row 2312
+        fadeMs = crossfadeDurationOf(fadingPlayer).toLong(), // row 2312
     )
-    val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDuration.toLong()) // row 2100
+    val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDurationOf(fadingPlayer).toLong()) // row 2100
     djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
@@ -535,7 +535,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
  * Row 2312: [styles] without those the outgoing song cannot play now: the spin needs two channels, the loop roll the stream's
  * clock, and a song that already started falling (its new one was late) has no room left for an effect with a moment of its own.
  */
-private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = crossfadeDuration): Set<DjOutStyle> {
+private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = crossfadeDurationOf(fadingPlayer)): Set<DjOutStyle> {
     val filter = fadingPlayer?.let { playerDjFilters[it] }
     val out = mutableSetOf<DjOutStyle>()
     if (filter?.stereo != true) out += DjOutStyle.PAN
@@ -543,6 +543,8 @@ private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = 
     // Row 2315: their volumes need the leaving song nearly whole ([DjFadePlan.shape]).
     val left = fadingPlayer?.let { p -> p.duration.takeIf { it != C.TIME_UNSET }?.let { it - p.currentPosition } }
     if (left != null && left < DjMixShape.MIN_OVERLAP * fadeMs) out += DjTail.STYLES
+    // A song that is already silent leaves nothing to brake: the new one must not wait behind it.
+    if (fadingPlayer?.let { playerSilenceProcessors[it] }?.isCurrentlySilent() == true) out += DjOutStyle.DECKS
     if (earlyOutHandover) out += DjOutFx.STYLES + DjOutStyle.TAPE_STOP + DjOutStyle.LOOP_ROLL
     return (styles - out).ifEmpty { styles }
 }

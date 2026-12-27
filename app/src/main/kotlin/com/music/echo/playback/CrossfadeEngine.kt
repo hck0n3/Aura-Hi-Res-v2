@@ -1044,7 +1044,7 @@ internal fun MusicService.beginCrossfadeSwap(
     val outLeftMs = fp?.let { val d = it.duration; if (d == C.TIME_UNSET) -1L else (d - it.currentPosition).coerceAtLeast(0L) } ?: -1L
     // Row 1586: the blend the fade loop runs (stretched when the fade-out tier fired it).
     val configuredMs = CrossfadePlanning.automaticBlendMs(
-        crossfadeDuration.toLong(),
+        crossfadeDurationOf(fp).toLong(),
         outLeftMs.takeIf { it >= 0L },
         fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == fp?.currentMediaItem?.mediaId ||
             tailEarlyStartFiredId != null && tailEarlyStartFiredId == fp?.currentMediaItem?.mediaId, // row 1618
@@ -1606,12 +1606,14 @@ internal fun MusicService.performCrossfadeSwap() {
             if (d == C.TIME_UNSET) null else (d - fp.currentPosition).coerceAtLeast(0L)
         }
         // Row 1586: the configured fade, or the stretched blend of a fade-out tier fire (a manual change never stretches).
-        val configured = CrossfadePlanning.automaticBlendMs(crossfadeDuration.toLong(), fpRemaining, fadeOutTier = fadeOutBlend)
+        val configured = CrossfadePlanning.automaticBlendMs(crossfadeDurationOf(fadingPlayer).toLong(), fpRemaining, fadeOutTier = fadeOutBlend)
             .let { if (manualSwap) crossfadeSettingMs.toLong() else it } // row 2315: only the end of a song is mixed longer
         var durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
         // Owner 2026-12-17: an outgoing that already started falling during the ready-wait keeps that same ramp.
         if (outDurMs != null) durOut = outDurMs
-        val durIn = configured
+        // Row 2315: a mix that starts late is no longer than what is left (or than the crossfade), or the new song would still
+        // be rising long after the old one is gone.
+        val durIn = if (djOn && !manualSwap) maxOf(durOut, crossfadeSettingMs.toLong()).coerceAtMost(configured) else configured
         val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
         // NIVEL BASE DEL BLEND = el volumen DEL USUARIO, no el que tuviera el reproductor saliente.
         //
@@ -1673,6 +1675,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 // Review of row 1593: a manual change asked during this blend finishes it in about 320 ms (both fades run
                 // to their end) instead of cutting the old song or jumping the new one to full.
                 if (crossfadeHurry && !outHeld) { outElapsed += durOut / 8; inElapsed += durIn / 8 }
+                if (crossfadeHurry && djSpinFired) djIn?.letSpinGo() // row 2315: nor does its turntable
                 if (inElapsed > 0L) inSounded = true
                 // Outgoing counts as fully faded when it's gone (null/ended) — never stalls the loop. Row 1507: or parked at
                 // its end by pauseAtEndOfMediaItems (READY and paused there, never ENDED), e.g. an old song that ended during
@@ -1711,7 +1714,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fxOutP = if (outHeld || outDone) outP else ((outElapsed + ManualDjTransition.SINK_LATENCY_MS) / durOut.toFloat()).coerceAtMost(1f)
                 val fxInP = if (inElapsed == 0L) 0f else ((inElapsed + ManualDjTransition.SINK_LATENCY_MS) / durIn.toFloat()).coerceAtMost(1f)
                 val shape = djShape
-                val fadeIn = shape?.inGain(inP) ?: crossfadeGains(curve, inP).first
+                val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
+                    .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2315: sought: it does not wait
                 val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
                 val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut * (shape?.heard(outP) ?: 1f), xfPeak)
 

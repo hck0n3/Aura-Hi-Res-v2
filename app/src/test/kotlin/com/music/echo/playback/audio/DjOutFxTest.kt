@@ -204,8 +204,10 @@ class DjOutFxTest {
         assertTrue(spin.contains("!outHeld && shape != null") && spin.contains("djFade.style == DjOutStyle.DECKS"))
         assertTrue(engine.contains(".let { if (manualSwap) crossfadeSettingMs.toLong() else it }"))
         val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
-        assertTrue(service.contains("get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MIX_MS) else crossfadeSettingMs"))
+        assertTrue(service.contains("if (djMixActive()) DjMixPlanning.mixMs(crossfadeSettingMs, leaving?.duration ?: C.TIME_UNSET) else crossfadeSettingMs"))
+        assertEquals("the switch and Fidelity Mode plan the end of the song that plays again", 2, Regex("!isCrossfading\\) scheduleCrossfade\\(\\) // row 2315").findAll(service).count())
+        assertTrue("a late mix rises in what is left", engine.contains("maxOf(durOut, crossfadeSettingMs.toLong()).coerceAtMost(configured)"))
         assertFalse(engine.contains("djIn?.outFx(") || engine.contains("djIn?.cutSource("))
-        assertTrue(engine.contains("val fadeIn = shape?.inGain(inP) ?: crossfadeGains(curve, inP).first"))
+        assertTrue(engine.contains("val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)"))
     }
 }

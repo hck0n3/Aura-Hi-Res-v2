@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback.audio
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
+import iad1tya.echo.music.playback.DjMixPlanning
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -140,6 +141,29 @@ class DjTailTest {
         var m = 0f
         for (k in i - 60..i + 60 step 6) m = maxOf(m, abs(if (beat > 0) song(beat, k) else a[k]))
         return m.toDouble()
+    }
+
+    @Test
+    fun `a mix lasts at least eight seconds, less in a short song`() {
+        assertEquals(8_000f, DjMixPlanning.mixMs(5_000f, 200_000L), 0f)
+        assertEquals(12_000f, DjMixPlanning.mixMs(12_000f, 200_000L), 0f)
+        assertEquals("an interlude keeps the crossfade", 5_000f, DjMixPlanning.mixMs(5_000f, 40_000L), 0f)
+        assertEquals("length not known yet", 8_000f, DjMixPlanning.mixMs(5_000f, C.TIME_UNSET), 0f)
+    }
+
+    @Test
+    fun `a hurried turntable gives way softly wherever it is`() {
+        for (at in listOf(1, 3, 5)) { // seconds: still stopped, just starting, almost there
+            val spin = DjSpinUp(rate, 1, fadeMs, atMs = 0L, beatMs = 500.0)
+            val out = FloatArray(6 * rate) {
+                if (it == at * rate) spin.letGo = true
+                spin.process(0, tone(250.0, it))
+            }
+            var step = 0f
+            for (i in 1 until out.size) step = maxOf(step, abs(out[i] - out[i - 1]))
+            assertTrue("$at clicks: $step", step < 0.04f)
+            for (i in at * rate + rate / 5 until out.size) assertEquals("the song", tone(250.0, i), out[i], 0f)
+        }
     }
 
     @Test

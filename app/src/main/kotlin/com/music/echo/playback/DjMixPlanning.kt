@@ -115,6 +115,10 @@ internal object DjMixPlanning {
      */
     const val MIN_MIX_MS = 8_000f
 
+    /** [MIN_MIX_MS], or a tenth of a short song, when that is longer than the crossfade's [settingMs]. */
+    fun mixMs(settingMs: Float, songMs: Long): Float =
+        maxOf(settingMs, if (songMs > 0L) minOf(MIN_MIX_MS, songMs / 10f) else MIN_MIX_MS)
+
     /** Row 1473: the echo-out delay without a known tempo (an eighth-note-ish slap that suits most tempos). */
     const val ECHO_FIXED_MS = 375
 

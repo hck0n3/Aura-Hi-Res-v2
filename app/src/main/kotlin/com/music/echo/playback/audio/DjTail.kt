@@ -214,6 +214,10 @@ internal class DjSpinUp(
     private val levels = FloatArray(start / hop + 1)
     private val rises = FloatArray(levels.size)
     private var n = -1
+    private var leftAt = -1
+
+    /** Set to hand it over to the song at once. */
+    @Volatile var letGo = false
     private var from = 0.0 // where in what was kept the turntable starts
 
     fun matches(rate: Int, channelCount: Int): Boolean = rate == sampleRate && channelCount == channels
@@ -221,9 +225,17 @@ internal class DjSpinUp(
     fun process(c: Int, x: Float): Float {
         if (c == 0) {
             n++
+            if (letGo && leftAt < 0) leftAt = n
             if (n == start) from = start + length / 2.0 - lag()
         }
-        if (n >= start + length + join) return x
+        if (n >= start + length + join || leftAt >= 0 && n >= leftAt + join) return x
+        val y = turning(c, x)
+        if (leftAt < 0) return y
+        val share = (n - leftAt).toFloat() / join
+        return y * (1f - share) + x * share
+    }
+
+    private fun turning(c: Int, x: Float): Float {
         buf[n * channels + c] = x
         if (n < start) {
             levels[n / hop] += abs(x)
