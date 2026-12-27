@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.80-beta14 — El QR funciona aunque falle el servidor
+# Aura Hi-Res v2.0.80-beta15 — Transiciones DJ que se oyen
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 14 — lo nuevo
+## Beta 15 — lo nuevo
+
+- 1. **Transiciones DJ:** los efectos ahora se oyen de verdad y cambian de una canción a otra: filtro, eco con filtro, freno de disco y cortes al ritmo.
+- 2. **Freno de disco:** dura el doble.
+
+## Beta 14
 
 - 1. **QR aunque falle el servidor:** si el servidor de Aura no responde, el código QR funciona igual con los dos dispositivos en la misma wifi y Aura actualizada en ambos.
 
