@@ -260,7 +260,7 @@ class LibrarySyncAdapter(
         for ((channel, _, follow) in plan.follows) {
             database.withTransaction {
                 val rows = artistRowsOfChannelInTransaction(ArtistSyncPolicy.aliasIds(channel))
-                if (follow == null) {
+                if (!follow.on) {
                     rows.filter { it.followedByUserAt != null }.forEach {
                         update(
                             it.copy(followedByUserAt = null, bookmarkedAt = null, ytmSyncedAt = null, unfollowedByUserAt = now, unfollowConfirmedAt = now),

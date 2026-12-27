@@ -90,7 +90,7 @@ private suspend fun tellDevices(db: MusicDatabase, artistId: String, fallback: A
             val row = fallback ?: stored.firstOrNull()
             FollowTaps.here?.tapped(
                 channel,
-                if (followed) LibrarySyncCore.FollowMeta(row?.name.orEmpty().ifBlank { return }, row?.thumbnailUrl.orEmpty()) else null,
+                LibrarySyncCore.FollowMeta(row?.name.orEmpty(), row?.thumbnailUrl.orEmpty(), followed, System.currentTimeMillis()),
             )
         }
     } catch (e: CancellationException) {

@@ -324,7 +324,7 @@ class LibrarySync(
         }
         for (reg in applied) {
             if (reg.parked) continue
-            if (reg.value == LibrarySyncCore.OFF && !LibrarySyncCore.isFollow(reg.key)) base.remove(reg.key) else base[reg.key] = reg.value
+            if (reg.value == LibrarySyncCore.OFF) base.remove(reg.key) else base[reg.key] = reg.value
         }
     }
 
@@ -419,9 +419,7 @@ class LibrarySync(
         var held = emptyList<Reg>()
         if (LibrarySyncCore.brakeTrips(plan.removalCount, known)) {
             // A pile of removals at once is not a person tidying up. Keep every addition, hold every removal, and say so.
-            held = accepted.filter {
-                it.value == LibrarySyncCore.OFF && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) && !LibrarySyncCore.isFollow(it.key)
-            }
+            held = accepted.filter { it.value == LibrarySyncCore.OFF && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) }
             accepted = accepted - held.toSet()
             plan = LibrarySyncCore.plan(accepted, before, LibrarySyncCore.PlaylistIds.of(ledger, accepted + held.map { it.copy(parked = true) }))
             Timber.tag(TAG).w("LIB_SYNC held removals=%d known=%d", held.size, known)
@@ -504,7 +502,6 @@ class LibrarySync(
     private suspend fun removalsNeverSeenHereLocked(accepted: List<Reg>, ledger: Map<String, Reg>, after: LibrarySyncCore.PlaylistIds): List<Reg> {
         val candidates = accepted.filter {
             it.value == LibrarySyncCore.OFF && it.key !in ledger && !LibrarySyncCore.isMeta(it.key) && !LibrarySyncCore.isOrder(it.key) &&
-                !LibrarySyncCore.isFollow(it.key) &&
                 LibrarySyncCore.parse(it.key)?.let { k -> !renamedList(k, after) } == true
         }
         if (candidates.isEmpty()) return emptyList()
