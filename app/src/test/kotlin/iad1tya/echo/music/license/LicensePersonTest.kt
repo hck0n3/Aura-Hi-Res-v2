@@ -136,4 +136,12 @@ class LicensePersonTest {
         val full = main("license/LicenseScreens.kt").substringAfter("LicenseStatus.DEVICE_FULL -> {").substringBefore("LicenseStatus.OTHER_ACCOUNT")
         assertFalse(full.contains("correo"))
     }
+
+    @Test
+    fun `a QR ties a master key only where it is new or already came by QR`() {
+        assertTrue(LicensePerson.tiedByQr(sent = true, knownMaster = false, wasByQr = false))
+        assertTrue(LicensePerson.tiedByQr(sent = true, knownMaster = true, wasByQr = true))
+        assertFalse("typed here, or older than the rule", LicensePerson.tiedByQr(sent = true, knownMaster = true, wasByQr = false))
+        assertFalse("typed by hand lifts it", LicensePerson.tiedByQr(sent = false, knownMaster = true, wasByQr = true))
+    }
 }

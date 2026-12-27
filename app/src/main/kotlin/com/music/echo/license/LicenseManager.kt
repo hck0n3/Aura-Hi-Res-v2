@@ -482,6 +482,11 @@ object LicenseManager {
             if (result.status == LicenseStatus.ACTIVE) synchronized(this@LicenseManager) {
                 val now = System.currentTimeMillis()
                 val sameKey = load(context).subscriptionKey == key
+                val byQr = LicensePerson.tiedByQr(
+                    sent = qrOwner != null,
+                    knownMaster = sameKey && isMasterKey(context),
+                    wasByQr = prefs(context).getBoolean(KEY_BY_QR, false),
+                )
                 saveMaster(context, MasterKeyPolicy.markAfterActive(isMasterKey(context), result.masterKey, sameKey))
                 save(context, LicenseLogic.withSubscriptionKey(load(context), key, now))
                 // The email is kept when the Worker confirmed it (`email_ok`) against the Gumroad purchase, or for a master key (row 851:
@@ -490,8 +495,8 @@ object LicenseManager {
                 if (email != null || !sameKey) saveEmail(context, MasterKeyPolicy.emailToKeep(email, result.emailVerified, isMasterKey(context)))
                 saveSharing(context, result)
                 prefs(context).edit().putBoolean(KEY_COUNTED, result.counted)
-                    .putBoolean(KEY_BY_QR, qrOwner != null)
-                    .putStringSet(KEY_OWNER, qrOwner?.toSet())
+                    .putBoolean(KEY_BY_QR, byQr)
+                    .putStringSet(KEY_OWNER, qrOwner?.toSet()?.takeIf { byQr })
                     .apply()
                 // Not every way in goes back through the gate (the QR, Ajustes, the TV's pill).
                 saveResolved(context, LicenseLogic.AppState.SUBSCRIPTION_ACTIVE)
