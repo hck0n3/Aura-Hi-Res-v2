@@ -91,6 +91,20 @@ class CloudStreamingTest {
     }
 
     @Test
+    fun `row 2319 - a song is asked for directly, never through the serve that lists its folders`() {
+        val serve = CloudStreams.Serve(RcClient(40123, "u", "p"), 40500, "Basic x")
+        assertEquals(
+            "http://127.0.0.1:40123/%5Baura-onedrive:%5D/M%C3%BAsica/A%20%26%20B/01%20%5Blive%5D%23.flac",
+            CloudStreams.fileUrl(serve, "aura-onedrive", "Música/A & B/01 [live]#.flac"),
+        )
+        val streams = main("cloud/CloudStreams.kt")
+        assertTrue(streams.contains("Target.Ready(fileUrl(ensureServe(client, record.remote), record.remote, record.path))"))
+        val auth = streams.substringAfter("fun authorizationFor(uri: Uri): String? {").substringBefore("\n    }")
+        assertTrue("its credentials are the daemon's", auth.contains("isFileOf(it.value, it.key, uri) }?.value?.client?.authorization"))
+        assertTrue("and its answer counts for its cloud", streams.contains("it.value.port == uri.port || isFileOf(it.value, it.key, uri) }?.let { answering[it.key] = ok }"))
+    }
+
+    @Test
     fun `cloud URLs, paths and credentials are never logged or persisted`() {
         assertEquals("Ready", CloudStreams.Target.Ready("http://127.0.0.1:1/Music/secret.flac").toString())
         assertFalse(CloudPlaybackException(CloudFailure.RECONNECT).message!!.contains("/"))
@@ -111,7 +125,7 @@ class CloudStreamingTest {
         }
         // The URL is built in two places only: the player's target and the index's tag read.
         val builders = cloudDir.listFiles()!!.filter { it.extension == "kt" }
-            .sumOf { Regex("""CloudStreams\.url\(""").findAll(it.readText()).count() + Regex("""\burl\(ensureServe""").findAll(it.readText()).count() }
+            .sumOf { Regex("""CloudStreams\.url\(""").findAll(it.readText()).count() + Regex("""\bfileUrl\(ensureServe""").findAll(it.readText()).count() }
         assertEquals(2, builders)
         // A download request carries the song id only, never the URL (row 893 relies on it).
         assertTrue(main("playback/SongDownloadActions.kt").contains("val audio = DownloadRequest.Builder(songId, songId.toUri())"))
