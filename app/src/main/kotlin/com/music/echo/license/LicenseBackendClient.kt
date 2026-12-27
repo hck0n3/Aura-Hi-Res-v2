@@ -32,6 +32,7 @@ class LicenseBackendClient(
         val masterKey: Boolean = false,
         val sharedNow: Boolean = false,
         val ownDevices: Int = 1,
+        val counted: Boolean = false,
     )
 
     /**
@@ -71,6 +72,7 @@ class LicenseBackendClient(
                 active && LicenseStatusParser.masterKey(body),
                 sharedNow = active && LicenseStatusParser.sharedNow(body),
                 ownDevices = LicenseStatusParser.ownDevices(body),
+                counted = active && LicenseStatusParser.counted(body),
             )
         } catch (e: Exception) {
             Result(LicenseStatus.NETWORK_ERROR, false)

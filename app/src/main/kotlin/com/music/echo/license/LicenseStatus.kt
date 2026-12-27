@@ -44,6 +44,9 @@ object LicenseStatusParser {
             false
         }
 
+    /** The Worker knows the limit per person of a master key and has this device under it. An older one never says so. */
+    fun counted(body: String): Boolean = field(body, "counted") == "true"
+
     /** Another person is using the license already. */
     fun sharedNow(body: String): Boolean = field(body, "shared") == "true"
 

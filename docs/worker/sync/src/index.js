@@ -337,7 +337,7 @@ export class SyncRoom {
     const reset = since > head;
     if (reset) since = 0;
     // Row 901: what this device has acknowledged; the cleanup never forgets what a device has not pulled yet.
-    if (me?.id && (await this.noteDevice(me.id, since, Date.now()))) await this.libPrune(Date.now());
+    if (me?.id && (await this.noteDevice(me.id, since, Date.now(), head))) await this.libPrune(Date.now());
     const page = await this.ctx.storage.list({ prefix: "s:", start: "s:" + pad(since + 1), limit: LIB_PAGE });
     const items = [];
     let last = since;
@@ -349,16 +349,17 @@ export class SyncRoom {
   }
 
   /** Row 901: remembers up to where device [id] has pulled. True when that moved (or an hour passed): a cleanup may follow. */
-  async noteDevice(id, since, now) {
+  async noteDevice(id, since, now, head) {
     const key = "ld:" + id;
     const got = await this.ctx.storage.get([key, "libpruneSince"]);
     const seen = got.get(key);
     // The first note of this room starts the wait of [libPrune]: a device paired before this Worker has no `ld:` yet.
     if (!got.get("libpruneSince")) await this.ctx.storage.put("libpruneSince", now);
     // A place further back (a restored device) is noted at once: the cleanup must wait for it.
-    const firstStep = seen && !seen.since && since > 0; // the end of a first pull must not wait: the device may be gone for months
-    if (seen && since >= seen.since && !firstStep && now - (seen.at || 0) < DEVICE_NOTE_EVERY_MS) return false;
-    await this.ctx.storage.put(key, { since, at: now });
+    // The end of a first pull must not wait (`open` until then): the device may be gone for months.
+    const firstEnds = seen?.open && since >= head;
+    if (seen && since >= seen.since && !firstEnds && now - (seen.at || 0) < DEVICE_NOTE_EVERY_MS) return false;
+    await this.ctx.storage.put(key, { since, at: now, ...((!seen || seen.open) && since < head ? { open: true } : {}) });
     return true;
   }
 

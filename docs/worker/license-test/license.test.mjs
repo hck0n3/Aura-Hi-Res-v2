@@ -378,7 +378,8 @@ test("no email: the buyer's account never adds a second person nor pairs by itse
 
 const masterEnv = () => { const e = env({ MASTER_KEYS: "M" }); return e; };
 const master = (e, id, person, extra = { counted: true }) => verify(e, { license_key: "M", device_id: id, person, ...extra });
-const OK = { status: "active", master: true };
+const OK = { status: "active", master: true, counted: true };
+const BEFORE = { status: "active", master: true };
 const FULL = { status: "device_mismatch", reason: "full" };
 test("master (dueño 2026-12-26): three devices of one person, the fourth is refused; another person has their own three", async () => {
   const e = masterEnv();
@@ -391,9 +392,9 @@ test("master (dueño 2026-12-26): three devices of one person, the fourth is ref
 });
 test("master: whoever was activated before the rule takes a place and is never switched off", async () => {
   const e = masterEnv();
-  for (const id of ["o1", "o2", "o3", "o4", "o5"]) assert.deepEqual(await master(e, id, A, {}), OK, id);
+  for (const id of ["o1", "o2", "o3", "o4", "o5"]) assert.deepEqual(await master(e, id, A, {}), BEFORE, id);
   assert.deepEqual(await master(e, "n1", A), FULL, "a new one does not fit");
-  for (const id of ["o1", "o5"]) assert.deepEqual(await master(e, id, A), OK, `${id} stays, also after updating`);
+  for (const id of ["o1", "o5"]) assert.deepEqual(await master(e, id, A, {}), BEFORE, `${id} stays, also after updating`);
 });
 test("master: nobody is counted without an account, and a KV failure turns nobody away", async () => {
   const e = masterEnv();

@@ -115,10 +115,13 @@ class LicensePersonTest {
         assertFalse("one name in common", LicensePerson.another(listOf("a", "b"), listOf("c", "b")))
         assertFalse("nobody signed in yet", LicensePerson.another(listOf("a"), emptyList()))
         assertFalse("a guest", LicensePerson.another(listOf("a"), null))
-        assertFalse("typed by hand, or from an older phone", LicensePerson.another(emptyList(), listOf("c")))
+        assertFalse("nobody known yet", LicensePerson.another(emptyList(), listOf("c")))
         val manager = main("license/LicenseManager.kt")
-        assertTrue(manager.contains("if (answer.masterKey && LicensePerson.another(qrOwner(context), person)) {"))
-        assertTrue("typing the key forgets the QR", manager.contains("putStringSet(KEY_OWNER, qrOwner?.toSet())"))
+        assertTrue(manager.contains("if (!isMasterKey(context) || !p.getBoolean(KEY_BY_QR, false) || person.isNullOrEmpty()) return false"))
+        assertTrue("the first account that signs in, when the phone did not say", manager.contains("putStringSet(KEY_OWNER, owner + person)"))
+        val stored = manager.substringAfter("suspend fun verifyStoredDetailed(")
+        assertTrue("before the server gives it a place", stored.indexOf("heldByAnother(") in 0 until stored.indexOf("backend.verifyDetailed("))
+        assertTrue("typing the key forgets the QR", manager.contains("putBoolean(KEY_BY_QR, qrOwner != null)"))
         assertTrue(main("ui/screens/settings/TvLinkScreens.kt").contains("licenseOwner = if (mine) LicenseManager.ownerTags(context) else emptyList(),"))
     }
 
@@ -127,7 +130,9 @@ class LicensePersonTest {
         assertEquals(LicenseStatus.DEVICE_FULL, LicenseStatusParser.parse("""{"status":"device_mismatch","reason":"full"}"""))
         val manager = main("license/LicenseManager.kt")
         assertTrue(manager.contains("counted = !before)"))
-        assertTrue(manager.contains("putBoolean(KEY_COUNTED, result.masterKey && !before)"))
+        assertTrue("only when the server says it counts", manager.contains("putBoolean(KEY_COUNTED, result.counted)"))
+        assertTrue(LicenseStatusParser.counted("""{"status":"active","master":true,"counted":true}"""))
+        assertFalse(LicenseStatusParser.counted("""{"status":"active","master":true}"""))
         val full = main("license/LicenseScreens.kt").substringAfter("LicenseStatus.DEVICE_FULL -> {").substringBefore("LicenseStatus.OTHER_ACCOUNT")
         assertFalse(full.contains("correo"))
     }

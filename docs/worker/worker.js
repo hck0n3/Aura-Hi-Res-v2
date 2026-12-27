@@ -77,7 +77,9 @@ export default {
       // correo de otro entraba en su grupo; por eso nunca lleva `email_ok` (ninguna app empareja por él) y `master: true` avisa
       // a la app nueva para que deje de emparejar sola con un correo guardado (lo guarda solo para la copia en la nube, fila 851). Se empareja con un código escrito.
       if (await masterIsFull(env, body)) return json({ status: "device_mismatch", reason: "full" });
-      return json({ status: "active", master: true });
+      // `counted` de vuelta: solo un Worker con esta regla lo dice, y solo entonces la app sigue mandándolo. Un equipo activado con un
+      // Worker anterior queda así como los de antes de la regla.
+      return json({ status: "active", master: true, ...(body.counted === true ? { counted: true } : {}) });
     }
 
     const gum = await verifyGumroad(env.PRODUCT_ID, licenseKey);
@@ -127,7 +129,7 @@ export default {
 // persona (`master:<huella>`, que ya va mezclada con la clave), que caduca solo. Solo se niega a un equipo NUEVO de una app que manda
 // `counted` (activada desde que existe la regla): los activados antes ocupan lugar pero nunca se quedan fuera. Sin cuenta no se puede
 // contar, y un fallo de KV tampoco deja fuera a nadie.
-const MASTER_NOTE_EVERY_MS = 6 * 60 * 60 * 1000;
+const MASTER_NOTE_EVERY_MS = 12 * 60 * 60 * 1000;
 const MASTER_NOTE_TTL_S = 3 * 24 * 60 * 60;
 async function masterIsFull(env, body) {
   const person = parsePerson(body.person);

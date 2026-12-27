@@ -717,9 +717,12 @@ test("row 2309: a first pull of many pages notes the device twice, not once per 
   room.ctx.storage.put = (k, v) => { if (String(k).startsWith("ld:")) notes++; return put(k, v); };
   const pull = (since, t) => atTime(t, () => room.libPull(ws, { since }, { id: "phone-0001" }));
   for (let since = 0; since <= 2000; since += 400) await pull(since, t0 + since);
-  assert.equal(notes, 2);
-  await pull(2000, t0 + 3600_001 + 400);
-  assert.deepEqual([notes, data.get("ld:phone-0001").since], [3, 2000], "caught up an hour later");
-  await pull(100, t0 + 3600_001 + 500);
+  assert.deepEqual([notes, data.get("ld:phone-0001").since], [2, 2000], "at the start and at the end");
+  await room.libPush(ws, { ops: [["lk:new", oldTs, "1"]] });
+  await pull(2001, t0 + 3000);
+  assert.equal(notes, 2, "a like is not worth a note of its own");
+  await pull(2001, t0 + 3600_001 + 2000);
+  assert.deepEqual([notes, data.get("ld:phone-0001").since], [3, 2001], "an hour later it is");
+  await pull(100, t0 + 3600_001 + 2500);
   assert.equal(data.get("ld:phone-0001").since, 100);
 });
