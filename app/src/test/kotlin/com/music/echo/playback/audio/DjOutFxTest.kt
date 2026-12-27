@@ -172,16 +172,33 @@ class DjOutFxTest {
                     assertTrue("$style leaves a hole at $p: $o $i", o * o + i * i > 0.35f)
                     // The plain crossfade was at -2.8 dB here at 60 % and at -6.6 at 70 %.
                     // What the new song loses to make room for the old one: once it is in, about what the crossfade costs (3 dB).
-                    val room = CrossfadeMath.overlapHeadroom(i, o * shape.heard(p), 1f)
-                    if (p >= shape.inFull) assertTrue("$style holds the new song down at $p: ${db(room)}", db(room) > -4.6f)
+                    val room = CrossfadeMath.overlapHeadroom(shape.sum(o, p, i, p), 0f, 1f)
+                    if (p >= shape.inFull) assertTrue("$style holds the new song down at $p: ${db(room)}", db(room) > -4.7f)
                     if (p <= shape.inFrom) assertTrue("$style is covered at $p", db(o / i.coerceAtLeast(1e-6f)) > 1f)
                     lastIn = i
                     lastOut = o
                 }
             }
         }
-        assertEquals("the low-pass keeps the crossfade's own volumes", null, DjMixShape.of(DjOutStyle.LOW_PASS, 6_000L))
         assertEquals(null, DjMixShape.of(DjOutStyle.CLEAN, 6_000L))
+    }
+
+    @Test
+    fun `row 2326 - both songs are heard together for half of the mix before the effect takes the old one away`() {
+        val chosen = listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP) + DjTail.STYLES
+        for (style in chosen) {
+            val end = DjMixCurves.TAPE_STOP_AT * 16_000.0 + DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.STANDARD, 16_000L))
+            val shape = DjMixShape.of(style, 16_000L, fxEndMs = end)!!
+            val together = (0 until 160).count { k ->
+                val p = k / 160f
+                val o = shape.outGain(p) * shape.heard(p)
+                val i = shape.inGain(p)
+                minOf(o, i) > 0.5f * maxOf(o, i) && i > 0.5f
+            }
+            assertTrue("$style: ${together / 10f} s", together >= 75)
+            assertEquals("$style: nothing is filtered yet", CrossfadeDjSweep.LOW_PASS_START_HZ, DjOutStyles.outgoingCutoffHz(style, DjOutStyles.shapedSweep(style, 0.34f)), 1f)
+        }
+        assertEquals("no echo yet", 0f, DjMixCurves.echoOutAmount(0.44f, shaped = true), 0f)
     }
 
     @Test

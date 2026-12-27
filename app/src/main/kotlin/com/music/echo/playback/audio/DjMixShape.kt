@@ -32,6 +32,14 @@ data class DjMixShape(
     /** How much of the leaving song may still sound behind its effect: the room the two songs need together counts this. */
     fun heard(p: Float): Float = 1f - TAIL_FALL * DjMixCurves.smoothstep((p - cutAt) / TAIL_LENGTH)
 
+    /**
+     * Row 2326: the most both songs add up to, for the volumes [out] at [outP] and [inn] at [inP]. The one without its bass takes
+     * less room: counted whole, a mix would sink by 5 dB while both sound.
+     */
+    fun sum(out: Float, outP: Float, inn: Float, inP: Float): Float =
+        out * heard(outP) * (1f - BASS_ROOM * DjMixCurves.bassSwapShare(bassProgress(outP))) +
+            inn * (1f - BASS_ROOM * (1f - DjMixCurves.bassSwapShare(bassProgress(inP))))
+
     /** The bass changes hands as the new song comes in: [p] as [DjMixCurves.bassSwapShare] takes it, with its middle there. */
     fun bassProgress(p: Float): Float = p - ((inFrom + inFull) / 2f - DjMixCurves.BASS_SWAP_CENTER)
 
@@ -39,13 +47,16 @@ data class DjMixShape(
         private const val HALF_PI = (PI / 2).toFloat()
 
         /** The song behind the echo or the reverb goes away here, and only the repeats or the room are left. */
-        const val ECHO_CUT = 0.56f
+        const val ECHO_CUT = 0.72f
         const val REVERB_CUT = 0.6f
         const val CUT_LENGTH = 0.2f // rows 2317, 2318 (was 0.05): never cut
         const val GATE_AT = 0.25f
         const val GATE_FASTER = 0.5f
         const val RISER_DROP = 0.6f
         const val BACKSPIN_AT = 0.6f
+
+        /** Row 2326: the share of a song's peaks that goes with its bass. */
+        private const val BASS_ROOM = 0.3f
 
         private const val TAIL_FALL = 0.65f
         private const val TAIL_LENGTH = 0.2f
@@ -66,23 +77,32 @@ data class DjMixShape(
          * roll ends, in ms from the start of the mix.
          */
         fun of(style: DjOutStyle, fadeMs: Long, fxEndMs: Double = 0.0): DjMixShape? = when (style) {
-            DjOutStyle.LOW_PASS, DjOutStyle.CLEAN -> null
+            DjOutStyle.CLEAN -> null
+            DjOutStyle.LOW_PASS -> together(0.62f, 1f, 0.66f)
             DjOutStyle.HIGH_PASS -> DjMixShape(0.6f, 0.95f, 0.45f, 0.4f, 0.8f)
             DjOutStyle.RADIO -> DjMixShape(0.55f, 0.95f, 0.45f, 0.4f, 0.8f)
             DjOutStyle.JET, DjOutStyle.PAN -> DjMixShape(0.6f, 1f, 0.45f, 0.4f, 0.85f)
-            DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO -> DjMixShape(0.6f, 1f, 0.4f, 0.48f, 0.66f, cutAt = ECHO_CUT)
+            DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO -> together(0.75f, 1f, 0.62f, cutAt = ECHO_CUT)
             DjOutStyle.REVERB -> DjMixShape(0.7f, 1f, 0.4f, 0.5f, 0.78f, cutAt = REVERB_CUT)
             DjOutStyle.GATE -> DjMixShape(0.65f, 0.85f, 0.4f, 0.5f, 0.8f)
             DjOutStyle.RISER -> DjMixShape(0.58f, 0.66f, 0.35f, 0.56f, 0.64f)
             DjOutStyle.BACKSPIN -> after(BACKSPIN_AT + backspinMs(fadeMs) / fadeMs.toFloat(), 0.06f)
-            DjOutStyle.TAPE_STOP -> after((fxEndMs / fadeMs).toFloat(), 0.2f) // row 2318: never cut
+            DjOutStyle.TAPE_STOP -> (fxEndMs / fadeMs).toFloat().coerceIn(0.5f, 0.95f).let { together(it - 0.2f, it, 0.62f) } // row 2318: never cut
             DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat(), 0.06f)
             // Row 2317.
-            DjOutStyle.SPACE -> DjMixShape(0.72f, 1f, 0.4f, 0.4f, 0.78f, cutAt = 0.6f)
-            DjOutStyle.TAPE_ECHO -> DjMixShape(0.7f, 1f, 0.5f, 0.34f, 0.6f, cutAt = 0.4f)
-            DjOutStyle.BRAKE_ECHO -> DjMixShape(0.72f, 1f, 0.5f, 0.4f, 0.74f, cutAt = 0.64f)
-            DjOutStyle.DECKS -> DjMixShape(0.72f, 1f, 0f, DjSpinUp.SPIN_AT, 0.68f, cutAt = 0.54f)
+            DjOutStyle.SPACE -> together(0.72f, 1f, 0.64f, cutAt = 0.72f)
+            DjOutStyle.TAPE_ECHO -> together(0.76f, 1f, 0.6f, cutAt = 0.62f)
+            DjOutStyle.BRAKE_ECHO -> together(0.8f, 1f, 0.62f, cutAt = 0.78f)
+            // Nothing of the new song until its turntable starts: not even what the audio track held of it.
+            DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f)
         }
+
+        /**
+         * Row 2326 (owner 2026-12-27: «las transiciones DJ terminan solas sin mezclar las canciones»): both songs together first, as
+         * loud as each other for half of the mix, and then the effect.
+         */
+        private fun together(outHold: Float, outGone: Float, inFull: Float, cutAt: Float = 2f) =
+            DjMixShape(outHold, outGone, under = 0.6f, inFrom = 0.3f, inFull = inFull, cutAt = cutAt)
 
         /** For an effect that ends in silence at [end]: whole until [going] before, and the new song lands on it. */
         private fun after(end: Float, going: Float): DjMixShape {

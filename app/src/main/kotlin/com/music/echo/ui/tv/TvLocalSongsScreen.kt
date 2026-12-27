@@ -32,6 +32,7 @@ import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.screens.library.LocalSongSortType
+import iad1tya.echo.music.ui.screens.library.autoListsRoute
 import iad1tya.echo.music.ui.screens.library.localVisibleSongs
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -124,19 +125,31 @@ internal fun TvLocalSongsScreen(
             )
         },
         content = {
-            if (showDownloaded) {
+            if (showDownloaded || songs.isNotEmpty()) {
                 item(key = "tv_local_doors") {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.focusRestorer(),
                     ) {
-                        item(key = "downloaded") {
-                            TvChip(
-                                text = stringResource(R.string.offline),
-                                selected = false,
-                                onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
-                            )
+                        if (showDownloaded) {
+                            item(key = "downloaded") {
+                                TvChip(
+                                    text = stringResource(R.string.offline),
+                                    selected = false,
+                                    onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
+                                )
+                            }
+                        }
+                        // Row 2324.
+                        if (songs.isNotEmpty()) {
+                            item(key = "auto") {
+                                TvChip(
+                                    text = stringResource(R.string.own_auto_title),
+                                    selected = false,
+                                    onClick = { ActionLog.tap(ActionId.OWN_AUTO_PAGE); navController.navigate(autoListsRoute("local")) },
+                                )
+                            }
                         }
                     }
                 }

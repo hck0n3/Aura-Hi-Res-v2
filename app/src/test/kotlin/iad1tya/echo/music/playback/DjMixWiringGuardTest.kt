@@ -100,7 +100,7 @@ class DjMixWiringGuardTest {
     @Test
     fun `punto 5 - an outgoing song measured to end abruptly leaves on an echo, only with the DJ sweep`() {
         val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
-        assertTrue(outSide.contains("if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP), djFade.echoDelayMs) // row 1473: echo-out"))
+        assertTrue(outSide.contains("if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP, shaped = shape != null), djFade.echoDelayMs) // row 1473: echo-out"))
         val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
         assertTrue("never on the incoming song", !inSide.contains("echo("))
         val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")

@@ -1326,10 +1326,9 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
             playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
             // Prime Safe Volume on the incoming player's live EQ processor so a loud track is attenuated
             // from the FIRST fade-in sample (else it swells in at full native level, then drops at swap).
-            // MUST be the SAME full gain (attenuation x makeup) the main path applies when this track
-            // becomes current — priming only the attenuate half would make a quiet track fade in lower
-            // than it plays a moment later, i.e. an audible jump at the swap. No fade timing/curve here.
-            applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
+            // MUST be the SAME gain the main path applies when this track becomes current, or the swap jumps.
+            // No fade timing/curve here.
+            if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
             primedSyncGain = true
             Timber.tag(TAG).d("Crossfade: pre-leveled incoming $incomingId from cache (loudnessDb=$loudnessDb)")
         }
@@ -1356,7 +1355,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
                     val makeup = dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true))
                     playerNormProcessors[sec]?.instanceGain = mult
                     playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
-                    applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
+                    if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
                     if (player === sec) {
                         lastAppliedGain = mult
                         lastAppliedMakeup = makeup
@@ -1447,9 +1446,8 @@ internal fun MusicService.performCrossfadeSwap() {
         loudnessHintCache[incomingIdNow]?.let { ld ->
             lastAppliedGain = normalizationMultiplier(ld, enabled = true)
             lastAppliedMakeup = dbToLinear(loudnessMakeupDb(ld, enabled = true))
-            // Owner 2026-12-21: frozen only with the incoming song's own gain. On a miss lastApplied* still hold the
-            // OUTGOING song's, and freezing them would keep its raise on the new song; its resolve or the async prime
-            // levels it instead.
+            // Frozen only with the incoming song's own gain. On a miss lastApplied* still hold the OUTGOING song's; the
+            // new song's resolve or the async prime levels it instead.
             lastNormalizedId = incomingIdNow
         }
     }
@@ -1723,7 +1721,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
                     .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2317: sought: it does not wait
                 val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
-                val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut * (shape?.heard(outP) ?: 1f), xfPeak)
+                val xfHeadroom = shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326
+                    ?: CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
                 try {
                     // Both players smoothly fade without needing to dynamically duck their headroom
@@ -1736,11 +1735,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (djOn && djFade.style == iad1tya.echo.music.playback.audio.DjOutStyle.TAPE_STOP) {
                     djMix.styles.heardBrake(DjFlavor.tapeStopMs(DjFlavor.fit(djFade.flavor, durOut))) // row 2100 review: the brake as heard
                 }
+                val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, fxOutP) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP) // row 2326
                 if (djOn) djOut?.flavor(DjFlavor.fit(djFade.flavor, durOut)) // row 2100: before the effects read it
                 if (djOn) {
-                    djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP))) // row 1587
+                    djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, sweepP)) // row 1587
                     djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap
-                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP), djFade.echoDelayMs) // row 1473: echo-out
+                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP, shaped = shape != null), djFade.echoDelayMs) // row 1473: echo-out
                     // Row 1588: the styles that do more than filter (each set after the sweep, which clears them from OFF).
                     if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(fxOutP))
                     if (shape != null && djFade.style.echo) djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.ECHO_CUT)) // row 2312

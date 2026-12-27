@@ -47,6 +47,7 @@ constructor(
     private val scanner: LocalSongScanner,
     @ApplicationScope private val scope: CoroutineScope,
     private val cloudIndexer: iad1tya.echo.music.cloud.CloudLibraryIndexer,
+    private val tagWriter: LocalTagWriter,
 ) {
     private val started = AtomicBoolean(false)
     // replay = 1: the app-start request is not lost if it is emitted before the collector subscribes.
@@ -54,6 +55,8 @@ constructor(
 
     /** App start (default process) and after the user's own successful scan. Idempotent. */
     fun ensureStarted() {
+        // Row 2321: a song a crash left half written, before anything reads it.
+        scope.launch(Dispatchers.IO) { runCatching { tagWriter.putBack() } }
         // Row 891: the cloud library's one automatic index per app start (only when stale, with folders chosen, on an
         // unmetered network: CloudLibraryIndexer.indexIfStale), independent of the phone's library.
         scope.launch(Dispatchers.IO) { cloudIndexer.indexIfStale() }
@@ -74,6 +77,9 @@ constructor(
             requests.tryEmit(Unit)
         }
     }
+
+    /** Row 2321: after the person corrected a file's details, the library reads it again without the wait. */
+    suspend fun scanNow() = scanOnce()
 
     @OptIn(FlowPreview::class)
     private fun startCollecting() {

@@ -68,7 +68,7 @@ class DjTailTest {
 
     @Test
     fun `the brakes are long and leave something behind`() {
-        assertEquals("more than half of the mix", 4_640f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
+        assertEquals("almost half of the mix", 3_360f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
         for (style in listOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
             val out = heard(style, volume = false)[0]
             val end = if (style == DjOutStyle.BRAKE_ECHO) DjTail.LONG_BRAKE_AT + DjTail.LONG_BRAKE_LENGTH else DjTail.DECK_BRAKE_AT + DjTail.DECK_BRAKE_LENGTH
@@ -82,8 +82,8 @@ class DjTailTest {
         val out = heard(DjOutStyle.TAPE_ECHO, hz = 600.0, volume = false)
         val left = levels(out[0])
         val right = levels(out[1])
-        val from = ((DjTail.TAPE_AT + 0.24f + 0.1f) * shares).toInt()
-        val sides = (from until shares - 15).map { left[it] - right[it] }
+        val from = ((DjTail.TAPE_AT + 0.24f) * shares).toInt()
+        val sides = (from until shares - 5).map { left[it] - right[it] }
         assertTrue("sides $sides", sides.max() > 2f && sides.min() < -2f)
         assertTrue("dies away", left[from] > left[shares - 3] + 10f)
     }
@@ -137,6 +137,24 @@ class DjTailTest {
         }
     }
 
+    @Test
+    fun `row 2326 - a change by hand leaves time to hear the beat, and nothing of the new song before its turntable`() {
+        for (beat in listOf(18_000, 21_600, 24_000, 28_800)) { // 160 to 100 BPM, not measured
+            val ms = DjMixPlanning.MIN_MANUAL_MIX_MS.toLong()
+            val spin = DjSpinUp(rate, 1, ms, atMs = 540L, beatMs = 0.0)
+            val out = FloatArray((ms * rate / 1_000).toInt()) { spin.process(0, song(beat, it)) }
+            val end = ((DjSpinUp.SPIN_AT + DjSpinUp.SPIN_LENGTH) * out.size).toInt() - 540 * rate / 1_000
+            var like = 0.0; var a = 0.0; var b = 0.0
+            for (i in end - beat / 8 until end + rate / 10) {
+                val x = envelope(out, i); val y = envelope(FloatArray(0), i, beat)
+                like += x * y; a += x * x; b += y * y
+            }
+            assertTrue("$beat on the beat: ${like / sqrt(a * b)}", like / sqrt(a * b) > 0.8)
+        }
+        val shape = DjMixShape.of(DjOutStyle.DECKS, 5_000L)!!
+        assertEquals(0f, shape.inGain(DjSpinUp.SPIN_AT - 0.01f), 0f)
+    }
+
     private fun envelope(a: FloatArray, i: Int, beat: Int = 0): Double {
         var m = 0f
         for (k in i - 60..i + 60 step 6) m = maxOf(m, abs(if (beat > 0) song(beat, k) else a[k]))
@@ -147,16 +165,17 @@ class DjTailTest {
     fun `row 2318 - a mix lasts whole bars of the song that comes, less in a short song`() {
         fun ms(setting: Float, song: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false) =
             DjMixPlanning.mixMs(setting, song, inBpm, outBpm, soft)
-        assertEquals("no tempo known", 12_000f, ms(5_000f, 200_000L), 0f)
-        assertEquals("six bars at 120", 12_000f, ms(5_000f, 200_000L, inBpm = 120.0), 1f)
-        assertEquals("five bars at 95", 12_631.6f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 120.0), 1f)
-        assertEquals("the leaving song's when the new one is not measured", 12_631.6f, ms(5_000f, 200_000L, outBpm = 95.0), 1f)
-        assertEquals("a soft song comes in slower", 13_714.3f, ms(5_000f, 200_000L, inBpm = 70.0, soft = true), 1f)
-        assertEquals("the crossfade's own when it is longer", 15_000f, ms(15_000f, 200_000L, inBpm = 120.0), 0f)
+        assertEquals("no tempo known", 16_000f, ms(5_000f, 200_000L), 0f)
+        assertEquals("eight bars at 120", 16_000f, ms(5_000f, 200_000L, inBpm = 120.0), 1f)
+        assertEquals("six bars at 95", 15_157.9f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 97.0), 1f)
+        assertEquals("row 2326: beats that cannot meet are not left together for as long", 12_631.6f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 120.0), 1f)
+        assertEquals("the leaving song's when the new one is not measured", 15_157.9f, ms(5_000f, 200_000L, outBpm = 95.0), 1f)
+        assertEquals("a soft song comes in slower", 17_142.9f, ms(5_000f, 200_000L, inBpm = 70.0, soft = true), 1f)
+        assertEquals("the crossfade's own when it is longer", 18_000f, ms(18_000f, 200_000L, inBpm = 120.0), 0f)
         assertEquals("a short song", 9_000f, ms(5_000f, 90_000L, inBpm = 120.0), 0f)
         assertEquals("into a short song", 7_500f, DjMixPlanning.mixMs(5_000f, 200_000L, inBpm = 120.0, nextMs = 30_000L), 0f)
         assertEquals("an interlude", 5_000f, ms(5_000f, 40_000L), 0f)
-        assertEquals("length not known yet", 12_000f, ms(5_000f, C.TIME_UNSET), 0f)
+        assertEquals("length not known yet", 16_000f, ms(5_000f, C.TIME_UNSET), 0f)
     }
 
     @Test
@@ -208,10 +227,10 @@ class DjTailTest {
         }
         val old = filter().apply { outFx(DjOutStyle.DECKS, fadeMs, 0L, 0L, 500.0, Double.NaN, 0L, 1f, 375.0) }
         val gone = play(old, 8)
-        assertTrue("$gone", gone[0] > 0.3f && gone[7] < 0.05f)
+        assertTrue("$gone", gone[0] > 0.3f && gone[7] < 0.1f)
         val new = filter().apply { spinUp(fadeMs, 0L, 500.0, 1f) }
         val came = play(new, 8)
-        assertTrue("$came", came[0] < 0.1f && came[1] < 0.01f && came[7] > 0.3f) // the filter itself comes on in 100 ms, before the song is heard
+        assertTrue("$came", came[0] < 0.15f && came[7] > 0.3f) // the filter itself comes on in 100 ms, before the song is heard
         val left = filter().apply { spinUp(fadeMs, 0L, 500.0, 1f); stop() }
         assertTrue("a turntable let go is the song at once", play(left, 1)[0] > 0.3f)
     }

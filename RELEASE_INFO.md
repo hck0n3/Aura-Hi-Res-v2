@@ -1,8 +1,16 @@
-# Aura Hi-Res v2.0.80-beta18 — Tu nube empieza más rápido
+# Aura Hi-Res v2.0.80-beta19 — Sonido sin ondas y tu música mejor ordenada
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 18 — lo nuevo
+## Beta 19 — lo nuevo
+
+- 1. **Sonido sin ondas:** cada canción suena tal como fue grabada; el volumen ya no baja con los bajos ni sube con las voces.
+- 2. **Corregir los datos de tus canciones:** cambia título, artista, álbum y portada, y queda guardado en el archivo (en el teléfono).
+- 3. **Canciones repetidas:** Aura te muestra las que tienes dos veces, la mejor primero; no borra nada (en el teléfono).
+- 4. **Listas automáticas:** pones las reglas y la lista se llena sola con tu música.
+- 5. **Transiciones DJ:** ahora las dos canciones suenan juntas un buen rato antes del efecto, en mezclas más largas.
+
+## Beta 18
 
 - 1. **La nube empieza más rápido:** las canciones de tu nube suenan sin esperar a que se revisen las carpetas.
 - 2. **El álbum correcto:** desde una canción de la nube, «Ver álbum» abre ese álbum y no otro parecido.

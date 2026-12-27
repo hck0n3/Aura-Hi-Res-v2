@@ -208,9 +208,7 @@ fun PlayerSettings(
             userWantsOffload = audioOffload,
             crossfadeEnabled = crossfadeEnabled,
             highPerformanceMode = highPerformanceMode,
-            // Owner 2026-12-21 (UpwardLeveling): the same term as the service — the level stage raises quiet songs with
-            // Volumen seguro off too, except in Modo Fidelidad.
-            safeVolumeEnabled = safeVolumeEnabled || !fidelityMode,
+            safeVolumeEnabled = safeVolumeEnabled,
             equalizerActive = eqActive,
             spatialEnabled = iad1tya.echo.music.playback.audio.AudioOffloadGate.eqToneStagesLive(
                 eqActive, spatialEnabled, tidalSignatureEnabled,

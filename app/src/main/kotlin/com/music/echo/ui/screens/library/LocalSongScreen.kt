@@ -110,6 +110,7 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.ui.component.AuraAlertDialog
 import iad1tya.echo.music.ui.newui.AuraDivider
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -266,7 +267,10 @@ fun LocalSongScreen(
         val normalizedFolder = uri?.toScanFolderEntry() ?: return@rememberLauncherForActivityResult
         // Row 881: keep the right to read the picked folder, so later scans can walk it (also from the automatic scan).
         runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Row 2321: and to write, where the folder's owner gives it, to correct its songs' details.
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }.getOrElse { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }.onSuccess { onIncludedTreeUrisChange(includedTreeUris + uri.toString()) }
         onIncludedFoldersChange(
             LocalSongScanConfig.deduplicateFolderEntries(includedFolders + normalizedFolder),
@@ -502,7 +506,7 @@ fun LocalSongScreen(
                 )
             }
 
-            if (showDownloaded) {
+            if (showDownloaded || songs.isNotEmpty()) {
                 item(
                     key = "local_library_tiles",
                     contentType = CONTENT_TYPE_HEADER,
@@ -515,13 +519,34 @@ fun LocalSongScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                     ) {
-                        LocalLibraryShortcutTile(
-                            title = stringResource(R.string.offline),
-                            iconRes = R.drawable.offline,
-                            auraStyle = hideChrome,
-                            onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (showDownloaded) {
+                            LocalLibraryShortcutTile(
+                                title = stringResource(R.string.offline),
+                                iconRes = R.drawable.offline,
+                                auraStyle = hideChrome,
+                                onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        // Rows 2323 and 2324: nothing to look for or to fill a list with until there are songs.
+                        if (songs.isNotEmpty()) {
+                            LocalLibraryShortcutTile(
+                                title = stringResource(R.string.own_auto_title),
+                                iconRes = R.drawable.auto_awesome,
+                                auraStyle = hideChrome,
+                                onClick = { ActionLog.tap(ActionId.OWN_AUTO_PAGE); navController.navigate(autoListsRoute("local")) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!rememberIsTvShell()) {
+                                LocalLibraryShortcutTile(
+                                    title = stringResource(R.string.own_twice_button),
+                                    iconRes = R.drawable.content_copy,
+                                    auraStyle = hideChrome,
+                                    onClick = { ActionLog.tap(ActionId.OWN_TWICE_OPEN); navController.navigate("songs_twice") },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                     }
                 }
             }

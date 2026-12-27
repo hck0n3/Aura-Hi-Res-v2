@@ -114,11 +114,14 @@ internal object DjMixPlanning {
      * transiciones reales, que se adaptan a la que viene»): about how long a DJ mix at the end of a song lasts when the
      * crossfade is shorter, more when the new song is a soft one.
      */
-    const val MIX_MS = 12_000f
-    const val SOFT_MIX_MS = 15_000f
+    const val MIX_MS = 16_000f
+    const val SOFT_MIX_MS = 18_000f
+
+    /** Row 2326: and between two beats that cannot meet: they are not left against each other for as long. */
+    const val CLASH_MIX_MS = 12_000f
 
     /** The least a mix lasts when the user changes the song: they are waiting for the new one. */
-    const val MIN_MANUAL_MIX_MS = 8_000f
+    const val MIN_MANUAL_MIX_MS = 10_000f
 
     /** The most a mix grows to reach a phrase or to cover a mastered fade-out. */
     const val MAX_STRETCH_MS = 8_000L
@@ -129,7 +132,8 @@ internal object DjMixPlanning {
      * unknown), nor less than the crossfade's [settingMs].
      */
     fun mixMs(settingMs: Float, songMs: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false, nextMs: Long = 0L): Float {
-        val target = if (soft) SOFT_MIX_MS else MIX_MS
+        val clash = inBpm > 0.0 && outBpm > 0.0 && DjBeatPlanning.stretchRatio(outBpm, inBpm) == null
+        val target = if (clash) CLASH_MIX_MS else if (soft) SOFT_MIX_MS else MIX_MS
         // A quarter of the next song: a mix can still grow to twice its length, and that song has to outlive it.
         val most = minOf(if (songMs > 0L) songMs / 10f else target, if (nextMs > 0L) nextMs / 4f else target)
         if (most < target) return maxOf(settingMs, most)

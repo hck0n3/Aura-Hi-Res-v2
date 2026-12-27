@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Row 2321: a phone file's own details, written into the file -->
+    <string name="own_edit_title">Correct details</string>
+    <string name="own_edit_hint">Written into the file, so any other player reads the same.</string>
+    <string name="own_edit_song">Title</string>
+    <string name="own_edit_artist">Artist</string>
+    <string name="own_edit_album_artist">Album artist</string>
+    <string name="own_edit_album">Album</string>
+    <string name="own_edit_year">Year</string>
+    <string name="own_edit_genre">Genre</string>
+    <string name="own_edit_track">Track number</string>
+    <string name="own_edit_disc">Disc</string>
+    <string name="own_edit_change_cover">Change cover</string>
+    <string name="own_edit_saving">Saving…</string>
+    <string name="own_edit_done">Details corrected</string>
+    <string name="own_edit_missing">The file is not there. If it is on a card or a drive, connect it.</string>
+    <string name="own_edit_format">This kind of file can\'t be corrected.</string>
+    <string name="own_edit_playing">This song is playing or comes next. Change the song and save again.</string>
+    <string name="own_edit_not_allowed">Android doesn\'t let Aura change this file.</string>
+    <string name="own_edit_disk">It could not be saved. Check the space on the phone.</string>
+    <string name="own_edit_bad_picture">That picture can\'t be read. Try another.</string>
+    <plurals name="own_edit_whole_album">
+        <item quantity="one">The cover goes on the %d song of this album.</item>
+        <item quantity="other">The cover goes on the %d songs of this album.</item>
+    </plurals>
+
+    <!-- Row 2323: the songs that are there more than once -->
+    <string name="own_twice_button">Duplicates</string>
+    <string name="own_twice_none">You have no duplicate songs</string>
+    <string name="own_twice_none_desc">Every song of yours is there once.</string>
+    <string name="own_twice_extra">The spare copies take up %1$s. Aura only shows them: it deletes nothing.</string>
+    <string name="own_twice_best">The best one</string>
+    <string name="own_twice_copy">Another copy</string>
+    <plurals name="own_twice_title">
+        <item quantity="one">%d duplicate song</item>
+        <item quantity="other">%d duplicate songs</item>
+    </plurals>
+    <plurals name="own_twice_copies">
+        <item quantity="one">%d copy</item>
+        <item quantity="other">%d copies</item>
+    </plurals>
+
+    <!-- Row 2324: the lists that fill themselves -->
+    <string name="own_auto_title">Smart playlists</string>
+    <string name="own_auto_kicker">Smart playlist</string>
+    <string name="own_auto_new">New smart playlist</string>
+    <string name="own_auto_new_line">It fills itself with your rules</string>
+    <string name="own_auto_songs">Songs</string>
+    <string name="own_auto_any_genre">any genre</string>
+    <string name="own_auto_any_artist">any artist</string>
+    <string name="own_auto_any_sound">any quality</string>
+    <string name="own_auto_any_done">I like or not</string>
+    <string name="own_auto_any_years">any year</string>
+    <string name="own_auto_any_added">any time</string>
+    <string name="own_auto_in_genre">of</string>
+    <string name="own_auto_in_artist">by</string>
+    <string name="own_auto_in_sound">in</string>
+    <string name="own_auto_in_done">that</string>
+    <string name="own_auto_in_years">from</string>
+    <string name="own_auto_in_added">added in</string>
+    <string name="own_auto_or">or</string>
+    <string name="own_auto_and">and</string>
+    <string name="own_auto_genre">Genre</string>
+    <string name="own_auto_artist">Artist</string>
+    <string name="own_auto_sound">Quality or format</string>
+    <string name="own_auto_done">What I do with them</string>
+    <string name="own_auto_years">Year</string>
+    <string name="own_auto_added">When I added them</string>
+    <string name="own_auto_lossless">lossless quality</string>
+    <string name="own_auto_liked">I like</string>
+    <string name="own_auto_often">I play a lot</string>
+    <string name="own_auto_never">I\'ve never played</string>
+    <string name="own_auto_lately">I played this month</string>
+    <string name="own_auto_forgotten">I haven\'t played in 6 months</string>
+    <string name="own_auto_days_7">the last 7 days</string>
+    <string name="own_auto_days_30">the last 30 days</string>
+    <string name="own_auto_days_90">the last 3 months</string>
+    <string name="own_auto_days_365">the last year</string>
+    <string name="own_auto_decade">the %1$ss</string>
+    <string name="own_auto_add">Add rule</string>
+    <string name="own_auto_remove">Remove this rule</string>
+    <string name="own_auto_create">Create playlist</string>
+    <string name="own_auto_save">Save changes</string>
+    <string name="own_auto_find">Search</string>
+    <string name="own_auto_now">%1$s right now</string>
+    <string name="own_auto_none">None of your songs meet every rule yet. The playlist will fill itself when they do.</string>
+    <string name="own_auto_pick">Pick at least one rule.</string>
+    <string name="own_auto_delete">Delete playlist</string>
+    <string name="own_auto_delete_title">Delete “%1$s”?</string>
+    <string name="own_auto_delete_desc">Only the playlist goes. Your songs stay.</string>
+    <string name="own_auto_gone">This playlist is gone.</string>
+</resources>
