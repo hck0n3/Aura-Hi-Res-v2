@@ -34,10 +34,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -85,6 +87,7 @@ import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.music.innertube.YouTube
+import com.music.innertube.models.Artist
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
@@ -92,11 +95,13 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.models.resolveAlbumForSong
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.recognition.RecognitionResolveLadder
 import iad1tya.echo.music.recognition.RecognitionResolveSlot
 import iad1tya.echo.music.recognition.RecognitionSongMatcher
 import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraShapes
@@ -109,7 +114,13 @@ import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
 import iad1tya.echo.music.ui.newui.AuraGlassDivider
 import iad1tya.echo.music.ui.newui.AuraGlassRow
+import iad1tya.echo.music.ui.newui.AuraGlassRowMinHeight
 import iad1tya.echo.music.ui.newui.AuraGlassSlab
+import iad1tya.echo.music.ui.newui.auraGlassSegment
+import iad1tya.echo.music.ui.newui.auraMenuRowLabel
+import iad1tya.echo.music.ui.newui.navigateOnce
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.viewmodels.AlbumEditions
 import com.music.shazamkit.models.RecognitionResult
 import com.music.shazamkit.models.RecognitionStatus
 import kotlinx.coroutines.Dispatchers
@@ -172,9 +183,9 @@ fun RecognitionScreen(
  * activity content.
  */
 @Composable
-fun RecognitionWindowHost(navController: NavController) {
+fun RecognitionWindowHost(navController: NavController, onNavigated: () -> Unit) {
     val request = RecognitionWindowState.request ?: return
-    RecognitionWindow(navController = navController, request = request)
+    RecognitionWindow(navController = navController, request = request, onNavigated = onNavigated)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -182,6 +193,7 @@ fun RecognitionWindowHost(navController: NavController) {
 private fun RecognitionWindow(
     navController: NavController,
     request: RecognitionWindowRequest,
+    onNavigated: () -> Unit,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -397,6 +409,63 @@ private fun RecognitionWindow(
         }
     }
 
+    // Row 2315 (owner 2026-12-27): «Ver artista» / «Ver álbum» of the result. They open the pages of the SAME matched song
+    // Play uses; without a match, or without its artist's or album's page, the search opens instead.
+    var opening by remember { mutableStateOf<Int?>(null) }
+    var artistChoice by remember { mutableStateOf<List<Artist>>(emptyList()) }
+
+    fun leaveTo(route: String) {
+        // The page would open BEHIND the floating window (and behind the open player): both step aside.
+        RecognitionWindowState.close()
+        navController.navigateOnce(route)
+        onNavigated()
+    }
+
+    fun openArtist(artist: Artist) {
+        leaveTo(artist.id?.let { "artist/$it" } ?: "search/${searchRouteArg(artist.name)}")
+    }
+
+    fun openFromResult(result: RecognitionResult, option: Int, open: suspend (SongItem?) -> (() -> Unit)) {
+        if (opening != null) return
+        opening = option
+        coroutineScope.launch {
+            try {
+                val resolved = resolvedSong
+                    ?.takeIf { recognizedMatch(it, result) != RecognitionSongMatcher.TitleMatch.NONE }
+                    ?.let { Result.success(it) }
+                    ?: resolveSlot.resolve(result.trackId, coroutineScope) { resolveRecognizedSong(result) }
+                val go = if (resolved.isSuccess) open(resolved.getOrNull()) else null
+                // «Volver a escuchar» was tapped meanwhile: the answer is for a result no longer on screen.
+                if ((recognitionStatus as? RecognitionStatus.Success)?.result?.trackId != result.trackId) return@launch
+                if (resolvedSong == null) {
+                    // As Play: found on the tap after a failed pre-resolve, Like and Add-to-playlist use it too.
+                    resolved.getOrNull()?.let { resolvedSong = it; resolvedTrackId = result.trackId }
+                }
+                if (go != null) go() else Toast.makeText(context, R.string.error_no_internet, Toast.LENGTH_SHORT).show()
+            } finally {
+                opening = null
+            }
+        }
+    }
+
+    fun viewArtist(result: RecognitionResult) = openFromResult(result, R.string.view_artist) { song ->
+        val artists = song?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+        when (artists.size) {
+            0 -> ({ leaveTo("search/${searchRouteArg(result.artist.ifBlank { result.title })}") })
+            1 -> ({ openArtist(artists.first()) })
+            else -> ({ artistChoice = artists })
+        }
+    }
+
+    fun viewAlbum(result: RecognitionResult) = openFromResult(result, R.string.view_album) { song ->
+        val albumId = song?.let { it.album?.id ?: resolveAlbumForSong(it.id)?.id }
+        if (albumId != null) {
+            ({ leaveTo("album/" + AlbumEditions.openId(albumId)) })
+        } else {
+            ({ leaveTo("search/${searchRouteArg("${result.album ?: result.title} ${result.artist}")}") })
+        }
+    }
+
     // Live liked state of the resolved song (DB flow), so the heart reflects/persists toggles.
     val librarySongFlow = remember(resolvedSong?.id) {
         resolvedSong?.id?.let { database.song(it) } ?: flowOf(null)
@@ -456,6 +525,35 @@ private fun RecognitionWindow(
         )
     }
 
+    val artistDialog: @Composable () -> Unit = {
+        if (artistChoice.isNotEmpty()) {
+            ListDialog(onDismiss = { artistChoice = emptyList() }) {
+                itemsIndexed(artistChoice) { index, artist ->
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .then(
+                                if (skin.darkGround) {
+                                    Modifier
+                                        .padding(horizontal = 20.dp)
+                                        .fillMaxWidth()
+                                        .auraGlassSegment(first = index == 0, last = index == artistChoice.lastIndex)
+                                } else {
+                                    Modifier.fillMaxWidth()
+                                },
+                            )
+                            .heightIn(min = AuraGlassRowMinHeight)
+                            .auraTvRing(AuraShapes.Highlight)
+                            .clickable { ActionLog.tap(ActionId.REC_ARTIST_PICK); openArtist(artist) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(text = artist.name, style = auraMenuRowLabel(), color = skin.ink)
+                    }
+                }
+            }
+        }
+    }
+
     val windowBody: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -508,6 +606,9 @@ private fun RecognitionWindow(
                             isLiked = isLiked,
                             onToggleLike = ::toggleLikeResolved,
                             onAddToPlaylist = { showChoosePlaylistDialog = true },
+                            opening = opening,
+                            onViewArtist = ::viewArtist,
+                            onViewAlbum = ::viewAlbum,
                             onTryAgain = {
                                 startRecognition()
                             },
@@ -555,6 +656,7 @@ private fun RecognitionWindow(
         ) { windowBody() }
         // A sibling, not a child: it floats above this window through the same portal.
         playlistDialog()
+        artistDialog()
     } else {
         iad1tya.echo.music.ui.component.AuraModalBottomSheet(
             onDismissRequest = onDismiss,
@@ -563,6 +665,7 @@ private fun RecognitionWindow(
             windowBody()
             // Inside the sheet WINDOW, so the dialog it opens stays above it.
             playlistDialog()
+            artistDialog()
         }
     }
 }
@@ -980,6 +1083,9 @@ private fun SuccessState(
     isLiked: Boolean,
     onToggleLike: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    opening: Int?,
+    onViewArtist: (RecognitionResult) -> Unit,
+    onViewAlbum: (RecognitionResult) -> Unit,
     onTryAgain: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -1075,6 +1181,26 @@ private fun SuccessState(
                     )
                     AuraGlassDivider(inset = 56.dp)
                     AuraGlassRow(
+                        title = stringResource(R.string.view_artist),
+                        onClick = { ActionLog.tap(ActionId.REC_VIEW_ARTIST); onViewArtist(result) },
+                        icon = R.drawable.artist,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
+                        trailing = if (opening == R.string.view_artist) {
+                            { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                        } else null,
+                    )
+                    AuraGlassDivider(inset = 56.dp)
+                    AuraGlassRow(
+                        title = stringResource(R.string.view_album),
+                        onClick = { ActionLog.tap(ActionId.REC_VIEW_ALBUM); onViewAlbum(result) },
+                        icon = R.drawable.album,
+                        iconTint = if (ios) AuraPalette.Teal else AuraPalette.OnGround,
+                        trailing = if (opening == R.string.view_album) {
+                            { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }
+                        } else null,
+                    )
+                    AuraGlassDivider(inset = 56.dp)
+                    AuraGlassRow(
                         title = stringResource(R.string.re_listen),
                         onClick = { ActionLog.tap(ActionId.REC_AGAIN); onTryAgain() },
                         icon = R.drawable.mic,
@@ -1152,6 +1278,48 @@ private fun SuccessState(
                             )
                         }
                     }
+                }
+
+                FilledTonalButton(
+                    onClick = { ActionLog.tap(ActionId.REC_VIEW_ARTIST_WIDE); onViewArtist(result) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AuraShapes.Pill,
+                ) {
+                    if (opening == R.string.view_artist) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.artist),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.view_artist))
+                }
+
+                FilledTonalButton(
+                    onClick = { ActionLog.tap(ActionId.REC_VIEW_ALBUM_WIDE); onViewAlbum(result) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AuraShapes.Pill,
+                ) {
+                    if (opening == R.string.view_album) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.album),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.view_album))
                 }
 
                 FilledTonalButton(
