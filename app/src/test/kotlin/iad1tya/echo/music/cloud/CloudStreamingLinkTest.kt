@@ -1,5 +1,6 @@
 package iad1tya.echo.music.cloud
 
+import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.ArtistItem
 import iad1tya.echo.music.utils.RelatedRelevance
@@ -24,6 +25,19 @@ class CloudStreamingLinkTest {
         assertNull(CloudStreamingLink.pickArtist("Chino Monte", found))
         assertNull("not a channel", CloudStreamingLink.pickArtist("Crowder", listOf(artist("MPLA1", "Crowder"))))
         assertNull(CloudStreamingLink.pickArtist(" ", found))
+    }
+
+    @Test
+    fun `row 2320 - an album of the cloud opens that very album, never the first result`() {
+        fun album(id: String, title: String, by: String) = AlbumItem(browseId = id, playlistId = "p$id", title = title, artists = listOf(Artist(by, null)), thumbnail = "")
+        val found = listOf(album("other", "Grandes Éxitos", "Otra Banda"), album("remix", "Grandes Éxitos (Remixes)", "Vico C"), album("real", "Grandes exitos", "Vico C"))
+        assertEquals("real", CloudStreamingLink.pickAlbum("Grandes Éxitos", "Grandes Éxitos Vico C", found))
+        assertNull(CloudStreamingLink.pickAlbum("Aquel Que Había Muerto", "Aquel Que Había Muerto Vico C", found))
+        assertNull(CloudStreamingLink.pickAlbum(" ", "Vico C", found))
+        assertEquals("a store's tail", "single", CloudStreamingLink.pickAlbum("Coronando - Single", "Coronando - Single Madiel Lara", listOf(album("single", "Coronando", "Madiel Lara"))))
+        val open = File(generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile },
+            "app/src/main/kotlin/com/music/echo/utils/LocalToOnlineNavigation.kt").readText()
+        assertTrue("with none of that name, its own page", open.contains("CloudStreamingLink.albumId(cloudAlbum.title, query) ?: cloudAlbum.id"))
     }
 
     @Test

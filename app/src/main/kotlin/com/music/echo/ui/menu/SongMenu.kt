@@ -1085,7 +1085,7 @@ fun SongMenu(
                                                     .takeIf { it.isNotBlank() },
                                             ).joinToString(" ")
                                             withContext(Dispatchers.IO) {
-                                                resolveOnlineAlbumBrowseId(query)?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
+                                                resolveOnlineAlbumBrowseId(query, album.takeIf { song.id.isCloudMediaId() })?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                                             }
                                         } else {
                                             iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)
