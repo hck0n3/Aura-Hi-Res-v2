@@ -866,6 +866,7 @@
     <string name="cloud_index_done">%1$d songs in your cloud</string>
     <string name="cloud_index_partial">Some folders could not be read; what was there is kept.</string>
     <string name="cloud_play_reconnect">Connect your cloud again</string>
+    <string name="not_subscribed">Not subscribed</string>
     <string name="cloud_play_missing">This song is no longer in your cloud</string>
     <string name="cloud_return_done_title">Signed in</string>
     <string name="cloud_return_done_body">Go back to Aura to finish connecting your account.</string>

@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.utils.ArtistSyncPolicy
+import iad1tya.echo.music.utils.isNameFollowed
 import iad1tya.echo.music.utils.toggleArtistFollow
+import iad1tya.echo.music.utils.unfollowSameName
 import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -56,6 +58,7 @@ import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,8 +77,13 @@ fun ArtistMenu(
     val artist = artistState.value ?: originalArtist
     val isPinned by database.speedDialDao.isPinned(artist.id).collectAsState(initial = false)
     // Row 716: same definition as the artist page (ArtistViewModel.isSubscribed): any spelling of the channel id counts.
-    val isSubscribed by database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artist.id))
+    val isSubscribedById by database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artist.id))
         .collectAsState(initial = artist.artist.followedByUserAt != null)
+    // Row 2321: an artist of the user's own files has no channel; its name tells.
+    val isSubscribedByName by remember(artist.artist.isLocal, artist.artist.name) {
+        if (artist.artist.isLocal) database.isNameFollowed(artist.artist.name) else flowOf(false)
+    }.collectAsState(initial = false)
+    val isSubscribed = isSubscribedById || isSubscribedByName
     iad1tya.echo.music.utils.LearnArtistChannel(database, artist.id, artist.artist.name)
     val followInFlight = remember(artist.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
     // Enhanced Shuffle context for this menu's Shuffle action — must match ArtistScreen /
@@ -249,7 +257,8 @@ fun ArtistMenu(
                             if (followInFlight.compareAndSet(false, true)) {
                                 context.applicationScope.launch(Dispatchers.IO) {
                                     try {
-                                        database.toggleArtistFollow(artist.id, artist.artist, shownFollowed = shownFollowed)
+                                        if (isSubscribedByName) database.unfollowSameName(artist.artist.name)
+                                        else database.toggleArtistFollow(artist.id, artist.artist, shownFollowed = shownFollowed)
                                     } finally {
                                         followInFlight.set(false)
                                     }

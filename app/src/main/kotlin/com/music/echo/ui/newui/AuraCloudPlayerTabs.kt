@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.CloudAlbumRow
 import iad1tya.echo.music.cloud.CloudAlbumSort
@@ -73,6 +75,8 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.OwnArtistFollow
+import iad1tya.echo.music.utils.followedNameKeys
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberLibraryArtistPhoto
 import iad1tya.echo.music.utils.rememberPreference
@@ -332,6 +336,32 @@ internal fun AuraCloudAlbumsTab(albums: List<CloudAlbumRow>, padding: PaddingVal
 
 // ── Artistas ──────────────────────────────────────────────────────────────────────────────────────
 
+/** Row 2321: the names of the artists subscribed to; null until read. */
+@Composable
+private fun rememberFollowedNames(): Set<String>? {
+    val database = LocalDatabase.current
+    return remember(database) { database.followedNameKeys() }.collectAsState(initial = null).value
+}
+
+private fun CloudArtistRow.isFollowed(followed: Set<String>?): Boolean? = OwnArtistFollow.key(name)?.let { key -> followed?.contains(key) }
+
+@Composable
+private fun AuraCloudFollowMark(followed: Boolean) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (followed) AuraIconGlyph(icon = AuraIcons.Check, contentDescription = null, size = 12.dp, tint = AuraPalette.Teal)
+        Text(
+            stringResource(if (followed) R.string.subscribed else R.string.not_subscribed),
+            style = AuraType.RowSubtitle,
+            color = if (followed) AuraPalette.Teal else AuraPalette.OnGroundMuted,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 internal fun AuraCloudArtistsTab(artists: List<CloudArtistRow>, padding: PaddingValues, taps: AuraCloudTaps) {
     val state = rememberLazyGridState()
@@ -343,6 +373,7 @@ internal fun AuraCloudArtistsTab(artists: List<CloudArtistRow>, padding: Padding
     val cell = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
     val listColumns = rememberAuraLibraryListColumns()
     val shape = auraTypeVisual(AuraContentKind.Artist).shape
+    val followedNames = rememberFollowedNames()
     LazyVerticalGrid(
         state = state,
         columns = auraLibraryColumns(viewType, cell, listColumns),
@@ -364,11 +395,15 @@ internal fun AuraCloudArtistsTab(artists: List<CloudArtistRow>, padding: Padding
             )
         }
         items(artists, key = { it.id }, contentType = { "aura_cloud_artist" }) { artist ->
+            val followed = artist.isFollowed(followedNames)
+            val songs = pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount)
             AuraLibraryCell(
                 viewType = viewType,
                 bleed = listColumns == 1,
                 title = artist.name,
-                subtitle = pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount),
+                subtitle = if (viewType == LibraryViewType.LIST && followed != null) {
+                    songs + " · " + stringResource(if (followed) R.string.subscribed else R.string.not_subscribed)
+                } else songs,
                 thumbnailUrl = rememberLibraryArtistPhoto(artist.artist) ?: artist.coverUrl,
                 seed = artist.id,
                 width = cell,
@@ -377,6 +412,7 @@ internal fun AuraCloudArtistsTab(artists: List<CloudArtistRow>, padding: Padding
                 coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, artist.id),
                 onClick = { taps.artist(artist) },
                 onLongClick = { taps.artistMenu(artist) },
+                below = followed?.let { { AuraCloudFollowMark(it) } },
             )
         }
     }
@@ -648,6 +684,7 @@ internal fun AuraCloudSearchResults(
         }
         if (found.artists.isNotEmpty()) {
             item(key = "aura_cloud_found_artists", contentType = "aura_cloud_artist_shelf") {
+                val followedNames = rememberFollowedNames()
                 Column {
                     AuraSectionHeader(title = stringResource(R.string.artists))
                     // A song's stand-in cover is not a person's photo.
@@ -664,6 +701,7 @@ internal fun AuraCloudSearchResults(
                                     centerText = true,
                                     onClick = { taps.artist(artist) },
                                     onLongClick = { taps.artistMenu(artist) },
+                                    below = artist.isFollowed(followedNames)?.let { { AuraCloudFollowMark(it) } },
                                 )
                             }
                         }

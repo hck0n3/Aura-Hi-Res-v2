@@ -901,6 +901,8 @@ fun AuraCoverCard(
     subtitleLines: Int = 1,
     /** Row 1236: see [AuraCover.listArt] (a YouTube list's own picture: its 2×2 collage drawn as its first cover). */
     listArt: Boolean = LocalAuraListArt.current,
+    /** Row 2321: one more line under the subtitle. */
+    below: (@Composable () -> Unit)? = null,
 ) {
     // Row 1031: on the new design's Inicio, BitChord's shelf card (ShelfRow.kt `ShelfCard`): 12 dp corners on the cover (a
     // caller's own shape, e.g. an artist's, is kept), no padding around the card, the title and the subtitle on one line each.
@@ -1031,6 +1033,7 @@ fun AuraCoverCard(
                 )
             }
         }
+        below?.invoke()
     }
 }
 

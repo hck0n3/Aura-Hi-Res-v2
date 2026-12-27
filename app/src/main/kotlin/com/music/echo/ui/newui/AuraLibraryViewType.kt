@@ -170,6 +170,8 @@ internal fun AuraLibraryCell(
     listArt: Boolean = false,
     /** Row 1298: on the cover only, in both views — the page it opens grows from it ([auraSharedCoverElement]). */
     coverModifier: Modifier = Modifier,
+    /** Grid only: see [AuraCoverCard]. */
+    below: (@Composable () -> Unit)? = null,
 ) {
     // Row 1236: [thumbnailUrl] is the list's own picture — a YouTube 2×2 collage is cut to its first cover (AuraCollageTopLeft).
     androidx.compose.runtime.CompositionLocalProvider(LocalAuraListArt provides listArt) {
@@ -220,6 +222,7 @@ internal fun AuraLibraryCell(
                 badge = badge,
                 generated = generated,
                 imageModifier = coverModifier,
+                below = below,
             )
         }
     }

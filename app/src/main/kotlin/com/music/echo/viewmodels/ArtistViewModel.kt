@@ -31,7 +31,9 @@ import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistPopularOrder
 import iad1tya.echo.music.utils.ArtistPageCache
 import iad1tya.echo.music.utils.ArtistSyncPolicy
+import iad1tya.echo.music.utils.isNameFollowed
 import iad1tya.echo.music.utils.toggleArtistFollow
+import iad1tya.echo.music.utils.unfollowSameName
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
@@ -1676,6 +1678,11 @@ class ArtistViewModel @Inject constructor(
         .flatMapLatest { channel ->
             database.isAnyArtistFollowed((ArtistSyncPolicy.aliasIds(artistId) + channel?.let(ArtistSyncPolicy::aliasIds).orEmpty()).distinct())
         }
+        .let { byId ->
+            // Row 2321: an artist of the user's own files has no channel; its name tells.
+            if (!iad1tya.echo.music.localmedia.isLocalArtistId(artistId)) byId
+            else combine(byId, libraryArtist.flatMapLatest { database.isNameFollowed(it?.artist?.name.orEmpty()) }) { id, name -> id || name }
+        }
         .stateIn(viewModelScope, SharingStarted.Lazily, false)
 
     /**
@@ -1693,6 +1700,10 @@ class ArtistViewModel @Inject constructor(
         if (!toggleInFlight.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (shownFollowed && iad1tya.echo.music.localmedia.isLocalArtistId(artistId)) {
+                    database.unfollowSameName(libraryArtist.value?.artist?.name.orEmpty())
+                    return@launch
+                }
                 // Shared with the artist menus (utils/ArtistFollowToggle.kt): one definition of the tap.
                 database.toggleArtistFollow(
                     artistId,
