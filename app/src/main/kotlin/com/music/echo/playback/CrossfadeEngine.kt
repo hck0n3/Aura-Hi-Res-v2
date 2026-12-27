@@ -1723,7 +1723,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
                     .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2317: sought: it does not wait
                 val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
-                val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut * (shape?.heard(outP) ?: 1f), xfPeak)
+                val xfHeadroom = shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, inP), 0f, xfPeak) } // row 2326
+                    ?: CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
                 try {
                     // Both players smoothly fade without needing to dynamically duck their headroom
@@ -1736,11 +1737,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (djOn && djFade.style == iad1tya.echo.music.playback.audio.DjOutStyle.TAPE_STOP) {
                     djMix.styles.heardBrake(DjFlavor.tapeStopMs(DjFlavor.fit(djFade.flavor, durOut))) // row 2100 review: the brake as heard
                 }
+                val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, fxOutP) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP) // row 2326
                 if (djOn) djOut?.flavor(DjFlavor.fit(djFade.flavor, durOut)) // row 2100: before the effects read it
                 if (djOn) {
-                    djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP))) // row 1587
+                    djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, sweepP)) // row 1587
                     djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap
-                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP), djFade.echoDelayMs) // row 1473: echo-out
+                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP, shaped = shape != null), djFade.echoDelayMs) // row 1473: echo-out
                     // Row 1588: the styles that do more than filter (each set after the sweep, which clears them from OFF).
                     if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(fxOutP))
                     if (shape != null && djFade.style.echo) djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.ECHO_CUT)) // row 2312

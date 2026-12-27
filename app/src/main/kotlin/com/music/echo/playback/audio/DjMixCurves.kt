@@ -46,9 +46,10 @@ object DjMixCurves {
 
     /**
      * Row 1473: the outgoing song's echo amount at its own fade progress [p]: none at first, full from 0.45. Row 2312: earlier
-     * than before (0.4 to 0.7), so the repeats are heard before the song goes away behind them ([DjMixShape.ECHO_CUT]).
+     * than before (0.4 to 0.7), so the repeats are heard before the song goes away behind them ([DjMixShape.ECHO_CUT]). Row 2326:
+     * with the volumes of [DjMixShape] ([shaped]) only once both songs have sounded together.
      */
-    fun echoOutAmount(p: Float): Float = smoothstep((p - 0.15f) / 0.3f)
+    fun echoOutAmount(p: Float, shaped: Boolean = false): Float = if (shaped) smoothstep((p - 0.45f) / 0.2f) else smoothstep((p - 0.15f) / 0.3f)
 
     /**
      * Row 1588 (reverb wash): the outgoing reverb amount at its own fade progress [p] — none at first, full from 0.6, so
@@ -61,8 +62,8 @@ object DjMixCurves {
     const val REVERB_DUCK = 0.7f
 
     /** Row 1588 (tape stop): it starts at this outgoing progress and lasts [TAPE_STOP_MS]. Row 2313 (owner: «el freno de disco lo quiero
-     * más largo»): twice as long, and from earlier so that it fits (was 0.6 and 1.2 s). */
-    const val TAPE_STOP_AT = 0.35f
+     * más largo»): twice as long (was 1.2 s). Row 2326: once both songs have sounded together. */
+    const val TAPE_STOP_AT = 0.5f
     const val TAPE_STOP_MS = 2_400
 
     /** Row 1588 (loop roll): it starts on the first beat past this outgoing progress. */
