@@ -126,6 +126,9 @@ class TvLinkCodeTest {
         val back = TvLinkPayload.parseSession(TvLinkPayload.session(s))!!
         assertEquals("KEY-1", back.licenseKey)
         assertEquals("a@b.c", back.licenseEmail)
+        assertEquals(emptyList<String>(), back.licenseOwner)
+        val owned = TvLinkPayload.parseSession(TvLinkPayload.session(s.copy(licenseOwner = listOf("aa", "bb"))))!!
+        assertEquals(listOf("aa", "bb"), owned.licenseOwner)
         assertFalse(s.toString().contains("KEY-1"))
         // A phone with a license and no Google session.
         val licenseOnly = TvLinkPayload.parseSession("""{"v":1,"cookie":"","lk":"KEY-2"}""".toByteArray())!!

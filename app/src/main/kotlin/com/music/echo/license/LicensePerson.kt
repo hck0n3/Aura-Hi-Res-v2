@@ -26,6 +26,13 @@ object LicensePerson {
             dataSyncId.orEmpty().split("||").map { tag(licenseKey, "sync", it) } +
             tag(licenseKey, "handle", handle)).filterNotNull()
 
+    /**
+     * Whether [person] is somebody else than the [owner] a license came from by QR (owner 2026-12-26, a master key: «siempre del mismo
+     * dueño, que no se pueda compartir a menos que se ingrese manualmente»). With nobody signed in, or no owner known, it is not.
+     */
+    fun another(owner: Collection<String>, person: List<String>?): Boolean =
+        owner.isNotEmpty() && !person.isNullOrEmpty() && person.none { it in owner }
+
     private fun tag(licenseKey: String, kind: String, raw: String?): String? {
         val value = raw.orEmpty().trim().lowercase()
         if (value.isEmpty() || value == "undefined" || value == "null") return null

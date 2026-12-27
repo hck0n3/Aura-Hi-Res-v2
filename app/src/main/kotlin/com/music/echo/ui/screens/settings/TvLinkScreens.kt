@@ -166,7 +166,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             }
         }
         suspend fun activate(): LicenseStatus {
-            val status = LicenseManager.activateSubscription(context, session.licenseKey, session.licenseEmail.ifBlank { null })
+            val status = LicenseManager.activateSubscription(context, session.licenseKey, session.licenseEmail.ifBlank { null }, session.licenseOwner)
             // The buyer's devices pair by the license (row 531), as LicenseGate tells device sync after an activation.
             if (status == LicenseStatus.ACTIVE) iad1tya.echo.music.devicesync.DeviceSyncHub.pairingRefresh.value++
             return status
@@ -186,7 +186,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             ).show()
         val license = if (session.licenseKey.isNotBlank()) activate() else null
         // Full for a device of nobody: the account that comes in the same QR may say it is one more of the same person's.
-        val waitsForAccount = session.cookie.isNotBlank() && (license == LicenseStatus.DEVICE_MISMATCH || license == LicenseStatus.DEVICE_SHARED)
+        val waitsForAccount = session.cookie.isNotBlank() && license in listOf(LicenseStatus.DEVICE_MISMATCH, LicenseStatus.DEVICE_SHARED, LicenseStatus.DEVICE_FULL)
         if (license != null && !waitsForAccount) tellLicense(license)
         if (session.cookie.isBlank()) {
             context.dataStore.edit { pairing(it) }
@@ -513,6 +513,8 @@ fun TvLinkSendScreen(
                                 fromDevice = TvLinkRelay.thisDevice(),
                                 licenseKey = LicenseManager.storedKey(context).orEmpty(),
                                 licenseEmail = if (withoutEmail) "" else LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
+                                // Only on the person's own devices: somebody else's follows the account that signs in there.
+                                licenseOwner = if (mine) LicenseManager.ownerTags(context) else emptyList(),
                                 syncCode = syncCode,
                                 syncServer = if (mine) prefs[iad1tya.echo.music.devicesync.DeviceSyncServerKey].orEmpty().trim() else "",
                                 syncPairing = when (pairing) {

@@ -12,6 +12,12 @@ enum class LicenseStatus {
     /** Two people share the license and this device is one too many: each has one. */
     DEVICE_SHARED,
 
+    /** This person already uses the license on every device it allows, and no email changes that. */
+    DEVICE_FULL,
+
+    /** The license came by QR for one Google account and another one is open here now ([LicensePerson.another]). */
+    OTHER_ACCOUNT,
+
     /** The email typed in the app is not the one that bought the license (row 530). Only a Worker that knows about
      *  emails answers this, and only to a request that carried one. */
     EMAIL_MISMATCH,
@@ -38,6 +44,9 @@ object LicenseStatusParser {
             false
         }
 
+    /** The Worker knows the limit per person of a master key and has this device under it. An older one never says so. */
+    fun counted(body: String): Boolean = field(body, "counted") == "true"
+
     /** Another person is using the license already. */
     fun sharedNow(body: String): Boolean = field(body, "shared") == "true"
 
@@ -53,7 +62,11 @@ object LicenseStatusParser {
                 "active" -> LicenseStatus.ACTIVE
                 "ended" -> LicenseStatus.ENDED
                 "device_mismatch" ->
-                    if (field(body, "reason") in setOf("shared", "people_limit")) LicenseStatus.DEVICE_SHARED else LicenseStatus.DEVICE_MISMATCH
+                    when (field(body, "reason")) {
+                        "shared", "people_limit" -> LicenseStatus.DEVICE_SHARED
+                        "full" -> LicenseStatus.DEVICE_FULL
+                        else -> LicenseStatus.DEVICE_MISMATCH
+                    }
                 "email_mismatch" -> LicenseStatus.EMAIL_MISMATCH
                 "invalid" -> LicenseStatus.INVALID_KEY
                 else -> LicenseStatus.NETWORK_ERROR

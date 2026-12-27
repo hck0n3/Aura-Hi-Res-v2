@@ -632,3 +632,97 @@ test("an order for a device that reconnected reaches its NEW connection, and the
   oldPhone.ws.close();
   newPhone.ws.close();
 });
+
+/** A socket as the Durable Object sees it: what it was sent and its attachment, copied as the runtime copies it. */
+function fakeSocket(id) {
+  let att = JSON.stringify({ id, name: id, kind: "phone", joinedAt: 0 });
+  const sent = [];
+  return {
+    readyState: 1,
+    sent,
+    send: (t) => sent.push(JSON.parse(t)),
+    close() { this.readyState = 2; },
+    deserializeAttachment: () => JSON.parse(att),
+    serializeAttachment: (v) => {
+      att = JSON.stringify(v);
+      assert.ok(att.length < 2048, "the attachment limit");
+    },
+  };
+}
+
+test("row 2309: a song that keeps playing is stored once every 5 minutes, and everyone still gets its latest position", async () => {
+  const { room, data } = memoryRoom();
+  const sockets = [];
+  room.ctx.getWebSockets = () => sockets.filter((s) => s.readyState !== 3);
+  let writes = 0;
+  const put = room.ctx.storage.put;
+  room.ctx.storage.put = (k, v) => { writes++; return put(k, v); };
+  const a = fakeSocket("phone-0001");
+  const b = fakeSocket("tablet-0001");
+  sockets.push(a, b);
+  const t0 = Date.UTC(2026, 11, 27);
+  const say = (ws, state, t) => atTime(t, () => room.webSocketMessage(ws, JSON.stringify({ t: "now", state })));
+  const song = (n, positionMs, playing = true) => ({ items: [{ id: n }], index: 0, positionMs, at: positionMs, playing });
+
+  for (let i = 0; i < 15; i++) await say(a, song("s1", i * 20_000), t0 + i * 20_000); // 4 min 40 s of heartbeats
+  assert.equal(writes, 1, "fifteen reports, one stored row");
+  assert.equal(b.sent.filter((m) => m.t === "now").length, 15, "the other device hears every one");
+  const last = t0 + 14 * 20_000;
+  assert.equal((await room.loadNows())["phone-0001"].positionMs, 280_000, "who joins gets the latest position, not the stored one");
+
+  // A device that joins sees it playing now, though the stored row is almost 5 minutes old.
+  const c = fakeSocket(null);
+  sockets.push(c);
+  await atTime(last + 1000, () => room.webSocketMessage(c, JSON.stringify({ t: "hello", device: { id: "new-app-0001" } })));
+  const hello = c.sent.find((m) => m.t === "hello_ok");
+  assert.equal(hello.now.at, last);
+  assert.equal(hello.now.positionMs, 280_000);
+
+  await say(a, song("s1", 300_000), t0 + 300_000);
+  assert.equal(writes, 2, "stored again after five minutes");
+  await say(a, song("s2", 0), t0 + 301_000);
+  assert.equal(writes, 3, "another song is stored at once");
+  await say(a, song("s2", 20_000), t0 + 321_000);
+  await say(a, song("s2", 21_000, false), t0 + 322_000);
+  assert.equal(writes, 4, "a pause is stored at once");
+  assert.equal(data.get("now:phone-0001").positionMs, 21_000);
+});
+
+test("row 2309: the position not stored yet survives a reconnect and a disconnect", async () => {
+  const { room, data } = memoryRoom();
+  const sockets = [];
+  room.ctx.getWebSockets = () => sockets;
+  const a = fakeSocket("phone-0001");
+  sockets.push(a);
+  const t0 = Date.UTC(2026, 11, 27);
+  const say = (ws, positionMs, t) => atTime(t, () => room.webSocketMessage(ws, JSON.stringify({ t: "now", state: { items: [], positionMs, playing: true } })));
+  await say(a, 0, t0);
+  await say(a, 20_000, t0 + 20_000);
+  const again = fakeSocket(null);
+  sockets.push(again);
+  await atTime(t0 + 21_000, () => room.webSocketMessage(again, JSON.stringify({ t: "hello", device: { id: "phone-0001" } })));
+  assert.equal((await room.loadNows())["phone-0001"].positionMs, 20_000, "after a reconnect");
+  await room.webSocketClose(a); // the replaced one says nothing
+  assert.equal(data.get("now:phone-0001").positionMs, 0);
+  await room.webSocketClose(again);
+  assert.equal(data.get("now:phone-0001").positionMs, 20_000, "stored when the device leaves");
+});
+
+test("row 2309: a first pull of many pages notes the device twice, not once per page; a step back is noted at once", async () => {
+  const t0 = Date.UTC(2026, 11, 27);
+  const { room, data, ws } = memoryRoom();
+  for (let n = 0; n < 5; n++) await room.libPush(ws, { ops: Array.from({ length: 400 }, (_, i) => [`lk:${n}-${i}`, oldTs, "1"]) });
+  let notes = 0;
+  const put = room.ctx.storage.put;
+  room.ctx.storage.put = (k, v) => { if (String(k).startsWith("ld:")) notes++; return put(k, v); };
+  const pull = (since, t) => atTime(t, () => room.libPull(ws, { since }, { id: "phone-0001" }));
+  for (let since = 0; since <= 2000; since += 400) await pull(since, t0 + since);
+  assert.deepEqual([notes, data.get("ld:phone-0001").since], [2, 2000], "at the start and at the end");
+  await room.libPush(ws, { ops: [["lk:new", oldTs, "1"]] });
+  await pull(2001, t0 + 3000);
+  assert.equal(notes, 2, "a like is not worth a note of its own");
+  await pull(2001, t0 + 3600_001 + 2000);
+  assert.deepEqual([notes, data.get("ld:phone-0001").since], [3, 2001], "an hour later it is");
+  await pull(100, t0 + 3600_001 + 2500);
+  assert.equal(data.get("ld:phone-0001").since, 100);
+});

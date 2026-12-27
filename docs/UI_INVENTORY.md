@@ -8063,3 +8063,10 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 |---|---|---|
 | Inicio ▸ «Tu sonido de hoy», teléfono y tableta | Sobre la foto, el fondo animado del artista del día o la portada animada de su disco; sin ninguno, la foto quieta de siempre. Sigue el interruptor de portadas animadas | `AuraHomeHero.kt`, `AuraHomeHeroMotion.kt` |
 | Inicio de la TV, primera página | Lo mismo en el fondo, mientras el mando está en «Tu sonido de hoy» | `TvHomeScreen.kt` (`TvDayLoop`), `TvComponents.kt` |
+
+## Límite de 3 equipos y licencia de otra cuenta (fila 2310)
+
+| Dónde | Qué | Archivo |
+|---|---|---|
+| Pantalla de bloqueo «compartida» | Dos motivos más, con los mismos botones: «Esta licencia ya está en 3 equipos» y «Esta licencia es de otra cuenta» | `LicenseScreens.kt` (`DeviceSharedScreen`) |
+| Escribir la clave | Avisos nuevos: máximo de equipos, licencia de otra cuenta y «Ese es el código para vincular un dispositivo» | `LicenseScreens.kt` |

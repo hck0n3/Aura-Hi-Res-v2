@@ -346,6 +346,14 @@ fun SubscriptionEntryScreen(
                     statusColor = Color(0xFFFFB74D)
                     status = "Esta licencia ya la usan dos personas, con un equipo cada una. Un equipo libera su lugar tras 2 días sin usar Aura."
                 }
+                LicenseStatus.DEVICE_FULL -> {
+                    statusColor = Color(0xFFFFB74D)
+                    status = "Esta licencia ya está en el máximo de equipos. Un equipo libera su lugar tras 2 días sin usar Aura."
+                }
+                LicenseStatus.OTHER_ACCOUNT -> {
+                    statusColor = Color(0xFFFFB74D)
+                    status = "Esta licencia es de otra cuenta de Google. Entra con esa cuenta."
+                }
                 LicenseStatus.EMAIL_MISMATCH -> {
                     statusColor = Color(0xFFFFB74D)
                     status = "Ese correo no es el de la compra de la licencia. Revisa que sea el mismo con el que pagaste."
@@ -532,12 +540,20 @@ fun NeedsConnectionScreen(onRetry: () -> Unit) {
 
 /** Owner 2026-12-26: two people share the license, one device each, and this one does not fit. */
 @Composable
-fun DeviceSharedScreen(onRetry: () -> Unit, onHaveSubscription: () -> Unit, onSubscribe: () -> Unit) {
+fun DeviceSharedScreen(why: LicenseStatus?, onRetry: () -> Unit, onHaveSubscription: () -> Unit, onSubscribe: () -> Unit) {
     val context = LocalContext.current
     LicenseScaffold(
-        subtitle = "Esta licencia está compartida",
-        hint = "La usan dos personas, con un equipo cada una. Para usar Aura aquí, deja de usarla 2 días en tu otro equipo " +
-            "o suscríbete.",
+        subtitle = when (why) {
+            LicenseStatus.DEVICE_FULL -> "Esta licencia ya está en 3 equipos"
+            LicenseStatus.OTHER_ACCOUNT -> "Esta licencia es de otra cuenta"
+            else -> "Esta licencia está compartida"
+        },
+        hint = when (why) {
+            LicenseStatus.DEVICE_FULL -> "Es el máximo por persona. Para usar Aura aquí, deja de usarla 2 días en otro de tus equipos."
+            LicenseStatus.OTHER_ACCOUNT -> "Llegó aquí con el QR de otra cuenta de Google. Entra con esa cuenta, o escribe la clave de una licencia."
+            else -> "La usan dos personas, con un equipo cada una. Para usar Aura aquí, deja de usarla 2 días en tu otro equipo " +
+                "o suscríbete."
+        },
     ) {
         // Through the key screen, which catches the new key on return.
         PrimaryButton("Suscribirme desde $SUBSCRIPTION_PRICE", onClick = onSubscribe)

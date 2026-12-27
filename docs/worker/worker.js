@@ -72,11 +72,14 @@ export default {
 
     const masterKeys = (env.MASTER_KEYS || "").split(",").map((s) => s.trim()).filter(Boolean);
     if (masterKeys.includes(licenseKey)) {
-      // Clave maestra: sin límite de equipos y sin Gumroad (no hay compra, así que no hay correo que comparar). Orden del dueño
+      // Clave maestra: sin Gumroad (no hay compra, así que no hay correo que comparar). Orden del dueño
       // 2026-11-24 (fila 850): nunca empareja por correo. El correo escrito no se puede comprobar y quien conociera la clave y el
       // correo de otro entraba en su grupo; por eso nunca lleva `email_ok` (ninguna app empareja por él) y `master: true` avisa
       // a la app nueva para que deje de emparejar sola con un correo guardado (lo guarda solo para la copia en la nube, fila 851). Se empareja con un código escrito.
-      return json({ status: "active", master: true });
+      if (await masterIsFull(env, body)) return json({ status: "device_mismatch", reason: "full" });
+      // `counted` de vuelta: solo un Worker con esta regla lo dice, y solo entonces la app sigue mandándolo. Un equipo activado con un
+      // Worker anterior queda así como los de antes de la regla.
+      return json({ status: "active", master: true, ...(body.counted === true ? { counted: true } : {}) });
     }
 
     const gum = await verifyGumroad(env.PRODUCT_ID, licenseKey);
@@ -109,7 +112,7 @@ export default {
       if (decision.binding) await store(env, licenseKey, decision.binding);
       if (decision.allowed) {
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
-        // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas ni tienen límite.
+        // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas (su límite, por persona, es `masterIsFull`).
         if (!emailOk) return json({ status: "active" });
         // Para el teléfono que va a compartir: cuántos equipos son suyos (contando este) y si ya hay otra persona dentro.
         return json({ status: "active", email_ok: true, devices: decision.own, ...(decision.shared ? { shared: true } : {}) });
@@ -120,6 +123,36 @@ export default {
     }
   },
 };
+
+// Dueño 2026-12-26: «solo tres dispositivos, siempre del mismo dueño». Cada persona (cuenta de Google) activada con una clave maestra
+// tiene sus propios lugares, con la regla de siempre: un equipo libera el suyo tras 2 días sin usar Aura. Un registro por huella de la
+// persona (`master:<huella>`, que ya va mezclada con la clave), que caduca solo. Solo se niega a un equipo NUEVO de una app que manda
+// `counted` (activada desde que existe la regla): los activados antes ocupan lugar pero nunca se quedan fuera. Sin cuenta no se puede
+// contar, y un fallo de KV tampoco deja fuera a nadie.
+const MASTER_NOTE_EVERY_MS = 12 * 60 * 60 * 1000;
+const MASTER_NOTE_TTL_S = 3 * 24 * 60 * 60;
+async function masterIsFull(env, body) {
+  const person = parsePerson(body.person);
+  if (!person || !person.length) return false;
+  try {
+    const now = Date.now();
+    const keys = person.map((name) => "master:" + name);
+    const records = (await Promise.all(keys.map((k) => env.LICENSES.get(k)))).map(parseBinding);
+    // Google no da siempre las mismas huellas: lo que diga cualquiera de ellas cuenta.
+    const seen = new Map();
+    for (const d of records.flat()) seen.set(d.id, Math.max(d.last_seen, seen.get(d.id) || 0));
+    const inside = seen.has(body.device_id);
+    const others = [...seen].filter(([id, at]) => id !== body.device_id && now - at <= INACTIVITY_MS);
+    if (!inside && body.counted === true && others.length >= parseMaxDevices(env.MAX_DEVICES)) return true;
+    const devices = [...others, [body.device_id, now]].map(([id, last_seen]) => ({ id, last_seen }));
+    await Promise.all(keys.map((k, i) => {
+      const mine = records[i].find((d) => d.id === body.device_id);
+      if (mine && now - mine.last_seen < MASTER_NOTE_EVERY_MS) return null;
+      return env.LICENSES.put(k, JSON.stringify({ devices: devices.slice(-10) }), { expirationTtl: MASTER_NOTE_TTL_S });
+    }));
+  } catch (e) { /* sin registro no se cuenta */ }
+  return false;
+}
 
 // KV admite una escritura por segundo en la misma clave, y compartir hace dos seguidas (preguntar y guardar el lugar).
 async function store(env, key, binding) {
