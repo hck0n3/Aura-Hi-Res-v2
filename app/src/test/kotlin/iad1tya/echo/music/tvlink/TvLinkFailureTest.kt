@@ -39,4 +39,10 @@ class TvLinkFailureTest {
             assertTrue(text, "No es tu conexión" in text && "Revisa" !in text)
         }
     }
+
+    @Test
+    fun `row 2311 - the phone looks on the Wi-Fi only when the relay did not answer for the code`() {
+        for (why in listOf(Failure.SERVER, Failure.NETWORK, Failure.NO_LINK)) assertTrue("$why", TvLinkRelay.nearbyWaitMs(why) != null)
+        for (why in listOf(Failure.WRONG_CODE, Failure.ALREADY_USED, Failure.TOO_BIG)) assertEquals("$why", null, TvLinkRelay.nearbyWaitMs(why))
+    }
 }

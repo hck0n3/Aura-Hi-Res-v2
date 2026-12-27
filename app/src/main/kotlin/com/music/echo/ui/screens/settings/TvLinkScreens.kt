@@ -6,6 +6,8 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +63,7 @@ import iad1tya.echo.music.license.LicenseManager
 import iad1tya.echo.music.license.LicenseStatus
 import iad1tya.echo.music.tvlink.TvLinkCode
 import iad1tya.echo.music.tvlink.TvLinkKeys
+import iad1tya.echo.music.playback.LocalNetworkAccess
 import iad1tya.echo.music.tvlink.TvLinkRelay
 import iad1tya.echo.music.tvlink.TvLinkSession
 import androidx.compose.foundation.background
@@ -246,6 +249,11 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
         android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(System.currentTimeMillis() + TvLinkCode.TTL_MS))
     }
     val dropped = state is TvLinkRelay.Receiver.State.Disconnected || state is TvLinkRelay.Receiver.State.ServerDown
+    // Row 2311: without the relay the phone reaches this device over the Wi-Fi, which Android 17 opens only with this permission.
+    val nearbyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(dropped) {
+        if (dropped && !LocalNetworkAccess.isGranted(context)) runCatching { nearbyLauncher.launch(LocalNetworkAccess.PERMISSION) }
+    }
     val waiting = received == null && signInOk == null &&
         (state is TvLinkRelay.Receiver.State.Connecting || state is TvLinkRelay.Receiver.State.Waiting)
     TvLinkSignInLayout(
@@ -435,16 +443,31 @@ fun TvLinkSendScreen(
     val licenseKey = remember { LicenseManager.storedKey(context) }
     val signedIn = isLoggedCookie(cookie) || licenseKey != null
 
+    var askedNearby by remember(initialCode) { mutableStateOf(false) }
+    var nearbyAnswers by remember { mutableStateOf(0) }
+    val nearbyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { nearbyAnswers++ }
+
     fun check() {
         val normalized = TvLinkCode.normalize(input) ?: return
         phase = SendPhase.Checking
         scope.launch {
-            phase = when (val r = TvLinkRelay.helloOf(normalized)) {
-                is TvLinkRelay.Outcome.Ok -> SendPhase.Confirm(normalized, r.value.device, r.value.publicKey)
-                is TvLinkRelay.Outcome.Failed -> SendPhase.Failed(r.why)
+            when (val r = TvLinkRelay.helloOf(context, normalized)) {
+                is TvLinkRelay.Outcome.Ok -> phase = SendPhase.Confirm(normalized, r.value.device, r.value.publicKey)
+                is TvLinkRelay.Outcome.Failed -> {
+                    val relayDown = r.why == TvLinkRelay.Failure.SERVER || r.why == TvLinkRelay.Failure.NETWORK
+                    // Row 2311: the other device may be on this same Wi-Fi, which Android 17 opens only with this permission.
+                    if (relayDown && !askedNearby && !LocalNetworkAccess.isGranted(context)) {
+                        askedNearby = true
+                        if (runCatching { nearbyLauncher.launch(LocalNetworkAccess.PERMISSION) }.isSuccess) return@launch
+                    }
+                    phase = SendPhase.Failed(r.why)
+                }
             }
         }
     }
+    LaunchedEffect(nearbyAnswers) { if (nearbyAnswers > 0) check() }
+    // A session on its way is not cut by leaving the screen; the send closes it.
+    DisposableEffect(initialCode) { onDispose { if (phase !is SendPhase.Sending) TvLinkRelay.closeNearby() } }
 
     // A QR opened from the camera fills the code and asks straight away (it still waits for «Enviar sesión»).
     LaunchedEffect(initialCode) { if (signedIn && TvLinkCode.normalize(input) != null && initialCode != null) check() }
@@ -481,7 +504,7 @@ fun TvLinkSendScreen(
                         scope.launch {
                             // Sharing stops this person's other devices: not for a code that is gone by now.
                             if (!mine) {
-                                val still = TvLinkRelay.helloOf(p.code)
+                                val still = TvLinkRelay.helloOf(context, p.code)
                                 if (still is TvLinkRelay.Outcome.Failed) {
                                     phase = SendPhase.Failed(still.why)
                                     return@launch
@@ -523,7 +546,7 @@ fun TvLinkSendScreen(
                                     iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None -> ""
                                 },
                             )
-                            phase = when (val r = TvLinkRelay.send(p.code, p.tvKey, session)) {
+                            phase = when (val r = TvLinkRelay.send(context, p.code, p.tvKey, session)) {
                                 is TvLinkRelay.Outcome.Ok -> SendPhase.Sent(p.device, r.value)
                                 is TvLinkRelay.Outcome.Failed -> SendPhase.Failed(r.why)
                             }
@@ -636,7 +659,7 @@ fun TvLinkSendScreen(
                         }
                         Text(stringResource(p.refused ?: R.string.tvlink_send_other_desc), style = MaterialTheme.typography.bodySmall)
                     }
-                    AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_CANCEL); phase = SendPhase.Idle }) { Text(stringResource(android.R.string.cancel)) }
+                    AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_CANCEL); TvLinkRelay.closeNearby(); phase = SendPhase.Idle }) { Text(stringResource(android.R.string.cancel)) }
                 }
                 is SendPhase.Sending -> Text(stringResource(R.string.tvlink_checking))
                 is SendPhase.Sent -> Text(

@@ -1,7 +1,10 @@
 package iad1tya.echo.music.tvlink
 
+import android.content.Context
+import android.net.wifi.WifiManager
 import android.os.Build
 import iad1tya.echo.music.listentogether.ListenTogetherClient
+import iad1tya.echo.music.playback.LocalNetworkAccess
 import java.security.KeyPair
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +27,9 @@ import timber.log.Timber
  * only sees [TvLinkCode.relayId] and sealed blobs. Nothing here logs a code, a key, a blob or the session: only HTTP status codes.
  * No retry loop and no polling: the TV keeps ONE socket open while its screen shows the code, and the Worker pushes the session
  * (or «expired», at most 2 minutes later) to it.
+ *
+ * Row 2311: when the relay fails, the same code works over the Wi-Fi both devices share ([TvLinkLocal]). The device that shows it calls
+ * out there from the start, and the phone turns to it only when the relay did not answer for this code.
  */
 object TvLinkRelay {
     private const val TAG = "TvLink"
@@ -80,8 +86,62 @@ object TvLinkRelay {
         else -> last
     }
 
+    /** How long the phone looks on the Wi-Fi after the relay failed that way; null when the relay's answer stands. */
+    internal fun nearbyWaitMs(why: Failure): Long? = when (why) {
+        Failure.SERVER, Failure.NETWORK -> 12_000L
+        // The relay came back after the other device had tried it. A wrong code should not take long to say so.
+        Failure.NO_LINK -> 5_000L
+        Failure.WRONG_CODE, Failure.ALREADY_USED, Failure.TOO_BIG -> null
+    }
+
+    /** Phone: the direct way for one code, open from the moment the relay failed until it is sent or the screen lets go of it. */
+    private class Nearby(val code: String, val phone: TvLinkLocal.Phone, private val hearing: WifiManager.MulticastLock?) {
+        fun close() {
+            phone.close()
+            runCatching { hearing?.release() }
+        }
+    }
+
+    private var nearby: Nearby? = null
+
+    @Synchronized
+    private fun nearbyFor(normalized: String): TvLinkLocal.Phone? = nearby?.takeIf { it.code == normalized }?.phone
+
+    @Synchronized
+    private fun openNearby(context: Context, normalized: String): TvLinkLocal.Phone? {
+        nearbyFor(normalized)?.let { return it }
+        closeNearby()
+        if (!LocalNetworkAccess.isGranted(context)) return null
+        return runCatching {
+            val phone = TvLinkLocal.Phone(normalized)
+            // Some phones drop what is sent to the whole network unless an app says it is listening.
+            val hearing = runCatching {
+                context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("tvlink")?.apply { acquire() }
+            }.getOrNull()
+            nearby = Nearby(normalized, phone, hearing)
+            phone
+        }.onFailure { Timber.tag(TAG).w("nearby: %s", it.javaClass.simpleName) }.getOrNull()
+    }
+
+    /** Phone: the code is done with, or its screen is gone. */
+    @Synchronized
+    fun closeNearby() {
+        nearby?.close()
+        nearby = null
+    }
+
     /** Phone: which device is asking for this code. A code typed wrong opens nothing ([Failure.WRONG_CODE] or [Failure.NO_LINK]). */
-    suspend fun helloOf(normalized: String): Outcome<TvLinkHello> = withContext(Dispatchers.IO) {
+    suspend fun helloOf(context: Context, normalized: String): Outcome<TvLinkHello> = withContext(Dispatchers.IO) {
+        nearbyFor(normalized)?.hello(0)?.let { return@withContext Outcome.Ok(it) }
+        val relay = relayHello(normalized)
+        val wait = (relay as? Outcome.Failed)?.let { nearbyWaitMs(it.why) } ?: return@withContext relay
+        val hello = openNearby(context, normalized)?.hello(wait)
+        if (hello != null) return@withContext Outcome.Ok(hello)
+        closeNearby()
+        relay
+    }
+
+    private suspend fun relayHello(normalized: String): Outcome<TvLinkHello> = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("$httpBase/tvlink/hello?id=${TvLinkCode.relayId(normalized)}").get().build()
         runCatching {
             http.newCall(request).execute().use { res ->
@@ -102,10 +162,24 @@ object TvLinkRelay {
     /**
      * Phone: seals [session] with the code and to the TV's key from its hello ([TvLinkSessionSeal]) and hands it to the relay.
      * Ok(true) = the TV opened it and acknowledged at once; Ok(false) = no ack yet, the TV gets it on its reconnect.
+     * Over the Wi-Fi when that is how the TV was found, or when the relay fails only now.
      */
-    suspend fun send(normalized: String, tvPublicKey: ByteArray, session: TvLinkSession): Outcome<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun send(context: Context, normalized: String, tvPublicKey: ByteArray, session: TvLinkSession): Outcome<Boolean> = withContext(Dispatchers.IO) {
         val tvKey = TvLinkKeys.publicFrom(tvPublicKey) ?: return@withContext Outcome.Failed(Failure.WRONG_CODE)
         val sealed = TvLinkSessionSeal.seal(normalized, tvKey, TvLinkPayload.session(session))
+        val direct = nearbyFor(normalized)
+        val relay = if (direct == null) relaySend(normalized, sealed) else null
+        val why = (relay as? Outcome.Failed)?.why
+        if (relay != null && why != Failure.SERVER && why != Failure.NETWORK) return@withContext relay
+        val phone = direct ?: openNearby(context, normalized)
+        // Only to the device the person said yes to.
+        val same = phone?.hello(if (direct == null) 12_000L else 0L)?.publicKey?.contentEquals(tvPublicKey) == true
+        val sent = same && phone.send(sealed)
+        closeNearby()
+        if (sent) Outcome.Ok(true) else relay ?: Outcome.Failed(Failure.NETWORK)
+    }
+
+    private suspend fun relaySend(normalized: String, sealed: String): Outcome<Boolean> = withContext(Dispatchers.IO) {
         val body = JSONObject().put("session", sealed).toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("$httpBase/tvlink/send?id=${TvLinkCode.relayId(normalized)}").post(body).build()
         runCatching {
@@ -141,11 +215,24 @@ object TvLinkRelay {
         val state: StateFlow<State> = _state.asStateFlow()
 
         @Volatile private var socket: WebSocket? = null
+        private var calling: TvLinkLocal.Device<TvLinkSession>? = null
 
         /** [keys] is the pair made for this code: the same one on every reconnect, or the phone's session would not open. */
         fun start(normalized: String, device: String, keys: KeyPair) {
             stop()
             _state.value = State.Connecting
+            calling = runCatching {
+                TvLinkLocal.Device(
+                    normalized = normalized,
+                    hello = TvLinkSeal.seal(normalized, TvLinkSeal.HELLO, TvLinkPayload.hello(device, keys.public.encoded)),
+                    open = { TvLinkSessionSeal.open(normalized, keys.private, it)?.let(TvLinkPayload::parseSession) },
+                    onSession = {
+                        // First, so nothing the relay still says replaces what arrived.
+                        hangUp()
+                        _state.value = State.Received(it)
+                    },
+                )
+            }.onFailure { Timber.tag(TAG).w("nearby: %s", it.javaClass.simpleName) }.getOrNull()
             val request = runCatching {
                 Request.Builder().url("${ListenTogetherClient.AURA_ROOMS_URL}/tvlink/wait?id=${TvLinkCode.relayId(normalized)}").build()
             }.getOrNull() ?: run { _state.value = State.Disconnected; return }
@@ -208,6 +295,12 @@ object TvLinkRelay {
         }
 
         fun stop() {
+            calling?.close()
+            calling = null
+            hangUp()
+        }
+
+        private fun hangUp() {
             val s = socket
             socket = null
             s?.close(1000, "bye")

@@ -11,8 +11,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Registry row 864 (targetSdk 37, Android 17): traffic to a LAN address needs this runtime permission. Used by the
          user's proxy when it is on the LAN (asked when it is saved or switched on, ContentSettings) and, in the gms build,
-         by the Cast video relay (asked when a TV is picked, CastButton). -->
+         by the Cast video relay (asked when a TV is picked, CastButton). And row 2311: the QR of «Agregar nuevo dispositivo» over the
+         shared Wi-Fi, asked only once Aura's server has failed. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -3777,6 +3777,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/TvLinkScreens.k
 | Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR con la cámara. O abre Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo y escribe el código.» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | QR (`echomusic://tvlogin?c=…`) y el código en texto `ABCDE-FGHJK-…` | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
 | Estado: «Conectando…» / «Esperando a tu móvil…» / «Sesión recibida de «X». Iniciando sesión…» / «El código caducó.» / «Este código ya se usó.» / «Se perdió la conexión.» / «No se pudo comprobar la sesión…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | según el estado |
+| Estado «El servidor de Aura está fallando… este código sigue sirviendo…» (fila 2311: el mismo QR por la wifi compartida o la zona wifi del móvil) | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | solo si falla el servidor de Aura |
 | **Reconectar** | Iniciar sesión con el móvil | TvLinkScreens.kt | acción primaria | rara | solo si se perdió la conexión (mismo código) |
 | **Código nuevo** | Iniciar sesión con el móvil | TvLinkScreens.kt | acción secundaria | rara | código caducado, ya usado, inválido, sesión que no se pudo comprobar o conexión perdida |
 | Texto «El código sirve una sola vez y caduca en 2 minutos. Solo esta TV puede abrir lo que envía tu móvil…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
