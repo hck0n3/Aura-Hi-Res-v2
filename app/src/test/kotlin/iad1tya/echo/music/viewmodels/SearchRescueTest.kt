@@ -5,8 +5,10 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.SongItem
+import com.music.innertube.models.response.SearchResponse
 import com.music.innertube.pages.SearchSummaryPage
 import java.io.File
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -25,6 +27,17 @@ class SearchRescueTest {
         thumbnail = "t",
         musicVideoType = if (video) "MUSIC_VIDEO_TYPE_OMV" else "MUSIC_VIDEO_TYPE_ATV",
     )
+
+    @Test
+    fun `a result without a cover does not lose the search`() {
+        val row = """{"musicResponsiveListItemRenderer":{"flexColumns":[],"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{}}}}}"""
+        val answer = """{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+            {"itemSectionRenderer":{"contents":[$row]}}]}}}}]}}}"""
+        val read = Json { ignoreUnknownKeys = true; explicitNulls = false }.decodeFromString<SearchResponse>(answer)
+        val renderer = read.contents!!.tabbedSearchResultsRenderer!!.tabs.first().tabRenderer.content!!.sectionListRenderer!!
+            .contents!!.first().itemSectionRenderer!!.contents!!.first().musicResponsiveListItemRenderer!!
+        assertNull(renderer.thumbnail!!.musicThumbnailRenderer!!.getThumbnailUrl())
+    }
 
     @Test
     fun `the best match first, then a shelf of each kind, each result once`() {
