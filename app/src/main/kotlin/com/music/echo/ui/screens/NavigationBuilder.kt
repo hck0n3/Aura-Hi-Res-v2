@@ -252,6 +252,27 @@ fun NavGraphBuilder.navigationBuilder(
         iad1tya.echo.music.ui.screens.library.LocalFoldersScreen(navController)
     }
 
+    // Row 2323: Local's songs that are there more than once.
+    composable("songs_twice") {
+        iad1tya.echo.music.ui.screens.library.SongsTwiceScreen(navController)
+    }
+
+    // Row 2324: the lists that fill themselves, of the phone's songs («local») or of the cloud's («cloud»).
+    composable(
+        route = "own_auto_lists/{source}",
+        arguments = listOf(navArgument("source") { type = NavType.StringType }),
+    ) {
+        if (rememberIsTvShell()) TvScaled { iad1tya.echo.music.ui.tv.TvAutoListsScreen(navController) }
+        else iad1tya.echo.music.ui.screens.library.AutoListsScreen(navController)
+    }
+    composable(
+        route = "own_auto_list/{source}/{id}",
+        arguments = listOf(navArgument("source") { type = NavType.StringType }, navArgument("id") { type = NavType.StringType }),
+    ) {
+        if (rememberIsTvShell()) TvScaled { iad1tya.echo.music.ui.tv.TvAutoListScreen(navController) }
+        else iad1tya.echo.music.ui.screens.library.AutoListScreen(navController)
+    }
+
     // TV shell: «Gestionar» of Local opens its full page (search, order, the device scan and its folders).
     composable(TV_LOCAL_SONGS_MANAGE_ROUTE) {
         LocalSongScreen(navController)

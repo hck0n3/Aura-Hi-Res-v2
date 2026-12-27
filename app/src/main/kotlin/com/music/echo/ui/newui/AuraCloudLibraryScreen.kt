@@ -459,6 +459,14 @@ private fun AuraCloudLibraryScreen(
                                 onClick = { ActionLog.tap(ActionId.CLOUDLIB_SYNC); viewModel.sync() },
                             )
                         }
+                        // Row 2324: the cloud's lists that fill themselves, as Aura PC has them.
+                        if (!searching) {
+                            AuraIconButton(
+                                icon = ImageVector.vectorResource(R.drawable.auto_awesome),
+                                contentDescription = stringResource(R.string.own_auto_title),
+                                onClick = { ActionLog.tap(ActionId.OWN_AUTO_PAGE); navController.navigate("own_auto_lists/cloud") },
+                            )
+                        }
                         AuraIconButton(
                             icon = if (searching) AuraReleaseCloseIcon else AuraIcons.Search,
                             contentDescription = stringResource(if (searching) R.string.close else R.string.cloud_browse_search),
