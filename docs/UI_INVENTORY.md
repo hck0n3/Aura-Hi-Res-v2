@@ -8071,3 +8071,14 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 |---|---|---|
 | Pantalla de bloqueo «compartida» | Dos motivos más, con los mismos botones: «Esta licencia ya está en 3 equipos» y «Esta licencia es de otra cuenta» | `LicenseScreens.kt` (`DeviceSharedScreen`) |
 | Escribir la clave | Avisos nuevos: máximo de equipos, licencia de otra cuenta y «Ese es el código para vincular un dispositivo» | `LicenseScreens.kt` |
+
+## Anexo 2026-12-27 (filas 2321, 2323 y 2324): tu propia música (elegido por el dueño; no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Código |
+|---|---|---|
+| Menú de una canción del teléfono | «Editar» es «Corregir datos»: ventana en el centro con la portada, título, artista, artista del álbum, álbum, año, género, número y disco, escritos en el archivo. En la TV, en los videos, en la nube y en lo de internet, «Editar» sigue como estaba | `SongMenu.kt`, `LocalTagEditDialog.kt` |
+| Biblioteca ▸ Local | Dos cuadros más junto a «Descargado»: «Listas automáticas» y, menos en la TV, «Repetidas» | `LocalSongScreen.kt` |
+| «Listas automáticas» | «Nueva lista automática» y las que hay, con cuántas canciones tienen ahora. Cada una es una frase con palabras para elegir, «Agregar regla» y sus canciones debajo | `AutoListsScreen.kt`, `AutoListWords.kt` |
+| «Repetidas» | Las copias de cada canción lado a lado, la mejor primero. No borra nada | `SongsTwiceScreen.kt` |
+| Biblioteca ▸ Nube | Botón «Listas automáticas» junto a Sincronizar y Buscar | `AuraCloudLibraryScreen.kt` |
+| TV ▸ Local | Etiqueta «Listas automáticas» junto a «Descargado», con su página para el mando | `TvLocalSongsScreen.kt`, `TvAutoListScreens.kt` |

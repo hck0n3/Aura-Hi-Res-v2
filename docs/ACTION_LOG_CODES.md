@@ -2624,3 +2624,28 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.QUEUE.SMART_MIX_REMOVE_ALL` | Cola: «Quitar todas las sugerencias» |
 | `UI.PLR.SMART_MIX_ADD` | Reproductor (teléfono y TV): «Añadir a <lista>» de la sugerencia que suena |
 | `UI.PLR.SMART_MIX_REMOVE` | Reproductor (teléfono y TV): «Quitar sugerencia» (la saca de la cola y pasa a la siguiente) |
+
+## Tu propia música (filas 2321, 2323 y 2324)
+
+| Código | Acción |
+|---|---|
+| `UI.OWN.EDIT_COVER` | Corregir datos: «Cambiar portada» |
+| `UI.OWN.EDIT_CANCEL` | Corregir datos: Cancelar |
+| `UI.OWN.EDIT_SAVE` | Corregir datos: Guardar |
+| `UI.OWN.TWICE_OPEN` | Local ▸ «Repetidas» |
+| `UI.OWN.TWICE_BACK` | Repetidas: atrás |
+| `UI.OWN.TWICE_PLAY` | Repetidas: tocar una copia |
+| `UI.OWN.TWICE_MENU` | Repetidas: menú de una copia |
+| `UI.OWN.AUTO_PAGE` | Local o Nube ▸ «Listas automáticas» |
+| `UI.OWN.AUTO_BACK` | Listas automáticas: atrás |
+| `UI.OWN.AUTO_NEW` | «Nueva lista automática» |
+| `UI.OWN.AUTO_OPEN` | Abrir una lista automática |
+| `UI.OWN.AUTO_WORD` | Tocar una palabra de la frase |
+| `UI.OWN.AUTO_PICK` | Elegir una opción de la palabra |
+| `UI.OWN.AUTO_ADD_RULE` | «Agregar regla» |
+| `UI.OWN.AUTO_CANCEL` | Cancelar una lista nueva |
+| `UI.OWN.AUTO_SAVE` | «Crear lista» o «Guardar cambios» |
+| `UI.OWN.AUTO_DELETE` | «Eliminar lista» |
+| `UI.OWN.AUTO_PLAY` | Reproducir la lista |
+| `UI.OWN.AUTO_SONG` | Tocar una canción de la lista |
+| `UI.OWN.AUTO_SONG_MENU` | Menú de una canción de la lista |
