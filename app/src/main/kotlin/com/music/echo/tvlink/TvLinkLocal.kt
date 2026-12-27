@@ -2,7 +2,6 @@ package iad1tya.echo.music.tvlink
 
 import java.io.Closeable
 import java.io.IOException
-import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -11,6 +10,8 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.MessageDigest
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
@@ -23,13 +24,15 @@ import kotlin.concurrent.thread
  *
  *   device -> everyone, UDP [PORT]:  `aura-tvlink 1 <localId>`
  *   phone  -> that device, UDP:      `aura-tvlink 1 <its TCP port, sealed with the code>`
- *   device -> phone, TCP, one line each: sealed hello; then phone -> device: sealed session; then device -> phone: `ack`
+ *   device -> phone, TCP, one line each: sealed hello; then phone -> device: sealed session; then device -> phone: a hash of that
+ *                                  session line, sealed with the code, so nobody else on the Wi-Fi can say it arrived
  */
 object TvLinkLocal {
     const val PORT = 47915
     private const val PREFIX = "aura-tvlink 1 "
     private const val SEAL = "local"
     private const val ACK = "ack"
+    private const val MAX_HELLOS = 16
     private const val MAX_LINE = 48 * 1024
     private const val CALL_EVERY_MS = 2_000
     private const val CONNECT_MS = 3_000
@@ -52,6 +55,7 @@ object TvLinkLocal {
         private var link: Link? = null
         @Volatile private var closed = false
         private val tcp = ServerSocket(0)
+        private val hellos = Semaphore(MAX_HELLOS)
         val isOpen: Boolean get() = !closed
         private val udp = try {
             DatagramSocket(null).apply {
@@ -89,19 +93,33 @@ object TvLinkLocal {
         private fun accept() {
             while (!closed) {
                 val socket = tcp.accept()
-                val hello = runCatching {
-                    socket.soTimeout = CONNECT_MS
-                    socket.getInputStream().line(CONNECT_MS)?.let { TvLinkSeal.open(normalized, TvLinkSeal.HELLO, it) }?.let(TvLinkPayload::parseHello)
-                }.getOrNull()
-                synchronized(lock) {
-                    // Only the device the code was made by ([TvLinkCode.of]), not whoever else has seen the code.
-                    if (closed || hello == null || TvLinkCode.of(hello.publicKey) != normalized) {
-                        socket.quietly()
-                    } else {
-                        link?.socket?.quietly()
-                        link = Link(socket, hello)
-                        lock.notifyAll()
+                // Each on its own: somebody who connects and says nothing must not keep the device waiting behind.
+                if (!hellos.tryAcquire()) {
+                    socket.quietly()
+                    continue
+                }
+                thread(isDaemon = true, name = "tvlink-hello") {
+                    try {
+                        meet(socket)
+                    } finally {
+                        hellos.release()
                     }
+                }
+            }
+        }
+
+        private fun meet(socket: Socket) {
+            val hello = runCatching {
+                socket.line(CONNECT_MS)?.let { TvLinkSeal.open(normalized, TvLinkSeal.HELLO, it) }?.let(TvLinkPayload::parseHello)
+            }.getOrNull()
+            synchronized(lock) {
+                // Only the device the code was made by ([TvLinkCode.of]), not whoever else has seen the code.
+                if (closed || hello == null || TvLinkCode.of(hello.publicKey) != normalized) {
+                    socket.quietly()
+                } else {
+                    link?.socket?.quietly()
+                    link = Link(socket, hello)
+                    lock.notifyAll()
                 }
             }
         }
@@ -142,9 +160,9 @@ object TvLinkLocal {
                 val answer = runCatching {
                     now.socket.soTimeout = ANSWER_MS
                     now.socket.say(sealed)
-                    now.socket.getInputStream().line()
+                    now.socket.line()
                 }.getOrNull()
-                if (answer == ACK) return true
+                if (answer != null && isAck(normalized, answer, sealed)) return true
             }
             return false
         }
@@ -241,8 +259,10 @@ object TvLinkLocal {
             s.say(hello)
             // The person is still deciding on the phone.
             s.soTimeout = TvLinkCode.TTL_MS.toInt()
-            val session = s.getInputStream().line()?.let(open)
-            if (session != null) s.say(ACK)
+            val sealed = s.line() ?: return null
+            val session = open(sealed) ?: return null
+            // The session is here already: a phone that went away does not undo it.
+            runCatching { s.say(ack(normalized, sealed)) }
             return session
         }
 
@@ -260,6 +280,13 @@ object TvLinkLocal {
             .flatMap { it.interfaceAddresses }
             .mapNotNull { it.broadcast } + InetAddress.getByName("255.255.255.255")
 
+    private fun digest(sealed: String) = MessageDigest.getInstance("SHA-256").digest(sealed.toByteArray())
+
+    internal fun ack(normalized: String, sealed: String): String = TvLinkSeal.seal(normalized, ACK, digest(sealed))
+
+    private fun isAck(normalized: String, answer: String, sealed: String) =
+        TvLinkSeal.open(normalized, ACK, answer)?.contentEquals(digest(sealed)) == true
+
     private fun DatagramPacket.text() = String(data, offset, length, Charsets.UTF_8)
 
     private fun Socket.say(line: String) = getOutputStream().run {
@@ -268,13 +295,14 @@ object TvLinkLocal {
     }
 
     /** One line, or null when it never comes whole: within [withinMs] when given, however slowly it is dripped. */
-    private fun InputStream.line(withinMs: Int? = null): String? {
+    private fun Socket.line(withinMs: Int? = null): String? {
         val until = withinMs?.let { System.nanoTime() + it * 1_000_000L }
         val out = java.io.ByteArrayOutputStream()
         val chunk = ByteArray(4096)
         while (out.size() <= MAX_LINE) {
-            val n = read(chunk)
-            if (n < 0 || (until != null && System.nanoTime() > until)) return null
+            if (until != null) soTimeout = ((until - System.nanoTime()) / 1_000_000).toInt().takeIf { it > 0 } ?: return null
+            val n = getInputStream().read(chunk)
+            if (n < 0) return null
             val end = (0 until n).firstOrNull { chunk[it] == '\n'.code.toByte() }
             out.write(chunk, 0, end ?: n)
             if (end != null) return out.toString("UTF-8")

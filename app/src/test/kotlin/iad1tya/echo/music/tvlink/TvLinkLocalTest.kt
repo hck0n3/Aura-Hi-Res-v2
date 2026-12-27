@@ -4,9 +4,11 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.security.KeyPair
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -107,6 +109,40 @@ class TvLinkLocalTest {
                 TvLinkLocal.Phone(code, port).use { phone -> assertTrue(phone.send(sealed(phone.hello(6_000)!!, "KEY"))) }
             }
         }
+    }
+
+    /** Runs [answer] as the device, with its real hello, on a connection somebody else on the Wi-Fi could have opened. */
+    private fun sentTo(before: (Int) -> Unit = {}, answer: (String) -> String): Boolean = TvLinkLocal.Phone(code, port).use { phone ->
+        val tcp = DatagramSocket().use { udp ->
+            udp.soTimeout = 3_000
+            val call = "aura-tvlink 1 ${TvLinkCode.localId(code)}".toByteArray()
+            udp.send(DatagramPacket(call, call.size, InetAddress.getLoopbackAddress(), port))
+            val packet = DatagramPacket(ByteArray(512), 512)
+            udp.receive(packet)
+            val text = String(packet.data, 0, packet.length).removePrefix("aura-tvlink 1 ")
+            TvLinkSeal.open(code, "local", text)!!.decodeToString().toInt()
+        }
+        before(tcp)
+        Socket(InetAddress.getLoopbackAddress(), tcp).use { s ->
+            s.getOutputStream().write((TvLinkSeal.seal(code, TvLinkSeal.HELLO, TvLinkPayload.hello("Aura TV", keys.public.encoded)) + "\n").toByteArray())
+            val hello = phone.hello(2_000)!!
+            thread { runCatching { s.getOutputStream().write((answer(s.getInputStream().bufferedReader().readLine()) + "\n").toByteArray()); s.close() } }
+            phone.send(sealed(hello, "KEY"))
+        }
+    }
+
+    @Test
+    fun `only the device can say that the session arrived`() {
+        assertTrue(sentTo { TvLinkLocal.ack(code, it) })
+        assertFalse(sentTo { "ack" })
+        assertFalse(sentTo { TvLinkLocal.ack(code, "another session") })
+    }
+
+    @Test
+    fun `whoever connects and says nothing does not keep the device waiting`() {
+        val mute = mutableListOf<Socket>()
+        assertTrue(sentTo(before = { tcp -> repeat(4) { mute += Socket(InetAddress.getLoopbackAddress(), tcp) } }) { TvLinkLocal.ack(code, it) })
+        mute.forEach { it.close() }
     }
 
     @Test

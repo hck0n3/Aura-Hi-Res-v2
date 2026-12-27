@@ -84,6 +84,7 @@ import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -447,19 +448,28 @@ fun TvLinkSendScreen(
     var nearbyAnswers by remember { mutableStateOf(0) }
     val nearbyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { nearbyAnswers++ }
 
+    // One at a time: an older one still waiting for the server would close the Wi-Fi way of the code that replaced it (row 2311).
+    var checking by remember { mutableStateOf<Job?>(null) }
     fun check() {
         val normalized = TvLinkCode.normalize(input) ?: return
         phase = SendPhase.Checking
-        scope.launch {
+        checking?.cancel()
+        checking = scope.launch {
             val r = TvLinkRelay.helloOf(context, normalized)
             // Another code typed or scanned meanwhile: this answer is about a device nobody is asking about any more.
             if (TvLinkCode.normalize(input) != normalized) return@launch
             when (r) {
                 is TvLinkRelay.Outcome.Ok -> phase = SendPhase.Confirm(normalized, r.value.device, r.value.publicKey)
                 is TvLinkRelay.Outcome.Failed -> {
-                    val relayDown = r.why == TvLinkRelay.Failure.SERVER || r.why == TvLinkRelay.Failure.NETWORK
+                    // «No such code» may be a server that came back after the other device tried it, but only for a scanned code: a typed one
+                    // is more likely wrong, and asks for nothing.
+                    val nearby = when (r.why) {
+                        TvLinkRelay.Failure.SERVER, TvLinkRelay.Failure.NETWORK -> true
+                        TvLinkRelay.Failure.NO_LINK -> initialCode?.let(TvLinkCode::normalize) == normalized
+                        else -> false
+                    }
                     // Row 2311: the other device may be on this same Wi-Fi, which Android 17 opens only with this permission.
-                    if (relayDown && !askedNearby && !LocalNetworkAccess.isGranted(context)) {
+                    if (nearby && !askedNearby && !LocalNetworkAccess.isGranted(context)) {
                         askedNearby = true
                         if (runCatching { nearbyLauncher.launch(LocalNetworkAccess.PERMISSION) }.isSuccess) return@launch
                     }
@@ -470,7 +480,12 @@ fun TvLinkSendScreen(
     }
     LaunchedEffect(nearbyAnswers) { if (nearbyAnswers > 0) check() }
     // A session on its way is not cut by leaving the screen: the send closes it, or its own time limit does.
-    DisposableEffect(initialCode) { onDispose { if (phase !is SendPhase.Sending) TvLinkRelay.closeNearby() } }
+    DisposableEffect(initialCode) {
+        onDispose {
+            checking?.cancel()
+            if (phase !is SendPhase.Sending) TvLinkRelay.closeNearby()
+        }
+    }
 
     // A QR opened from the camera fills the code and asks straight away (it still waits for «Enviar sesión»).
     LaunchedEffect(initialCode) { if (signedIn && TvLinkCode.normalize(input) != null && initialCode != null) check() }
@@ -485,6 +500,7 @@ fun TvLinkSendScreen(
                 value = input,
                 onValueChange = {
                     input = TvLinkCode.typing(it)
+                    checking?.cancel()
                     if (phase !is SendPhase.Sending) phase = SendPhase.Idle
                 },
                 label = { Text(stringResource(R.string.tvlink_code_label)) },

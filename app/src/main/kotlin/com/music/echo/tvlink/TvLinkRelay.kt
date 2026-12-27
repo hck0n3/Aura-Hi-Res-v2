@@ -8,6 +8,7 @@ import iad1tya.echo.music.playback.LocalNetworkAccess
 import java.security.KeyPair
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,9 +136,12 @@ object TvLinkRelay {
     suspend fun helloOf(context: Context, normalized: String): Outcome<TvLinkHello> = withContext(Dispatchers.IO) {
         nearbyFor(normalized)?.hello(0)?.let { return@withContext Outcome.Ok(it) }
         val relay = relayHello(normalized)
+        // Given up for another code meanwhile: opening here would close the one that took its place.
+        ensureActive()
         val wait = (relay as? Outcome.Failed)?.let { nearbyWaitMs(it.why) } ?: return@withContext relay
         val phone = openNearby(context, normalized) ?: return@withContext relay
         val hello = phone.hello(wait)
+        ensureActive()
         if (hello != null) return@withContext Outcome.Ok(hello)
         closeNearby(phone)
         relay
