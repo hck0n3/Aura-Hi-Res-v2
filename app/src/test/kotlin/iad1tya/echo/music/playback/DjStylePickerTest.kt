@@ -61,10 +61,13 @@ class DjStylePickerTest {
             }
             for (i in 2 until picks.size) assertEquals("two others in between (seed $seed at $i)", 3, picks.subList(i - 2, i + 1).toSet().size)
         }
-        // Skipping fast: the plain sweep every other time, never the same twice in a row.
+        // Skipping fast: the plain sweep as often as it can, and still none of the last two.
         val p = DjStylePicker(Random(4))
         val quick = (0 until 40).map { p.next(chosen, hardEnding = false, manual = true, nowMs = it * 1_000L, loopRollPossible = false) }
-        for (i in 1 until quick.size) assertTrue(quick[i] != quick[i - 1] && DjOutStyle.LOW_PASS in quick.subList(i - 1, i + 1))
+        for (i in 2 until quick.size) {
+            val three = quick.subList(i - 2, i + 1)
+            assertTrue("$three at $i", three.toSet().size == 3 && DjOutStyle.LOW_PASS in three)
+        }
     }
 
     @Test

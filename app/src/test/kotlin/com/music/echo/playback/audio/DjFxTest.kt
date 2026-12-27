@@ -47,6 +47,26 @@ class DjFxTest {
     }
 
     @Test
+    fun `row 2313 - the brake lasts as long at any playback speed`() {
+        for (speed in listOf(0.5f, 1f, 2f)) {
+            val dj = CrossfadeDjFilterAudioProcessor { true }
+            dj.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(rate, 1, androidx.media3.common.C.ENCODING_PCM_FLOAT))
+            dj.flush()
+            dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.HIGH_PASS_END_HZ)
+            dj.brake(DjMixCurves.TAPE_STOP_MS, speed)
+            val n = rate * 6
+            val buf = java.nio.ByteBuffer.allocateDirect(n * 4).order(java.nio.ByteOrder.nativeOrder())
+            for (i in 0 until n) buf.putFloat(sin(2.0 * PI * 1_000.0 * i / rate).toFloat() * 0.5f)
+            buf.flip()
+            dj.queueInput(buf)
+            val out = dj.output.order(java.nio.ByteOrder.nativeOrder())
+            var last = 0
+            for (i in 0 until n) if (abs(out.float) > 0.005f) last = i
+            assertEquals("at $speed", DjMixCurves.TAPE_STOP_MS.toFloat(), last * 1_000f / rate / speed, 150f)
+        }
+    }
+
+    @Test
     fun `the loop roll repeats the beat on the grid, then silence, and never runs off its clock`() {
         val beatMs = 100.0
         val beat = (beatMs * rate / 1_000).toInt()

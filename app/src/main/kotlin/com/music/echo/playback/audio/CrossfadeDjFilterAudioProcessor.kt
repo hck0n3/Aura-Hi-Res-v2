@@ -114,12 +114,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         reverbAmount = amount.coerceIn(0f, 1f)
     }
 
-    /** Row 1588 (tape stop): the song from now on slows to a stop over [durationMs], then silence ([DjVarispeed.brake]). */
-    fun brake(durationMs: Int) {
+    /** Row 1588 (tape stop): the song from now on slows to a stop over [durationMs], then silence ([DjVarispeed.brake]);
+     * [speed]: how fast the song is played after this filter, so that it lasts that long as heard. */
+    fun brake(durationMs: Int, speed: Float = 1f) {
         val f = inputAudioFormat
         // Row 2100: the flavour's length (the call passes the row-1588 length).
         val ms = if (durationMs == DjMixCurves.TAPE_STOP_MS) DjFlavor.tapeStopMs(flavor) else durationMs
-        if (f.sampleRate > 0 && f.channelCount > 0) varispeed = DjVarispeed.brake(f.sampleRate, f.channelCount, ms)
+        if (f.sampleRate > 0 && f.channelCount > 0) varispeed = DjVarispeed.brake(f.sampleRate, f.channelCount, (ms * speed).toInt()) // row 2313
     }
 
     /**

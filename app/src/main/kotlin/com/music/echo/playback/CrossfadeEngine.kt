@@ -1639,7 +1639,7 @@ internal fun MusicService.performCrossfadeSwap() {
         // Row 2312: this mix's own volumes, so its effect is heard; null keeps the crossfade's curve (also for a leaving song
         // that was already falling). Planned again when a held manual change is released.
         fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
-            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L, speed = djMixOutSpeed())
+            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L)
         var djShape = djShapeNow()
 
         try {
@@ -1743,7 +1743,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     }
                     if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && fxOutP >= DjMixCurves.TAPE_STOP_AT) {
                         djFxFired = true
-                        djOut?.brake(DjMixCurves.TAPE_STOP_MS)
+                        djOut?.brake(DjMixCurves.TAPE_STOP_MS, djMixOutSpeed())
                     }
                     if (!djFxFired && !outHeld && djFade.style == DjOutStyle.LOOP_ROLL && djFade.rollStartMs >= 0.0) {
                         djFxFired = true // placed now on the song's own time: the processor waits for that beat

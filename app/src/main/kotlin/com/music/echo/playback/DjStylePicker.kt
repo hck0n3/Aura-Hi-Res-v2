@@ -221,7 +221,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         val prev = history.lastOrNull()
         // Row 2231 review: a base tier of one style (soft music without the clean mix) never repeats it; another allowed style plays.
         val rest = history.takeLast((eligible.size / 2).coerceIn(1, NO_REPEAT)) // rows 2312, 2313: two of the four
-        val choices = pool.filter { it !in rest }.ifEmpty { pool.filter { it != prev } }.ifEmpty { candidates.filter { it !in rest } }
+        val choices = pool.filter { it !in rest }.ifEmpty { candidates.filter { it !in rest } }.ifEmpty { pool.filter { it != prev } }
             .ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
         val recent = history.toList()
         val weights = choices.map { s ->
