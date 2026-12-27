@@ -183,6 +183,17 @@ class LibrarySyncSimulationTest {
         val browseIds = HashMap<String, String>()
         /** Biblioteca ▸ Fijados, local playlists only: row id → the pin's snapshot. */
         val pins = LinkedHashMap<String, LibrarySyncCore.PinMeta>()
+        /** Row 2315: the artists followed here, and the taps `FollowTaps` keeps. */
+        val follows = HashSet<String>()
+        val followTaps = HashMap<String, String>()
+
+        fun tapFollow(channel: String, on: Boolean) = synchronized(lock) {
+            if (on) follows += channel else follows -= channel
+            followTaps[LibrarySyncCore.followKey(channel)] =
+                if (on) LibrarySyncCore.encodeFollow(LibrarySyncCore.FollowMeta("Artista $channel", "")) else LibrarySyncCore.OFF
+        }
+
+        override fun followTapsHere() = synchronized(lock) { followTaps.keys.toSet() }
         var applied = 0
         /** How many times [apply] was asked to set each like (song id → tries). */
         val likeTries = HashMap<String, Int>()
@@ -243,6 +254,7 @@ class LibrarySyncSimulationTest {
             members.groupBy({ it.first }, { it.second }).forEach { (p, songs) ->
                 sources[p]?.let { k -> facts.putAll(LibrarySyncCore.PlaylistOrder.facts(k, songs, playlists.orderOf(k))) }
             }
+            facts.putAll(followTaps)
             pins.forEach { (p, meta) -> keyOf[p]?.let { k -> facts[LibrarySyncCore.pinKey(LibrarySyncCore.PinRef("l", "P", k))] = LibrarySyncCore.encodePin(meta) } }
             dislikes.forEach { (set, id) -> facts[LibrarySyncCore.dislikeKey(set, id)] = "1" }
             savedAlbums.forEach { id ->
@@ -279,6 +291,10 @@ class LibrarySyncSimulationTest {
             for ((set, id, on) in plan.dislikes) if (on) dislikes += set to id else dislikes -= set to id
             for ((id, meta) in plan.albums) albums.putIfAbsent(id, meta)
             for ((id, on) in plan.albumSaves) if (on) { if (id in albums) savedAlbums += id else { unresolved++; unplaced += LibrarySyncCore.albumKey(id) } } else savedAlbums -= id
+            for ((channel, value, meta) in plan.follows) {
+                followTaps[LibrarySyncCore.followKey(channel)] = value
+                if (meta != null) follows += channel else follows -= channel
+            }
             for ((p, s) in plan.memberRemovals) targets.forRemoval(p).forEach { members -= it to s }
             for (p in plan.playlistRemovals) targets.forRemoval(p).forEach { row ->
                 playlists -= row; browseIds -= row; pins -= row; members.removeAll { it.first == row }
@@ -400,6 +416,53 @@ class LibrarySyncSimulationTest {
         eventually("tablet has the playlist and its song") { tablet.backend.playlists["LPabcdefgh"] == "Gym" && ("LPabcdefgh" to "s3") in tablet.backend.members }
         assertTrue("the song's title came with it", tablet.backend.songs["s1"]?.title == "Título s1")
         assertTrue(("song" to "bad1") in tablet.backend.dislikes)
+    }
+
+    @Test
+    fun `row 2315 - an artist followed on one device is followed on the others, and unfollowed too`() {
+        val phone = Device("phone"); val tablet = Device("tablet")
+        phone.connect(); tablet.connect()
+        settle()
+        phone.backend.tapFollow("UCband", true); phone.changed()
+        eventually("the tablet follows") { "UCband" in tablet.backend.follows }
+        tablet.backend.tapFollow("UCband", false); tablet.changed()
+        eventually("the phone no longer follows") { "UCband" !in phone.backend.follows }
+        settle()
+        assertTrue(room.value("fo:UCband") == LibrarySyncCore.OFF)
+    }
+
+    @Test
+    fun `row 2315 - a follow the account's list has not shown yet is neither sent as gone nor lost`() {
+        val phone = Device("phone"); val tablet = Device("tablet")
+        phone.connect(); tablet.connect()
+        settle()
+        phone.backend.tapFollow("UCband", true); phone.changed()
+        eventually("the tablet follows") { "UCband" in tablet.backend.follows }
+        // The account's own list, behind: the follow leaves the library, no tap did it.
+        tablet.backend.follows.clear(); tablet.changed()
+        settle()
+        assertTrue(room.value("fo:UCband") != LibrarySyncCore.OFF)
+        assertTrue("UCband" in phone.backend.follows)
+    }
+
+    @Test
+    fun `row 2315 - a follow an older version took without knowing it is applied, not sent back as gone`() {
+        val phone = Device("phone")
+        phone.connect()
+        settle()
+        phone.backend.tapFollow("UCband", true); phone.changed()
+        eventually("the room has it") { room.value("fo:UCband") != null }
+        val old = Device("tablet")
+        old.connect()
+        eventually("in its ledger") { "fo:UCband" in old.ledger.stored && "UCband" in old.backend.follows }
+        settle()
+        old.disconnect()
+        old.backend.follows.clear(); old.backend.followTaps.clear()
+        val updated = Device("tablet", backend = old.backend, ledger = old.ledger, since = old.since)
+        updated.connect()
+        eventually("the updated app follows") { "UCband" in updated.backend.follows }
+        settle()
+        assertTrue(room.value("fo:UCband") != LibrarySyncCore.OFF)
     }
 
     @Test
