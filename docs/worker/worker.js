@@ -109,7 +109,14 @@ export default {
         share,
         heldAt: parseHold(raw),
       });
-      if (decision.binding) await store(env, licenseKey, decision.binding);
+      if (decision.binding) {
+        try {
+          await store(env, licenseKey, decision.binding);
+        } catch (e) {
+          // Sin cupo de escrituras en KV, quien ya estaba dentro no deja de usar lo que pagó: solo falta anotar que sigue ahí.
+          if (!inside || !decision.allowed || share) throw e;
+        }
+      }
       if (decision.allowed) {
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas (su límite, por persona, es `masterIsFull`).

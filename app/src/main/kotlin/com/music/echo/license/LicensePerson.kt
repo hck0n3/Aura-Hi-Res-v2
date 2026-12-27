@@ -33,6 +33,12 @@ object LicensePerson {
     fun another(owner: Collection<String>, person: List<String>?): Boolean =
         owner.isNotEmpty() && !person.isNullOrEmpty() && person.none { it in owner }
 
+    /**
+     * Whether an activation leaves a master key tied to an account. A QR ([sent]) that only brings the same key again, to sign in or to
+     * sync, does not tie a device where it was typed or that is older than the rule. `owner_kept` in Aura PC.
+     */
+    fun tiedByQr(sent: Boolean, knownMaster: Boolean, wasByQr: Boolean): Boolean = sent && (!knownMaster || wasByQr)
+
     private fun tag(licenseKey: String, kind: String, raw: String?): String? {
         val value = raw.orEmpty().trim().lowercase()
         if (value.isEmpty() || value == "undefined" || value == "null") return null

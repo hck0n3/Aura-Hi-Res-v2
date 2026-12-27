@@ -117,6 +117,16 @@ test("verify: MAX_DEVICES env changes the limit", async () => {
   assert.equal((await verify(e, { license_key: "K", device_id: "b", email: "buyer@mail.com" })).status, "active");
   assert.equal((await verify(e, { license_key: "K", device_id: "c", email: "buyer@mail.com" })).status, "device_mismatch");
 });
+test("verify: with no KV writes left, who is already in keeps the license and nobody new gets in", async () => {
+  gumroad({ email: "buyer@mail.com" });
+  const e = env();
+  const ask = (id, more) => verify(e, { license_key: "K", device_id: id, email: "buyer@mail.com", ...more });
+  assert.equal((await ask("a")).status, "active");
+  e.LICENSES.put = async () => { throw new Error("KV put() limit exceeded for the day."); };
+  assert.equal((await ask("a")).status, "active");
+  assert.equal((await ask("b")).status, "error");
+  assert.equal((await ask("a", { share: true })).status, "error", "a place that was not kept is not announced");
+});
 test("verify: ended and invalid are untouched", async () => {
   gumroad({ email: "b@m.com", subscription_ended_at: "2020-01-01T00:00:00Z" });
   assert.equal((await verify(env(), { license_key: "K", device_id: "a", email: "b@m.com" })).status, "ended");
