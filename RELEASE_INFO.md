@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta15 — Transiciones DJ que se oyen
+# Aura Hi-Res v2.0.80-beta16 — Sin los cortes al ritmo
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 15 — lo nuevo
+## Beta 16 — lo nuevo
+
+- 1. **Transiciones DJ:** se quitaron los cortes al ritmo.
+
+## Beta 15
 
 - 1. **Transiciones DJ:** los efectos ahora se oyen de verdad y cambian de una canción a otra: filtro, eco con filtro, freno de disco y cortes al ritmo.
 - 2. **Freno de disco:** dura el doble.
