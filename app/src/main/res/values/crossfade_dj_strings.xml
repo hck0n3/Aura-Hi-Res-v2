@@ -2,6 +2,6 @@
 <resources>
     <!-- Row 1180: «Transición DJ», under the crossfade settings. -->
     <string name="crossfade_dj_transition">DJ transition</string>
-    <string name="crossfade_dj_transition_desc">The song that ends leaves on a DJ effect (filters, echoes, turntable stops or a change of turntables) that changes from song to song, while the next one comes in without its bass, on the beat when both tempos allow it. At the end of a song the mix lasts at least 8 seconds. It also works when you change songs by hand.</string>
+    <string name="crossfade_dj_transition_desc">The song that ends leaves on a DJ effect (filters, echoes, turntable stops or a change of turntables) that changes from song to song, while the next one comes in without its bass, on the beat when both tempos allow it. At the end of a song the mix lasts about 12 seconds and follows the beat of the one coming in. It also works when you change songs by hand.</string>
     <string name="crossfade_dj_speaker_hint">Turn the DJ transition on or off here</string>
 </resources>

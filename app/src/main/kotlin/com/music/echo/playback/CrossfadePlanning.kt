@@ -77,19 +77,28 @@ object CrossfadePlanning {
     const val FADE_OUT_EXTRA_WINDOW_MS = 2_000L
 
     /** Row 1586: where the fade-out tier aims its start, from the real end. */
-    fun fadeOutAimMs(crossfadeDurationMs: Long): Long = crossfadeDurationMs * FADE_OUT_BLEND_MAX_FACTOR
+    fun fadeOutAimMs(crossfadeDurationMs: Long, roomMs: Long = stretchRoomMs(crossfadeDurationMs)): Long = crossfadeDurationMs + roomMs
+
+    /** How much longer than the configured fade a stretched blend may be; a caller may allow less (row 2316). */
+    fun stretchRoomMs(crossfadeDurationMs: Long): Long = crossfadeDurationMs * (FADE_OUT_BLEND_MAX_FACTOR - 1)
 
     /** Row 1586: how far from the real end the fade-out tier may fire. */
-    fun fadeOutFireWindowMs(crossfadeDurationMs: Long): Long = fadeOutAimMs(crossfadeDurationMs) + FADE_OUT_EXTRA_WINDOW_MS
+    fun fadeOutFireWindowMs(crossfadeDurationMs: Long, roomMs: Long = stretchRoomMs(crossfadeDurationMs)): Long =
+        fadeOutAimMs(crossfadeDurationMs, roomMs) + FADE_OUT_EXTRA_WINDOW_MS
 
     /**
      * Row 1586: the automatic blend's length (outgoing fade and incoming fade-in). A fade fired by the fade-out tier
      * stretches to what is left of the outgoing song ([fadingRemainingMs], minus the [DUR_OUT_END_HEADROOM_MS] the ramp
      * keeps), between the configured fade and [FADE_OUT_BLEND_MAX_FACTOR] × it; any other fade is the configured one.
      */
-    fun automaticBlendMs(configuredMs: Long, fadingRemainingMs: Long?, fadeOutTier: Boolean): Long {
+    fun automaticBlendMs(
+        configuredMs: Long,
+        fadingRemainingMs: Long?,
+        fadeOutTier: Boolean,
+        roomMs: Long = stretchRoomMs(configuredMs),
+    ): Long {
         if (!fadeOutTier || fadingRemainingMs == null) return configuredMs
-        return (fadingRemainingMs - DUR_OUT_END_HEADROOM_MS).coerceIn(configuredMs, configuredMs * FADE_OUT_BLEND_MAX_FACTOR)
+        return (fadingRemainingMs - DUR_OUT_END_HEADROOM_MS).coerceIn(configuredMs, configuredMs + roomMs)
     }
 
     /**
@@ -97,8 +106,13 @@ object CrossfadePlanning {
      * its outgoing ramp stretched to the end of the file ([automaticBlendMs], at most [FADE_OUT_BLEND_MAX_FACTOR] × the fade):
      * the stretch's room less what the learned tail ([tailHintMs]) and the early start of row 1618 ([earlyStartMs]) already use.
      */
-    fun phraseRoomMs(crossfadeDurationMs: Long, tailHintMs: Long, earlyStartMs: Long): Long =
-        (crossfadeDurationMs * (FADE_OUT_BLEND_MAX_FACTOR - 1) - tailHintMs.coerceAtLeast(0L) - earlyStartMs.coerceAtLeast(0L))
+    fun phraseRoomMs(
+        crossfadeDurationMs: Long,
+        tailHintMs: Long,
+        earlyStartMs: Long,
+        roomMs: Long = stretchRoomMs(crossfadeDurationMs),
+    ): Long =
+        (roomMs - tailHintMs.coerceAtLeast(0L) - earlyStartMs.coerceAtLeast(0L))
             .coerceAtLeast(0L)
 
     /** Row 1618: the fewest learned tails a typical tail is taken from (with fewer, nothing changes). */
@@ -111,12 +125,12 @@ object CrossfadePlanning {
      * earlier and its blend stretches to the end of the file ([automaticBlendMs]), so no music is lost. Never more than
      * ([FADE_OUT_BLEND_MAX_FACTOR] − 1) × the configured fade: past that the stretched blend could not reach the end.
      */
-    fun typicalTailMs(learnedTailsMs: Collection<Long>, crossfadeDurationMs: Long): Long {
+    fun typicalTailMs(learnedTailsMs: Collection<Long>, crossfadeDurationMs: Long, roomMs: Long = stretchRoomMs(crossfadeDurationMs)): Long {
         val tails = learnedTailsMs.filter { it > 0L }.sorted()
         if (tails.size < TYPICAL_TAIL_MIN_SAMPLES) return 0L
         val mid = tails.size / 2
         val median = if (tails.size % 2 == 1) tails[mid] else (tails[mid - 1] + tails[mid]) / 2
-        return median.coerceAtMost(crossfadeDurationMs * (FADE_OUT_BLEND_MAX_FACTOR - 1)).coerceAtLeast(0L)
+        return median.coerceAtMost(roomMs).coerceAtLeast(0L)
     }
 
     /** Floor for any scheduled tail recheck (also the recheck granularity of the READY-wait). */
@@ -279,6 +293,7 @@ object CrossfadePlanning {
         silenceDurationMs: Long,
         crossfadeDurationMs: Long,
         fadeOutNow: Boolean = false,
+        roomMs: Long = stretchRoomMs(crossfadeDurationMs),
     ): TailDecision {
         val fireWindowMs = tailFireWindowMs(crossfadeDurationMs)
         if (silentNow) {
@@ -297,8 +312,8 @@ object CrossfadePlanning {
         if (durationMs == TIME_UNSET) return TailDecision.Hold
         val remaining = durationMs - currentPositionMs
         if (fadeOutNow) { // row 1586
-            if (remaining > fadeOutFireWindowMs(crossfadeDurationMs)) {
-                return TailDecision.Recheck((remaining - fadeOutAimMs(crossfadeDurationMs)).coerceAtLeast(MIN_RECHECK_DELAY_MS))
+            if (remaining > fadeOutFireWindowMs(crossfadeDurationMs, roomMs)) {
+                return TailDecision.Recheck((remaining - fadeOutAimMs(crossfadeDurationMs, roomMs)).coerceAtLeast(MIN_RECHECK_DELAY_MS))
             }
             return TailDecision.Fire
         }

@@ -163,7 +163,7 @@ class DjPairAndPhraseTest {
         assertTrue(plan.contains("DjBeatPlanning.lastGridPointAtOrBefore(outAnchor, 4 * outBeat, (dur - out.relTailMs).toDouble())"))
         assertTrue(plan.contains("outAnchorMs = phraseAnchor,"))
         val engine = main("playback/CrossfadeEngine.kt")
-        val schedule = engine.substringAfter("djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs)")
+        val schedule = engine.substringAfter("djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs, blendRoomMs(crossfadeDuration))")
         assertTrue("set right before the planner", schedule.trimStart().startsWith("val delayMs = djMixAlignedDelayMs("))
         assertTrue(engine.contains("if (earlyStartMs > 0L || phraseStretch) tailEarlyStartFiredId = targetMediaId"))
         assertTrue(engine.contains("val phraseStretch = (djMix.beatPlan?.takeIf { it.outId == targetMediaId }?.phraseEarlyMs ?: 0L) > 0L"))

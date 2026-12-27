@@ -354,6 +354,7 @@ internal fun MusicService.scheduleCrossfade() {
     // Tail-silence detection is only valid inside the fade window this call is about to (re)compute —
     // disarm on every (re)schedule (track change, seek, queue change) so a stale arm can't fire.
     playerSilenceProcessors[player]?.tailDetectEnabled = false
+    djMixPlanLength() // row 2316: before anything below reads how long this song's mix is
     tailFadeOutFiredId = null // row 1586: a fade-out fire is valid only for the fade it started
     tailEarlyStartFiredId = null // row 1618: the same for an early start
     // Release any incoming player we preloaded for a transition that's no longer happening (user
@@ -481,7 +482,7 @@ internal fun MusicService.scheduleCrossfade() {
             } == true
         )
     val earlyStartMs = if (tailMeasured) 0L else CrossfadePlanning.effectiveTailHint(
-        rawHintMs = CrossfadePlanning.typicalTailMs(tailSilenceHintMs.values, crossfadeDuration.toLong()),
+        rawHintMs = CrossfadePlanning.typicalTailMs(tailSilenceHintMs.values, crossfadeDuration.toLong(), blendRoomMs(crossfadeDuration)),
         durationMs = player.duration,
         crossfadeDurationMs = crossfadeDuration.toLong()
     )
@@ -492,7 +493,7 @@ internal fun MusicService.scheduleCrossfade() {
     // re-arming this schedule): fire the fade NOW instead of bailing. The old `return` here is why a
     // late re-arm could still end in a hard cut — every guard re-runs inside startCrossfade anyway.
     // Owner 2026-12-21 («Pareja + frases»): the room to start a beat-matched blend earlier, on a phrase, and still stretch it to the end.
-    djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs)
+    djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs, blendRoomMs(crossfadeDuration))
     val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474
     val phraseStretch = (djMix.beatPlan?.takeIf { it.outId == targetMediaId }?.phraseEarlyMs ?: 0L) > 0L
     if (tailHint > 0) {
@@ -763,6 +764,7 @@ internal fun MusicService.onTailSilenceDetected() {
             silenceDurationMs = proc.silenceDurationUs() / 1_000L,
             crossfadeDurationMs = crossfadeDuration.toLong(),
             fadeOutNow = fadeOutNow,
+            roomMs = blendRoomMs(crossfadeDuration),
         )
     ) {
         CrossfadePlanning.TailDecision.Hold -> return
@@ -935,6 +937,7 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
             earlyLeft,
             fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId ||
                 tailEarlyStartFiredId != null && tailEarlyStartFiredId == player.currentMediaItem?.mediaId, // row 1618
+            roomMs = blendRoomMs(crossfadeDuration),
         ),
         earlyLeft,
     )
@@ -1048,6 +1051,7 @@ internal fun MusicService.beginCrossfadeSwap(
         outLeftMs.takeIf { it >= 0L },
         fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == fp?.currentMediaItem?.mediaId ||
             tailEarlyStartFiredId != null && tailEarlyStartFiredId == fp?.currentMediaItem?.mediaId, // row 1618
+        roomMs = blendRoomMs(crossfadeDurationOf(fp)),
     )
     val durOutMs = CrossfadePlanning.outgoingFadeDurationMs(configuredMs, outLeftMs.takeIf { it >= 0L })
     traceCrossfade(
@@ -1606,14 +1610,15 @@ internal fun MusicService.performCrossfadeSwap() {
             if (d == C.TIME_UNSET) null else (d - fp.currentPosition).coerceAtLeast(0L)
         }
         // Row 1586: the configured fade, or the stretched blend of a fade-out tier fire (a manual change never stretches).
-        val configured = CrossfadePlanning.automaticBlendMs(crossfadeDurationOf(fadingPlayer).toLong(), fpRemaining, fadeOutTier = fadeOutBlend)
-            .let { if (manualSwap) crossfadeSettingMs.toLong() else it } // row 2315: only the end of a song is mixed longer
+        val configured = CrossfadePlanning.automaticBlendMs(crossfadeDurationOf(fadingPlayer).toLong(), fpRemaining, fadeOutTier = fadeOutBlend, roomMs = blendRoomMs(crossfadeDurationOf(fadingPlayer)))
+            .let { if (manualSwap) manualCrossfadeMs.toLong() else it } // row 2315: the end of a song is mixed longer
         var durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
         // Owner 2026-12-17: an outgoing that already started falling during the ready-wait keeps that same ramp.
         if (outDurMs != null) durOut = outDurMs
         // Row 2315: a mix that starts late is no longer than what is left (or than the crossfade), or the new song would still
         // be rising long after the old one is gone.
-        val durIn = if (djOn && !manualSwap) maxOf(durOut, crossfadeSettingMs.toLong()).coerceAtMost(configured) else configured
+        fun durInNow() = if (djOn) maxOf(durOut, crossfadeSettingMs.toLong()).coerceAtMost(configured) else configured
+        var durIn = durInNow()
         val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
         // NIVEL BASE DEL BLEND = el volumen DEL USUARIO, no el que tuviera el reproductor saliente.
         //
@@ -1703,6 +1708,7 @@ internal fun MusicService.performCrossfadeSwap() {
                         if (d == C.TIME_UNSET) null else (d - f.currentPosition).coerceAtLeast(0L)
                     }
                     durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, leftNow)
+                    durIn = durInNow() // row 2315
                     // Row 1502: the mix of the two songs really in it, an echo only if the fade reaches the old song's end.
                     djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured))
                     djShape = djShapeNow() // row 2312

@@ -93,6 +93,11 @@ internal class DjMixState {
      * scheduleCrossfade right before it calls it and read once (0 = bar alignment only).
      */
     var phraseRoomMs: Long = 0L
+
+    /** Row 2316: how long the mix out of each of the last songs planned lasts ([djMixPlanLength]), by its id. */
+    val lengths: LinkedHashMap<String, Float> = object : LinkedHashMap<String, Float>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?): Boolean = size > 4
+    }
     var tempoJob: Job? = null
 
     /** Row 1474: the tempo the beat match last set on a player (null = it owns none): never taken for the user's. */
@@ -595,16 +600,16 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
-        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), crossfadeSettingMs), // rows 2231, 2312
+        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), manualCrossfadeMs), // rows 2231, 2312
         hardEnding = hard,
         manual = true,
         nowMs = android.os.SystemClock.elapsedRealtime(),
         loopRollPossible = false,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
-        fadeMs = crossfadeSettingMs.toLong(), // rows 2312, 2315
+        fadeMs = manualCrossfadeMs.toLong(), // rows 2312, 2315
     )
-    val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeSettingMs.toLong()) // row 2100
+    val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = manualCrossfadeMs.toLong()) // row 2100
     djMixSaveStyles()
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
@@ -624,6 +629,28 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
 /** Row 2315: the beat [id] starts with, in its own ms, or 0. */
 private fun MusicService.djMixIntroBeatMs(id: String?): Double =
     id?.let { djMix.facts[it] }?.bpmA?.takeIf { it > 0.0 }?.let { 60_000.0 / it } ?: 0.0
+
+/**
+ * Row 2316 — from [scheduleCrossfade]: how long the mix out of the song that plays lasts, by the song that comes next. Kept until
+ * the next plan, so the fade that starts is the one that was waited for.
+ */
+internal fun MusicService.djMixPlanLength() {
+    if (!djMixActive()) return
+    val p = player
+    val outId = p.currentMediaItem?.mediaId ?: return
+    val index = CrossfadePlanning.crossfadeTargetIndex(
+        p.repeatMode == Player.REPEAT_MODE_ONE,
+        p.currentMediaItemIndex,
+        p.nextMediaItemIndex,
+    )
+    val inId = if (index == C.INDEX_UNSET || index >= p.mediaItemCount) null else p.getMediaItemAt(index).mediaId
+    djMix.lengths[outId] = DjMixPlanning.mixMs(
+        crossfadeSettingMs, p.duration,
+        inBpm = inId?.let { djMix.facts[it] }?.bpmA ?: 0.0,
+        outBpm = djMix.facts[outId]?.bpmZ ?: 0.0,
+        soft = djMixGenreOf(inId) == DjGenreTable.GenreClass.SOFT,
+    )
+}
 
 /**
  * Row 1474 (punto 4) — from [scheduleCrossfade]: the trigger delay, moved by at most half a bar (or half a beat) so the

@@ -110,14 +110,31 @@ internal object DjMixPlanning {
     }
 
     /**
-     * Row 2315 (owner 2026-12-27, «los siento cortos … las quiero lo más pro posible»): a DJ mix at the end of a song lasts at
-     * least this, whatever the crossfade's length; a manual change keeps the crossfade's.
+     * Rows 2315 and 2316 (owner 2026-12-27, «que todas las transiciones DJ no se corten tan rápido, para que se sientan como
+     * transiciones reales, que se adaptan a la que viene»): about how long a DJ mix at the end of a song lasts when the
+     * crossfade is shorter, more when the new song is a soft one.
      */
-    const val MIN_MIX_MS = 8_000f
+    const val MIX_MS = 12_000f
+    const val SOFT_MIX_MS = 15_000f
 
-    /** [MIN_MIX_MS], or a tenth of a short song, when that is longer than the crossfade's [settingMs]. */
-    fun mixMs(settingMs: Float, songMs: Long): Float =
-        maxOf(settingMs, if (songMs > 0L) minOf(MIN_MIX_MS, songMs / 10f) else MIN_MIX_MS)
+    /** The least a mix lasts when the user changes the song: they are waiting for the new one. */
+    const val MIN_MANUAL_MIX_MS = 8_000f
+
+    /** The most a mix grows to reach a phrase or to cover a mastered fade-out. */
+    const val MAX_STRETCH_MS = 8_000L
+
+    /**
+     * How long the mix out of a song of [songMs] (unknown: 0 or less) lasts: whole bars of the new song at [inBpm] (or of the
+     * leaving one at [outBpm], when that is not known), never much of a short song nor less than the crossfade's [settingMs].
+     */
+    fun mixMs(settingMs: Float, songMs: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false): Float {
+        val target = if (soft) SOFT_MIX_MS else MIX_MS
+        if (songMs in 1L until (10 * target).toLong()) return maxOf(settingMs, songMs / 10f)
+        val bpm = if (inBpm > 0.0) inBpm else outBpm
+        if (bpm !in 60.0..200.0) return maxOf(settingMs, target)
+        val barMs = 240_000.0 / bpm
+        return maxOf(settingMs, (Math.round(target / barMs) * barMs).toFloat())
+    }
 
     /** Row 1473: the echo-out delay without a known tempo (an eighth-note-ish slap that suits most tempos). */
     const val ECHO_FIXED_MS = 375

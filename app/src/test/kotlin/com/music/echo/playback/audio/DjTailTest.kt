@@ -144,11 +144,18 @@ class DjTailTest {
     }
 
     @Test
-    fun `a mix lasts at least eight seconds, less in a short song`() {
-        assertEquals(8_000f, DjMixPlanning.mixMs(5_000f, 200_000L), 0f)
-        assertEquals(12_000f, DjMixPlanning.mixMs(12_000f, 200_000L), 0f)
-        assertEquals("an interlude keeps the crossfade", 5_000f, DjMixPlanning.mixMs(5_000f, 40_000L), 0f)
-        assertEquals("length not known yet", 8_000f, DjMixPlanning.mixMs(5_000f, C.TIME_UNSET), 0f)
+    fun `row 2316 - a mix lasts whole bars of the song that comes, less in a short song`() {
+        fun ms(setting: Float, song: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false) =
+            DjMixPlanning.mixMs(setting, song, inBpm, outBpm, soft)
+        assertEquals("no tempo known", 12_000f, ms(5_000f, 200_000L), 0f)
+        assertEquals("six bars at 120", 12_000f, ms(5_000f, 200_000L, inBpm = 120.0), 1f)
+        assertEquals("five bars at 95", 12_631.6f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 120.0), 1f)
+        assertEquals("the leaving song's when the new one is not measured", 12_631.6f, ms(5_000f, 200_000L, outBpm = 95.0), 1f)
+        assertEquals("a soft song comes in slower", 13_714.3f, ms(5_000f, 200_000L, inBpm = 70.0, soft = true), 1f)
+        assertEquals("the crossfade's own when it is longer", 15_000f, ms(15_000f, 200_000L, inBpm = 120.0), 0f)
+        assertEquals("a short song", 9_000f, ms(5_000f, 90_000L, inBpm = 120.0), 0f)
+        assertEquals("an interlude", 5_000f, ms(5_000f, 40_000L), 0f)
+        assertEquals("length not known yet", 12_000f, ms(5_000f, C.TIME_UNSET), 0f)
     }
 
     @Test

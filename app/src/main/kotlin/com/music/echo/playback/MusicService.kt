@@ -352,8 +352,22 @@ class MusicService :
         set(value) { crossfadeSettingMs = value }
 
     /** The same for the song [leaving] plays: during a mix the one that ends is no longer in [player]. */
-    internal fun crossfadeDurationOf(leaving: Player?): Float =
-        if (djMixActive()) DjMixPlanning.mixMs(crossfadeSettingMs, leaving?.duration ?: C.TIME_UNSET) else crossfadeSettingMs
+    internal fun crossfadeDurationOf(leaving: Player?): Float = when {
+        !djMixActive() -> crossfadeSettingMs
+        else -> maxOf(
+            crossfadeSettingMs,
+            leaving?.currentMediaItem?.mediaId?.let { djMix.lengths[it] }
+                ?: DjMixPlanning.mixMs(crossfadeSettingMs, leaving?.duration ?: C.TIME_UNSET),
+        )
+    }
+
+    /** Row 2316: the length of a mix the user asks for by changing the song. */
+    internal val manualCrossfadeMs: Float
+        get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS) else crossfadeSettingMs
+
+    /** Row 2316: how much longer than [ms] a blend may stretch to the end of the file; a DJ mix is long already. */
+    internal fun blendRoomMs(ms: Float): Long =
+        CrossfadePlanning.stretchRoomMs(ms.toLong()).let { if (djMixActive()) minOf(it, DjMixPlanning.MAX_STRETCH_MS) else it }
     internal var crossfadeGapless = true
     internal var crossfadeTriggerJob: Job? = null
     // Builds + buffers the incoming player a few seconds BEFORE the fade so the transition has no gap.
