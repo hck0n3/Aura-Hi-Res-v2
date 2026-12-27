@@ -850,16 +850,6 @@ interface DatabaseDao {
     @Query("SELECT measuredLoudnessDb FROM format WHERE id = :id")
     fun measuredLoudnessDbForId(id: String): Double?
 
-    /** Row 2322: the songs [iad1tya.echo.music.localmedia.LocalLoudnessWorker] has to listen to, newest first (cloud songs too: it leaves them out). */
-    @Query(
-        "SELECT format.id, format.contentLength FROM format JOIN song ON song.id = format.id WHERE song.isLocal = 1 AND song.isVideo = 0 " +
-            "AND format.loudnessDb IS NULL AND format.perceptualLoudnessDb IS NULL AND format.measuredLoudnessDb IS NULL ORDER BY song.rowid DESC",
-    )
-    fun localSongsWithoutLoudness(): List<iad1tya.echo.music.localmedia.LocalSongWithoutLoudness>
-
-    @Query("UPDATE format SET measuredLoudnessDb = :loudness WHERE id = :id")
-    fun setMeasuredLoudness(id: String, loudness: Double)
-
     /** Row 2324: how many times each of the person's own songs was heard, and the last one (as [Event.timestamp] holds it). */
     @Query("SELECT songId AS id, COUNT(*) AS plays, MAX(timestamp) AS lastAt FROM event WHERE songId IN (SELECT id FROM song WHERE isLocal = 1) GROUP BY songId")
     fun ownSongPlays(): Flow<List<iad1tya.echo.music.localmedia.OwnSongPlays>>

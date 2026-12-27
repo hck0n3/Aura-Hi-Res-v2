@@ -444,8 +444,9 @@ constructor(
                         contentLength = track.sizeBytes,
                         loudnessDb = cachedReplayGainLoudness(replayGain, track.id, track.sizeBytes, track.modifiedEpochSeconds),
                         perceptualLoudnessDb = null,
-                        // Keep what the column already holds across rescans (don't wipe it to null): LocalLoudnessWorker
-                        // fills it (row 2322) for a file without the ReplayGain tag of loudnessDb above (rows 724-725).
+                        // Keep whatever the column already holds across rescans (don't wipe it to null). Nothing
+                        // measures loudness any more (row 791): local files are levelled by loudnessDb above,
+                        // their ReplayGain tag (rows 724-725), or by the unknown-loudness default.
                         measuredLoudnessDb = measuredLoudnessDbForId(track.id),
                         playbackUrl = null,
                     ),
