@@ -701,6 +701,9 @@ val LocalSongsIncludedTreeUrisKey = stringSetPreferencesKey("local_songs_include
 val LocalArtistSeparatorsKey = stringSetPreferencesKey("local_artist_separators")
 val LocalArtistNameExceptionsKey = stringSetPreferencesKey("local_artist_name_exceptions")
 val LocalSongsSortTypeKey = stringPreferencesKey("local_songs_sort_type")
+
+/** Row 2324: the lists that fill themselves ([iad1tya.echo.music.localmedia.AutoLists]): names and rules, never songs. */
+val OwnAutoListsKey = stringPreferencesKey("own_auto_lists")
 val LocalSongsSortDescendingKey = booleanPreferencesKey("local_songs_sort_descending")
 
 val SongFilterKey = stringPreferencesKey("songFilter")

@@ -101,6 +101,7 @@ import iad1tya.echo.music.playback.enqueueSongDownloads
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
+import iad1tya.echo.music.ui.component.LocalTagEditDialog
 import iad1tya.echo.music.ui.component.Material3MenuGroup
 import iad1tya.echo.music.ui.component.Material3MenuItemData
 import iad1tya.echo.music.ui.component.NewAction
@@ -109,6 +110,7 @@ import iad1tya.echo.music.ui.component.SongListItem
 import iad1tya.echo.music.ui.component.TextFieldDialog
 import iad1tya.echo.music.ui.newui.toAuraDownloadItem
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.utils.deleteExportedVideo
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.isCloudMediaId
@@ -239,7 +241,11 @@ fun SongMenu(
         mutableStateOf(TextFieldValue(song.artists.firstOrNull()?.name.orEmpty()))
     }
 
-    if (showEditDialog) {
+    // Row 2321: a file on the phone is corrected in the file itself; on a TV, which has no photo picker, as before.
+    val editsFile = isPhoneFile && !song.song.isVideo && !rememberIsTvShell()
+    if (showEditDialog && editsFile) {
+        LocalTagEditDialog(song = song, onDismiss = { showEditDialog = false })
+    } else if (showEditDialog) {
         TextFieldDialog(
             icon = {
                 Icon(
@@ -685,8 +691,8 @@ fun SongMenu(
                         )
                     } else null,
                     Material3MenuItemData(
-                        title = { Text(text = stringResource(R.string.edit)) },
-                        description = { Text(text = stringResource(R.string.edit_song)) },
+                        title = { Text(text = stringResource(if (editsFile) R.string.own_edit_title else R.string.edit)) },
+                        description = { Text(text = stringResource(if (editsFile) R.string.own_edit_hint else R.string.edit_song)) },
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.edit),

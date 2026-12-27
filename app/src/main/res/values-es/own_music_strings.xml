@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Row 2321: a phone file's own details, written into the file -->
+    <string name="own_edit_title">Corregir datos</string>
+    <string name="own_edit_hint">Se escriben en el archivo, así cualquier otro reproductor lee lo mismo.</string>
+    <string name="own_edit_song">Título</string>
+    <string name="own_edit_artist">Artista</string>
+    <string name="own_edit_album_artist">Artista del álbum</string>
+    <string name="own_edit_album">Álbum</string>
+    <string name="own_edit_year">Año</string>
+    <string name="own_edit_genre">Género</string>
+    <string name="own_edit_track">Número de canción</string>
+    <string name="own_edit_disc">Disco</string>
+    <string name="own_edit_change_cover">Cambiar portada</string>
+    <string name="own_edit_saving">Guardando…</string>
+    <string name="own_edit_done">Datos corregidos</string>
+    <string name="own_edit_missing">El archivo no está. Si está en una tarjeta o memoria, conéctala.</string>
+    <string name="own_edit_format">Este tipo de archivo no se puede corregir.</string>
+    <string name="own_edit_playing">Esta canción está sonando o es la siguiente. Cambia de canción y guarda otra vez.</string>
+    <string name="own_edit_not_allowed">Android no deja que Aura cambie este archivo.</string>
+    <string name="own_edit_disk">No se pudo guardar. Revisa el espacio del teléfono.</string>
+    <string name="own_edit_bad_picture">Esa imagen no se puede leer. Prueba con otra.</string>
+    <plurals name="own_edit_whole_album">
+        <item quantity="one">La portada se pone en la %d canción de este álbum.</item>
+        <item quantity="many">La portada se pone en las %d canciones de este álbum.</item>
+        <item quantity="other">La portada se pone en las %d canciones de este álbum.</item>
+    </plurals>
+
+    <!-- Row 2323: the songs that are there more than once -->
+    <string name="own_twice_button">Repetidas</string>
+    <string name="own_twice_none">No tienes canciones repetidas</string>
+    <string name="own_twice_none_desc">Cada canción tuya está una sola vez.</string>
+    <string name="own_twice_extra">Las copias que sobran ocupan %1$s. Aura solo te las muestra: no borra nada.</string>
+    <string name="own_twice_best">La mejor</string>
+    <string name="own_twice_copy">Otra copia</string>
+    <plurals name="own_twice_title">
+        <item quantity="one">%d canción repetida</item>
+        <item quantity="many">%d canciones repetidas</item>
+        <item quantity="other">%d canciones repetidas</item>
+    </plurals>
+    <plurals name="own_twice_copies">
+        <item quantity="one">%d copia</item>
+        <item quantity="many">%d copias</item>
+        <item quantity="other">%d copias</item>
+    </plurals>
+
+    <!-- Row 2324: the lists that fill themselves -->
+    <string name="own_auto_title">Listas automáticas</string>
+    <string name="own_auto_kicker">Lista automática</string>
+    <string name="own_auto_new">Nueva lista automática</string>
+    <string name="own_auto_new_line">Se llena sola con tus reglas</string>
+    <string name="own_auto_songs">Canciones</string>
+    <string name="own_auto_any_genre">cualquier género</string>
+    <string name="own_auto_any_artist">cualquier artista</string>
+    <string name="own_auto_any_sound">cualquier calidad</string>
+    <string name="own_auto_any_done">me gusten o no</string>
+    <string name="own_auto_any_years">cualquier año</string>
+    <string name="own_auto_any_added">cualquier fecha</string>
+    <string name="own_auto_in_genre">de</string>
+    <string name="own_auto_in_artist">de</string>
+    <string name="own_auto_in_sound">en</string>
+    <string name="own_auto_in_done">que</string>
+    <string name="own_auto_in_years">de</string>
+    <string name="own_auto_in_added">agregadas en</string>
+    <string name="own_auto_or">o</string>
+    <string name="own_auto_and">y</string>
+    <string name="own_auto_genre">Género</string>
+    <string name="own_auto_artist">Artista</string>
+    <string name="own_auto_sound">Calidad o formato</string>
+    <string name="own_auto_done">Lo que hago con ellas</string>
+    <string name="own_auto_years">Año</string>
+    <string name="own_auto_added">Cuándo las agregué</string>
+    <string name="own_auto_lossless">calidad sin pérdida</string>
+    <string name="own_auto_liked">me gustan</string>
+    <string name="own_auto_often">escucho mucho</string>
+    <string name="own_auto_never">nunca he oído</string>
+    <string name="own_auto_lately">oí este mes</string>
+    <string name="own_auto_forgotten">no oigo hace 6 meses</string>
+    <string name="own_auto_days_7">los últimos 7 días</string>
+    <string name="own_auto_days_30">los últimos 30 días</string>
+    <string name="own_auto_days_90">los últimos 3 meses</string>
+    <string name="own_auto_days_365">el último año</string>
+    <string name="own_auto_decade">los años %1$s</string>
+    <string name="own_auto_add">Agregar regla</string>
+    <string name="own_auto_remove">Quitar esta regla</string>
+    <string name="own_auto_create">Crear lista</string>
+    <string name="own_auto_save">Guardar cambios</string>
+    <string name="own_auto_find">Buscar</string>
+    <string name="own_auto_now">%1$s ahora</string>
+    <string name="own_auto_none">Ninguna canción tuya cumple todas las reglas todavía. La lista se llenará sola cuando las haya.</string>
+    <string name="own_auto_pick">Elige al menos una regla.</string>
+    <string name="own_auto_delete">Eliminar lista</string>
+    <string name="own_auto_delete_title">¿Eliminar «%1$s»?</string>
+    <string name="own_auto_delete_desc">Se borra solo la lista. Tus canciones se quedan.</string>
+    <string name="own_auto_gone">Esta lista ya no existe.</string>
+</resources>

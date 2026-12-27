@@ -787,7 +787,7 @@ class AudioExportService : Service() {
                     "bytes=${if (artworkDownloaded) tempArtworkFile.length() else 0}",
             )
 
-            fun runFfmpeg(coverPath: String?, useLoudnorm: Boolean): Boolean {
+            fun runFfmpeg(coverPath: String?): Boolean {
                 val ffmpegCommand = buildFfmpegCommand(
                     inputPath = tempSourceFile.absolutePath,
                     outputPath = tempMp3File.absolutePath,
@@ -800,7 +800,6 @@ class AudioExportService : Service() {
                     lyrics = lyrics,
                     year = year,
                     coverPath = coverPath,
-                    useLoudnorm = useLoudnorm,
                 )
                 val session = FFmpegKit.execute(ffmpegCommand)
                 val returnCode = session.returnCode
@@ -808,7 +807,7 @@ class AudioExportService : Service() {
                 if (!ok) {
                     Log.e(
                         TAG,
-                        "FFmpeg failed cover=${coverPath != null} loudnorm=$useLoudnorm: " +
+                        "FFmpeg failed cover=${coverPath != null}: " +
                             "${session.output?.take(400)}",
                     )
                 }
@@ -817,22 +816,8 @@ class AudioExportService : Service() {
 
             updateExportProgress(songId, 60, getString(R.string.export_processing_tags))
             val coverPath = if (artworkDownloaded) tempArtworkFile.absolutePath else null
-            var usedLoudnorm = true
-            val ffmpegOk = run {
-                if (coverPath != null) {
-                    if (runFfmpeg(coverPath, useLoudnorm = true)) return@run true
-                    if (runFfmpeg(null, useLoudnorm = true)) return@run true
-                } else if (runFfmpeg(null, useLoudnorm = true)) {
-                    return@run true
-                }
-                usedLoudnorm = false
-                Log.i(TAG, "export loudnorm=skip retrying without")
-                if (coverPath != null) {
-                    if (runFfmpeg(coverPath, useLoudnorm = false)) return@run true
-                    if (runFfmpeg(null, useLoudnorm = false)) return@run true
-                }
-                runFfmpeg(null, useLoudnorm = false)
-            }
+            // The song as it was mastered (row 2325): a one-pass loudnorm rides the volume inside the song.
+            val ffmpegOk = (coverPath != null && runFfmpeg(coverPath)) || runFfmpeg(null)
             if (!ffmpegOk) {
                 error("FFmpeg failed")
             }
@@ -841,7 +826,7 @@ class AudioExportService : Service() {
             }
             Log.i(
                 TAG,
-                "export ffmpeg=ok loudnorm=${if (usedLoudnorm) "ok" else "skip"} size=${tempMp3File.length()}",
+                "export ffmpeg=ok size=${tempMp3File.length()}",
             )
             updateExportProgress(songId, 90, getString(R.string.export_writing_file))
             val destinationDir = DocumentFile.fromTreeUri(this, Uri.parse(targetDirectoryUri))
@@ -1317,7 +1302,6 @@ class AudioExportService : Service() {
             lyrics: String?,
             year: Int?,
             coverPath: String?,
-            useLoudnorm: Boolean = true,
         ): String {
             val escapedInput = inputPath.ffmpegEscape()
             val escapedOutput = outputPath.ffmpegEscape()
@@ -1336,14 +1320,11 @@ class AudioExportService : Service() {
             val trackFlag = if (trackMeta != null) " -metadata track='$trackMeta'" else ""
             val lyricsFlag = if (lyricsMeta != null) " -metadata lyrics='$lyricsMeta'" else ""
             val extraMeta = "$dateFlags$albumArtistFlag$genreFlag$trackFlag$lyricsFlag"
-            // Match typical streaming loudness so exported MP3s aren't quieter than Aura's leveled stream.
-            // Target closer to in-app Safe Volume perceived level (was I=-14 → exports sounded quieter).
-            val loudnormFilter = if (useLoudnorm) " -af loudnorm=I=-11:TP=-1.5:LRA=11" else ""
             return if (coverPath != null) {
                 val escapedCover = coverPath.ffmpegEscape()
-                "-y -i '$escapedInput' -i '$escapedCover' -map 0:a -map 1:v -c:v mjpeg -disposition:v attached_pic$loudnormFilter -c:a libmp3lame -b:a 320k -id3v2_version 3 -metadata title='$titleMeta' -metadata artist='$artistMeta' -metadata album='$albumMeta'$extraMeta -metadata:s:v title='Album cover' -metadata:s:v comment='Cover (front)' '$escapedOutput'"
+                "-y -i '$escapedInput' -i '$escapedCover' -map 0:a -map 1:v -c:v mjpeg -disposition:v attached_pic -c:a libmp3lame -b:a 320k -id3v2_version 3 -metadata title='$titleMeta' -metadata artist='$artistMeta' -metadata album='$albumMeta'$extraMeta -metadata:s:v title='Album cover' -metadata:s:v comment='Cover (front)' '$escapedOutput'"
             } else {
-                "-y -i '$escapedInput'$loudnormFilter -c:a libmp3lame -b:a 320k -id3v2_version 3 -metadata title='$titleMeta' -metadata artist='$artistMeta' -metadata album='$albumMeta'$extraMeta '$escapedOutput'"
+                "-y -i '$escapedInput' -c:a libmp3lame -b:a 320k -id3v2_version 3 -metadata title='$titleMeta' -metadata artist='$artistMeta' -metadata album='$albumMeta'$extraMeta '$escapedOutput'"
             }
         }
 

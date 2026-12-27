@@ -3267,7 +3267,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SoundSettings.k
 |---|---|---|---|---|---|
 | Ecualizador — desc. «Activa o desactiva el procesamiento de audio profesional» | Ajustes > Sonido | SoundSettings.kt:69 | navegación | ocasional | siempre |
 | Auto-EQ (por auricular) (hardcoded) — desc. «Busca tu modelo y aplica su perfil AutoEq» (hardcoded) | Ajustes > Sonido | SoundSettings.kt:75 | navegación | rara | siempre |
-| Volumen seguro — desc. «Iguala el volumen entre temas: baja los muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave.» (fila 713; desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español; **fila 1228:** sin «Activado por defecto.», porque «Aura Universal Pro v2» lo deja apagado a todos) | Ajustes > Sonido | SoundSettings.kt:125 | conmutador | ocasional | siempre (fila 1228: **OFF** para todos tras la actualización) |
+| Volumen seguro — desc. «Baja los temas muy fuertes hacia un nivel de referencia, con un volumen fijo por canción. Apagado, cada canción suena tal como fue grabada.» (fila 2325; antes fila 713; desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español; **fila 1228:** sin «Activado por defecto.», porque «Aura Universal Pro v2» lo deja apagado a todos) | Ajustes > Sonido | SoundSettings.kt:125 | conmutador | ocasional | siempre (fila 1228: **OFF** para todos tras la actualización) |
 | ~~Simulador Tidal~~ — **movido (fila 358)**: era el mismo interruptor que «Firma de sonido Tidal» del Ecualizador (misma clave `TidalSimulationEnabledKey`, depende del interruptor del EQ). Sigue en Ajustes > Sonido > Ecualizador > Efectos y en la búsqueda de Ajustes. | — | — | — | — | — |
 | Compresor suave (pegamento) — desc. «Compresión 2:1 por encima de −12 dB, sin ganancia de compensación: baja un poco los pasajes fuertes para unir la mezcla. Apagado por defecto.» (desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español) | Ajustes > Sonido > Masterización | SoundSettings.kt:196 | conmutador | rara | siempre (por defecto **OFF**, `GlueCompressorDefault`; fila 712) |
 | Dither de salida (hardcoded) — desc. **cambia con «Procesado en 32 bits»**: apagado, explica que actúa cuando la salida es de 16 bits (lo normal con Opus/AAC/MP3) y que el Hi-Res en gama media/alta ya sale en 32 bits; encendido, que solo actúa cuando la salida vuelve a 16 bits (tempo/tono, Escuchar juntos, gama baja). **Sigue visible y activo en los dos estados** — no es un control inerte: el dither sigue actuando en esos casos (plan A3, fila 336) | Ajustes > Sonido > Masterización | SoundSettings.kt:177 | conmutador | rara | siempre (por defecto ON) |
@@ -8071,3 +8071,14 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 |---|---|---|
 | Pantalla de bloqueo «compartida» | Dos motivos más, con los mismos botones: «Esta licencia ya está en 3 equipos» y «Esta licencia es de otra cuenta» | `LicenseScreens.kt` (`DeviceSharedScreen`) |
 | Escribir la clave | Avisos nuevos: máximo de equipos, licencia de otra cuenta y «Ese es el código para vincular un dispositivo» | `LicenseScreens.kt` |
+
+## Anexo 2026-12-27 (filas 2321, 2323 y 2324): tu propia música (elegido por el dueño; no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Código |
+|---|---|---|
+| Menú de una canción del teléfono | «Editar» es «Corregir datos»: ventana en el centro con la portada, título, artista, artista del álbum, álbum, año, género, número y disco, escritos en el archivo. En la TV, en los videos, en la nube y en lo de internet, «Editar» sigue como estaba | `SongMenu.kt`, `LocalTagEditDialog.kt` |
+| Biblioteca ▸ Local | Dos cuadros más junto a «Descargado»: «Listas automáticas» y, menos en la TV, «Repetidas» | `LocalSongScreen.kt` |
+| «Listas automáticas» | «Nueva lista automática» y las que hay, con cuántas canciones tienen ahora. Cada una es una frase con palabras para elegir, «Agregar regla» y sus canciones debajo | `AutoListsScreen.kt`, `AutoListWords.kt` |
+| «Repetidas» | Las copias de cada canción lado a lado, la mejor primero. No borra nada | `SongsTwiceScreen.kt` |
+| Biblioteca ▸ Nube | Botón «Listas automáticas» junto a Sincronizar y Buscar | `AuraCloudLibraryScreen.kt` |
+| TV ▸ Local | Etiqueta «Listas automáticas» junto a «Descargado», con su página para el mando | `TvLocalSongsScreen.kt`, `TvAutoListScreens.kt` |
