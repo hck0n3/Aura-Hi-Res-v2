@@ -359,6 +359,7 @@ private fun AuraCloudFollowMark(followed: Boolean?) {
             style = AuraType.RowSubtitle,
             color = if (followed == true) AuraPalette.Teal else AuraPalette.OnGroundMuted,
             maxLines = 1,
+            overflow = AuraDefaultOverflow,
         )
     }
 }
