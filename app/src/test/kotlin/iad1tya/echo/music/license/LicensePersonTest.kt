@@ -104,6 +104,31 @@ class LicensePersonTest {
         val screen = main("ui/screens/settings/TvLinkScreens.kt")
         assertTrue(screen.contains("info.ownDevices > 1 -> phase = confirm(ownDevices = info.ownDevices)"))
         assertTrue(screen.contains("ActionLog.tap(ActionId.TVLINK_SHARE_CONFIRM); send(false)"))
-        assertTrue(main("license/LicenseGate.kt").contains("if (LicenseManager.blockedByShare(context)) DeviceSharedScreen("))
+        assertTrue(main("license/LicenseGate.kt").contains("if (LicenseManager.blockedWhy(context) != null) DeviceSharedScreen("))
+        assertTrue(main("license/LicenseManager.kt").contains("?: LicenseStatus.DEVICE_SHARED.takeIf { blockedByShare(context) }"))
+    }
+
+    /** Owner 2026-12-26: «solo tres dispositivos, siempre del mismo dueño, que no se pueda compartir a menos que se ingrese manualmente». */
+    @Test
+    fun `row 2310 - a license read from a QR stays with the account it came with, a typed one does not`() {
+        assertTrue(LicensePerson.another(listOf("a", "b"), listOf("c")))
+        assertFalse("one name in common", LicensePerson.another(listOf("a", "b"), listOf("c", "b")))
+        assertFalse("nobody signed in yet", LicensePerson.another(listOf("a"), emptyList()))
+        assertFalse("a guest", LicensePerson.another(listOf("a"), null))
+        assertFalse("typed by hand, or from an older phone", LicensePerson.another(emptyList(), listOf("c")))
+        val manager = main("license/LicenseManager.kt")
+        assertTrue(manager.contains("if (answer.masterKey && LicensePerson.another(qrOwner(context), person)) {"))
+        assertTrue("typing the key forgets the QR", manager.contains("putStringSet(KEY_OWNER, qrOwner?.toSet())"))
+        assertTrue(main("ui/screens/settings/TvLinkScreens.kt").contains("licenseOwner = if (mine) LicenseManager.ownerTags(context) else emptyList(),"))
+    }
+
+    @Test
+    fun `row 2310 - full says full, never asks for an email, and only devices activated since are counted`() {
+        assertEquals(LicenseStatus.DEVICE_FULL, LicenseStatusParser.parse("""{"status":"device_mismatch","reason":"full"}"""))
+        val manager = main("license/LicenseManager.kt")
+        assertTrue(manager.contains("counted = !before)"))
+        assertTrue(manager.contains("putBoolean(KEY_COUNTED, result.masterKey && !before)"))
+        val full = main("license/LicenseScreens.kt").substringAfter("LicenseStatus.DEVICE_FULL -> {").substringBefore("LicenseStatus.OTHER_ACCOUNT")
+        assertFalse(full.contains("correo"))
     }
 }

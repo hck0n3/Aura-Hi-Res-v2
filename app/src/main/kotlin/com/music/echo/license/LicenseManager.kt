@@ -36,6 +36,9 @@ object LicenseManager {
     private const val KEY_EMAIL_SEALED = "purchase_email_sealed"
     private const val KEY_MASTER = "master_key"
     private const val KEY_SHARED = "blocked_by_share"
+    private const val KEY_BLOCK = "blocked_why"
+    private const val KEY_COUNTED = "master_counted"
+    private const val KEY_OWNER = "qr_owner"
 
     /** Last resolved gate state, cached so re-verification can happen in the background without
      *  flashing the "verificando licencia" screen every time the app opens. */
@@ -182,6 +185,19 @@ object LicenseManager {
         prefs(context).edit().putBoolean(KEY_MASTER, master).apply()
     }
 
+    /** Why [LicenseLogic.AppState.DEVICE_BLOCKED], for the reasons no purchase email solves; null for the ordinary one. */
+    fun blockedWhy(context: Context): LicenseStatus? =
+        prefs(context).getString(KEY_BLOCK, null)?.let { runCatching { LicenseStatus.valueOf(it) }.getOrNull() }
+            ?: LicenseStatus.DEVICE_SHARED.takeIf { blockedByShare(context) }
+
+    /** Who this phone's license belongs to, for the QR: a license that came by QR keeps its first owner. */
+    suspend fun ownerTags(context: Context): List<String> {
+        val key = storedKey(context) ?: return emptyList()
+        return qrOwner(context).ifEmpty { person(context, key).orEmpty() }
+    }
+
+    private fun qrOwner(context: Context): Set<String> = prefs(context).getStringSet(KEY_OWNER, null).orEmpty()
+
     /** Blocked because two people share the license, each on one device ([DeviceBlockedScreen]). */
     fun blockedByShare(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARED, false)
 
@@ -225,7 +241,7 @@ object LicenseManager {
     /** Adds the purchase email to the license already here. */
     suspend fun addPurchaseEmail(context: Context, email: String): LicenseStatus {
         val key = storedKey(context) ?: return LicenseStatus.INVALID_KEY
-        return activateSubscription(context, key, email)
+        return activateSubscription(context, key, email, qrOwner(context).toList())
     }
 
     /** Keeps a place for one more person and lets go of this person's other devices. False: nothing changed, nothing may be sent. */
@@ -306,8 +322,15 @@ object LicenseManager {
     private suspend fun verifyStoredDetailed(context: Context, key: String): LicenseBackendClient.Result {
         val email = storedEmail(context)
         val person = person(context, key)
-        val first = backend.verifyDetailed(key, DeviceId.get(context), email, person)
-        val result = if (first.status == LicenseStatus.EMAIL_MISMATCH) backend.verifyDetailed(key, DeviceId.get(context), null, person) else first
+        val counted = prefs(context).getBoolean(KEY_COUNTED, false)
+        val first = backend.verifyDetailed(key, DeviceId.get(context), email, person, counted = counted)
+        val answer = if (first.status == LicenseStatus.EMAIL_MISMATCH) backend.verifyDetailed(key, DeviceId.get(context), null, person, counted = counted) else first
+        // Typed by hand it follows whoever signs in; read from a QR it stays with the account it came with.
+        val result = if (answer.masterKey && LicensePerson.another(qrOwner(context), person)) {
+            LicenseBackendClient.Result(LicenseStatus.OTHER_ACCOUNT, emailVerified = false)
+        } else {
+            answer
+        }
         // Row 851: a device that stored an email with a master key before the owner's order stops pairing by it from here on.
         if (result.status == LicenseStatus.ACTIVE) {
             saveMaster(context, MasterKeyPolicy.markAfterActive(isMasterKey(context), result.masterKey, sameKey = true))
@@ -320,6 +343,7 @@ object LicenseManager {
         if (result.status == LicenseStatus.NETWORK_ERROR) return
         prefs(context).edit()
             .putBoolean(KEY_SHARED, result.status == LicenseStatus.DEVICE_SHARED)
+            .putString(KEY_BLOCK, result.status.name.takeIf { result.status in listOf(LicenseStatus.DEVICE_FULL, LicenseStatus.OTHER_ACCOUNT) })
             .apply()
     }
 
@@ -382,7 +406,8 @@ object LicenseManager {
             // Cannot reach here from verifyStored (it falls back to the key alone); if it ever did, the safe reading is
             // the one-device rule, not "unverified" (which would hand out the offline grace window).
             LicenseStatus.EMAIL_MISMATCH -> LicenseLogic.VerifyOutcome.DEVICE_MISMATCH
-            LicenseStatus.DEVICE_MISMATCH, LicenseStatus.DEVICE_SHARED -> LicenseLogic.VerifyOutcome.DEVICE_MISMATCH
+            LicenseStatus.DEVICE_MISMATCH, LicenseStatus.DEVICE_SHARED, LicenseStatus.DEVICE_FULL, LicenseStatus.OTHER_ACCOUNT ->
+                LicenseLogic.VerifyOutcome.DEVICE_MISMATCH
             LicenseStatus.NETWORK_ERROR -> LicenseLogic.VerifyOutcome.UNVERIFIED
         }
 
@@ -423,13 +448,23 @@ object LicenseManager {
         if (settle(context, from, state, resolved)) resolved else evaluate(context)
     }
 
-    /** Called from the "Ya me suscribí" entry screen. Saves the key only when verification is ACTIVE. */
-    suspend fun activateSubscription(context: Context, rawKey: String, rawEmail: String? = null): LicenseStatus =
+    /**
+     * Called from the "Ya me suscribí" entry screen. Saves the key only when verification is ACTIVE. [qrOwner]: the tags of the
+     * account whose phone sent it by QR ([ownerTags]); null when it was typed here.
+     */
+    suspend fun activateSubscription(
+        context: Context,
+        rawKey: String,
+        rawEmail: String? = null,
+        qrOwner: List<String>? = null,
+    ): LicenseStatus =
         withContext(Dispatchers.IO) {
             val key = rawKey.trim()
             if (key.isEmpty()) return@withContext LicenseStatus.INVALID_KEY
             val email = rawEmail?.trim()?.takeIf { it.isNotEmpty() }
-            val result = backend.verifyDetailed(key, DeviceId.get(context), email, person(context, key))
+            // A device activated before the limit existed is not brought under it by typing the same key again.
+            val before = isMasterKey(context) && storedKey(context) == key && !prefs(context).getBoolean(KEY_COUNTED, false)
+            val result = backend.verifyDetailed(key, DeviceId.get(context), email, person(context, key), counted = !before)
             if (result.status == LicenseStatus.ACTIVE) synchronized(this@LicenseManager) {
                 val now = System.currentTimeMillis()
                 val sameKey = load(context).subscriptionKey == key
@@ -440,6 +475,7 @@ object LicenseManager {
                 // The key alone, sent again by a phone that lacks the email, does not take away the one already here.
                 if (email != null || !sameKey) saveEmail(context, MasterKeyPolicy.emailToKeep(email, result.emailVerified, isMasterKey(context)))
                 saveSharing(context, result)
+                prefs(context).edit().putBoolean(KEY_COUNTED, result.masterKey && !before).putStringSet(KEY_OWNER, qrOwner?.toSet()).apply()
                 // Not every way in goes back through the gate (the QR, Ajustes, the TV's pill).
                 saveResolved(context, LicenseLogic.AppState.SUBSCRIPTION_ACTIVE)
             }

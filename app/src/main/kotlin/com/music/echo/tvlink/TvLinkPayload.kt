@@ -36,6 +36,8 @@ data class TvLinkSession(
     val syncServer: String = "",
     /** How the TV must pair: [PAIR_CODE] (with [syncCode]), [PAIR_LICENSE], or empty (the phone does not sync: the TV is left as it is). */
     val syncPairing: String = "",
+    /** Whose license it is, as the license server counts people (hashes, [iad1tya.echo.music.license.LicensePerson]). An older phone sends none. */
+    val licenseOwner: List<String> = emptyList(),
 ) {
     override fun toString(): String = "TvLinkSession(<redacted>)"
 }
@@ -78,6 +80,7 @@ object TvLinkPayload {
                 if (s.syncCode.isNotBlank()) put("sc", s.syncCode)
                 if (s.syncServer.isNotBlank()) put("ss", s.syncServer)
                 if (s.syncPairing.isNotBlank()) put("sp", s.syncPairing)
+                if (s.licenseOwner.isNotEmpty()) put("lo", org.json.JSONArray(s.licenseOwner))
             }
             .toString()
             .toByteArray(Charsets.UTF_8)
@@ -103,6 +106,7 @@ object TvLinkPayload {
             syncCode = syncCode,
             syncServer = o.optString("ss").trim(),
             syncPairing = o.optString("sp").trim(),
+            licenseOwner = o.optJSONArray("lo")?.let { a -> (0 until a.length()).map(a::optString).filter { it.isNotBlank() } }.orEmpty(),
         )
     }.getOrNull()
 }

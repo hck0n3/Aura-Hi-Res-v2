@@ -375,3 +375,51 @@ test("no email: the buyer's account never adds a second person nor pairs by itse
   assert.equal((await verify(e, { license_key: "K", device_id: "a", person: [buyer], share: true })).status, "email_needed");
   assert.equal((await verify(e, { license_key: "K", device_id: "b", person: [LUIS] })).status, "device_mismatch");
 });
+
+const masterEnv = () => { const e = env({ MASTER_KEYS: "M" }); return e; };
+const master = (e, id, person, extra = { counted: true }) => verify(e, { license_key: "M", device_id: id, person, ...extra });
+const OK = { status: "active", master: true };
+const FULL = { status: "device_mismatch", reason: "full" };
+test("master (dueño 2026-12-26): three devices of one person, the fourth is refused; another person has their own three", async () => {
+  const e = masterEnv();
+  for (const id of ["a1", "a2", "a3"]) assert.deepEqual(await master(e, id, A), OK, id);
+  assert.deepEqual(await master(e, "a4", A), FULL);
+  for (const id of ["a1", "a2", "a3"]) assert.deepEqual(await master(e, id, A), OK, `${id} stays`);
+  for (const id of ["b1", "b2", "b3"]) assert.deepEqual(await master(e, id, B), OK, id);
+  assert.deepEqual(await master(e, "b4", B), FULL);
+  assert.equal(e.store.has("M"), false, "never under the key itself");
+});
+test("master: whoever was activated before the rule takes a place and is never switched off", async () => {
+  const e = masterEnv();
+  for (const id of ["o1", "o2", "o3", "o4", "o5"]) assert.deepEqual(await master(e, id, A, {}), OK, id);
+  assert.deepEqual(await master(e, "n1", A), FULL, "a new one does not fit");
+  for (const id of ["o1", "o5"]) assert.deepEqual(await master(e, id, A), OK, `${id} stays, also after updating`);
+});
+test("master: nobody is counted without an account, and a KV failure turns nobody away", async () => {
+  const e = masterEnv();
+  for (const id of ["m1", "m2", "m3", "m4"]) assert.deepEqual(await master(e, id, []), OK, id);
+  for (const id of ["m1", "m2", "m3", "m4"]) assert.deepEqual(await master(e, id, undefined), OK, id);
+  assert.equal(e.store.size, 0);
+  e.LICENSES.get = async () => { throw new Error("KV"); };
+  assert.deepEqual(await master(e, "m5", A), OK);
+});
+test("master: a device idle for 2 days frees its place, and one name in common is the same person", async () => {
+  const e = masterEnv();
+  const [x, y] = ["1".repeat(32), "2".repeat(32)];
+  await master(e, "a1", [x, y]);
+  await master(e, "a2", [x]);
+  await master(e, "a3", [y]);
+  assert.deepEqual(await master(e, "a4", [y]), OK, "[y] alone has seen a1 and a3");
+  assert.deepEqual(await master(e, "a5", [x, y]), FULL);
+  const real = Date.now;
+  Date.now = () => real() + 2 * DAY + 1000;
+  try { assert.deepEqual(await master(e, "a5", [x, y]), OK); } finally { Date.now = real; }
+});
+test("master: a device that is already noted does not write again on every opening", async () => {
+  const e = masterEnv();
+  let writes = 0;
+  const put = e.LICENSES.put;
+  e.LICENSES.put = (...a) => { writes++; return put(...a); };
+  for (let i = 0; i < 5; i++) await master(e, "a1", A);
+  assert.equal(writes, A.length);
+});

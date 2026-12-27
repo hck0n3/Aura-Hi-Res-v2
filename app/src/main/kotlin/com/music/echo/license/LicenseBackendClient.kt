@@ -38,7 +38,7 @@ class LicenseBackendClient(
      * [email] is the purchase email, optional: with it (and when it matches the one on the Gumroad purchase) the Worker lets
      * the same key run on up to its device limit; without it the key keeps working on ONE device, exactly as before.
      * [person] is [LicensePerson.tags] (empty: nobody signed in; null: not known). [share] keeps a place for one more person and
-     * lets go of this person's other devices.
+     * lets go of this person's other devices. [counted]: activated since a master key has a limit per person, so it may be refused.
      */
     suspend fun verify(licenseKey: String, deviceId: String, email: String? = null): LicenseStatus =
         verifyDetailed(licenseKey, deviceId, email).status
@@ -49,6 +49,7 @@ class LicenseBackendClient(
         email: String? = null,
         person: List<String>? = null,
         share: Boolean = false,
+        counted: Boolean = false,
     ): Result =
         try {
             val payload = buildJsonObject {
@@ -57,6 +58,7 @@ class LicenseBackendClient(
                 if (!email.isNullOrBlank()) put("email", email.trim())
                 if (person != null) put("person", JsonArray(person.map(::JsonPrimitive)))
                 if (share) put("share", true)
+                if (counted) put("counted", true)
             }.toString()
             val body = http.post(VERIFY_URL) {
                 setBody(TextContent(payload, ContentType.Application.Json))
