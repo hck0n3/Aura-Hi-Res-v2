@@ -191,9 +191,9 @@ class ArtistItemsRegistryGuardTest {
         assertTrue(nav.contains("if (below != null && isAlbumPage(below.destination.route, below.arguments?.getString(\"albumId\"), albumId)) return popBackStack()"))
         // Review 4: the player's album doors open the known better edition, so «no page on itself» compares with the page on top.
         // Row 2320: of a cloud song, that album or its own page.
-        for ((file, id) in listOf("newui/AuraPlayer.kt" to "meta.id", "newui/AuraPlayerMenu.kt" to "mediaMetadata.id", "menu/SongMenu.kt" to "song.id")) {
+        for ((file, own) in listOf("newui/AuraPlayer.kt" to "meta.id.isCloudMediaId() }, meta.artists", "newui/AuraPlayerMenu.kt" to "mediaMetadata.id.isCloudMediaId() }, artists", "menu/SongMenu.kt" to "song.id.isCloudMediaId() }, song.artists")) {
             val text = File(root, "app/src/main/kotlin/com/music/echo/ui/$file").readText()
-            assertTrue(file, text.contains("resolveOnlineAlbumBrowseId(query, album.takeIf { $id.isCloudMediaId() })?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)"))
+            assertTrue(file, text.contains("resolveOnlineAlbumBrowseId(query, album.takeIf { $own.map { it.name })?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)"))
         }
         assertTrue(File(root, "app/src/main/kotlin/com/music/echo/ui/menu/SongMenu.kt").readText().contains("iad1tya.echo.music.viewmodels.AlbumEditions.openId(album.id)"))
         // Review 6: the player's own album (its queue started from it, row 995) opens as itself — the bundle the user is playing.

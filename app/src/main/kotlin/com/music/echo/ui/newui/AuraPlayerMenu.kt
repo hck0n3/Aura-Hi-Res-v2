@@ -461,7 +461,7 @@ fun AuraPlayerMenu(
                                 artists.joinToString(" ") { it.name }.takeIf { it.isNotBlank() },
                             ).joinToString(" ")
                             withContext(Dispatchers.IO) {
-                                resolveOnlineAlbumBrowseId(query, album.takeIf { mediaMetadata.id.isCloudMediaId() })?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
+                                resolveOnlineAlbumBrowseId(query, album.takeIf { mediaMetadata.id.isCloudMediaId() }, artists.map { it.name })?.let(iad1tya.echo.music.viewmodels.AlbumEditions::openId)
                             }
                         } else {
                             iad1tya.echo.music.viewmodels.AlbumEditions.playerPath(album.id, playerConnection.sourceRoute)

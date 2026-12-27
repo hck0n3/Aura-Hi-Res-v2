@@ -127,7 +127,7 @@ object CloudShare {
                 // Never opened: every byte comes from the cache under the song's id.
                 Uri.parse(songId)
             } else {
-                when (val t = CloudStreams.target(context, songId)) {
+                when (val t = CloudStreams.target(context, songId, direct = false)) {
                     is CloudStreams.Target.Ready -> Uri.parse(t.url)
                     else -> return null
                 }

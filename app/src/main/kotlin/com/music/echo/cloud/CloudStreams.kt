@@ -134,13 +134,19 @@ object CloudStreams {
         data class Failed(val failure: CloudFailure) : Target
     }
 
-    /** Starts the daemon and the serve if needed (blocking up to the daemon's start). Off the main thread. */
-    suspend fun target(context: Context, songId: String): Target {
+    /**
+     * Starts the daemon and the serve if needed (blocking up to the daemon's start). Off the main thread. Row 2319: [direct] starts
+     * sooner, but a read cut halfway is the caller's to resume (media3 does); the serve resumes it itself.
+     */
+    suspend fun target(context: Context, songId: String, direct: Boolean = true): Target {
         // A song new to the index may be in the library before the index file being written: then it waits for that write.
         val record = CloudLibraryStore.current(context).files.firstOrNull { it.id == songId }
             ?: CloudLibraryStore.read(context).files.firstOrNull { it.id == songId } ?: return Target.NotIndexed
         return try {
-            RcloneDaemon.use(context) { client -> Target.Ready(fileUrl(ensureServe(client, record.remote), record.remote, record.path)) }
+            RcloneDaemon.use(context) { client ->
+                val serve = ensureServe(client, record.remote)
+                Target.Ready(if (direct) fileUrl(serve, record.remote, record.path) else url(serve, record.path))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

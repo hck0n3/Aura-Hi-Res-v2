@@ -29,11 +29,11 @@ suspend fun resolveOnlineArtistBrowseId(artistName: String, localId: String? = n
  * Resolve a YouTube Music album browse id from a search query (typically "album artist").
  * Returns the first [AlbumItem]'s browse/id, or null if search fails / is empty.
  *
- * Row 2320: for the [cloudAlbum] of a cloud song, only the album of that very name by one of its artists, and with none (or no
+ * Row 2320: for the [cloudAlbum] of a cloud song, only the album of that very name by one of its [artists], and with none (or no
  * network) the library's page of that album, never someone else's nor a search.
  */
-suspend fun resolveOnlineAlbumBrowseId(query: String, cloudAlbum: MediaMetadata.Album? = null): String? {
-    if (cloudAlbum != null && cloudAlbum.id.isNotBlank()) return CloudStreamingLink.albumId(cloudAlbum.title, query) ?: cloudAlbum.id
+suspend fun resolveOnlineAlbumBrowseId(query: String, cloudAlbum: MediaMetadata.Album? = null, artists: List<String> = emptyList()): String? {
+    if (cloudAlbum != null && cloudAlbum.id.isNotBlank()) return CloudStreamingLink.albumId(cloudAlbum.title, artists) ?: cloudAlbum.id
     val q = query.trim()
     if (q.isEmpty()) return null
     val result = YouTube.search(q, YouTube.SearchFilter.FILTER_ALBUM).getOrNull() ?: return null

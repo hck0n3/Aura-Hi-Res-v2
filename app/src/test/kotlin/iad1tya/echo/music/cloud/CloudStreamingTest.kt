@@ -98,7 +98,8 @@ class CloudStreamingTest {
             CloudStreams.fileUrl(serve, "aura-onedrive", "Música/A & B/01 [live]#.flac"),
         )
         val streams = main("cloud/CloudStreams.kt")
-        assertTrue(streams.contains("Target.Ready(fileUrl(ensureServe(client, record.remote), record.remote, record.path))"))
+        assertTrue(streams.contains("Target.Ready(if (direct) fileUrl(serve, record.remote, record.path) else url(serve, record.path))"))
+        assertTrue("a share reads once, so the serve resumes it", main("cloud/CloudShare.kt").contains("CloudStreams.target(context, songId, direct = false)"))
         val auth = streams.substringAfter("fun authorizationFor(uri: Uri): String? {").substringBefore("\n    }")
         assertTrue("its credentials are the daemon's", auth.contains("isFileOf(it.value, it.key, uri) }?.value?.client?.authorization"))
         assertTrue("and its answer counts for its cloud", streams.contains("it.value.port == uri.port || isFileOf(it.value, it.key, uri) }?.let { answering[it.key] = ok }"))
@@ -125,7 +126,7 @@ class CloudStreamingTest {
         }
         // The URL is built in two places only: the player's target and the index's tag read.
         val builders = cloudDir.listFiles()!!.filter { it.extension == "kt" }
-            .sumOf { Regex("""CloudStreams\.url\(""").findAll(it.readText()).count() + Regex("""\bfileUrl\(ensureServe""").findAll(it.readText()).count() }
+            .sumOf { Regex("""CloudStreams\.url\(""").findAll(it.readText()).count() + Regex("""Target\.Ready\(if \(direct\)""").findAll(it.readText()).count() }
         assertEquals(2, builders)
         // A download request carries the song id only, never the URL (row 893 relies on it).
         assertTrue(main("playback/SongDownloadActions.kt").contains("val audio = DownloadRequest.Builder(songId, songId.toUri())"))
