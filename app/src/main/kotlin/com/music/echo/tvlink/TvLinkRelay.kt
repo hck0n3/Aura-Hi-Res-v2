@@ -53,18 +53,31 @@ object TvLinkRelay {
         return TvLinkPayload.deviceLabel(if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model")
     }
 
-    enum class Failure { NO_LINK, WRONG_CODE, ALREADY_USED, TOO_BIG, NETWORK }
+    /** [SERVER] = the relay answered that it is failing: the user's connection works, and must not be blamed (row 2307). */
+    enum class Failure { NO_LINK, WRONG_CODE, ALREADY_USED, TOO_BIG, SERVER, NETWORK }
 
     sealed interface Outcome<out T> {
         data class Ok<T>(val value: T) : Outcome<T>
         data class Failed(val why: Failure) : Outcome<Nothing>
     }
 
-    private fun failureOf(status: Int): Failure = when (status) {
+    internal fun failureOf(status: Int): Failure = when (status) {
         404 -> Failure.NO_LINK
         409 -> Failure.ALREADY_USED
         413 -> Failure.TOO_BIG
+        429, in 500..599 -> Failure.SERVER
         else -> Failure.NETWORK
+    }
+
+    /**
+     * TV: what a socket that ended says. The relay failing shows as an error status instead of the upgrade ([status]), or as a socket
+     * that opens and is cut before the relay confirms the code ([opened] while still Connecting). Anything else is the connection.
+     */
+    internal fun endedState(last: Receiver.State, opened: Boolean, status: Int?): Receiver.State = when (last) {
+        Receiver.State.Connecting ->
+            if (opened || (status != null && failureOf(status) == Failure.SERVER)) Receiver.State.ServerDown else Receiver.State.Disconnected
+        is Receiver.State.Waiting -> Receiver.State.Disconnected
+        else -> last
     }
 
     /** Phone: which device is asking for this code. A code typed wrong opens nothing ([Failure.WRONG_CODE] or [Failure.NO_LINK]). */
@@ -120,6 +133,8 @@ object TvLinkRelay {
             /** Something arrived that does not open with this code: never imported. */
             data object Invalid : State
             data object Disconnected : State
+            /** The relay is failing, not this connection (row 2307). */
+            data object ServerDown : State
         }
 
         private val _state = MutableStateFlow<State>(State.Connecting)
@@ -137,7 +152,10 @@ object TvLinkRelay {
             socket = socketHttp.newWebSocket(
                 request,
                 object : WebSocketListener() {
+                    @Volatile private var opened = false
+
                     override fun onOpen(webSocket: WebSocket, response: Response) {
+                        opened = true
                         val hello = TvLinkSeal.seal(normalized, TvLinkSeal.HELLO, TvLinkPayload.hello(device, keys.public.encoded))
                         webSocket.send(JSONObject().put("type", "hello").put("payload", JSONObject().put("hello", hello)).toString())
                     }
@@ -162,21 +180,25 @@ object TvLinkRelay {
                         }
                     }
 
-                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = ended(webSocket)
+                    // OkHttp calls onClosed only once both sides have closed: without this answer a socket the relay closed never ended.
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(1000, null)
+                    }
+
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = ended(webSocket, opened, null)
 
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                         Timber.tag(TAG).w("wait: %s", t.javaClass.simpleName)
-                        ended(webSocket)
+                        ended(webSocket, opened, response?.code)
                     }
                 },
             )
         }
 
-        private fun ended(webSocket: WebSocket) {
+        private fun ended(webSocket: WebSocket, opened: Boolean, status: Int?) {
             if (socket !== webSocket) return
             socket = null
-            val s = _state.value
-            if (s is State.Connecting || s is State.Waiting) _state.value = State.Disconnected
+            _state.value = endedState(_state.value, opened, status)
         }
 
         /** The code ran out on this side (the Worker says so too, but a dead network would never tell). */

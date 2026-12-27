@@ -233,6 +233,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             TvLinkRelay.Receiver.State.AlreadyUsed -> stringResource(R.string.tvlink_used)
             TvLinkRelay.Receiver.State.Invalid -> stringResource(R.string.tvlink_sign_in_failed)
             TvLinkRelay.Receiver.State.Disconnected -> stringResource(R.string.tvlink_disconnected)
+            TvLinkRelay.Receiver.State.ServerDown -> stringResource(R.string.tvlink_server_down)
             is TvLinkRelay.Receiver.State.Received -> ""
         }
     }
@@ -244,6 +245,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
     val expiresAt = remember(code) {
         android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(System.currentTimeMillis() + TvLinkCode.TTL_MS))
     }
+    val dropped = state is TvLinkRelay.Receiver.State.Disconnected || state is TvLinkRelay.Receiver.State.ServerDown
     val waiting = received == null && signInOk == null &&
         (state is TvLinkRelay.Receiver.State.Connecting || state is TvLinkRelay.Receiver.State.Waiting)
     TvLinkSignInLayout(
@@ -252,10 +254,10 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
         onTv = onTv,
         eyebrow = eyebrow,
         status = status,
-        statusIsProblem = ended || state is TvLinkRelay.Receiver.State.Disconnected,
+        statusIsProblem = ended || dropped,
         waiting = waiting,
         expiry = if (waiting) stringResource(R.string.tvlink_pro_expires, expiresAt) else null,
-        showReconnect = state is TvLinkRelay.Receiver.State.Disconnected,
+        showReconnect = dropped,
         onReconnect = { ActionLog.tap(ActionId.TVLINK_RECONNECT); receiver.start(code, device, keys) },
         showNewCode = received == null || signInOk == false,
         onNewCode = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() },
@@ -642,6 +644,7 @@ fun TvLinkSendScreen(
                                 TvLinkRelay.Failure.NO_LINK -> R.string.tvlink_err_no_link
                                 TvLinkRelay.Failure.WRONG_CODE -> R.string.tvlink_err_wrong_code
                                 TvLinkRelay.Failure.ALREADY_USED -> R.string.tvlink_err_used
+                                TvLinkRelay.Failure.SERVER -> R.string.tvlink_err_server
                                 TvLinkRelay.Failure.TOO_BIG, TvLinkRelay.Failure.NETWORK -> R.string.tvlink_err_network
                             },
                         ),

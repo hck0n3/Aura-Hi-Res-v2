@@ -30,6 +30,15 @@ class TvLinkCodeTest {
     }
 
     @Test
+    fun `row 2307 - a code typed into the license field is told apart from a license key`() {
+        assertTrue(TvLinkCode.looksLikeOne(" " + TvLinkCode.pretty(code).lowercase() + " "))
+        assertTrue(TvLinkCode.looksLikeOne(code))
+        assertFalse("a license key", TvLinkCode.looksLikeOne("ABCDEF23-ABCDEF23-ABCDEF23-ABCDEF23"))
+        assertFalse("0 and 1 are never in a code", TvLinkCode.looksLikeOne("ABCD0-ABCDE-ABCDE-ABCDE-ABCD1"))
+        assertFalse(TvLinkCode.looksLikeOne(""))
+    }
+
+    @Test
     fun `the QR link opens in Aura and only a full code counts`() {
         val link = TvLinkCode.link(code)
         assertTrue(link.startsWith("echomusic://tvlogin?c="))

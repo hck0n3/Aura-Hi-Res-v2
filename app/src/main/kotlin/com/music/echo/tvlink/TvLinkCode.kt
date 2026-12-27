@@ -32,6 +32,12 @@ object TvLinkCode {
         return if (clean.length == LENGTH) clean else null
     }
 
+    /** True when [input] has the exact shape of this code: what somebody typed into the license field by mistake (row 2307). */
+    fun looksLikeOne(input: String): Boolean {
+        val bare = input.uppercase().filterNot { it == '-' || it.isWhitespace() }
+        return bare.length == LENGTH && bare.all { it in ALPHABET }
+    }
+
     /** What the field shows while the code is typed or pasted: upper case, only the alphabet, a dash every five. */
     fun typing(input: String): String =
         input.uppercase().filter { it in ALPHABET }.take(LENGTH).chunked(5).joinToString("-")

@@ -352,7 +352,12 @@ fun SubscriptionEntryScreen(
                 }
                 LicenseStatus.INVALID_KEY -> {
                     statusColor = Color(0xFFFF6B6B)
-                    status = "Clave inválida. Revisa que la copiaste completa."
+                    status = if (iad1tya.echo.music.tvlink.TvLinkCode.looksLikeOne(k)) {
+                        "Ese es el código para vincular un dispositivo, no la clave de la licencia. Escríbelo en el teléfono donde ya usas " +
+                            "Aura: Ajustes ▸ Cuentas ▸ Agregar nuevo dispositivo."
+                    } else {
+                        "Clave inválida. Revisa que la copiaste completa."
+                    }
                 }
                 LicenseStatus.NETWORK_ERROR -> {
                     statusColor = Color(0xFFFF6B6B)

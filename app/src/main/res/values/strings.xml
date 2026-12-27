@@ -1008,6 +1008,7 @@
     <string name="tvlink_expired">The code expired.</string>
     <string name="tvlink_used">This code was already used.</string>
     <string name="tvlink_disconnected">The connection was lost.</string>
+    <string name="tvlink_server_down">The Aura server is failing right now. It is not your connection: try again later.</string>
     <string name="tvlink_new_code">New code</string>
     <string name="tvlink_reconnect">Reconnect</string>
     <string name="tvlink_code_label">Code of the new device</string>
@@ -1051,6 +1052,7 @@
     <string name="tvlink_err_wrong_code">That code does not match the one on the other device.</string>
     <string name="tvlink_err_used">That code was already used. Show a new one on the other device.</string>
     <string name="tvlink_err_network">Could not reach the Aura server. Check your connection.</string>
+    <string name="tvlink_err_server">The Aura server is failing right now. It is not your connection. Try again later, or type the license key on the other device.</string>
     <string name="tvlink_invalid_link">That QR is not a valid Aura code</string>
     <string name="tvlink_pro_title">Sign in with your phone</string>
     <string name="tvlink_pro_step_open">On your phone, signed in to Aura, open the camera (or Aura ▸ Settings ▸ Accounts ▸ Add a new device)</string>
