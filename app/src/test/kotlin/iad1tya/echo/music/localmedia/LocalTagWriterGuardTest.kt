@@ -23,6 +23,10 @@ class LocalTagWriterGuardTest {
     fun `a crash halfway is put right when Aura opens`() {
         assertTrue(File(main, "localmedia/LocalLibraryAutoScan.kt").readText().substringAfter("fun ensureStarted()").substringBefore("cloudIndexer").contains("tagWriter.putBack()"))
         assertTrue(writer.substringAfter("private fun copyOut(").contains("rescueOf(uri).takeIf(File::isFile)"))
+        // Refused while a crash's copy is all there is of the song: that copy stays.
+        val write = writer.substringAfter("private suspend fun writeNow(").substringBefore("\n    private ")
+        assertTrue(write.indexOf("val halfWritten = rescue.isFile") in 0 until write.indexOf("keep(before, uri, rescue)"))
+        assertTrue(write.contains("val untouched = !halfWritten && (e is SecurityException || e is FileNotFoundException)"))
     }
 
     @Test

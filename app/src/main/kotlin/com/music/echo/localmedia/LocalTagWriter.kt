@@ -100,12 +100,14 @@ constructor(@ApplicationContext private val context: Context) {
                 if (lost || !sameMusic(before, after, scratch)) throw UnsupportedTagsException("read back differently")
             }
             val rescue = rescueOf(uri)
-            if (!rescue.isFile) keep(before, uri, rescue)
+            // A crash left the song half written: this copy is the only whole one, whatever happens now.
+            val halfWritten = rescue.isFile
+            if (!halfWritten) keep(before, uri, rescue)
             try {
                 copyIn(after, uri)
             } catch (e: Exception) {
                 // Refused before the first byte: there is nothing to put back.
-                val untouched = e is SecurityException || e is FileNotFoundException
+                val untouched = !halfWritten && (e is SecurityException || e is FileNotFoundException)
                 if (untouched || runCatching { copyIn(rescue, uri) }.isSuccess) forget(rescue)
                 throw TagWriteException(
                     when (e) {
