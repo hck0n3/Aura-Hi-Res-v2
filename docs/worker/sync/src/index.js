@@ -23,6 +23,11 @@ const MAX_DEVICES = 8;
 const NOW_RECENT_MS = 10 * 60_000; // the window the task named for «recent»; chosen, not measured
 const NOW_FRESH_MS = 70_000; // a playing device heartbeats every 20 s: the app's RemotePlayback.FRESH_MS
 const MAX_NOW_ENTRIES = 16;
+// Row 2309: the account's free plan allows 100,000 stored rows a day for ALL its Workers, and once they are spent no room and no QR works
+// until the next day. A device that keeps playing the same song reports every 20 s with only its position moved: that report lives in
+// the socket's attachment (it survives hibernation) and is stored when something else changes, at the latest every NOW_STORE_MS, and
+// when the socket closes.
+const NOW_STORE_MS = 5 * 60_000;
 // Library registers (row 536): likes, dislikes and playlists, one last-writer-wins register per item.
 // Bumped whenever the library protocol changes. The app asks for it in `hello_ok` and says so when the deployed Worker is older.
 // 3 (row 900): ops may carry an id and `lib_ack.ids` acknowledges each one; apps that check `lib >= 2` keep working.
@@ -42,7 +47,7 @@ const PRUNE_MIN_AGE_MS = 30 * 24 * 3600_000; // a removal younger than this is k
 const PRUNE_EVERY_MS = 12 * 3600_000; // at most one cleanup pass per room every 12 h, and only when a pull moved a device on
 const PRUNE_SCAN = 2000; // log entries read by one pass
 const PRUNE_FAMILIES = /^(lk|dk|pl|pm|ab|pn):/; // the removals the app sends; nothing else is ever forgotten (`hv:` history is kept)
-const DEVICE_NOTE_EVERY_MS = 3600_000; // a device's «pulled up to» is rewritten when it moves, or once an hour
+const DEVICE_NOTE_EVERY_MS = 3600_000; // a device's «pulled up to» is rewritten at most once an hour (row 2309): an old one only makes the cleanup wait
 const pad = (n) => String(n).padStart(12, "0");
 
 export default {
@@ -122,10 +127,12 @@ export class SyncRoom {
 
   async webSocketClose(ws) {
     this.broadcastDevices(ws);
+    await this.storeBeat(ws);
   }
 
   async webSocketError(ws) {
     this.broadcastDevices(ws);
+    await this.storeBeat(ws);
   }
 
   async hello(ws, msg) {
@@ -135,8 +142,11 @@ export class SyncRoom {
       return;
     }
     // One live socket per device: a reconnect replaces its own stale one.
+    let beat = null;
     for (const other of this.ctx.getWebSockets()) {
       if (other !== ws && (other.deserializeAttachment() || {}).id === id) {
+        const last = other.deserializeAttachment().beat;
+        if (last && (!beat || last.at > beat.at)) beat = last;
         // A reconnecting device leaves its old socket «closing» for a while (a dead peer answers the close late, or never). Until
         // then it still sat in getWebSockets(): orders for this device (pause, take over…) found IT first and went nowhere, and the
         // device list counted it twice (owner 2026-10-30: «continuar no detiene la canción en el otro dispositivo», «dice tres, luego
@@ -154,6 +164,7 @@ export class SyncRoom {
       name: String(msg.device?.name || "Dispositivo").slice(0, 40),
       kind: String(msg.device?.kind || "phone").slice(0, 12),
       joinedAt: Date.now(),
+      ...(beat ? { beat } : {}),
     });
     const nows = await this.loadNows();
     const serverTime = Date.now();
@@ -207,17 +218,37 @@ export class SyncRoom {
     // restored or mirrored there, row 662). It is kept for that device but neither handed out nor broadcast: it cannot hide the one that plays.
     const stale = !playing && at - playedAt > NOW_RECENT_MS && Object.values(nows).some((n) => n.deviceId !== me.id && freshPlaying(n, at));
     nows[me.id] = { ...state, deviceId: me.id, deviceName: me.name, at, playedAt, stale };
-    // One key per device («now:<id>», each under MAX_NOW_BYTES): one write per report, as with the single «now».
-    await this.ctx.storage.put("now:" + me.id, nows[me.id]);
+    // One key per device («now:<id>», each under MAX_NOW_BYTES). A report where only the position moved stays in the attachment.
+    const sig = nowSignature(nows[me.id]);
+    const beat = { sig, at, positionMs: Number(state.positionMs) || 0, playedAt, stale, storedAt: me.beat?.storedAt || 0 };
+    if (!playing || me.beat?.sig !== sig || at - beat.storedAt >= NOW_STORE_MS) {
+      await this.ctx.storage.put("now:" + me.id, nows[me.id]);
+      beat.storedAt = at;
+    }
+    // Not over a newer hello of this device, which took this socket's identity away while the storage was read.
+    if ((ws.deserializeAttachment() || {}).id === me.id) ws.serializeAttachment({ ...me, beat });
     const old = Object.values(nows).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(MAX_NOW_ENTRIES);
     if (old.length) await this.ctx.storage.delete(old.map((n) => "now:" + n.deviceId));
     if (!stale) this.broadcast({ t: "now", from: me.id, state: nows[me.id] }, ws);
+  }
+
+  /** Row 2309: what this device reported last, stored when its socket goes away and the attachment with it. */
+  async storeBeat(ws) {
+    const { id, beat } = ws.deserializeAttachment() || {};
+    if (!id || !beat || beat.at <= beat.storedAt) return;
+    const stored = await this.ctx.storage.get("now:" + id);
+    const latest = stored && withBeat(stored, beat);
+    if (latest && latest !== stored) await this.ctx.storage.put("now:" + id, latest);
   }
 
   /** deviceId → its last «now». A room written by the previous version has only the single `now`: it becomes the first entry. */
   async loadNows() {
     const nows = {};
     for (const [key, value] of await this.ctx.storage.list({ prefix: "now:" })) nows[key.slice(4)] = value;
+    for (const s of this.ctx.getWebSockets()) {
+      const { id, beat } = s.deserializeAttachment() || {};
+      if (id && nows[id]) nows[id] = withBeat(nows[id], beat);
+    }
     if (Object.keys(nows).length) return nows;
     const legacy = await this.ctx.storage.get("now");
     return legacy?.deviceId ? { [legacy.deviceId]: { ...legacy, playedAt: legacy.playing === true ? legacy.at || 0 : 0 } } : {};
@@ -324,7 +355,9 @@ export class SyncRoom {
     const seen = got.get(key);
     // The first note of this room starts the wait of [libPrune]: a device paired before this Worker has no `ld:` yet.
     if (!got.get("libpruneSince")) await this.ctx.storage.put("libpruneSince", now);
-    if (seen && seen.since === since && now - (seen.at || 0) < DEVICE_NOTE_EVERY_MS) return false;
+    // A place further back (a restored device) is noted at once: the cleanup must wait for it.
+    const firstStep = seen && !seen.since && since > 0; // the end of a first pull must not wait: the device may be gone for months
+    if (seen && since >= seen.since && !firstStep && now - (seen.at || 0) < DEVICE_NOTE_EVERY_MS) return false;
     await this.ctx.storage.put(key, { since, at: now });
     return true;
   }
@@ -454,6 +487,26 @@ export class SyncRoom {
     const oldest = [...all.entries()].sort((a, b) => (a[1].updatedAt || 0) - (b[1].updatedAt || 0)).slice(0, all.size - MAX_CONTEXTS);
     await this.ctx.storage.delete(oldest.map(([k]) => k));
   }
+}
+
+/** Everything of a report but where the song is and when it was said: two equal ones differ only in the position. */
+function nowSignature(n) {
+  const { positionMs, at, playedAt, ...rest } = n;
+  const text = JSON.stringify(rest);
+  // Two 32-bit FNV-1a passes: short enough for the attachment (2 KB at most).
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 0x01000193);
+    b = Math.imul(b ^ text.charCodeAt(text.length - 1 - i), 0x01000193);
+  }
+  return `${text.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
+}
+
+/** The stored report [n] with the position a later [beat] of the same report brought; [n] itself when the beat is not about it. */
+function withBeat(n, beat) {
+  if (!beat || beat.at <= (n.at || 0) || beat.sig !== nowSignature(n)) return n;
+  return { ...n, positionMs: beat.positionMs, at: beat.at, playedAt: beat.playedAt, stale: beat.stale };
 }
 
 function freshPlaying(n, at) {
