@@ -1,7 +1,9 @@
 package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjAudioProbe
+import iad1tya.echo.music.playback.audio.DjFlavor
 import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjMixShape
 import iad1tya.echo.music.playback.audio.DjOutStyle
 import kotlin.math.pow
 
@@ -172,6 +174,23 @@ internal class DjFadePlan(
     val rollBeatMs: Double = 0.0,
     /** Row 2100: how this transition plays its effect. */
     val flavor: iad1tya.echo.music.playback.audio.DjFlavor = iad1tya.echo.music.playback.audio.DjFlavor.STANDARD,
+    /** Row 2312: the leaving song's beat for [DjOutStyle.GATE], 0 = unknown, and one of its beats in media ms, NaN = unknown. */
+    val beatMs: Double = 0.0,
+    val beatMediaMs: Double = Double.NaN,
 ) {
+    /**
+     * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null
+     * for the crossfade's own: also when the song has less left than the new one needs to rise ([durIn]).
+     */
+    fun shape(durOut: Long, durIn: Long, positionMs: Long): DjMixShape? {
+        if (durOut < DjMixShape.MIN_OVERLAP * durIn) return null
+        val fxEnd = when (style) {
+            DjOutStyle.TAPE_STOP -> DjMixCurves.TAPE_STOP_AT * durOut + DjFlavor.tapeStopMs(DjFlavor.fit(flavor, durOut)).toDouble()
+            DjOutStyle.LOOP_ROLL -> rollStartMs - positionMs + DjMixPlanning.ROLL_SPAN_BEATS * rollBeatMs
+            else -> 0.0
+        }
+        return DjMixShape.of(style, durOut, fxEnd)
+    }
+
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
 }

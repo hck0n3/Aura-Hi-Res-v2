@@ -73,9 +73,9 @@ class DjMixWiringGuardTest {
         assertTrue(arm > prepare.indexOf("playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS"))
         assertTrue("before it decodes", arm < prepare.indexOf("sec.setMediaItems("))
         val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
-        assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap"))
+        assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap"))
         val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
-        assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap"))
+        assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap"))
         // Row 1502: a held manual change plans its mix when the new song sounds (djMixManualFadePlan); a natural one at the swap.
         assertTrue(engine.contains("    var djFade = if (outHeld) DjFadePlan() else djMixOnFadeStart(djOn)"))
         // A sweep that starts from off (a manual DJ change, row 1307) never inherits a crossfade's bass cut.
@@ -100,7 +100,7 @@ class DjMixWiringGuardTest {
     @Test
     fun `punto 5 - an outgoing song measured to end abruptly leaves on an echo, only with the DJ sweep`() {
         val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
-        assertTrue(outSide.contains("if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(outP), djFade.echoDelayMs) // row 1473: echo-out"))
+        assertTrue(outSide.contains("if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP), djFade.echoDelayMs) // row 1473: echo-out"))
         val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
         assertTrue("never on the incoming song", !inSide.contains("echo("))
         val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")

@@ -29,8 +29,8 @@ class DjEffectsWiringGuardTest {
     @Test
     fun `the fade loop hands each effect to the outgoing filter, once, never while a manual change holds`() {
         val loop = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("if (!djInReleased) {")
-        assertTrue(loop.contains("if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(outP))"))
-        assertTrue(loop.contains("if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && outP >= DjMixCurves.TAPE_STOP_AT) {"))
+        assertTrue(loop.contains("if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(fxOutP))"))
+        assertTrue(loop.contains("if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && fxOutP >= DjMixCurves.TAPE_STOP_AT) {"))
         assertTrue(loop.contains("djOut?.brake(DjMixCurves.TAPE_STOP_MS)"))
         assertTrue(loop.contains("if (!djFxFired && !outHeld && djFade.style == DjOutStyle.LOOP_ROLL && djFade.rollStartMs >= 0.0) {"))
         assertTrue(loop.contains("djOut?.roll((djFade.rollStartMs * 1_000.0).toLong(), djFade.rollBeatMs, (fp?.currentPosition ?: 0L) * 1_000L)"))

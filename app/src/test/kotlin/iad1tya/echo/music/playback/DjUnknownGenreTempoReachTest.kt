@@ -18,11 +18,11 @@ class DjUnknownGenreTempoReachTest {
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
     private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
 
-    private val showy = setOf(DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL)
+    private val showy = setOf(DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL, DjOutStyle.RISER, DjOutStyle.BACKSPIN)
 
     @Test
     fun `an unknown song already has every non-showy style`() {
-        assertEquals(DjOutStyle.values().toSet() - showy, DjGenreTable.ELIGIBLE.getValue(GenreClass.UNKNOWN))
+        assertEquals(DjOutStyle.values().toSet() - showy - DjOutStyle.GATE, DjGenreTable.ELIGIBLE.getValue(GenreClass.UNKNOWN))
         assertTrue(showy.all { DjStylePicker.tierOf(it) == DjStylePicker.Tier.SHOW })
     }
 

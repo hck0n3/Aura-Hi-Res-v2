@@ -20,7 +20,8 @@ class DjOutStyleTest {
             assertEquals(FilterType.LOW_PASS, DjOutStyles.outgoingFilter(s))
             assertEquals(CrossfadeDjSweep.LOW_PASS_START_HZ, DjOutStyles.outgoingCutoffHz(s, 0.9f), 0f)
         }
-        assertEquals(CrossfadeDjSweep.lowPassCutoffHz(0.6f), DjOutStyles.outgoingCutoffHz(DjOutStyle.LOW_PASS_ECHO, 0.6f), 0f)
+        // Row 2312: with an echo the low-pass closes only part of the way, or the repeats would be too dark to hear.
+        assertEquals(CrossfadeDjSweep.lowPassCutoffHz(0.6f * DjOutStyles.LOW_PASS_ECHO_SHARE), DjOutStyles.outgoingCutoffHz(DjOutStyle.LOW_PASS_ECHO, 0.6f), 0f)
         // The bright high-pass keeps the bass until the swap, then thins out to 1 kHz.
         assertEquals(20f, DjOutStyles.highPassOutCutoffHz(0f), 0.01f)
         assertTrue(DjOutStyles.highPassOutCutoffHz(0.5f) < 60f)

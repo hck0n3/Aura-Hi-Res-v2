@@ -31,6 +31,26 @@ enum class DjOutStyle(val log: String, val echo: Boolean, val incomingHighPass: 
 
     /** Row 1588: the leaving song's last beat repeats at 1/2, 1/4 and 1/8 of a beat ([DjVarispeed]); needs its beat grid. */
     LOOP_ROLL("looproll", echo = false, incomingHighPass = true),
+
+    // Row 2312: [DjOutFx].
+
+    /** «Radio vieja»: the leaving song shrinks into a small old radio. */
+    RADIO("radio", echo = false, incomingHighPass = false),
+
+    /** «Avión»: a slow flanger sweeps through it, like a jet passing by. */
+    JET("jet", echo = false, incomingHighPass = true),
+
+    /** «Giro»: it swings from one side to the other. */
+    PAN("pan", echo = false, incomingHighPass = true),
+
+    /** «Cortes al ritmo»: it is chopped at half beats and then at quarters. */
+    GATE("gate", echo = false, incomingHighPass = true),
+
+    /** «Subida»: it thins out under a rising noise and the new song drops in. */
+    RISER("riser", echo = false, incomingHighPass = true),
+
+    /** «Rebobinado»: the record is thrown backwards and slows to a stop. */
+    BACKSPIN("backspin", echo = false, incomingHighPass = true),
 }
 
 /** Row 1587: the outgoing and incoming filter settings of each [DjOutStyle] at a fade progress (pure, unit-tested). */
@@ -41,16 +61,21 @@ object DjOutStyles {
      */
     const val HIGH_PASS_OUT_END_HZ = 1_000f
 
+    /** Row 2312: how much of the low-pass sweep [DjOutStyle.LOW_PASS_ECHO] runs. */
+    const val LOW_PASS_ECHO_SHARE = 0.6f
+
     /** The filter type on the outgoing song. The open styles use a fully open low-pass (transparent), as the sweep starts. */
     fun outgoingFilter(style: DjOutStyle): CrossfadeDjFilterAudioProcessor.FilterType =
-        if (style == DjOutStyle.HIGH_PASS) CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
+        if (style == DjOutStyle.HIGH_PASS || style == DjOutStyle.RISER) CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
         else CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS
 
     /** The outgoing cutoff at its sweep progress [p] (the row-1256 mapped progress). */
     fun outgoingCutoffHz(style: DjOutStyle, p: Float): Float = when (style) {
-        DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO -> CrossfadeDjSweep.lowPassCutoffHz(p)
-        DjOutStyle.HIGH_PASS -> highPassOutCutoffHz(p)
-        DjOutStyle.ECHO, DjOutStyle.CLEAN, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL -> CrossfadeDjSweep.LOW_PASS_START_HZ
+        DjOutStyle.LOW_PASS -> CrossfadeDjSweep.lowPassCutoffHz(p)
+        // Row 2312: it stops darkening at about 500 Hz, or its repeats would be too dull to be heard.
+        DjOutStyle.LOW_PASS_ECHO -> CrossfadeDjSweep.lowPassCutoffHz(p * LOW_PASS_ECHO_SHARE)
+        DjOutStyle.HIGH_PASS, DjOutStyle.RISER -> highPassOutCutoffHz(p)
+        else -> CrossfadeDjSweep.LOW_PASS_START_HZ
     }
 
     /**

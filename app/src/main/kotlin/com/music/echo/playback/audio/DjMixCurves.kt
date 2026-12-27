@@ -44,8 +44,11 @@ object DjMixCurves {
     const val ECHO_RETURN = 0.5f
     const val ECHO_DUCK = 0.6f
 
-    /** Row 1473: the outgoing song's echo amount at its own fade progress [p]: none in the first part, full from 0.7. */
-    fun echoOutAmount(p: Float): Float = smoothstep((p - 0.4f) / 0.3f)
+    /**
+     * Row 1473: the outgoing song's echo amount at its own fade progress [p]: none at first, full from 0.45. Row 2312: earlier
+     * than before (0.4 to 0.7), so the repeats are heard before the song goes away behind them ([DjMixShape.ECHO_CUT]).
+     */
+    fun echoOutAmount(p: Float): Float = smoothstep((p - 0.15f) / 0.3f)
 
     /**
      * Row 1588 (reverb wash): the outgoing reverb amount at its own fade progress [p] — none at first, full from 0.6, so

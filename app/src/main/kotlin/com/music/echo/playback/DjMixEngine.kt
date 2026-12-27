@@ -500,6 +500,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         loopRollPossible = rollMs >= 0.0,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
+        fadeMs = crossfadeDuration.toLong(), // row 2312
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDuration.toLong()) // row 2100
     djMixSaveStyles()
@@ -518,8 +519,17 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         style = style,
         rollStartMs = if (roll) rollMs else -1.0,
         rollBeatMs = if (roll) 60_000.0 / (outFacts?.bpmZ ?: 120.0) else 0.0,
+        beatMs = if (outBpm > 0f) 60_000.0 / outBpm else 0.0, // row 2312
+        beatMediaMs = djMixBeatMediaMs(outFacts),
         flavor = flavor,
     )
+}
+
+/** Row 2312: one beat of the outgoing song in its media ms, on the grid measured at its end; NaN when it has none. */
+private fun MusicService.djMixBeatMediaMs(f: DjTrackFactsStore.Facts?): Double {
+    val dur = fadingPlayer?.duration?.takeIf { it != C.TIME_UNSET } ?: return Double.NaN
+    if (f == null || f.bpmZ <= 0.0 || f.beatZ < 0L || !TailSilenceHintStore.durationMatches(f.durationMs, dur)) return Double.NaN
+    return (dur - f.beatZ).toDouble()
 }
 
 /**
@@ -562,6 +572,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         loopRollPossible = false,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
+        fadeMs = crossfadeDuration.toLong(), // row 2312
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDuration.toLong()) // row 2100
     djMixSaveStyles()
@@ -572,7 +583,10 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
             "style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
-    return DjFadePlan(incomingTrimDb = trimDb, echoDelayMs = echoMs, style = style, flavor = flavor)
+    return DjFadePlan(
+        incomingTrimDb = trimDb, echoDelayMs = echoMs,
+        beatMs = if (outBpm > 0f) 60_000.0 / outBpm else 0.0, // row 2312
+        style = style, flavor = flavor)
 }
 
 /**

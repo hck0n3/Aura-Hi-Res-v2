@@ -179,6 +179,8 @@ import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
 import iad1tya.echo.music.playback.audio.DjFlavor
 import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjMixShape
+import iad1tya.echo.music.playback.audio.DjOutFx
 import iad1tya.echo.music.playback.audio.DjOutStyle
 import iad1tya.echo.music.playback.audio.DjOutStyles
 import iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor
@@ -1634,6 +1636,11 @@ internal fun MusicService.performCrossfadeSwap() {
         var inSounded = false
         // Row 1588: the tape stop or loop roll of this fade was handed to the outgoing filter (once).
         var djFxFired = false
+        // Row 2312: this mix's own volumes, so its effect is heard; null keeps the crossfade's curve (also for a leaving song
+        // that was already falling). Planned again when a held manual change is released.
+        fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
+            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L)
+        var djShape = djShapeNow()
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1693,12 +1700,17 @@ internal fun MusicService.performCrossfadeSwap() {
                     durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, leftNow)
                     // Row 1502: the mix of the two songs really in it, an echo only if the fade reaches the old song's end.
                     djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured))
+                    djShape = djShapeNow() // row 2312
                     traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inElapsed > 0L) 1 else 0} durOutMs=$durOut leftMs=${leftNow ?: -1}")
                 }
                 val outP = if (outDone) 1f else (outElapsed / durOut.toFloat()).coerceAtMost(1f)
                 val inP = (inElapsed / durIn.toFloat()).coerceAtMost(1f)
-                val fadeIn = crossfadeGains(curve, inP).first
-                val fadeOut = CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
+                // Row 2312: what the DJ filters change now is heard once the audio track has played what it holds.
+                val fxOutP = if (outHeld || outDone) outP else ((outElapsed + ManualDjTransition.SINK_LATENCY_MS) / durOut.toFloat()).coerceAtMost(1f)
+                val fxInP = if (inElapsed == 0L) 0f else ((inElapsed + ManualDjTransition.SINK_LATENCY_MS) / durIn.toFloat()).coerceAtMost(1f)
+                val shape = djShape
+                val fadeIn = shape?.inGain(inP) ?: crossfadeGains(curve, inP).first
+                val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
                 val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
                 try {
@@ -1714,12 +1726,21 @@ internal fun MusicService.performCrossfadeSwap() {
                 }
                 if (djOn) djOut?.flavor(DjFlavor.fit(djFade.flavor, durOut)) // row 2100: before the effects read it
                 if (djOn) {
-                    djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, outP))) // row 1587
-                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(outP)) // row 1471: bass swap
-                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(outP), djFade.echoDelayMs) // row 1473: echo-out
+                    djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP))) // row 1587
+                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap
+                    if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP), djFade.echoDelayMs) // row 1473: echo-out
                     // Row 1588: the styles that do more than filter (each set after the sweep, which clears them from OFF).
-                    if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(outP))
-                    if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && outP >= DjMixCurves.TAPE_STOP_AT) {
+                    if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(fxOutP))
+                    if (shape != null && djFade.style.echo) djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.ECHO_CUT)) // row 2312
+                    if (shape != null && djFade.style == DjOutStyle.REVERB) djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.REVERB_CUT))
+                    if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) { // row 2312: it follows the mix by itself
+                        djFxFired = true
+                        djOut?.outFx(
+                            djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.beatMs,
+                            beatAtMs = djFade.beatMediaMs - (fp?.currentPosition ?: 0L) + outElapsed,
+                        )
+                    }
+                    if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && fxOutP >= DjMixCurves.TAPE_STOP_AT) {
                         djFxFired = true
                         djOut?.brake(DjMixCurves.TAPE_STOP_MS)
                     }
@@ -1729,8 +1750,8 @@ internal fun MusicService.performCrossfadeSwap() {
                     }
                 }
                 if (!djInReleased) {
-                    djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, inP)) // row 1587
-                    djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(inP)) // row 1471: bass swap
+                    djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // row 1587
+                    djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
                 }
 
                 // Release the lyrics pin on AUDIBILITY, not on ramp progress. Without this the pin

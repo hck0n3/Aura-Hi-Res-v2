@@ -26,12 +26,16 @@ internal object DjGenreTable {
 
     private val ALL = DjOutStyle.values().toSet()
 
+    /** Row 2312: the new effects that suit any music. */
+    private val SWAYS = setOf(DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN)
+
     val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = mapOf(
         GenreClass.ENERGETIC to ALL,
-        GenreClass.ROCK to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB),
-        GenreClass.SOFT to setOf(DjOutStyle.CLEAN, DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO),
+        GenreClass.ROCK to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB) +
+            SWAYS + DjOutStyle.GATE,
+        GenreClass.SOFT to setOf(DjOutStyle.CLEAN, DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO) + SWAYS,
         // Row 1602: most of the owner's songs have no known genre; the dark sweep with echo joins their set.
-        GenreClass.UNKNOWN to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.CLEAN, DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO),
+        GenreClass.UNKNOWN to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.CLEAN, DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO) + SWAYS,
     )
 
     /** Styles (MusicStyle ids) that decide on their own, whatever their family says. */
@@ -127,10 +131,11 @@ internal enum class DjPairFit(val log: String) {
 /**
  * Row 1588: picks each DJ transition's outgoing style so that even two hours of one genre never feel repetitive or tiring.
  * Pure, in memory only; [random] is injected for the tests. The numbers are design choices kept in the companion.
- *  - Tiers: [Tier.BASE] (low-pass, clean, high-pass), [Tier.ACCENT] (echo, reverb, low-pass+echo), [Tier.SHOW] (loop roll,
- *    tape stop). A weighted draw over the styles the genres allow: each tier gets [TIER_WEIGHT], shared by its styles. Row 1602 (owner,
- *    beta 6: «siento los efectos muy repetitivos»): BASE and ACCENT weigh the same, so every style comes up about as often.
- *  - Never the previous style; one used in the last [RECENT_NEAR] transitions weighs [RECENT_NEAR_FACTOR], in the last
+ *  - Tiers: [Tier.BASE] (low-pass, clean, high-pass, radio, jet, pan), [Tier.ACCENT] (echo, reverb, low-pass+echo, gate),
+ *    [Tier.SHOW] (loop roll, tape stop, riser, backspin). A weighted draw over the styles the genres allow, each with the
+ *    [TIER_WEIGHT] of its tier. Row 2312: each style has its own, no longer a share of its tier's; without the clean mix (row 2231)
+ *    the low-pass was alone in its tier on soft music and took one transition in three.
+ *  - Never one of the last styles, up to [NO_REPEAT] of them where the genres allow enough others; one used in the last [RECENT_NEAR] transitions weighs [RECENT_NEAR_FACTOR], in the last
  *    [HISTORY] [RECENT_FAR_FACTOR].
  *  - Cooldowns in transitions: tape stop [TAPE_STOP_GAP] apart, loop roll [LOOP_ROLL_GAP], any SHOW [SHOW_GAP] after
  *    another; after [MAX_NON_BASE_RUN] non-BASE in a row a BASE one is forced.
@@ -200,6 +205,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         loopRollPossible: Boolean,
         energetic: Boolean = false,
         pair: DjPairFit = DjPairFit.UNKNOWN,
+        fadeMs: Long = Long.MAX_VALUE,
     ): DjOutStyle {
         val rapid = manual && lastManualAtMs != Long.MIN_VALUE && nowMs - lastManualAtMs in 0 until RAPID_MANUAL_MS
         if (manual) lastManualAtMs = nowMs
@@ -207,7 +213,9 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         val candidates = eligible.filter { s ->
             (s != DjOutStyle.LOOP_ROLL || loopRollPossible) &&
                 (s != DjOutStyle.TAPE_STOP || n - (lastAt[s] ?: -1_000) >= TAPE_STOP_GAP) &&
-                (s != DjOutStyle.LOOP_ROLL || n - (lastAt[s] ?: -1_000) >= LOOP_ROLL_GAP) &&
+                (s != DjOutStyle.BACKSPIN || n - (lastAt[s] ?: -1_000) >= TAPE_STOP_GAP) &&
+                (s != DjOutStyle.LOOP_ROLL && s != DjOutStyle.RISER || n - (lastAt[s] ?: -1_000) >= LOOP_ROLL_GAP) &&
+                (s != DjOutStyle.BACKSPIN && s != DjOutStyle.RISER || fadeMs >= iad1tya.echo.music.playback.audio.DjMixShape.SHOW_MIN_MS) &&
                 (tierOf(s) != Tier.SHOW || n - lastShowAt >= SHOW_GAP)
         }
         val nonBaseRun = history.size >= MAX_NON_BASE_RUN && history.takeLast(MAX_NON_BASE_RUN).none { tierOf(it) == Tier.BASE }
@@ -218,8 +226,8 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         }.ifEmpty { base }.ifEmpty { listOf(DjOutStyle.LOW_PASS) }
         val prev = history.lastOrNull()
         // Row 2231 review: a base tier of one style (soft music without the clean mix) never repeats it; another allowed style plays.
-        val choices = pool.filter { it != prev }.ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
-        val perTier = choices.groupingBy { tierOf(it) }.eachCount()
+        val rest = history.takeLast((candidates.size / 3).coerceIn(1, NO_REPEAT)) // row 2312
+        val choices = pool.filter { it !in rest }.ifEmpty { pool.filter { it != prev } }.ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
         val recent = history.toList()
         val weights = choices.map { s ->
             val near = recent.takeLast(RECENT_NEAR).contains(s)
@@ -227,7 +235,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
             val clean = if (energetic && s == DjOutStyle.CLEAN) ENERGETIC_CLEAN_FACTOR else 1.0 // row 1587
             val echo = if (hardEnding && s.echo) HARD_ENDING_ECHO_FACTOR else 1.0 // rows 1473, 1619
             val fit = PAIR_FACTOR[pair]?.get(s) ?: 1.0 // owner 2026-12-21: how the two songs' beats meet
-            TIER_WEIGHT.getValue(tierOf(s)) / perTier.getValue(tierOf(s)) * recency * clean * echo * fit
+            TIER_WEIGHT.getValue(tierOf(s)) * recency * clean * echo * fit
         }
         var x = random.nextDouble() * weights.sum()
         var pick = choices.last()
@@ -308,7 +316,8 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
     }
 
     companion object {
-        val TIER_WEIGHT = mapOf(Tier.BASE to 1.5, Tier.ACCENT to 1.5, Tier.SHOW to 0.6) // row 1602: base ~half, showy ~1 in 6
+        val TIER_WEIGHT = mapOf(Tier.BASE to 1.0, Tier.ACCENT to 1.0, Tier.SHOW to 0.6) // row 2312: showy ~1 in 6
+        const val NO_REPEAT = 3 // row 2312
         const val HISTORY = 6
 
         /** Saved distances past this mean «long ago» (every cooldown is far shorter). */
@@ -339,10 +348,12 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
             DjPairFit.MATCHED to mapOf(
                 DjOutStyle.CLEAN to 1.6, DjOutStyle.LOW_PASS to 1.3, DjOutStyle.HIGH_PASS to 1.3, DjOutStyle.LOOP_ROLL to 1.5,
                 DjOutStyle.ECHO to 0.7, DjOutStyle.LOW_PASS_ECHO to 0.8, DjOutStyle.REVERB to 0.7,
+                DjOutStyle.GATE to 1.3, DjOutStyle.RISER to 1.3,
             ),
             DjPairFit.CLASH to mapOf(
                 DjOutStyle.CLEAN to 0.3, DjOutStyle.HIGH_PASS to 0.6, DjOutStyle.LOOP_ROLL to 0.5,
                 DjOutStyle.ECHO to 1.8, DjOutStyle.LOW_PASS_ECHO to 1.8, DjOutStyle.REVERB to 1.8, DjOutStyle.TAPE_STOP to 1.5,
+                DjOutStyle.GATE to 0.6, DjOutStyle.BACKSPIN to 1.5, DjOutStyle.RISER to 1.3,
             ),
         )
 
@@ -350,9 +361,9 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         const val ENERGETIC_CLEAN_FACTOR = 0.5
 
         fun tierOf(s: DjOutStyle): Tier = when (s) {
-            DjOutStyle.LOW_PASS, DjOutStyle.CLEAN, DjOutStyle.HIGH_PASS -> Tier.BASE
-            DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO -> Tier.ACCENT
-            DjOutStyle.LOOP_ROLL, DjOutStyle.TAPE_STOP -> Tier.SHOW
+            DjOutStyle.LOW_PASS, DjOutStyle.CLEAN, DjOutStyle.HIGH_PASS, DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN -> Tier.BASE
+            DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.GATE -> Tier.ACCENT
+            DjOutStyle.LOOP_ROLL, DjOutStyle.TAPE_STOP, DjOutStyle.RISER, DjOutStyle.BACKSPIN -> Tier.SHOW
         }
     }
 }

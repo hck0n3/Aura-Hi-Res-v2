@@ -68,7 +68,7 @@ class CrossfadeHeadroomTest {
     fun `the fade loop applies it to both players`() {
         val xf = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue(xf.contains("val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f"))
-        val loop = xf.substringAfter("val fadeOut = CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597")
+        val loop = xf.substringAfter("val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597")
         assertTrue(loop.trimStart().startsWith("val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)"))
         assertTrue(xf.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain"))
         assertTrue(xf.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain"))

@@ -1,0 +1,79 @@
+package iad1tya.echo.music.playback.audio
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Row 2312 (owner 2026-12-27: «solo escucho el mismo efecto de transición DJ … como si fuera un DJ de verdad»): how loud each
+ * song is while an effect plays. Every style used to share the plain crossfade's volumes, so the tape stop, the echo or the
+ * roll came in when the leaving song was already 7 to 27 dB under the new one: all of them were heard as the same fade. A DJ
+ * lets the effect be heard and brings the new song in on it: the leaving song holds until [outHold] and is gone at [outGone];
+ * the new one waits underneath ([under], as a share of its rise) until [inFrom] and is whole at [inFull]. Shares of the mix.
+ * Design choices, not measurements; the same in Aura for PC (`crates/player/src/dj/style.rs`).
+ */
+data class DjMixShape(
+    val outHold: Float,
+    val outGone: Float,
+    val under: Float,
+    val inFrom: Float,
+    val inFull: Float,
+) {
+    fun outGain(p: Float): Float = cos(HALF_PI * DjMixCurves.smoothstep((p - outHold) / (outGone - outHold))).coerceIn(0f, 1f)
+
+    fun inGain(p: Float): Float {
+        val rise = if (p < inFrom) under * DjMixCurves.smoothstep(p / inFrom)
+        else under + (1f - under) * DjMixCurves.smoothstep((p - inFrom) / (inFull - inFrom))
+        return sin(HALF_PI * rise).coerceIn(0f, 1f)
+    }
+
+    /** The bass changes hands as the new song comes in: [p] as [DjMixCurves.bassSwapShare] takes it, with its middle there. */
+    fun bassProgress(p: Float): Float = p - ((inFrom + inFull) / 2f - DjMixCurves.BASS_SWAP_CENTER)
+
+    companion object {
+        private const val HALF_PI = (PI / 2).toFloat()
+
+        /** The song behind the echo or the reverb goes away here, and only the repeats or the room are left. */
+        const val ECHO_CUT = 0.5f
+        const val REVERB_CUT = 0.6f
+        const val CUT_LENGTH = 0.05f
+        const val GATE_AT = 0.25f
+        const val GATE_FASTER = 0.5f
+        const val RISER_DROP = 0.6f
+        const val BACKSPIN_AT = 0.6f
+
+        /** A mix shorter than this has no room for the showy effects of row 2312. */
+        const val SHOW_MIN_MS = 3_000L
+
+        /** With less of the leaving song left than this share of the new one's fade, the plain volumes: never a gap. */
+        const val MIN_OVERLAP = 0.8f
+
+        fun backspinMs(fadeMs: Long): Long = minOf(1_000L, (0.35f * fadeMs).toLong())
+
+        /** How far the song behind the effect has gone away at [p], for a cut that starts at [at]. */
+        fun cutShare(p: Float, at: Float): Float = DjMixCurves.smoothstep((p - at) / CUT_LENGTH)
+
+        /**
+         * The volumes for [style] in a mix of [fadeMs], or null for the crossfade's own. [fxEndMs]: where a tape stop or a loop
+         * roll ends, in ms from the start of the mix.
+         */
+        fun of(style: DjOutStyle, fadeMs: Long, fxEndMs: Double = 0.0): DjMixShape? = when (style) {
+            DjOutStyle.LOW_PASS, DjOutStyle.CLEAN -> null
+            DjOutStyle.HIGH_PASS -> DjMixShape(0.6f, 0.95f, 0.45f, 0.4f, 0.8f)
+            DjOutStyle.RADIO -> DjMixShape(0.55f, 0.95f, 0.45f, 0.4f, 0.8f)
+            DjOutStyle.JET, DjOutStyle.PAN -> DjMixShape(0.6f, 1f, 0.45f, 0.4f, 0.85f)
+            DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO -> DjMixShape(0.75f, 1f, 0.4f, 0.48f, 0.66f)
+            DjOutStyle.REVERB -> DjMixShape(0.7f, 1f, 0.4f, 0.5f, 0.78f)
+            DjOutStyle.GATE -> DjMixShape(0.7f, 0.9f, 0.4f, 0.5f, 0.8f)
+            DjOutStyle.RISER -> DjMixShape(0.58f, 0.66f, 0.35f, 0.56f, 0.64f)
+            DjOutStyle.BACKSPIN -> after(BACKSPIN_AT + backspinMs(fadeMs) / fadeMs.toFloat())
+            DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat())
+        }
+
+        /** For an effect that ends in silence at [end]: whole until then, and the new song lands on it. */
+        private fun after(end: Float): DjMixShape {
+            val e = end.coerceIn(0.5f, 0.95f)
+            return DjMixShape(e, e + 0.05f, 0.4f, e - 0.14f, e + 0.04f)
+        }
+    }
+}
