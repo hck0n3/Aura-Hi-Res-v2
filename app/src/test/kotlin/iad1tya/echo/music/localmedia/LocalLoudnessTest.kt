@@ -9,7 +9,7 @@ import org.junit.Test
 /** Row 2322: a local file without ReplayGain is measured, and the measure reaches the column playback reads. */
 class LocalLoudnessTest {
     // As ffmpeg writes it, with the threshold and the range that must not be taken for the loudness.
-    private fun summary(i: String) = """
+    private fun summary(i: String, peak: String = "-20.0") = """
         [Parsed_ebur128_0 @ 0x5581] Summary:
 
           Integrated loudness:
@@ -21,12 +21,24 @@ class LocalLoudnessTest {
             Threshold: -41.9 LUFS
             LRA low:   -24.3 LUFS
             LRA high:  -21.2 LUFS
+
+          Sample peak:
+            Peak:       $peak dBFS
     """.trimIndent()
 
     @Test
     fun `the integrated loudness, over the -14 LUFS of every other song`() {
         assertEquals(4.5, measuredLoudnessFrom(summary("-9.5"))!!, 0.001)
         assertEquals(-7.7, measuredLoudnessFrom(summary("-21.7"))!!, 0.001)
+    }
+
+    @Test
+    fun `a quiet song is raised only as far as its peaks have room`() {
+        assertEquals(0.0, measuredLoudnessFrom(summary("-21.7", peak = "-0.1"))!!, 0.001)
+        assertEquals(-4.0, measuredLoudnessFrom(summary("-21.7", peak = "-6.0"))!!, 0.001)
+        assertEquals(4.5, measuredLoudnessFrom(summary("-9.5", peak = "0.0"))!!, 0.001)
+        // No peak in the log: not raised at all.
+        assertEquals(0.0, measuredLoudnessFrom("I: -21.7 LUFS")!!, 0.001)
     }
 
     @Test

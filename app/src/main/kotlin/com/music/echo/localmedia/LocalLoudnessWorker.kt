@@ -36,14 +36,21 @@ import timber.log.Timber
 /**
  * The integrated loudness ffmpeg's `ebur128` prints in its summary («    I:         -14.3 LUFS»), as dB over the -14 LUFS
  * every other loudness here is told against. Null when there is none, or for a file that is only silence.
+ *
+ * A quiet song is never told as quieter than its peaks have room for: raised past full scale, the limiter would turn it
+ * down at every bass note and up again after it, waves of volume inside the song (owner, 2026-12-27).
  */
-internal fun measuredLoudnessFrom(log: String): Double? =
-    Regex("""(?m)\bI:\s*(-?\d+(?:\.\d+)?) LUFS""").findAll(log).lastOrNull()
-        ?.groupValues?.get(1)?.toDoubleOrNull()
-        ?.takeIf { it > QuietestMeasuredLufs && it < 10 }
-        ?.let { it - ReferenceLufs }
+internal fun measuredLoudnessFrom(log: String): Double? {
+    fun last(what: Regex) = what.findAll(log).lastOrNull()?.groupValues?.get(1)?.toDoubleOrNull()
+    val lufs = last(Regex("""(?m)\bI:\s*(-?\d+(?:\.\d+)?) LUFS"""))?.takeIf { it > QuietestMeasuredLufs && it < 10 } ?: return null
+    val peak = last(Regex("""(?m)\bPeak:\s*(-?\d+(?:\.\d+)?) dBFS""")) ?: 0.0
+    return (lufs - ReferenceLufs).coerceAtLeast((peak + PeakRoomDb).coerceAtMost(0.0))
+}
 
 private const val ReferenceLufs = -14.0
+
+/** The limiter's ceiling is -1 dBTP, and a sample peak can be a little under the true one. */
+private const val PeakRoomDb = 2.0
 private const val QuietestMeasuredLufs = -50.0
 
 /**
@@ -114,7 +121,7 @@ class LocalLoudnessWorker(context: Context, params: WorkerParameters) : Coroutin
         val session = FFmpegKit.executeWithArguments(
             arrayOf(
                 "-hide_banner", "-nostats", "-threads", "1", "-t", LongestSeconds.toString(), "-i", input,
-                "-map", "0:a:0", "-af", "ebur128=framelog=quiet", "-f", "null", "-",
+                "-map", "0:a:0", "-af", "ebur128=framelog=quiet:peak=sample", "-f", "null", "-",
             ),
         )
         return if (ReturnCode.isSuccess(session.returnCode)) measuredLoudnessFrom(session.allLogsAsString.orEmpty()) else null
