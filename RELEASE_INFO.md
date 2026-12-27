@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta12 — Activar con solo leer el QR
+# Aura Hi-Res v2.0.80-beta13 — Tu licencia, en tu cuenta
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 12 — lo nuevo
+## Beta 13 — lo nuevo
+
+- 1. **Licencia por QR:** una licencia recibida por QR puede quedar unida a la cuenta de Google con la que llegó. Si entras con otra cuenta, la app te lo explica.
+
+## Beta 12
 
 - 1. **Activar con el QR:** basta con escanear. Si tu licencia necesita el correo de la compra, el teléfono te lo pregunta una sola vez, ya escrito.
 - 2. **Búsqueda:** ya no sale "Error desconocido" al elegir una sugerencia, en la TV y el teléfono.
