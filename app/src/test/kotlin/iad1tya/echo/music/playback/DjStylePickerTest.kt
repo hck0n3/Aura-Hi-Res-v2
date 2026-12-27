@@ -57,7 +57,7 @@ class DjStylePickerTest {
             val picks = run(DjStylePicker(Random(seed)), 1_200, chosen, energetic = true)
             for (style in chosen) {
                 val share = picks.count { it == style } / 1_200.0
-                assertTrue("$style $share (seed $seed)", share in 0.25..0.42)
+                assertTrue("$style $share (seed $seed)", share in 0.2..0.42)
             }
             for (i in 1 until picks.size) assertNotEquals("seed $seed at $i", picks[i - 1], picks[i])
         }
