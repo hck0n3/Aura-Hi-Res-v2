@@ -5,6 +5,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 ## Beta 12 — lo nuevo
 
 - 1. **Activar con el QR:** basta con escanear. Si tu licencia necesita el correo de la compra, el teléfono te lo pregunta una sola vez, ya escrito.
+- 2. **Búsqueda:** ya no sale "Error desconocido" al elegir una sugerencia, en la TV y el teléfono.
 
 ## Beta 11
 
