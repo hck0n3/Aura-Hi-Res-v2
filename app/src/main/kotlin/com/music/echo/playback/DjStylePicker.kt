@@ -26,9 +26,10 @@ internal object DjGenreTable {
 
     /**
      * Row 2313 (owner 2026-12-27, after hearing the thirteen effects one by one: «1, 4, 6 …, 11, estos fueron los que me
-     * gustaron»): the only effects a DJ transition plays, for any music. The other ones stay in the code, never chosen.
+     * gustaron»): the only effects a DJ transition plays, for any music. The other ones stay in the code, never chosen. Row 2314
+     * (owner, the same day, after hearing it with his music: «los cortes al ritmo … no me gustó … eliminarla de todos»): no gate.
      */
-    val CHOSEN = setOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.GATE)
+    val CHOSEN = setOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP)
 
     val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = GenreClass.values().associateWith { CHOSEN }
 
@@ -220,7 +221,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         }.ifEmpty { base }.ifEmpty { listOf(DjOutStyle.LOW_PASS) }
         val prev = history.lastOrNull()
         // Row 2231 review: a base tier of one style (soft music without the clean mix) never repeats it; another allowed style plays.
-        val rest = history.takeLast((eligible.size / 2).coerceIn(1, NO_REPEAT)) // rows 2312, 2313: two of the four
+        val rest = history.takeLast((eligible.size / 2).coerceIn(1, NO_REPEAT)) // rows 2312, 2314: half of them
         val choices = pool.filter { it !in rest }.ifEmpty { candidates.filter { it !in rest } }.ifEmpty { pool.filter { it != prev } }
             .ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
         val recent = history.toList()

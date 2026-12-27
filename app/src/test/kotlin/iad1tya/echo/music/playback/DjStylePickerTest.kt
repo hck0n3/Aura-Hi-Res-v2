@@ -48,8 +48,8 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `row 2313 - every kind of music plays only the four effects the owner chose, all of them, evenly`() {
-        val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.GATE)
+    fun `rows 2313, 2314 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
+        val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP)
         for (out in GenreClass.values()) for (inc in GenreClass.values()) {
             assertEquals("$out+$inc", chosen, DjGenreTable.withEffect(DjGenreTable.eligible(out, inc)))
         }
@@ -57,17 +57,14 @@ class DjStylePickerTest {
             val picks = run(DjStylePicker(Random(seed)), 1_200, chosen, energetic = true)
             for (style in chosen) {
                 val share = picks.count { it == style } / 1_200.0
-                assertTrue("$style $share (seed $seed)", share in 0.18..0.33)
+                assertTrue("$style $share (seed $seed)", share in 0.25..0.42)
             }
-            for (i in 2 until picks.size) assertEquals("two others in between (seed $seed at $i)", 3, picks.subList(i - 2, i + 1).toSet().size)
+            for (i in 1 until picks.size) assertNotEquals("seed $seed at $i", picks[i - 1], picks[i])
         }
-        // Skipping fast: the plain sweep as often as it can, and still none of the last two.
+        // Skipping fast: the plain sweep as often as it can, and still never the same twice in a row.
         val p = DjStylePicker(Random(4))
         val quick = (0 until 40).map { p.next(chosen, hardEnding = false, manual = true, nowMs = it * 1_000L, loopRollPossible = false) }
-        for (i in 2 until quick.size) {
-            val three = quick.subList(i - 2, i + 1)
-            assertTrue("$three at $i", three.toSet().size == 3 && DjOutStyle.LOW_PASS in three)
-        }
+        for (i in 1 until quick.size) assertTrue("$i", quick[i] != quick[i - 1] && DjOutStyle.LOW_PASS in quick.subList(i - 1, i + 1))
     }
 
     @Test
