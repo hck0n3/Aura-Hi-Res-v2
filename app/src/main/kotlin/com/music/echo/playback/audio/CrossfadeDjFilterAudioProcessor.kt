@@ -135,14 +135,23 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
 
     /**
      * Row 2312: [style] played by [DjOutFx] on this song from now on, over a mix of [fadeMs] that is [atMs] along where the
-     * audio enters the chain. Built here, on the main thread. Set after [sweep].
+     * audio enters the chain, [latencyMs] ahead of what is heard. Built here, on the main thread. Set after [sweep].
      */
-    fun outFx(style: DjOutStyle, fadeMs: Long, atMs: Long, beatMs: Double, beatAtMs: Double) {
+    fun outFx(
+        style: DjOutStyle, fadeMs: Long, atMs: Long, latencyMs: Long, beatMs: Double, beatMediaMs: Double, heardMediaMs: Long, speed: Float,
+    ) {
         val f = inputAudioFormat
         if (f.sampleRate > 0 && f.channelCount > 0) {
-            outFx = DjOutFx(style, f.sampleRate, f.channelCount, fadeMs, atMs, beatMs, beatAtMs)
+            outFx = DjOutFx(
+                style, f.sampleRate, f.channelCount, fadeMs, leadMs = atMs, beatMs = beatMs, beatMediaMs = beatMediaMs,
+                heardMediaMs = heardMediaMs.toDouble(), speed = speed, latencyMs = latencyMs,
+            )
         }
     }
+
+    /** Row 2312: what the picker needs to know of this song's audio: an effect it cannot play is not chosen. */
+    val stereo: Boolean get() = inputAudioFormat.channelCount == 2
+    val knowsStreamTime: Boolean get() = streamTimeKnown
 
     /** Row 2312: the song itself taken away (0 to 1) from under its echo or reverb, which go on with what they hold. */
     fun cutSource(share: Float) {
@@ -203,7 +212,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var cutMix = 0.0 // row 2312: the applied [sourceCut]
     private var echoFeedback = DjMixCurves.ECHO_FEEDBACK.toDouble() // row 2100: this block's echo repeats
     private var streamStartUs = 0L // row 1588: the media time of the first frame after the last flush
-    private var streamTimeKnown = false // row 1588: that flush carried the player's timeline (not the float route's DEFAULT)
+    @Volatile private var streamTimeKnown = false // row 1588: that flush carried the player's timeline (not the float route's DEFAULT)
     private var framesSinceFlush = 0L
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -288,6 +297,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         if (vs != null && vs.needsPlacing) vs.place(if (streamTimeKnown) streamStartUs + firstFrame * 1_000_000L / format.sampleRate else null)
         // Row 2312: the effect that follows the mix by itself, and the song leaving its echo or reverb alone.
         val fx = outFx?.takeIf { it.matches(format.sampleRate, channels) }
+        if (fx != null && fx.needsPlacing) fx.place(if (streamTimeKnown) (streamStartUs + firstFrame * 1_000_000L / format.sampleRate) / 1_000.0 else null)
         val spin = fx?.takeIf { it.style == DjOutStyle.BACKSPIN } // before the filters, like the tape stop
         val cutTarget = if (echoOn || reverbOn) sourceCut.toDouble() else 0.0
         val cutStep = 1.0 / (CUT_SECONDS * format.sampleRate)

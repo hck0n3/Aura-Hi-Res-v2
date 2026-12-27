@@ -1639,7 +1639,7 @@ internal fun MusicService.performCrossfadeSwap() {
         // Row 2312: this mix's own volumes, so its effect is heard; null keeps the crossfade's curve (also for a leaving song
         // that was already falling). Planned again when a held manual change is released.
         fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
-            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L)
+            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L, speed = djMixOutSpeed())
         var djShape = djShapeNow()
 
         try {
@@ -1711,7 +1711,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 val shape = djShape
                 val fadeIn = shape?.inGain(inP) ?: crossfadeGains(curve, inP).first
                 val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
-                val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
+                val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut * (shape?.heard(outP) ?: 1f), xfPeak)
 
                 try {
                     // Both players smoothly fade without needing to dynamically duck their headroom
@@ -1736,8 +1736,9 @@ internal fun MusicService.performCrossfadeSwap() {
                     if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) { // row 2312: it follows the mix by itself
                         djFxFired = true
                         djOut?.outFx(
-                            djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.beatMs,
-                            beatAtMs = djFade.beatMediaMs - (fp?.currentPosition ?: 0L) + outElapsed,
+                            djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS,
+                            latencyMs = ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.beatMs, beatMediaMs = djFade.beatMediaMs,
+                            heardMediaMs = fp?.currentPosition ?: 0L, speed = djMixOutSpeed(),
                         )
                     }
                     if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && fxOutP >= DjMixCurves.TAPE_STOP_AT) {

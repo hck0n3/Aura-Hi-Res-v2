@@ -182,7 +182,7 @@ class DjStylePickerTest {
     fun `row 2312 - a short fade never gets the riser nor the backspin`() {
         val all = DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC)
         val p = DjStylePicker(Random(8))
-        val picks = (0 until 400).map { p.next(all, false, false, it * 200_000L, loopRollPossible = true, fadeMs = 2_000L) }
+        val picks = (0 until 400).map { p.next(all, false, false, it * 200_000L, loopRollPossible = true, fadeMs = 3_900L) }
         assertTrue(picks.none { it == DjOutStyle.RISER || it == DjOutStyle.BACKSPIN })
     }
 }

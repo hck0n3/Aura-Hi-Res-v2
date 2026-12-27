@@ -1,5 +1,6 @@
 package iad1tya.echo.music.playback.audio
 
+import iad1tya.echo.music.playback.CrossfadeMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,8 +23,9 @@ class DjOutFxTest {
     private val frames = (fadeMs * rate / 1_000L).toInt()
 
     /** A tone of [hz] through [style] over the whole mix; one array per channel. */
-    private fun render(style: DjOutStyle, hz: Double, beatAtMs: Double = Double.NaN, level: Float = 0.5f): Array<FloatArray> {
-        val fx = DjOutFx(style, rate, 2, fadeMs, leadMs = 0L, beatMs = 500.0, beatAtMs = beatAtMs)
+    private fun render(style: DjOutStyle, hz: Double, beatMediaMs: Double = Double.NaN, level: Float = 0.5f): Array<FloatArray> {
+        val fx = DjOutFx(style, rate, 2, fadeMs, leadMs = 0L, beatMs = 500.0, beatMediaMs = beatMediaMs)
+        if (fx.needsPlacing) fx.place(0.0)
         val out = Array(2) { FloatArray(frames) }
         for (i in 0 until frames) for (c in 0..1) out[c][i] = fx.process(c, level * tone(hz, i))
         return out
@@ -75,13 +77,37 @@ class DjOutFxTest {
     @Test
     fun `the gate cuts on the beat of the song`() {
         // Beats at 200, 700, 1200, 1700 ms; the gate starts at 25 % (1500 ms), so on the 1700 one.
-        val out = render(DjOutStyle.GATE, 440.0, beatAtMs = 200.0)[0]
+        val out = render(DjOutStyle.GATE, 440.0, beatMediaMs = 200.0)[0]
         fun level(ms: Int) = rms(out, (ms - 15f) / fadeMs, (ms + 15f) / fadeMs)
         assertTrue("whole until its beat", level(1_600) > 0.3f)
         assertTrue("heard on the beat", level(1_760) > 0.3f)
         assertTrue("shut after a quarter: ${level(1_890)}", level(1_890) < 0.001f)
         assertTrue("heard on the half beat", level(2_010) > 0.3f)
         assertTrue("twice as fast later", level(3_230) > 0.3f && level(3_295) < 0.001f && level(3_360) > 0.3f)
+    }
+
+    @Test
+    fun `the gate takes the beat from the stream's own clock, not from a guessed delay`() {
+        // Heard at 10 s, the chain 650 ms ahead of it, a beat of the song at 10 s (every 500 ms).
+        fun firstCut(nowMediaMs: Double?): Int {
+            val fx = DjOutFx(DjOutStyle.GATE, rate, 1, fadeMs, leadMs = 500L, beatMs = 500.0, beatMediaMs = 10_000.0, heardMediaMs = 10_000.0, latencyMs = 500L)
+            fx.place(nowMediaMs)
+            return (0 until frames).first { fx.process(0, 1f) < 1f } * 1_000 / rate
+        }
+        // The first cut comes a quarter of a beat after a beat: 125 ms past a multiple of 500 in the song.
+        assertEquals(125.0, (10_650.0 + firstCut(10_650.0)) % 500.0, 2.0)
+        assertEquals("no clock: what the audio track is taken to hold", 125.0, (10_500.0 + firstCut(null)) % 500.0, 2.0)
+        assertEquals("a clock that cannot be: the same", firstCut(null), firstCut(90_000.0))
+    }
+
+    @Test
+    fun `an effect that starts late does not jump in`() {
+        for (style in listOf(DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN)) {
+            val fx = DjOutFx(style, rate, 2, 2_000L, leadMs = 1_000L, beatMs = 500.0)
+            for (i in 0 until 48) for (c in 0..1) {
+                assertEquals("$style at $i", 0.5f * tone(440.0, i), fx.process(c, 0.5f * tone(440.0, i)), 0.03f)
+            }
+        }
     }
 
     @Test
@@ -119,14 +145,18 @@ class DjOutFxTest {
         val at = (0 until frames).first { early.process(0, 0.5f) == 0f }
         val end = (DjMixShape.BACKSPIN_AT * fadeMs).toLong() + DjMixShape.backspinMs(fadeMs) - 500L
         assertEquals(end.toFloat(), at * 1_000f / rate, 20f)
+        // At 1.5x the same moments are heard: the filter works on the song's time, before the speed.
+        val fast = DjOutFx(DjOutStyle.BACKSPIN, rate, 1, fadeMs, leadMs = 500L, beatMs = 500.0, speed = 1.5f)
+        val fastAt = (0 until frames * 2).first { fast.process(0, 0.5f) == 0f }
+        assertEquals(end.toFloat(), fastAt * 1_000f / rate / 1.5f, 20f)
         assertTrue(early.matches(rate, 1) && !early.matches(44_100, 1) && !early.matches(rate, 2))
     }
 
     @Test
     fun `each effect is heard over the new song and the mix never falls silent`() {
         for (style in DjOutStyle.values()) {
-            for (fade in listOf(3_000L, 6_000L, 12_000L)) {
-                val shape = DjMixShape.of(style, fade, fxEndMs = fade * 0.75) ?: continue
+            for (fade in listOf(4_000L, 6_000L, 12_000L)) for (fxEnd in listOf(0.37, 0.75)) {
+                val shape = DjMixShape.of(style, fade, fxEndMs = fade * fxEnd) ?: continue
                 assertEquals("$style starts whole", 1f, shape.outGain(0f), 1e-6f)
                 assertEquals("$style starts without the new song", 0f, shape.inGain(0f), 1e-6f)
                 assertEquals("$style ends gone", 0f, shape.outGain(1f), 1e-3f)
@@ -141,7 +171,10 @@ class DjOutFxTest {
                     assertTrue("$style only rises, at $p", i >= lastIn - 1e-6f)
                     assertTrue("$style leaves a hole at $p: $o $i", o * o + i * i > 0.35f)
                     // The plain crossfade was at -2.8 dB here at 60 % and at -6.6 at 70 %.
-                    if (p <= 0.5f) assertTrue("$style is covered at $p", db(o / i.coerceAtLeast(1e-6f)) > 1f)
+                    // What the new song loses to make room for the old one: once it is in, about what the crossfade costs (3 dB).
+                    val room = CrossfadeMath.overlapHeadroom(i, o * shape.heard(p), 1f)
+                    if (p >= shape.inFull) assertTrue("$style holds the new song down at $p: ${db(room)}", db(room) > -4.6f)
+                    if (p <= shape.inFrom) assertTrue("$style is covered at $p", db(o / i.coerceAtLeast(1e-6f)) > 1f)
                     lastIn = i
                     lastOut = o
                 }

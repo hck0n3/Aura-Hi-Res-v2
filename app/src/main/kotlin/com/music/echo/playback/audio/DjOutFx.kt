@@ -21,11 +21,19 @@ class DjOutFx(
     fadeMs: Long,
     leadMs: Long,
     beatMs: Double,
-    /** [DjOutStyle.GATE]: ms from the start of the mix to a beat of the song, NaN when its grid is not known. */
-    beatAtMs: Double = Double.NaN,
+    /** [DjOutStyle.GATE]: a beat of the song in its media ms, NaN when its grid is not known. */
+    private val beatMediaMs: Double = Double.NaN,
+    /** The song's position the player reports now, in media ms: where [leadMs] starts from. */
+    private val heardMediaMs: Double = 0.0,
+    /** How fast the song is played after this filter: the mix is measured in time heard, the audio here in time of the song. */
+    speed: Float = 1f,
+    latencyMs: Long = 0L,
 ) {
-    private val fadeFrames = (fadeMs.coerceAtLeast(1L) * sampleRate / 1_000L).coerceAtLeast(1L)
-    private var n = leadMs * sampleRate / 1_000L - 1L
+    private val fadeFrames = (fadeMs.coerceAtLeast(1L) * speed * sampleRate / 1_000.0).toLong().coerceAtLeast(1L)
+    private val firstFrame = (leadMs * speed * sampleRate / 1_000.0).toLong()
+    private var n = firstFrame - 1L
+    private val aheadMs = latencyMs * speed.toDouble()
+    private val spinFrames = (DjMixShape.backspinMs(fadeMs) * speed * sampleRate / 1_000.0).toInt().coerceAtLeast(1)
     private var p = 0f
     private var amount = 0f
     private var noise = 0x1234_5678_9ABC_DEFL
@@ -37,7 +45,7 @@ class DjOutFx(
     // JET: the short delay line; BACKSPIN: the last seconds of the song.
     private val lineFrames = when (style) {
         DjOutStyle.JET -> ((JET_BASE_MS + JET_DEPTH_MS) * sampleRate / 1_000f).toInt() + 2
-        DjOutStyle.BACKSPIN -> (BACKSPIN_REACH * backspinFrames()).toInt() + 2
+        DjOutStyle.BACKSPIN -> (BACKSPIN_REACH * spinFrames).toInt() + 2
         else -> 0
     }
     private val line = FloatArray(lineFrames * channels)
@@ -45,16 +53,8 @@ class DjOutFx(
     private var tap = 0f
     private var spinAt = -1
 
-    private val gateFrom = run {
-        val beat = beatFrames(beatMs)
-        val from = (DjMixShape.GATE_AT * fadeFrames).toLong()
-        if (beatAtMs.isNaN()) from
-        else {
-            val grid = (beatAtMs * sampleRate / 1_000.0).toLong()
-            grid + Math.floorDiv(from - grid + beat - 1, beat) * beat
-        }
-    }
     private val gateBeat = beatFrames(beatMs)
+    private var gateFrom = (DjMixShape.GATE_AT * fadeFrames).toLong()
     private var gate = 1f
 
     init {
@@ -62,6 +62,21 @@ class DjOutFx(
             for (s in 0..1) design(coef[s], RADIO_LOW_HZ, 0.7071, high = true)
             for (s in 2..3) design(coef[s], RADIO_HIGH_HZ, 0.7071, high = false)
         }
+    }
+
+    /** Whether [place] is still to be called. */
+    var needsPlacing = style == DjOutStyle.GATE && !beatMediaMs.isNaN()
+        private set
+
+    /**
+     * Puts the gate on the song's own beat, once, from the audio thread: [nowMediaMs] is the media time of the next sample, or
+     * null when the stream's clock is not known (then what the player reported plus what the audio track is taken to hold).
+     */
+    fun place(nowMediaMs: Double?) {
+        needsPlacing = false
+        val now = nowMediaMs?.takeIf { it - heardMediaMs in -CLOCK_BEHIND_MS..CLOCK_AHEAD_MS } ?: (heardMediaMs + aheadMs)
+        val grid = n + 1 + ((beatMediaMs - now) * sampleRate / 1_000.0).toLong()
+        gateFrom = grid + Math.floorDiv(gateFrom - grid + gateBeat - 1, gateBeat) * gateBeat
     }
 
     fun matches(rate: Int, channelCount: Int): Boolean = rate == sampleRate && channelCount == channels
@@ -88,15 +103,15 @@ class DjOutFx(
         n++
         p = n.toFloat() / fadeFrames
         when (style) {
-            DjOutStyle.RADIO -> amount = DjMixCurves.smoothstep((p - 0.05f) / 0.2f)
+            DjOutStyle.RADIO -> amount = comeIn() * DjMixCurves.smoothstep((p - 0.05f) / 0.2f)
             DjOutStyle.JET -> {
-                amount = DjMixCurves.smoothstep((p - 0.05f) / 0.2f)
+                amount = comeIn() * DjMixCurves.smoothstep((p - 0.05f) / 0.2f)
                 val turn = (1.0 - cos(2.0 * PI * JET_HZ * n / sampleRate)) / 2.0
                 tap = ((JET_BASE_MS + JET_DEPTH_MS * turn.toFloat()) * sampleRate / 1_000f)
                 if (++write >= lineFrames) write = 0
             }
             DjOutStyle.PAN -> {
-                amount = DjMixCurves.smoothstep((p - 0.05f) / 0.15f)
+                amount = comeIn() * DjMixCurves.smoothstep((p - 0.05f) / 0.15f)
                 tap = sin(2.0 * PI * PAN_HZ * n / sampleRate).toFloat()
             }
             DjOutStyle.GATE -> {
@@ -121,6 +136,9 @@ class DjOutFx(
         }
     }
 
+    /** In a short mix the effect starts already along its way: never at once. */
+    private fun comeIn(): Float = ((n - firstFrame) / (0.05f * sampleRate)).coerceIn(0f, 1f)
+
     /** Half beats at first, quarters from [DjMixShape.GATE_FASTER] on, each heard for its first half. */
     private fun gateOpen(): Boolean {
         val since = n - gateFrom
@@ -144,7 +162,7 @@ class DjOutFx(
             line[write * channels + c] = x
             return x
         }
-        val length = backspinFrames()
+        val length = spinFrames
         val u = spinAt.toFloat() / length
         if (u >= 1f) return 0f
         val back = BACKSPIN_SPEED * length * (u - u * u / 2f)
@@ -155,8 +173,6 @@ class DjOutFx(
         val gain = ((1f - u) / 0.25f).coerceAtMost(1f)
         return (at(i) * (1f - f) + at(i + 1) * f) * gain * edge + x * (1f - edge)
     }
-
-    private fun backspinFrames(): Int = (DjMixShape.backspinMs(fadeFrames * 1_000L / sampleRate) * sampleRate / 1_000L).toInt().coerceAtLeast(1)
 
     private fun beatFrames(beatMs: Double): Long {
         val ms = if (beatMs in 300.0..1_000.0) beatMs else 500.0
@@ -212,6 +228,9 @@ class DjOutFx(
         val STYLES = setOf(
             DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN, DjOutStyle.GATE, DjOutStyle.RISER, DjOutStyle.BACKSPIN,
         )
+        /** How far the chain's clock may be from what the player reports (as [DjVarispeed]). */
+        private const val CLOCK_AHEAD_MS = 5_000.0
+        private const val CLOCK_BEHIND_MS = 200.0
         const val RADIO_LOW_HZ = 500.0
         const val RADIO_HIGH_HZ = 2_800.0
         const val RADIO_GAIN = 1.4f

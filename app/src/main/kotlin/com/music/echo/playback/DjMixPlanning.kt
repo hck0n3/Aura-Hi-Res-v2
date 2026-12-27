@@ -180,12 +180,12 @@ internal class DjFadePlan(
 ) {
     /**
      * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null
-     * for the crossfade's own: also when the song has less left than the new one needs to rise ([durIn]).
+     * for the crossfade's own: also when the song has less left than the new one needs to rise ([durIn]). [speed]: how fast it is played.
      */
-    fun shape(durOut: Long, durIn: Long, positionMs: Long): DjMixShape? {
+    fun shape(durOut: Long, durIn: Long, positionMs: Long, speed: Float = 1f): DjMixShape? {
         if (durOut < DjMixShape.MIN_OVERLAP * durIn) return null
         val fxEnd = when (style) {
-            DjOutStyle.TAPE_STOP -> DjMixCurves.TAPE_STOP_AT * durOut + DjFlavor.tapeStopMs(DjFlavor.fit(flavor, durOut)).toDouble()
+            DjOutStyle.TAPE_STOP -> DjMixCurves.TAPE_STOP_AT * durOut + DjFlavor.tapeStopMs(DjFlavor.fit(flavor, durOut)) / speed.toDouble()
             DjOutStyle.LOOP_ROLL -> rollStartMs - positionMs + DjMixPlanning.ROLL_SPAN_BEATS * rollBeatMs
             else -> 0.0
         }

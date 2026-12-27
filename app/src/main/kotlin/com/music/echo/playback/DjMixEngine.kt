@@ -6,6 +6,8 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import iad1tya.echo.music.playback.audio.DjOutFx
+import iad1tya.echo.music.playback.audio.DjOutStyle
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.DjAudioProbe
@@ -493,7 +495,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
-        eligible = DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), // row 2231
+        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls))), // rows 2231, 2312
         hardEnding = hard,
         manual = false,
         nowMs = android.os.SystemClock.elapsedRealtime(),
@@ -524,6 +526,22 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         flavor = flavor,
     )
 }
+
+/**
+ * Row 2312: [styles] without those the outgoing song cannot play now: the spin needs two channels, the loop roll the stream's
+ * clock, and a song that already started falling (its new one was late) has no room left for an effect with a moment of its own.
+ */
+private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>): Set<DjOutStyle> {
+    val filter = fadingPlayer?.let { playerDjFilters[it] }
+    val out = mutableSetOf<DjOutStyle>()
+    if (filter?.stereo != true) out += DjOutStyle.PAN
+    if (filter?.knowsStreamTime != true) out += DjOutStyle.LOOP_ROLL
+    if (earlyOutHandover) out += DjOutFx.STYLES + DjOutStyle.TAPE_STOP + DjOutStyle.LOOP_ROLL
+    return (styles - out).ifEmpty { styles }
+}
+
+/** Row 2312: how fast the outgoing song is played (read only: its effects are timed in what is heard). */
+internal fun MusicService.djMixOutSpeed(): Float = fadingPlayer?.playbackParameters?.speed?.takeIf { it > 0f } ?: 1f
 
 /** Row 2312: one beat of the outgoing song in its media ms, on the grid measured at its end; NaN when it has none. */
 private fun MusicService.djMixBeatMediaMs(f: DjTrackFactsStore.Facts?): Double {
@@ -565,7 +583,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         bpmIn = inId?.let { djMix.facts[it] }?.bpmA,
     )
     val style = djMix.styles.next(
-        eligible = DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), // row 2231
+        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls))), // rows 2231, 2312
         hardEnding = hard,
         manual = true,
         nowMs = android.os.SystemClock.elapsedRealtime(),

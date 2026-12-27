@@ -18,6 +18,8 @@ data class DjMixShape(
     val under: Float,
     val inFrom: Float,
     val inFull: Float,
+    /** Where the song goes away from behind its echo or reverb, for [heard]; past the end = it never does. */
+    val cutAt: Float = 2f,
 ) {
     fun outGain(p: Float): Float = cos(HALF_PI * DjMixCurves.smoothstep((p - outHold) / (outGone - outHold))).coerceIn(0f, 1f)
 
@@ -26,6 +28,9 @@ data class DjMixShape(
         else under + (1f - under) * DjMixCurves.smoothstep((p - inFrom) / (inFull - inFrom))
         return sin(HALF_PI * rise).coerceIn(0f, 1f)
     }
+
+    /** How much of the leaving song may still sound behind its effect: the room the two songs need together counts this. */
+    fun heard(p: Float): Float = 1f - TAIL_FALL * DjMixCurves.smoothstep((p - cutAt) / TAIL_LENGTH)
 
     /** The bass changes hands as the new song comes in: [p] as [DjMixCurves.bassSwapShare] takes it, with its middle there. */
     fun bassProgress(p: Float): Float = p - ((inFrom + inFull) / 2f - DjMixCurves.BASS_SWAP_CENTER)
@@ -42,8 +47,11 @@ data class DjMixShape(
         const val RISER_DROP = 0.6f
         const val BACKSPIN_AT = 0.6f
 
+        private const val TAIL_FALL = 0.65f
+        private const val TAIL_LENGTH = 0.2f
+
         /** A mix shorter than this has no room for the showy effects of row 2312. */
-        const val SHOW_MIN_MS = 3_000L
+        const val SHOW_MIN_MS = 4_000L
 
         /** With less of the leaving song left than this share of the new one's fade, the plain volumes: never a gap. */
         const val MIN_OVERLAP = 0.8f
@@ -62,18 +70,18 @@ data class DjMixShape(
             DjOutStyle.HIGH_PASS -> DjMixShape(0.6f, 0.95f, 0.45f, 0.4f, 0.8f)
             DjOutStyle.RADIO -> DjMixShape(0.55f, 0.95f, 0.45f, 0.4f, 0.8f)
             DjOutStyle.JET, DjOutStyle.PAN -> DjMixShape(0.6f, 1f, 0.45f, 0.4f, 0.85f)
-            DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO -> DjMixShape(0.75f, 1f, 0.4f, 0.48f, 0.66f)
-            DjOutStyle.REVERB -> DjMixShape(0.7f, 1f, 0.4f, 0.5f, 0.78f)
-            DjOutStyle.GATE -> DjMixShape(0.7f, 0.9f, 0.4f, 0.5f, 0.8f)
+            DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO -> DjMixShape(0.6f, 1f, 0.4f, 0.48f, 0.66f, cutAt = ECHO_CUT)
+            DjOutStyle.REVERB -> DjMixShape(0.7f, 1f, 0.4f, 0.5f, 0.78f, cutAt = REVERB_CUT)
+            DjOutStyle.GATE -> DjMixShape(0.65f, 0.85f, 0.4f, 0.5f, 0.8f)
             DjOutStyle.RISER -> DjMixShape(0.58f, 0.66f, 0.35f, 0.56f, 0.64f)
             DjOutStyle.BACKSPIN -> after(BACKSPIN_AT + backspinMs(fadeMs) / fadeMs.toFloat())
             DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat())
         }
 
-        /** For an effect that ends in silence at [end]: whole until then, and the new song lands on it. */
+        /** For an effect that ends in silence at [end]: whole until just before, and the new song lands on it. */
         private fun after(end: Float): DjMixShape {
-            val e = end.coerceIn(0.5f, 0.95f)
-            return DjMixShape(e, e + 0.05f, 0.4f, e - 0.14f, e + 0.04f)
+            val e = end.coerceIn(0.3f, 0.95f)
+            return DjMixShape(e - 0.06f, e, 0.4f, e - 0.14f, e + 0.04f)
         }
     }
 }

@@ -57,7 +57,7 @@ class DjEffectAlwaysHeardTest {
         val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/DjMixEngine.kt").readText()
         assertEquals(
             2,
-            Regex(Regex.escape("val style = djMix.styles.next(\n        eligible = DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls)), // row 2231"))
+            Regex(Regex.escape("val style = djMix.styles.next(\n        eligible = djMixPlayable(DjGenreTable.withEffect(DjGenreTable.eligible(outCls, inCls))), // rows 2231, 2312"))
                 .findAll(engine).count(),
         )
         assertFalse(engine.contains("eligible = DjGenreTable.eligible(outCls, inCls),"))
