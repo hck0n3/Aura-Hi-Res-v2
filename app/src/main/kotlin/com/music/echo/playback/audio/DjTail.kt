@@ -46,7 +46,7 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
             }
             DjOutStyle.TAPE_ECHO -> {
                 send = ((p - TAPE_AT) / edge).coerceIn(0f, 1f) * (1f - (p - TAPE_AT - beat) / edge).coerceIn(0f, 1f)
-                dry = fall(p, TAPE_AT + beat / 2f, 0.14f)
+                dry = fall(p, TAPE_AT + beat / 2f, 0.24f)
             }
             DjOutStyle.BRAKE_ECHO -> send = rise(p, LONG_BRAKE_AT, 0.15f)
             else -> send = rise(p, 0.2f, 0.2f)
@@ -78,21 +78,21 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
 
         /** In shares of the mix: where each brake starts and how long it takes. */
         const val LONG_BRAKE_AT = 0.12f
-        const val LONG_BRAKE_LENGTH = 0.5f
+        const val LONG_BRAKE_LENGTH = 0.58f
         const val DECK_BRAKE_AT = 0.08f
-        const val DECK_BRAKE_LENGTH = 0.46f
+        const val DECK_BRAKE_LENGTH = 0.58f
 
         /** Where the tape takes its beat of the song. */
         const val TAPE_AT = 0.28f
         private const val EDGE_SECONDS = 0.03f
-        private const val TAPE_FEEDBACK = 0.78f
-        private const val BRAKE_TAPE_FEEDBACK = 0.6f
+        private const val TAPE_FEEDBACK = 0.84f
+        private const val BRAKE_TAPE_FEEDBACK = 0.7f
         private const val SPACE_HALL = 0.62f
         private const val TAPE_RETURN = 1.4f
         private const val TAPE_HALL = 0.4f
-        private const val BRAKE_TAPE = 0.6f
-        private const val BRAKE_HALL = 0.6f
-        private const val DECK_HALL = 0.5f
+        private const val BRAKE_TAPE = 0.7f
+        private const val BRAKE_HALL = 0.8f
+        private const val DECK_HALL = 0.8f
     }
 }
 
@@ -291,7 +291,7 @@ internal class DjSpinUp(
     companion object {
         /** In shares of the mix. */
         const val SPIN_AT = 0.3f
-        const val SPIN_LENGTH = 0.36f
+        const val SPIN_LENGTH = 0.42f
         private const val JOIN_SECONDS = 0.15f
     }
 }

@@ -68,7 +68,7 @@ class DjTailTest {
 
     @Test
     fun `the brakes are long and leave something behind`() {
-        assertEquals("almost twice the plain one", 4_000f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
+        assertEquals("more than half of the mix", 4_640f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
         for (style in listOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
             val out = heard(style, volume = false)[0]
             val end = if (style == DjOutStyle.BRAKE_ECHO) DjTail.LONG_BRAKE_AT + DjTail.LONG_BRAKE_LENGTH else DjTail.DECK_BRAKE_AT + DjTail.DECK_BRAKE_LENGTH
@@ -82,7 +82,7 @@ class DjTailTest {
         val out = heard(DjOutStyle.TAPE_ECHO, hz = 600.0, volume = false)
         val left = levels(out[0])
         val right = levels(out[1])
-        val from = ((DjTail.TAPE_AT + 0.14f + 0.1f) * shares).toInt()
+        val from = ((DjTail.TAPE_AT + 0.24f + 0.1f) * shares).toInt()
         val sides = (from until shares - 15).map { left[it] - right[it] }
         assertTrue("sides $sides", sides.max() > 2f && sides.min() < -2f)
         assertTrue("dies away", left[from] > left[shares - 3] + 10f)

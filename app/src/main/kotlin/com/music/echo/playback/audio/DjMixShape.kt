@@ -39,9 +39,9 @@ data class DjMixShape(
         private const val HALF_PI = (PI / 2).toFloat()
 
         /** The song behind the echo or the reverb goes away here, and only the repeats or the room are left. */
-        const val ECHO_CUT = 0.5f
+        const val ECHO_CUT = 0.56f
         const val REVERB_CUT = 0.6f
-        const val CUT_LENGTH = 0.12f // row 2315 (was 0.05): never cut
+        const val CUT_LENGTH = 0.2f // rows 2315, 2316 (was 0.05): never cut
         const val GATE_AT = 0.25f
         const val GATE_FASTER = 0.5f
         const val RISER_DROP = 0.6f
@@ -74,19 +74,20 @@ data class DjMixShape(
             DjOutStyle.REVERB -> DjMixShape(0.7f, 1f, 0.4f, 0.5f, 0.78f, cutAt = REVERB_CUT)
             DjOutStyle.GATE -> DjMixShape(0.65f, 0.85f, 0.4f, 0.5f, 0.8f)
             DjOutStyle.RISER -> DjMixShape(0.58f, 0.66f, 0.35f, 0.56f, 0.64f)
-            DjOutStyle.BACKSPIN -> after(BACKSPIN_AT + backspinMs(fadeMs) / fadeMs.toFloat())
-            DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat())
+            DjOutStyle.BACKSPIN -> after(BACKSPIN_AT + backspinMs(fadeMs) / fadeMs.toFloat(), 0.06f)
+            DjOutStyle.TAPE_STOP -> after((fxEndMs / fadeMs).toFloat(), 0.2f) // row 2316: never cut
+            DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat(), 0.06f)
             // Row 2315.
             DjOutStyle.SPACE -> DjMixShape(0.72f, 1f, 0.4f, 0.4f, 0.78f, cutAt = 0.6f)
-            DjOutStyle.TAPE_ECHO -> DjMixShape(0.7f, 1f, 0.5f, 0.34f, 0.6f, cutAt = 0.36f)
-            DjOutStyle.BRAKE_ECHO -> DjMixShape(0.72f, 1f, 0.5f, 0.4f, 0.74f, cutAt = 0.56f)
-            DjOutStyle.DECKS -> DjMixShape(0.72f, 1f, 0f, DjSpinUp.SPIN_AT, 0.6f, cutAt = 0.48f)
+            DjOutStyle.TAPE_ECHO -> DjMixShape(0.7f, 1f, 0.5f, 0.34f, 0.6f, cutAt = 0.4f)
+            DjOutStyle.BRAKE_ECHO -> DjMixShape(0.72f, 1f, 0.5f, 0.4f, 0.74f, cutAt = 0.64f)
+            DjOutStyle.DECKS -> DjMixShape(0.72f, 1f, 0f, DjSpinUp.SPIN_AT, 0.68f, cutAt = 0.54f)
         }
 
-        /** For an effect that ends in silence at [end]: whole until just before, and the new song lands on it. */
-        private fun after(end: Float): DjMixShape {
+        /** For an effect that ends in silence at [end]: whole until [going] before, and the new song lands on it. */
+        private fun after(end: Float, going: Float): DjMixShape {
             val e = end.coerceIn(0.3f, 0.95f)
-            return DjMixShape(e - 0.06f, e, 0.4f, e - 0.24f, e + 0.05f)
+            return DjMixShape(e - going, e, 0.4f, e - 0.24f, e + 0.05f)
         }
     }
 }
