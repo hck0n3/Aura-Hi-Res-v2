@@ -51,7 +51,7 @@ class LicensePersonTest {
     fun `no device stops for a code that is gone, nor is the license sent to a code replaced meanwhile`() {
         val screen = main("ui/screens/settings/TvLinkScreens.kt")
         val send = screen.substringAfter("val send = { mine: Boolean ->")
-        assertTrue(send.indexOf("TvLinkRelay.helloOf(p.code)") in 0 until send.indexOf("LicenseManager.share(context)"))
+        assertTrue(send.indexOf("TvLinkRelay.helloOf(context, p.code)") in 0 until send.indexOf("LicenseManager.share(context)"))
         val ask = screen.substringAfter("val askToShare = {")
         assertTrue(ask.indexOf("if (replaced()) return@launch") in 0 until ask.indexOf("send(false)"))
         assertTrue(screen.contains("val replaced = { latestCode != initialCode || phase !is SendPhase.Checking || TvLinkCode.normalize(input) != p.code }"))
