@@ -92,6 +92,8 @@ class LicensePersonTest {
         val screen = main("ui/screens/settings/TvLinkScreens.kt")
         assertTrue(screen.contains("ActionLog.tap(ActionId.TVLINK_SEND); sendMine()"))
         assertTrue(screen.contains("if (needed) phase = confirm(emailFor = true) else send(true)"))
+        assertTrue("sent without the email means without the old one either", screen.contains("licenseEmail = if (withoutEmail) \"\" else LicenseManager.purchaseIdentity(context)"))
+        assertTrue(screen.substringAfter("ActionLog.tap(ActionId.TVLINK_EMAIL_SKIP)").substringBefore("send(true)").contains("withoutEmail = mine"))
         assertTrue("the key alone never takes the email away", manager.contains("if (email != null || !sameKey) saveEmail("))
         // The receiver: refused as a device of nobody, it asks again with the account of the same QR.
         assertTrue(screen.contains("if (waitsForAccount) tellLicense(if (ok) activate() else license!!)"))

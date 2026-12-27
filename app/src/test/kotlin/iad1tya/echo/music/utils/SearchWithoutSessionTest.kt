@@ -7,11 +7,13 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.serialization.JsonConvertException
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,6 +68,24 @@ class SearchWithoutSessionTest {
     }
 
     @Test
+    fun `an answer to the account that cannot be read is asked for as a guest`() {
+        for (unread in listOf(JsonConvertException("another shape"), SerializationException("not JSON"))) {
+            val logins = mutableListOf<Boolean>()
+            val answer = runBlocking {
+                accountOrGuest(withAccount = true) { login ->
+                    logins += login
+                    if (login) throw unread else "guest"
+                }
+            }
+            assertEquals("guest", answer)
+            assertEquals(listOf(true, false), logins)
+        }
+        // A fault of the app's own is not hidden behind a second request.
+        val own = runCatching { runBlocking { accountOrGuest<String>(withAccount = true) { error("bug") } } }
+        assertTrue(own.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test
     fun `refused both ways, or offline, is an error`() {
         val (refused, logins) = asked(401, 403) { accountOrGuest(withAccount = true, it) }
         assertTrue(refused.exceptionOrNull() is ResponseException)
@@ -83,8 +103,14 @@ class SearchWithoutSessionTest {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val source = File(root, "innertube/src/main/kotlin/com/music/innertube/InnerTube.kt").readText()
         val search = source.substringAfter("suspend fun search(").substringBefore("suspend fun player(")
-        assertTrue(search.contains("accountOrGuest(withAccount = !noLogin && cookie != null) { login -> withRetry {"))
+        assertTrue(search.contains("val login = !noLogin && cookie != null"))
         assertTrue(search.contains("ytClient(client, setLogin = login)"))
         assertTrue(search.contains("if (login) dataSyncId else null"))
+        val youTube = File(root, "innertube/src/main/kotlin/com/music/innertube/YouTube.kt").readText()
+        assertTrue(youTube.contains("accountOrGuest(withAccount = !anonymous && cookie != null) { login ->"))
+        // The only way in, reading included (row 2307): an answer that cannot be read is asked for again as a guest.
+        assertEquals(1, Regex("innerTube\\.search\\(").findAll(youTube).count())
+        assertTrue(youTube.contains("innerTube.search(WEB_REMIX, query, params, continuation, noLogin = !login).body<SearchResponse>()"))
+        assertTrue(youTube.contains("if (continuation == null && it.contents == null) throw SerializationException("))
     }
 }

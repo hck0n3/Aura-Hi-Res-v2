@@ -53,7 +53,7 @@ object TvLinkRelay {
         return TvLinkPayload.deviceLabel(if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model")
     }
 
-    /** [SERVER] = the relay answered that it is failing: the user's connection works, and must not be blamed (row 2307). */
+    /** [SERVER] = the relay answered that it is failing: the user's connection works, and must not be blamed (row 2308). */
     enum class Failure { NO_LINK, WRONG_CODE, ALREADY_USED, TOO_BIG, SERVER, NETWORK }
 
     sealed interface Outcome<out T> {
@@ -133,7 +133,7 @@ object TvLinkRelay {
             /** Something arrived that does not open with this code: never imported. */
             data object Invalid : State
             data object Disconnected : State
-            /** The relay is failing, not this connection (row 2307). */
+            /** The relay is failing, not this connection (row 2308). */
             data object ServerDown : State
         }
 

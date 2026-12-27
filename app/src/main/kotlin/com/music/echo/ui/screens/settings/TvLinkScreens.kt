@@ -424,6 +424,8 @@ fun TvLinkSendScreen(
     // and must replace the old code and its confirmation, never send to the dead one.
     var input by rememberSaveable(initialCode) { mutableStateOf(initialCode?.let(TvLinkCode::normalize)?.let(TvLinkCode::pretty).orEmpty()) }
     var phase by remember(initialCode) { mutableStateOf<SendPhase>(SendPhase.Idle) }
+    // «Enviar sin el correo»: the key travels alone, not with an old email this phone still keeps, which the server would refuse.
+    var withoutEmail by remember(initialCode) { mutableStateOf(false) }
     val latestCode by rememberUpdatedState(initialCode)
     val (accountEmail) = rememberPreference(AccountEmailKey, "")
     // Most people buy with the account they listen with: then it is one tap.
@@ -510,7 +512,7 @@ fun TvLinkSendScreen(
                                 dataSyncId = if (mine) prefs[DataSyncIdKey].orEmpty() else "",
                                 fromDevice = TvLinkRelay.thisDevice(),
                                 licenseKey = LicenseManager.storedKey(context).orEmpty(),
-                                licenseEmail = LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
+                                licenseEmail = if (withoutEmail) "" else LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
                                 syncCode = syncCode,
                                 syncServer = if (mine) prefs[iad1tya.echo.music.devicesync.DeviceSyncServerKey].orEmpty().trim() else "",
                                 syncPairing = when (pairing) {
@@ -548,6 +550,7 @@ fun TvLinkSendScreen(
                     }
                     // Owner 2026-12-26: «el objetivo es que solo lean el QR y se pueda activar». Whatever the license lacks is asked here.
                     val sendMine = {
+                        withoutEmail = false
                         phase = SendPhase.Checking
                         scope.launch {
                             val needed = LicenseManager.needsPurchaseEmail(context)
@@ -571,6 +574,7 @@ fun TvLinkSendScreen(
                         Button(
                             onClick = {
                                 ActionLog.tap(ActionId.TVLINK_EMAIL_CONTINUE)
+                                withoutEmail = false
                                 phase = SendPhase.Checking
                                 scope.launch {
                                     val status = LicenseManager.addPurchaseEmail(context, purchaseEmail)
@@ -590,6 +594,7 @@ fun TvLinkSendScreen(
                         AuraOutlinedButton(
                             onClick = {
                                 ActionLog.tap(ActionId.TVLINK_EMAIL_SKIP)
+                                withoutEmail = mine
                                 if (mine) send(true) else phase = confirm(refused = R.string.tvlink_share_needs_email)
                             },
                             modifier = Modifier.fillMaxWidth(),

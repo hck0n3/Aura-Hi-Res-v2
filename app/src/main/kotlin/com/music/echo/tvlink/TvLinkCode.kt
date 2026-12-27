@@ -32,7 +32,7 @@ object TvLinkCode {
         return if (clean.length == LENGTH) clean else null
     }
 
-    /** True when [input] has the exact shape of this code: what somebody typed into the license field by mistake (row 2307). */
+    /** True when [input] has the exact shape of this code: what somebody typed into the license field by mistake (row 2308). */
     fun looksLikeOne(input: String): Boolean {
         val bare = input.uppercase().filterNot { it == '-' || it.isWhitespace() }
         return bare.length == LENGTH && bare.all { it in ALPHABET }

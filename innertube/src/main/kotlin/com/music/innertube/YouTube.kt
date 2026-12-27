@@ -73,6 +73,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -183,8 +184,21 @@ object YouTube {
         )
     }
 
+    /** Every search, sent and read here: with the account, and as a guest when that answer is refused or cannot be read (rows 2300, 2307). */
+    private suspend fun searchAnswer(
+        query: String? = null,
+        params: String? = null,
+        continuation: String? = null,
+        anonymous: Boolean = false,
+    ): SearchResponse = accountOrGuest(withAccount = !anonymous && cookie != null) { login ->
+        innerTube.search(WEB_REMIX, query, params, continuation, noLogin = !login).body<SearchResponse>().also {
+            // Unknown fields are skipped in silence: an answer with no results part is not «no results».
+            if (continuation == null && it.contents == null) throw SerializationException("search answer without contents")
+        }
+    }
+
     suspend fun searchSummary(query: String): Result<SearchSummaryPage> = runCatching {
-        val response = innerTube.search(WEB_REMIX, query).body<SearchResponse>()
+        val response = searchAnswer(query)
         val contents = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
             ?.tabRenderer?.content?.sectionListRenderer?.contents.orEmpty()
 
@@ -264,7 +278,7 @@ object YouTube {
 
     /** [anonymous]: a search the user did not type, sent without their account ([InnerTube.search]'s noLogin, row 997). */
     suspend fun search(query: String, filter: SearchFilter, anonymous: Boolean = false): Result<SearchResult> = runCatching {
-        val response = innerTube.search(WEB_REMIX, query, filter.value, noLogin = anonymous).body<SearchResponse>()
+        val response = searchAnswer(query, filter.value, anonymous = anonymous)
         val sections = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
             ?.tabRenderer?.content?.sectionListRenderer?.contents
         val musicShelfRenderer = sections
@@ -285,7 +299,7 @@ object YouTube {
     }
 
     suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatching {
-        val response = innerTube.search(WEB_REMIX, continuation = continuation).body<SearchResponse>()
+        val response = searchAnswer(continuation = continuation)
         val items = response.continuationContents?.musicShelfContinuation?.contents
             ?.mapNotNull {
                 SearchPage.toYTItem(it.musicResponsiveListItemRenderer)

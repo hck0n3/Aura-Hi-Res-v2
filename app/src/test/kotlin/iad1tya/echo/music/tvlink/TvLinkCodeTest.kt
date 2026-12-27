@@ -30,7 +30,7 @@ class TvLinkCodeTest {
     }
 
     @Test
-    fun `row 2307 - a code typed into the license field is told apart from a license key`() {
+    fun `row 2308 - a code typed into the license field is told apart from a license key`() {
         assertTrue(TvLinkCode.looksLikeOne(" " + TvLinkCode.pretty(code).lowercase() + " "))
         assertTrue(TvLinkCode.looksLikeOne(code))
         assertFalse("a license key", TvLinkCode.looksLikeOne("ABCDEF23-ABCDEF23-ABCDEF23-ABCDEF23"))

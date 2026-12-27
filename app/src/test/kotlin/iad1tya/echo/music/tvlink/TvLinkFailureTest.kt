@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Registry row 2307: when the relay itself fails, neither screen blames the user's connection. */
+/** Registry row 2308: when the relay itself fails, neither screen blames the user's connection. */
 class TvLinkFailureTest {
     @Test
     fun `a relay that answers with its own error is not a connection problem`() {
