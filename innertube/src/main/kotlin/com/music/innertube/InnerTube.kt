@@ -56,7 +56,7 @@ fun retryableInnerTubeError(error: Throwable): Boolean =
 /**
  * Row 2300: [request] with the account, and without it when YouTube refuses the account's session (an expired cookie answers 401 to
  * everything that names the account). Without an account to sign with, it is asked once, as a guest. Offline is not a refusal.
- * Row 2306: an answer to the account that cannot be read counts as one, so [request] reads it too.
+ * Row 2307: an answer to the account that cannot be read counts as one, so [request] reads it too.
  */
 suspend fun <T> accountOrGuest(withAccount: Boolean, request: suspend (login: Boolean) -> T): T {
     if (!withAccount) return request(false)

@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class Thumbnails(
-    // Row 2306: a result without a cover comes as `{}`, and one of them made the whole search unreadable.
+    // Row 2307: a result without a cover comes as `{}`, and one of them made the whole search unreadable.
     val thumbnails: List<Thumbnail> = emptyList(),
 )
 

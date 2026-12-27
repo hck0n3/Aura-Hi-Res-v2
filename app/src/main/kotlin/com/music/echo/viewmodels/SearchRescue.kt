@@ -20,7 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /**
- * Row 2306: a search the user made, and its results when YouTube Music does not answer it. The suggestions are another service, which goes on answering when
+ * Row 2307: a search the user made, and its results when YouTube Music does not answer it. The suggestions are another service, which goes on answering when
  * the search is refused: what they name, and the music of the best match's artist, instead of an empty screen with an error.
  */
 object SearchRescue {

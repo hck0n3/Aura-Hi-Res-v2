@@ -184,7 +184,7 @@ object YouTube {
         )
     }
 
-    /** Every search, sent and read here: with the account, and as a guest when that answer is refused or cannot be read (rows 2300, 2306). */
+    /** Every search, sent and read here: with the account, and as a guest when that answer is refused or cannot be read (rows 2300, 2307). */
     private suspend fun searchAnswer(
         query: String? = null,
         params: String? = null,

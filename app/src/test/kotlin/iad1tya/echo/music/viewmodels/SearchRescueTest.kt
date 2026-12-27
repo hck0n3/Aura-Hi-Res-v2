@@ -14,7 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Aura row 2306: a search YouTube Music does not answer shows what the suggestions name, not an error. */
+/** Aura row 2307: a search YouTube Music does not answer shows what the suggestions name, not an error. */
 class SearchRescueTest {
     private val titles = SearchRescue.Titles("Top", "Songs", "Albums", "Artists", "Playlists")
     private val artist = ArtistItem(id = "UC1", title = "A", thumbnail = "t", shuffleEndpoint = null, radioEndpoint = null)

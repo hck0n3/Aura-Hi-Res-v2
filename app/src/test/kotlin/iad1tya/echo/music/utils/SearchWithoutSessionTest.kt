@@ -108,7 +108,7 @@ class SearchWithoutSessionTest {
         assertTrue(search.contains("if (login) dataSyncId else null"))
         val youTube = File(root, "innertube/src/main/kotlin/com/music/innertube/YouTube.kt").readText()
         assertTrue(youTube.contains("accountOrGuest(withAccount = !anonymous && cookie != null) { login ->"))
-        // The only way in, reading included (row 2306): an answer that cannot be read is asked for again as a guest.
+        // The only way in, reading included (row 2307): an answer that cannot be read is asked for again as a guest.
         assertEquals(1, Regex("innerTube\\.search\\(").findAll(youTube).count())
         assertTrue(youTube.contains("innerTube.search(WEB_REMIX, query, params, continuation, noLogin = !login).body<SearchResponse>()"))
         assertTrue(youTube.contains("if (continuation == null && it.contents == null) throw SerializationException("))
