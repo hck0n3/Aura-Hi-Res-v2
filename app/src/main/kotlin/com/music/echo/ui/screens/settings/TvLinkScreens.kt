@@ -125,8 +125,8 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
     val context = LocalContext.current
     val syncUtils = LocalSyncUtils.current
     // Not saved across a rotation on purpose: the key pair below lives only in memory, so a recreated screen shows a new code.
-    var code by remember { mutableStateOf(TvLinkCode.generate()) }
-    val keys = remember(code) { TvLinkKeys.generate() }
+    var keys by remember { mutableStateOf(TvLinkKeys.generate()) }
+    val code = remember(keys) { TvLinkCode.of(keys.public.encoded) }
     val receiver = remember { TvLinkRelay.Receiver() }
     val state by receiver.state.collectAsState()
     val device = remember { TvLinkRelay.thisDevice() }
@@ -268,7 +268,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
         showReconnect = dropped,
         onReconnect = { ActionLog.tap(ActionId.TVLINK_RECONNECT); receiver.start(code, device, keys) },
         showNewCode = received == null || signInOk == false,
-        onNewCode = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() },
+        onNewCode = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); keys = TvLinkKeys.generate() },
         extraActions = extraActions,
     )
 }
@@ -451,7 +451,10 @@ fun TvLinkSendScreen(
         val normalized = TvLinkCode.normalize(input) ?: return
         phase = SendPhase.Checking
         scope.launch {
-            when (val r = TvLinkRelay.helloOf(context, normalized)) {
+            val r = TvLinkRelay.helloOf(context, normalized)
+            // Another code typed or scanned meanwhile: this answer is about a device nobody is asking about any more.
+            if (TvLinkCode.normalize(input) != normalized) return@launch
+            when (r) {
                 is TvLinkRelay.Outcome.Ok -> phase = SendPhase.Confirm(normalized, r.value.device, r.value.publicKey)
                 is TvLinkRelay.Outcome.Failed -> {
                     val relayDown = r.why == TvLinkRelay.Failure.SERVER || r.why == TvLinkRelay.Failure.NETWORK
@@ -466,7 +469,7 @@ fun TvLinkSendScreen(
         }
     }
     LaunchedEffect(nearbyAnswers) { if (nearbyAnswers > 0) check() }
-    // A session on its way is not cut by leaving the screen; the send closes it.
+    // A session on its way is not cut by leaving the screen: the send closes it, or its own time limit does.
     DisposableEffect(initialCode) { onDispose { if (phase !is SendPhase.Sending) TvLinkRelay.closeNearby() } }
 
     // A QR opened from the camera fills the code and asks straight away (it still waits for «Enviar sesión»).

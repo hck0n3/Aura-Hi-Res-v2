@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -94,39 +95,39 @@ object TvLinkRelay {
         Failure.WRONG_CODE, Failure.ALREADY_USED, Failure.TOO_BIG -> null
     }
 
-    /** Phone: the direct way for one code, open from the moment the relay failed until it is sent or the screen lets go of it. */
-    private class Nearby(val code: String, val phone: TvLinkLocal.Phone, private val hearing: WifiManager.MulticastLock?) {
-        fun close() {
-            phone.close()
-            runCatching { hearing?.release() }
-        }
-    }
+    /** Phone: the direct way for one code, open from the moment the relay failed until it is sent, given up or too old. */
+    private class Nearby(val code: String, val phone: TvLinkLocal.Phone)
 
     private var nearby: Nearby? = null
 
     @Synchronized
-    private fun nearbyFor(normalized: String): TvLinkLocal.Phone? = nearby?.takeIf { it.code == normalized }?.phone
+    private fun nearbyFor(normalized: String): TvLinkLocal.Phone? = nearby?.takeIf { it.code == normalized && it.phone.isOpen }?.phone
 
     @Synchronized
     private fun openNearby(context: Context, normalized: String): TvLinkLocal.Phone? {
         nearbyFor(normalized)?.let { return it }
         closeNearby()
         if (!LocalNetworkAccess.isGranted(context)) return null
-        return runCatching {
-            val phone = TvLinkLocal.Phone(normalized)
-            // Some phones drop what is sent to the whole network unless an app says it is listening.
-            val hearing = runCatching {
-                context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("tvlink")?.apply { acquire() }
-            }.getOrNull()
-            nearby = Nearby(normalized, phone, hearing)
-            phone
-        }.onFailure { Timber.tag(TAG).w("nearby: %s", it.javaClass.simpleName) }.getOrNull()
+        // Some phones drop what is sent to the whole network unless an app says it is listening.
+        val hearing = runCatching {
+            context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("tvlink")?.apply { acquire() }
+        }.getOrNull()
+        val release = { runCatching { hearing?.release() }; Unit }
+        return runCatching { TvLinkLocal.Phone(normalized, onClosed = release) }
+            .onSuccess { nearby = Nearby(normalized, it) }
+            .onFailure {
+                release()
+                Timber.tag(TAG).w("nearby: %s", it.javaClass.simpleName)
+            }
+            .getOrNull()
     }
 
-    /** Phone: the code is done with, or its screen is gone. */
+    /** Phone: the code is done with, or its screen is gone. With [only], just that one: a newer code may have taken its place. */
     @Synchronized
-    fun closeNearby() {
-        nearby?.close()
+    fun closeNearby(only: TvLinkLocal.Phone? = null) {
+        only?.close()
+        if (only != null && nearby?.phone !== only) return
+        nearby?.phone?.close()
         nearby = null
     }
 
@@ -135,9 +136,10 @@ object TvLinkRelay {
         nearbyFor(normalized)?.hello(0)?.let { return@withContext Outcome.Ok(it) }
         val relay = relayHello(normalized)
         val wait = (relay as? Outcome.Failed)?.let { nearbyWaitMs(it.why) } ?: return@withContext relay
-        val hello = openNearby(context, normalized)?.hello(wait)
+        val phone = openNearby(context, normalized) ?: return@withContext relay
+        val hello = phone.hello(wait)
         if (hello != null) return@withContext Outcome.Ok(hello)
-        closeNearby()
+        closeNearby(phone)
         relay
     }
 
@@ -175,7 +177,7 @@ object TvLinkRelay {
         // Only to the device the person said yes to.
         val same = phone?.hello(if (direct == null) 12_000L else 0L)?.publicKey?.contentEquals(tvPublicKey) == true
         val sent = same && phone.send(sealed)
-        closeNearby()
+        if (phone != null) closeNearby(phone)
         if (sent) Outcome.Ok(true) else relay ?: Outcome.Failed(Failure.NETWORK)
     }
 
@@ -214,6 +216,9 @@ object TvLinkRelay {
         private val _state = MutableStateFlow<State>(State.Connecting)
         val state: StateFlow<State> = _state.asStateFlow()
 
+        /** A session that arrived one way is never replaced by what the other still says. */
+        private fun now(state: State) = _state.update { if (it is State.Received) it else state }
+
         @Volatile private var socket: WebSocket? = null
         private var calling: TvLinkLocal.Device<TvLinkSession>? = null
 
@@ -229,7 +234,7 @@ object TvLinkRelay {
                     onSession = {
                         // First, so nothing the relay still says replaces what arrived.
                         hangUp()
-                        _state.value = State.Received(it)
+                        now(State.Received(it))
                     },
                 )
             }.onFailure { Timber.tag(TAG).w("nearby: %s", it.javaClass.simpleName) }.getOrNull()
@@ -252,7 +257,7 @@ object TvLinkRelay {
                         val msg = runCatching { JSONObject(text) }.getOrNull() ?: return
                         val payload = msg.optJSONObject("payload") ?: JSONObject()
                         when (msg.optString("type")) {
-                            "waiting" -> _state.value = State.Waiting(payload.optLong("expiresAt"))
+                            "waiting" -> now(State.Waiting(payload.optLong("expiresAt")))
                             "session" -> {
                                 val session = TvLinkSessionSeal.open(normalized, keys.private, payload.optString("session"))
                                     ?.let(TvLinkPayload::parseSession)
@@ -260,10 +265,10 @@ object TvLinkRelay {
                                 // Only an opened session is acknowledged: the ack is what spends the single use on the relay (queued
                                 // before the close that stop() sends next).
                                 if (session != null) webSocket.send(JSONObject().put("type", "ack").toString())
-                                _state.value = if (session != null) State.Received(session) else State.Invalid
+                                now(if (session != null) State.Received(session) else State.Invalid)
                             }
-                            "expired" -> _state.value = State.Expired
-                            "error" -> if (payload.optString("code") == "already_used") _state.value = State.AlreadyUsed
+                            "expired" -> now(State.Expired)
+                            "error" -> if (payload.optString("code") == "already_used") now(State.AlreadyUsed)
                         }
                     }
 
@@ -285,13 +290,13 @@ object TvLinkRelay {
         private fun ended(webSocket: WebSocket, opened: Boolean, status: Int?) {
             if (socket !== webSocket) return
             socket = null
-            _state.value = endedState(_state.value, opened, status)
+            _state.update { endedState(it, opened, status) }
         }
 
         /** The code ran out on this side (the Worker says so too, but a dead network would never tell). */
         fun expire() {
             stop()
-            if (_state.value !is State.Received) _state.value = State.Expired
+            now(State.Expired)
         }
 
         fun stop() {

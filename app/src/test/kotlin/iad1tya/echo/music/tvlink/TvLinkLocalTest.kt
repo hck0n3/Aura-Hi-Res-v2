@@ -3,6 +3,8 @@ package iad1tya.echo.music.tvlink
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.KeyPair
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -14,11 +16,11 @@ import org.junit.Test
 /** Registry row 2311: the QR works over the Wi-Fi both devices share, with the relay out of the way. */
 class TvLinkLocalTest {
     private val port = DatagramSocket().use { it.localPort }
-    private val code = TvLinkCode.generate()
     private val keys = TvLinkKeys.generate()
+    private val code = TvLinkCode.of(keys.public.encoded)
     private val received = CompletableFuture<TvLinkSession>()
 
-    private fun device(code: String = this.code) = TvLinkLocal.Device(
+    private fun device(code: String = this.code, keys: KeyPair = this.keys) = TvLinkLocal.Device(
         normalized = code,
         hello = TvLinkSeal.seal(code, TvLinkSeal.HELLO, TvLinkPayload.hello("Aura TV", keys.public.encoded)),
         port = port,
@@ -75,12 +77,47 @@ class TvLinkLocalTest {
                 val packet = DatagramPacket(ByteArray(512), 512)
                 heard.receive(packet)
                 val text = String(packet.data, 0, packet.length)
-                assertEquals("aura-tvlink 1 ${TvLinkCode.relayId(code)}", text)
+                assertEquals("aura-tvlink 1 ${TvLinkCode.localId(code)}", text)
                 assertFalse(text.contains(code))
             }
         }
-        device(TvLinkCode.generate()).use {
+        device(TvLinkCode.of(TvLinkKeys.generate().public.encoded)).use {
             TvLinkLocal.Phone(code, port).use { assertNull(it.hello(2_500)) }
+        }
+    }
+
+    @Test
+    fun `whoever photographed the QR cannot pass for the device`() {
+        device(keys = TvLinkKeys.generate()).use {
+            TvLinkLocal.Phone(code, port).use { assertNull(it.hello(2_500)) }
+        }
+    }
+
+    @Test
+    fun `somebody who answers first and says nothing does not keep the phone out`() {
+        ServerSocket(0).use { mute ->
+            device().use {
+                DatagramSocket(port).use { udp ->
+                    val packet = DatagramPacket(ByteArray(512), 512)
+                    udp.receive(packet)
+                    val reply = "aura-tvlink 1 ${TvLinkSeal.seal(code, "local", mute.localPort.toString().toByteArray())}".toByteArray()
+                    udp.send(DatagramPacket(reply, reply.size, packet.socketAddress))
+                    mute.accept()
+                }
+                TvLinkLocal.Phone(code, port).use { phone -> assertTrue(phone.send(sealed(phone.hello(6_000)!!, "KEY"))) }
+            }
+        }
+    }
+
+    @Test
+    fun `a device whose code ran out is gone for the phone, and the phone's side ends by itself`() {
+        val closed = CompletableFuture<Unit>()
+        TvLinkLocal.Phone(code, port, lifeMs = 4_000) { closed.complete(Unit) }.use { phone ->
+            device().use { assertEquals("Aura TV", phone.hello(3_000)!!.device) }
+            Thread.sleep(200)
+            assertNull(phone.hello(0))
+            closed.get(6, TimeUnit.SECONDS)
+            assertFalse(phone.isOpen)
         }
     }
 }

@@ -1,6 +1,5 @@
 package iad1tya.echo.music.tvlink
 
-import java.security.SecureRandom
 import java.util.Base64
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -13,7 +12,7 @@ import org.junit.Test
 
 /** Registry row 907: the code a TV shows and the end-to-end seal of «Iniciar sesión en la TV». */
 class TvLinkCodeTest {
-    private val code = TvLinkCode.generate(SecureRandom())
+    private val code = TvLinkCode.of(TvLinkKeys.generate().public.encoded)
 
     @Test
     fun `a code is 25 letters of the pairing alphabet, typed with a dash every five`() {
@@ -53,7 +52,7 @@ class TvLinkCodeTest {
         val id = TvLinkCode.relayId(code)
         assertTrue(Regex("^[0-9a-f]{32}$").matches(id))
         assertEquals(id, TvLinkCode.relayId(code))
-        assertNotEquals(id, TvLinkCode.relayId(TvLinkCode.generate()))
+        assertNotEquals(id, TvLinkCode.relayId(TvLinkCode.of(TvLinkKeys.generate().public.encoded)))
         assertFalse(id.contains(code.lowercase()))
         val keyHex = TvLinkCode.key(code).joinToString("") { "%02x".format(it) }
         assertFalse("the id is not the key", keyHex.startsWith(id))
@@ -69,7 +68,7 @@ class TvLinkCodeTest {
         val opened = TvLinkSeal.open(code, TvLinkSeal.SESSION, blob)
         assertNotNull(opened)
         assertEquals(session, TvLinkPayload.parseSession(opened!!))
-        assertNull("another code cannot open it", TvLinkSeal.open(TvLinkCode.generate(), TvLinkSeal.SESSION, blob))
+        assertNull("another code cannot open it", TvLinkSeal.open(TvLinkCode.of(TvLinkKeys.generate().public.encoded), TvLinkSeal.SESSION, blob))
         assertNull("a session is never read as a hello", TvLinkSeal.open(code, TvLinkSeal.HELLO, blob))
         val bytes = Base64.getDecoder().decode(blob)
         bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
@@ -88,7 +87,7 @@ class TvLinkCodeTest {
         assertEquals(session, TvLinkPayload.parseSession(TvLinkSessionSeal.open(code, tv.private, blob)!!))
         // Someone who photographed the QR has the code but not the TV's private key.
         assertNull(TvLinkSessionSeal.open(code, TvLinkKeys.generate().private, blob))
-        assertNull("another code", TvLinkSessionSeal.open(TvLinkCode.generate(), tv.private, blob))
+        assertNull("another code", TvLinkSessionSeal.open(TvLinkCode.of(TvLinkKeys.generate().public.encoded), tv.private, blob))
         assertNull("the outer layer alone is not the session", TvLinkPayload.parseSession(TvLinkSeal.open(code, TvLinkSeal.SESSION, blob)!!))
         assertNull(TvLinkSessionSeal.open(code, tv.private, "garbage"))
         assertNull(TvLinkKeys.publicFrom(byteArrayOf(1, 2, 3)))
@@ -138,5 +137,11 @@ class TvLinkCodeTest {
         val old = TvLinkPayload.parseSession("""{"v":1,"cookie":"SAPISID=y","from":"p"}""".toByteArray())!!
         assertEquals("", old.licenseKey)
         assertFalse("no empty fields are written", String(TvLinkPayload.session(TvLinkSession("c", "", "", "p"))).contains("\"lk\""))
+    }
+
+    @Test
+    fun `row 2311 - the code comes from the key, letter by letter as Aura PC writes it`() {
+        assertEquals("HFZ73ZBUP4VS2HCEKT5FCRG4H", TvLinkCode.of("aura".toByteArray()))
+        assertNotEquals(TvLinkCode.relayId(code), TvLinkCode.localId(code))
     }
 }

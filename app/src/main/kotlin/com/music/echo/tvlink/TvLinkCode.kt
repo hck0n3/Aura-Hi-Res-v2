@@ -23,8 +23,23 @@ object TvLinkCode {
     /** How long the relay keeps a code alive after the TV's hello (the Worker's TVLINK_TTL_MS). */
     const val TTL_MS = 120_000L
 
-    fun generate(random: SecureRandom = SecureRandom()): String =
-        buildString { repeat(LENGTH) { append(ALPHABET[random.nextInt(ALPHABET.length)]) } }
+    /**
+     * The code of a device is a hash of the public key it made for that code (row 2311). Over the Wi-Fi nobody keeps the first hello, as
+     * the relay does, so the phone checks there that the key it seals the session to is the one behind the code it scanned: somebody
+     * with a photo of the QR cannot answer with a key of their own. `Code::of` in Aura PC writes the same.
+     */
+    fun of(publicKey: ByteArray): String = buildString {
+        var block = 0
+        while (true) {
+            for (byte in sha256("aura-tvlink-code:$block:".toByteArray(Charsets.UTF_8) + publicKey)) {
+                val v = byte.toInt() and 0xff
+                // Past the last whole multiple of the alphabet some letters would come up more often.
+                if (v < 256 - 256 % ALPHABET.length) append(ALPHABET[v % ALPHABET.length])
+                if (length == LENGTH) return@buildString
+            }
+            block++
+        }
+    }
 
     /** The code as it is hashed (upper case, only the alphabet), or null when it is not a full code. */
     fun normalize(input: String): String? {
@@ -57,10 +72,15 @@ object TvLinkCode {
     /** The relay's name for this code: 32 hex of SHA-256 with its own domain prefix. Cannot be turned back into the code. */
     fun relayId(normalized: String): String = sha256("aura-tvlink-id:$normalized").joinToString("") { "%02x".format(it) }.take(32)
 
+    /** What the device calls out on the Wi-Fi: not [relayId], or whoever listens there could spend the code on the relay. */
+    fun localId(normalized: String): String = sha256("aura-tvlink-lan:$normalized").joinToString("") { "%02x".format(it) }.take(32)
+
     /** The AES-256 key, from the same code under a different prefix. Never sent, never logged. */
     internal fun key(normalized: String): ByteArray = sha256("aura-tvlink-key:$normalized")
 
-    private fun sha256(text: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+    private fun sha256(text: String): ByteArray = sha256(text.toByteArray(Charsets.UTF_8))
+
+    private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
 }
 
 /**

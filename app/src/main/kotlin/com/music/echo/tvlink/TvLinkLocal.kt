@@ -18,10 +18,10 @@ import kotlin.concurrent.thread
  * devices share, for when the relay fails. Pure JVM, tested as is; `crates/license/src/local.rs` in Aura PC speaks the same.
  *
  * The device that shows the code calls out on the network ([Device]) and the phone that scanned it answers ([Phone]): in this direction
- * a computer's firewall has nothing to let in. What travels is what the relay carries, sealed the same way (the hello with the code, the
+ * the Windows firewall, which lets in the answer to a call, does not have to be opened. What travels is what the relay carries, sealed the same way (the hello with the code, the
  * session also to the key of the device that shows it), so whoever listens on the Wi-Fi reads as little as the relay does.
  *
- *   device -> everyone, UDP [PORT]:  `aura-tvlink 1 <relayId>`
+ *   device -> everyone, UDP [PORT]:  `aura-tvlink 1 <localId>`
  *   phone  -> that device, UDP:      `aura-tvlink 1 <its TCP port, sealed with the code>`
  *   device -> phone, TCP, one line each: sealed hello; then phone -> device: sealed session; then device -> phone: `ack`
  */
@@ -34,15 +34,25 @@ object TvLinkLocal {
     private const val CALL_EVERY_MS = 2_000
     private const val CONNECT_MS = 3_000
     private const val ANSWER_MS = 8_000
+    private const val MAX_TALKS = 4
 
-    /** The phone: answers the device that shows this code, once each. [close] it when the code is done with. */
-    class Phone(private val normalized: String, port: Int = PORT) : Closeable {
+    /**
+     * The phone: answers the device that shows this code. [close] it when the code is done with; it closes itself when the code can no
+     * longer be alive. [onClosed] runs once.
+     */
+    class Phone(
+        private val normalized: String,
+        port: Int = PORT,
+        private val lifeMs: Long = TvLinkCode.TTL_MS,
+        private val onClosed: () -> Unit = {},
+    ) : Closeable {
         private class Link(val socket: Socket, val hello: TvLinkHello)
 
         private val lock = Object()
         private var link: Link? = null
         @Volatile private var closed = false
         private val tcp = ServerSocket(0)
+        val isOpen: Boolean get() = !closed
         private val udp = try {
             DatagramSocket(null).apply {
                 reuseAddress = true
@@ -54,17 +64,24 @@ object TvLinkLocal {
         }
 
         init {
-            thread(isDaemon = true, name = "tvlink-answer") { runCatching { answer() } }
+            thread(isDaemon = true, name = "tvlink-answer") {
+                runCatching { answer() }
+                close()
+            }
             thread(isDaemon = true, name = "tvlink-accept") { runCatching { accept() } }
         }
 
         private fun answer() {
-            val call = PREFIX + TvLinkCode.relayId(normalized)
+            val call = PREFIX + TvLinkCode.localId(normalized)
             val reply = (PREFIX + TvLinkSeal.seal(normalized, SEAL, tcp.localPort.toString().toByteArray())).toByteArray()
             val packet = DatagramPacket(ByteArray(512), 512)
+            val until = System.nanoTime() + lifeMs * 1_000_000
             while (!closed) {
                 packet.length = packet.data.size
+                udp.soTimeout = ((until - System.nanoTime()) / 1_000_000).toInt().coerceAtLeast(1)
+                // Its timeout ends this loop, and with it the phone's side.
                 udp.receive(packet)
+                if (System.nanoTime() >= until) return
                 if (packet.text() == call) runCatching { udp.send(DatagramPacket(reply, reply.size, packet.socketAddress)) }
             }
         }
@@ -74,15 +91,14 @@ object TvLinkLocal {
                 val socket = tcp.accept()
                 val hello = runCatching {
                     socket.soTimeout = CONNECT_MS
-                    socket.getInputStream().line()?.let { TvLinkSeal.open(normalized, TvLinkSeal.HELLO, it) }?.let(TvLinkPayload::parseHello)
+                    socket.getInputStream().line(CONNECT_MS)?.let { TvLinkSeal.open(normalized, TvLinkSeal.HELLO, it) }?.let(TvLinkPayload::parseHello)
                 }.getOrNull()
                 synchronized(lock) {
-                    val known = link
-                    // As on the relay, the first hello stays: a later one is only the same device connecting again.
-                    if (closed || hello == null || (known != null && !known.hello.publicKey.contentEquals(hello.publicKey))) {
+                    // Only the device the code was made by ([TvLinkCode.of]), not whoever else has seen the code.
+                    if (closed || hello == null || TvLinkCode.of(hello.publicKey) != normalized) {
                         socket.quietly()
                     } else {
-                        known?.socket?.quietly()
+                        link?.socket?.quietly()
                         link = Link(socket, hello)
                         lock.notifyAll()
                     }
@@ -101,7 +117,21 @@ object TvLinkLocal {
         }
 
         /** The device that shows the code, or null when none called within [waitMs]. Blocks. */
-        fun hello(waitMs: Long): TvLinkHello? = next(null, waitMs)?.hello
+        fun hello(waitMs: Long): TvLinkHello? {
+            synchronized(lock) { link?.takeUnless { it.alive() }?.let { it.socket.quietly(); link = null } }
+            return next(null, waitMs)?.hello
+        }
+
+        /** The device says nothing until it gets the session: anything but silence is a connection that ended. */
+        private fun Link.alive(): Boolean = try {
+            socket.soTimeout = 1
+            socket.getInputStream().read()
+            false
+        } catch (_: SocketTimeoutException) {
+            true
+        } catch (_: IOException) {
+            false
+        }
 
         /** Hands over the sealed session; true once the device opened it. A connection that died meanwhile gets one more. Blocks. */
         fun send(sealed: String): Boolean {
@@ -120,13 +150,15 @@ object TvLinkLocal {
         }
 
         override fun close() {
-            closed = true
-            udp.close()
-            tcp.quietly()
             synchronized(lock) {
+                if (closed) return
+                closed = true
                 link?.socket?.quietly()
                 lock.notifyAll()
             }
+            udp.close()
+            tcp.quietly()
+            onClosed()
         }
     }
 
@@ -143,27 +175,42 @@ object TvLinkLocal {
         private val onSession: (T) -> Unit,
     ) : Closeable {
         @Volatile private var closed = false
-        @Volatile private var socket: Socket? = null
         private val udp = DatagramSocket().apply { broadcast = true }
+
+        /** Who answered and is being waited for: more than one, or whoever answers first could keep the phone out. */
+        private val talking = HashMap<InetSocketAddress, Socket>()
 
         init {
             thread(isDaemon = true, name = "tvlink-call") {
                 while (!closed) {
-                    val session = runCatching { call()?.let(::exchange) }.getOrNull()
-                    if (session == null) {
-                        // Never a tight loop, whatever the network answers.
-                        if (!closed) Thread.sleep(500)
-                        continue
-                    }
-                    if (!closed) onSession(session)
-                    break
+                    runCatching { call() }.getOrNull()?.let(::talk)
+                    // Never a tight loop, whatever the network answers.
+                    if (!closed) Thread.sleep(500)
                 }
-                udp.close()
+            }
+        }
+
+        private fun talk(phone: InetSocketAddress) {
+            val socket = Socket()
+            synchronized(talking) {
+                if (closed || talking.size >= MAX_TALKS || phone in talking) return
+                talking[phone] = socket
+            }
+            thread(isDaemon = true, name = "tvlink-talk") {
+                val session = runCatching { socket.use { exchange(it, phone) } }.getOrNull()
+                val first = synchronized(talking) {
+                    talking -= phone
+                    (session != null && !closed).also { if (it) closed = true }
+                }
+                if (first) {
+                    close()
+                    onSession(session!!)
+                }
             }
         }
 
         private fun call(): InetSocketAddress? {
-            val probe = (PREFIX + TvLinkCode.relayId(normalized)).toByteArray()
+            val probe = (PREFIX + TvLinkCode.localId(normalized)).toByteArray()
             for (to in runCatching(targets).getOrDefault(emptyList())) {
                 runCatching { udp.send(DatagramPacket(probe, probe.size, to, port)) }
             }
@@ -183,27 +230,26 @@ object TvLinkLocal {
                 if (!text.startsWith(PREFIX)) continue
                 // Only a phone that scanned this code can write this.
                 val tcp = TvLinkSeal.open(normalized, SEAL, text.removePrefix(PREFIX))?.decodeToString()?.toIntOrNull()
-                if (tcp != null && tcp in 1..65535) return InetSocketAddress(packet.address, tcp)
+                val phone = tcp?.takeIf { it in 1..65535 }?.let { InetSocketAddress(packet.address, it) } ?: continue
+                if (synchronized(talking) { phone !in talking }) return phone
             }
             return null
         }
 
-        private fun exchange(phone: InetSocketAddress): T? = Socket().use { s ->
-            socket = s
-            if (closed) return null
+        private fun exchange(s: Socket, phone: InetSocketAddress): T? {
             s.connect(phone, CONNECT_MS)
             s.say(hello)
             // The person is still deciding on the phone.
             s.soTimeout = TvLinkCode.TTL_MS.toInt()
             val session = s.getInputStream().line()?.let(open)
             if (session != null) s.say(ACK)
-            session
+            return session
         }
 
         override fun close() {
             closed = true
             udp.close()
-            socket?.quietly()
+            synchronized(talking) { talking.values.toList() }.forEach { it.quietly() }
         }
     }
 
@@ -221,12 +267,14 @@ object TvLinkLocal {
         flush()
     }
 
-    private fun InputStream.line(): String? {
+    /** One line, or null when it never comes whole: within [withinMs] when given, however slowly it is dripped. */
+    private fun InputStream.line(withinMs: Int? = null): String? {
+        val until = withinMs?.let { System.nanoTime() + it * 1_000_000L }
         val out = java.io.ByteArrayOutputStream()
         val chunk = ByteArray(4096)
         while (out.size() <= MAX_LINE) {
             val n = read(chunk)
-            if (n < 0) return null
+            if (n < 0 || (until != null && System.nanoTime() > until)) return null
             val end = (0 until n).firstOrNull { chunk[it] == '\n'.code.toByte() }
             out.write(chunk, 0, end ?: n)
             if (end != null) return out.toString("UTF-8")
