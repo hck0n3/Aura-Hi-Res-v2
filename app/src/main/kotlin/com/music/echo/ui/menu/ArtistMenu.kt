@@ -38,9 +38,10 @@ import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.utils.ArtistSyncPolicy
+import iad1tya.echo.music.utils.OwnArtistFollow
 import iad1tya.echo.music.utils.isNameFollowed
 import iad1tya.echo.music.utils.toggleArtistFollow
-import iad1tya.echo.music.utils.unfollowSameName
+import iad1tya.echo.music.utils.toggleOwnArtistFollow
 import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -236,7 +237,7 @@ fun ArtistMenu(
         }
 
         // Row 1980: an artist only of the phone's or the cloud's files has no channel to follow (one followed before can still be left).
-        if (!artist.artist.isLocal || isSubscribed) item {
+        if (!artist.artist.isLocal || isSubscribed || OwnArtistFollow.canFollowAgain(artist.artist.name)) item {
             Material3MenuGroup(
                 items = listOf(
                     Material3MenuItemData(
@@ -257,7 +258,7 @@ fun ArtistMenu(
                             if (followInFlight.compareAndSet(false, true)) {
                                 context.applicationScope.launch(Dispatchers.IO) {
                                     try {
-                                        if (isSubscribedByName) database.unfollowSameName(artist.artist.name)
+                                        if (artist.artist.isLocal) database.toggleOwnArtistFollow(artist.artist, shownFollowed)
                                         else database.toggleArtistFollow(artist.id, artist.artist, shownFollowed = shownFollowed)
                                     } finally {
                                         followInFlight.set(false)

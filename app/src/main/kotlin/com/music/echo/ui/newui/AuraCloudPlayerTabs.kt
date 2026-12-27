@@ -345,18 +345,19 @@ private fun rememberFollowedNames(): Set<String>? {
 
 private fun CloudArtistRow.isFollowed(followed: Set<String>?): Boolean? = OwnArtistFollow.key(name)?.let { key -> followed?.contains(key) }
 
+/** Null draws an empty line, so the cards never change height. */
 @Composable
-private fun AuraCloudFollowMark(followed: Boolean) {
+private fun AuraCloudFollowMark(followed: Boolean?) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (followed) AuraIconGlyph(icon = AuraIcons.Check, contentDescription = null, size = 12.dp, tint = AuraPalette.Teal)
+        if (followed == true) AuraIconGlyph(icon = AuraIcons.Check, contentDescription = null, size = 12.dp, tint = AuraPalette.Teal)
         Text(
-            stringResource(if (followed) R.string.subscribed else R.string.not_subscribed),
+            followed?.let { stringResource(if (it) R.string.subscribed else R.string.not_subscribed) }.orEmpty(),
             style = AuraType.RowSubtitle,
-            color = if (followed) AuraPalette.Teal else AuraPalette.OnGroundMuted,
+            color = if (followed == true) AuraPalette.Teal else AuraPalette.OnGroundMuted,
             maxLines = 1,
         )
     }
@@ -412,7 +413,7 @@ internal fun AuraCloudArtistsTab(artists: List<CloudArtistRow>, padding: Padding
                 coverModifier = Modifier.auraSharedCoverElement(AuraSharedHeroKind.Artist, artist.id),
                 onClick = { taps.artist(artist) },
                 onLongClick = { taps.artistMenu(artist) },
-                below = followed?.let { { AuraCloudFollowMark(it) } },
+                below = { AuraCloudFollowMark(followed) },
             )
         }
     }
@@ -701,7 +702,7 @@ internal fun AuraCloudSearchResults(
                                     centerText = true,
                                     onClick = { taps.artist(artist) },
                                     onLongClick = { taps.artistMenu(artist) },
-                                    below = artist.isFollowed(followedNames)?.let { { AuraCloudFollowMark(it) } },
+                                    below = { AuraCloudFollowMark(artist.isFollowed(followedNames)) },
                                 )
                             }
                         }

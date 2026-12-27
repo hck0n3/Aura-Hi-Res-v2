@@ -33,7 +33,7 @@ import iad1tya.echo.music.utils.ArtistPageCache
 import iad1tya.echo.music.utils.ArtistSyncPolicy
 import iad1tya.echo.music.utils.isNameFollowed
 import iad1tya.echo.music.utils.toggleArtistFollow
-import iad1tya.echo.music.utils.unfollowSameName
+import iad1tya.echo.music.utils.toggleOwnArtistFollow
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
@@ -1700,8 +1700,8 @@ class ArtistViewModel @Inject constructor(
         if (!toggleInFlight.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                if (shownFollowed && iad1tya.echo.music.localmedia.isLocalArtistId(artistId)) {
-                    database.unfollowSameName(libraryArtist.value?.artist?.name.orEmpty())
+                libraryArtist.value?.artist?.takeIf { iad1tya.echo.music.localmedia.isLocalArtistId(it.id) }?.let {
+                    database.toggleOwnArtistFollow(it, shownFollowed)
                     return@launch
                 }
                 // Shared with the artist menus (utils/ArtistFollowToggle.kt): one definition of the tap.
