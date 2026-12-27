@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta19 — Sonido sin ondas y tu música mejor ordenada
+# Aura Hi-Res v2.0.80-beta20 — Tus artistas dicen si estás suscrito
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 19 — lo nuevo
+## Beta 20 — lo nuevo
+
+- 1. **¿Estás suscrito?** Cada artista de tu nube dice si estás suscrito o no, y también la página de los artistas de tu música local.
+
+## Beta 19
 
 - 1. **Sonido sin ondas:** cada canción suena tal como fue grabada; el volumen ya no baja con los bajos ni sube con las voces.
 - 2. **Corregir los datos de tus canciones:** cambia título, artista, álbum y portada, y queda guardado en el archivo (en el teléfono).
