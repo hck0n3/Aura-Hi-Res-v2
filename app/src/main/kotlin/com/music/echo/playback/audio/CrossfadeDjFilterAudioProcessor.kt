@@ -59,6 +59,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             reverbAmount = 0f // row 1588: nor an old reverb or replay
             varispeed = null
             outFx = null // row 2312
+            spinUp = null // row 2317
             sourceCut = 0f
         }
         cutoffHz = cutoff
@@ -140,14 +141,27 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
      */
     fun outFx(
         style: DjOutStyle, fadeMs: Long, atMs: Long, latencyMs: Long, beatMs: Double, beatMediaMs: Double, heardMediaMs: Long, speed: Float,
+        tapeMs: Double,
     ) {
         val f = inputAudioFormat
         if (f.sampleRate > 0 && f.channelCount > 0) {
             outFx = DjOutFx(
                 style, f.sampleRate, f.channelCount, fadeMs, leadMs = atMs, beatMs = beatMs, beatMediaMs = beatMediaMs,
                 heardMediaMs = heardMediaMs.toDouble(), speed = speed, latencyMs = latencyMs,
+                tapeMs = tapeMs,
             )
         }
+    }
+
+    /** Row 2317: this song's turntable is started ([DjSpinUp]) in a mix that is [atMs] along where the audio enters the chain. */
+    fun spinUp(fadeMs: Long, atMs: Long, beatMs: Double, speed: Float) {
+        val f = inputAudioFormat
+        if (f.sampleRate > 0 && f.channelCount > 0) spinUp = DjSpinUp(f.sampleRate, f.channelCount, fadeMs, atMs, beatMs, speed)
+    }
+
+    /** Row 2317: the mix is being hurried: the turntable gives way to the song itself, softly. */
+    fun letSpinGo() {
+        spinUp?.letGo = true
     }
 
     /** Row 2312: what the picker needs to know of this song's audio: an effect it cannot play is not chosen. */
@@ -160,6 +174,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     }
 
     @Volatile private var outFx: DjOutFx? = null
+    @Volatile private var spinUp: DjSpinUp? = null
     @Volatile private var sourceCut = 0f
     @Volatile private var reverbAmount = 0f
     @Volatile private var reverbFx: DjReverb? = null
@@ -171,6 +186,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         reverbFx = null
         varispeed = null
         outFx = null // row 2312
+        spinUp = null // row 2317
         sourceCut = 0f
         flavor = DjFlavor.STANDARD
     }
@@ -300,6 +316,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val fx = outFx?.takeIf { it.matches(format.sampleRate, channels) }
         if (fx != null && fx.needsPlacing) fx.place(if (streamTimeKnown) (streamStartUs + firstFrame * 1_000_000L / format.sampleRate) / 1_000.0 else null)
         val spin = fx?.takeIf { it.style == DjOutStyle.BACKSPIN } // before the filters, like the tape stop
+        val turntable = spinUp?.takeIf { it.matches(format.sampleRate, channels) }
         val cutTarget = if (echoOn || reverbOn) sourceCut.toDouble() else 0.0
         val cutStep = 1.0 / (CUT_SECONDS * format.sampleRate)
         val hold = holdFrames(format.sampleRate)
@@ -322,6 +339,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                     w = w * (1.0 - DjMixCurves.REVERB_DUCK * reverbMix) * (1.0 - cutMix) + wet * DjMixCurves.REVERB_RETURN * reverbMix
                 }
                 if (fx != null && spin == null) w = fx.process(c, w.toFloat()).toDouble()
+                if (turntable != null) w = turntable.process(c, w.toFloat()).toDouble() // row 2317
                 dryBlock[i] = x
                 wetBlock[i] = w
                 peakDry = maxOf(peakDry, abs(x))
@@ -446,6 +464,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         reverbFx = null // row 1588
         varispeed = null
         outFx = null // row 2312
+        spinUp = null // row 2317
         sourceCut = 0f
         cutMix = 0.0
         flavor = DjFlavor.STANDARD

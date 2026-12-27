@@ -32,16 +32,19 @@ data class DjFlavor(
 
         /** The styles whose sound a flavour changes; the others always use [STANDARD]. */
         fun varies(style: DjOutStyle): Boolean =
-            style == DjOutStyle.ECHO || style == DjOutStyle.LOW_PASS_ECHO || style == DjOutStyle.REVERB || style == DjOutStyle.TAPE_STOP
+            style == DjOutStyle.ECHO || style == DjOutStyle.LOW_PASS_ECHO || style == DjOutStyle.REVERB || style == DjOutStyle.TAPE_STOP ||
+                style == DjOutStyle.TAPE_ECHO // row 2317: its delay
 
         /**
          * Fresh review: the tape stop starts at [DjMixCurves.TAPE_STOP_AT] of the outgoing fade ([fadeOutMs]) and never outlasts it:
          * a longer brake shrinks to the rest of the fade. Row 2313: with less room than the usual brake takes, all shrink with
-         * it. Where [WIDE] has no room to be longer than [STANDARD] it plays as [TIGHT]. Same object when it fits.
+         * it. Where [WIDE] has no room to be longer than [STANDARD] it plays as [TIGHT].
          */
         fun fit(flavor: DjFlavor, fadeOutMs: Long): DjFlavor {
             val share = (1f - DjMixCurves.TAPE_STOP_AT) * fadeOutMs / DjMixCurves.TAPE_STOP_MS
-            if (share > 1f) return if (flavor.tapeStopScale <= share) flavor else flavor.copy(tapeStopScale = share)
+            // Row 2318: in a long mix the brake takes its share of it, or the song would be gone long before the end.
+            val long = maxOf(1f, BRAKE_SHARE * fadeOutMs / DjMixCurves.TAPE_STOP_MS)
+            if (share > 1f) return flavor.copy(tapeStopScale = minOf(flavor.tapeStopScale * long, share))
             val scale = if (flavor.tapeStopScale > 1f) TIGHT.tapeStopScale else flavor.tapeStopScale
             return flavor.copy(tapeStopScale = scale * share)
         }
@@ -51,6 +54,9 @@ data class DjFlavor(
          * [DjMixCurves.ECHO_MAX_MS]; a short fade cuts the long brake). Design value, not measured.
          */
         const val SOUND_ALIKE = 1.15f
+
+        /** Row 2318: the least a usual brake takes of the mix. */
+        const val BRAKE_SHARE = 0.45f
 
         /** The tape stop's length for [flavor]. */
         fun tapeStopMs(flavor: DjFlavor): Int = Math.round(DjMixCurves.TAPE_STOP_MS * flavor.tapeStopScale)

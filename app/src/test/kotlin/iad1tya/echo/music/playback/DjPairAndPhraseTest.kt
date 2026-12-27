@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjOutStyle
+import iad1tya.echo.music.playback.audio.DjTail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +42,7 @@ class DjPairAndPhraseTest {
         for (seed in listOf(1, 7, 2026)) {
             val unknown = shares(DjPairFit.UNKNOWN, seed)
             val clash = shares(DjPairFit.CLASH, seed)
-            val hide = setOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP)
+            val hide = setOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP) + DjTail.STYLES // row 2317
             fun sum(m: Map<DjOutStyle, Double>, s: Set<DjOutStyle>) = s.sumOf { m[it] ?: 0.0 }
             assertTrue("clean $clash vs $unknown", (clash[DjOutStyle.CLEAN] ?: 0.0) < 0.6 * (unknown[DjOutStyle.CLEAN] ?: 0.0))
             assertTrue("hiding styles", sum(clash, hide) > sum(unknown, hide) + 0.08)
@@ -162,7 +163,7 @@ class DjPairAndPhraseTest {
         assertTrue(plan.contains("DjBeatPlanning.lastGridPointAtOrBefore(outAnchor, 4 * outBeat, (dur - out.relTailMs).toDouble())"))
         assertTrue(plan.contains("outAnchorMs = phraseAnchor,"))
         val engine = main("playback/CrossfadeEngine.kt")
-        val schedule = engine.substringAfter("djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs)")
+        val schedule = engine.substringAfter("djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs, blendRoomMs(crossfadeDuration))")
         assertTrue("set right before the planner", schedule.trimStart().startsWith("val delayMs = djMixAlignedDelayMs("))
         assertTrue(engine.contains("if (earlyStartMs > 0L || phraseStretch) tailEarlyStartFiredId = targetMediaId"))
         assertTrue(engine.contains("val phraseStretch = (djMix.beatPlan?.takeIf { it.outId == targetMediaId }?.phraseEarlyMs ?: 0L) > 0L"))

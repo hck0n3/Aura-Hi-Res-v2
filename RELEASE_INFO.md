@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.80-beta17 — De la canción reconocida a su artista y su álbum
+# Aura Hi-Res v2.0.80-beta17 — Transiciones DJ más largas y suaves
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
@@ -6,6 +6,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 - 1. **Canción reconocida:** ahora puedes ver su artista y su álbum.
 - 2. **Suscripciones al instante:** el artista al que te suscribes en un aparato aparece suscrito en los demás. Hace falta esta versión en todos.
+- 3. **Transiciones DJ:** cuatro efectos nuevos (espacio, eco de cinta, freno con eco y cambio de platos) y mezclas más largas y suaves que se ajustan a la canción que entra.
 
 ## Beta 16
 

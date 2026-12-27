@@ -199,7 +199,18 @@ class DjOutFxTest {
         assertTrue(out.contains("if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) {"))
         assertTrue(out.contains("atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS"))
         assertTrue(out.contains("djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.ECHO_CUT))"))
+        // Row 2317: only the change of turntables touches the new song, and a manual change keeps the crossfade's length.
+        val spin = engine.substringAfter("if (!djInReleased) {\n                    djIn?.sweep(").substringBefore("spinUp(")
+        assertTrue(spin.contains("!outHeld && shape != null") && spin.contains("djFade.style == DjOutStyle.DECKS"))
+        assertTrue(engine.contains(".let { if (manualSwap) manualCrossfadeMs.toLong() else it }"))
+        val service = File(root, "app/src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        assertTrue(service.contains("!djMixActive() -> crossfadeSettingMs"))
+        assertEquals("the switch and Fidelity Mode plan the end of the song that plays again", 2, Regex("!isCrossfading\\) scheduleCrossfade\\(\\) // row 2317").findAll(service).count())
+        assertTrue(service.contains("get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS) else crossfadeSettingMs"))
+        val schedule = engine.substringAfter("fun MusicService.scheduleCrossfade() {")
+        assertTrue("the length is planned before it is read", schedule.indexOf("djMixPlanLength()") in 0 until schedule.indexOf("crossfadeDuration"))
+        assertTrue("a late mix rises in what is left", engine.contains("maxOf(if (outDurMs != null) earlyLeftMs else durOut, crossfadeSettingMs.toLong()).coerceAtMost(configured)"))
         assertFalse(engine.contains("djIn?.outFx(") || engine.contains("djIn?.cutSource("))
-        assertTrue(engine.contains("val fadeIn = shape?.inGain(inP) ?: crossfadeGains(curve, inP).first"))
+        assertTrue(engine.contains("val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)"))
     }
 }

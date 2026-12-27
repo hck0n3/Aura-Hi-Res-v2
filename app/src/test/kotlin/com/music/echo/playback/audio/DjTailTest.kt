@@ -1,0 +1,218 @@
+package iad1tya.echo.music.playback.audio
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import iad1tya.echo.music.playback.DjMixPlanning
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.sin
+import kotlin.math.sqrt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Row 2317 (owner 2026-12-27: «no quiero que las transiciones se corten de golpe, las quiero lo más pro posible»): the four
+ * effects chosen from the second sample go away little by little, leave their echo or their hall, and last longer.
+ */
+@Suppress("DEPRECATION")
+class DjTailTest {
+
+    private val rate = 48_000
+    private val fadeMs = 8_000L
+    private val frames = (fadeMs * rate / 1_000L).toInt()
+    private val shares = 80 // 100 ms each
+
+    private fun tone(hz: Double, i: Int) = 0.5f * sin(2.0 * PI * hz * i / rate).toFloat()
+
+    /** What is heard of the leaving song: a tone through the filter and [style], with the volume of its mix. */
+    private fun heard(style: DjOutStyle, hz: Double = 250.0, volume: Boolean = true, speed: Float = 1f): Array<FloatArray> {
+        val fx = DjOutFx(style, rate, 2, fadeMs, leadMs = 0L, beatMs = 500.0, speed = speed)
+        val shape = DjMixShape.of(style, fadeMs)!!
+        return Array(2) { FloatArray((frames * speed).toInt()) }.also { out ->
+            for (i in out[0].indices) {
+                val v = if (volume) shape.outGain(i / (frames * speed)) else 1f
+                for (c in 0..1) out[c][i] = v * fx.process(c, tone(hz, i))
+            }
+        }
+    }
+
+    private fun levels(a: FloatArray) = List(shares) { k ->
+        val part = a.size / shares
+        var sum = 0.0
+        for (i in k * part until (k + 1) * part) sum += a[i] * a[i].toDouble()
+        20f * log10(sqrt(sum / part).toFloat().coerceAtLeast(1e-4f))
+    }
+
+    @Test
+    fun `none of them is cut and none clicks`() {
+        for (style in DjTail.STYLES) for (speed in listOf(1f, 1.06f)) {
+            val out = heard(style, speed = speed)
+            for (c in 0..1) {
+                val db = levels(out[c])
+                val start = db.first()
+                assertTrue("$style ends gone: ${db.last()}", db.last() < -45f)
+                // The last thing heard is far under the song, not the song itself.
+                val last = db.indexOfLast { it > -50f }
+                assertTrue("$style stops at $last while at ${db[last]}", db[last] < start - 18f)
+                for (k in 1..last) assertTrue("$style falls ${db[k - 1]} to ${db[k]} at $k", db[k - 1] < start - 24f || db[k] > db[k - 1] - 14f)
+                var step = 0f
+                for (i in 1 until out[c].size) step = maxOf(step, abs(out[c][i] - out[c][i - 1]))
+                assertTrue("$style clicks: $step", step < 0.04f) // the tone itself moves 0.016
+            }
+        }
+    }
+
+    @Test
+    fun `the brakes are long and leave something behind`() {
+        assertEquals("more than half of the mix", 4_640f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
+        for (style in listOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
+            val out = heard(style, volume = false)[0]
+            val end = if (style == DjOutStyle.BRAKE_ECHO) DjTail.LONG_BRAKE_AT + DjTail.LONG_BRAKE_LENGTH else DjTail.DECK_BRAKE_AT + DjTail.DECK_BRAKE_LENGTH
+            val db = levels(out)
+            assertTrue("$style after the stop ${db[(end * shares).toInt() + 1]}", db[(end * shares).toInt() + 1] > -45f)
+        }
+    }
+
+    @Test
+    fun `the tape goes from one ear to the other, each time further away`() {
+        val out = heard(DjOutStyle.TAPE_ECHO, hz = 600.0, volume = false)
+        val left = levels(out[0])
+        val right = levels(out[1])
+        val from = ((DjTail.TAPE_AT + 0.24f + 0.1f) * shares).toInt()
+        val sides = (from until shares - 15).map { left[it] - right[it] }
+        assertTrue("sides $sides", sides.max() > 2f && sides.min() < -2f)
+        assertTrue("dies away", left[from] > left[shares - 3] + 10f)
+    }
+
+    @Test
+    fun `the hall is as loud as what goes in and stays bounded`() {
+        for (r in listOf(44_100, 48_000, 96_000)) {
+            val hall = DjHall(r, 2)
+            val noise = kotlin.random.Random(3)
+            var sent = 0.0
+            var back = 0.0
+            for (i in 0 until 6 * r) for (c in 0..1) {
+                val x = noise.nextFloat() - 0.5f
+                val y = hall.process(c, x)
+                if (i > 4 * r) { sent += x * x; back += y * y }
+            }
+            assertEquals("$r Hz", 0.0, 10 * log10(back / sent), 2.5)
+        }
+    }
+
+    /** A click every [beat] frames over a quiet tone. */
+    private fun song(beat: Int, i: Int): Float {
+        val t = i % beat
+        return 0.1f * sin(2.0 * PI * 220.0 * i / rate).toFloat() + if (t < 2_000) (1f - t / 2_000f) * 0.5f * sin(2.0 * PI * 900.0 * t / rate).toFloat() else 0f
+    }
+
+    @Test
+    fun `the new turntable starts from a stop and lands on the song itself, on its beat`() {
+        for ((beat, told) in listOf(24_000 to 500.0, 24_000 to 0.0, 21_600 to 0.0, 28_800 to 600.0)) {
+            val spin = DjSpinUp(rate, 2, fadeMs, atMs = 540L, beatMs = told)
+            val lead = 540 * rate / 1_000
+            val out = FloatArray(frames)
+            for (i in 0 until frames) for (c in 0..1) spin.process(c, song(beat, i)).let { if (c == 0) out[i] = it }
+            val start = (DjSpinUp.SPIN_AT * frames).toInt() - lead
+            val end = start + (DjSpinUp.SPIN_LENGTH * frames).toInt()
+            assertTrue("silent before", (0 until start).all { out[it] == 0f })
+            val part = out.copyOfRange(start, end)
+            assertTrue("$beat $told starts softly", part.take(rate / 50).all { abs(it) < 0.02f })
+            var step = 0f
+            for (i in 1 until frames) step = maxOf(step, abs(out[i] - out[i - 1]))
+            assertTrue("clicks: $step", step < 0.08f)
+            // At the hand-over its clicks fall where the song's do: within 15 ms of the same beat.
+            val join = end until end + (0.15f * rate).toInt()
+            var like = 0.0; var a = 0.0; var b = 0.0
+            for (i in end - beat / 8 until join.last) {
+                val x = envelope(out, i); val y = envelope(FloatArray(0), i, beat)
+                like += x * y; a += x * x; b += y * y
+            }
+            assertTrue("$beat $told on the beat: ${like / sqrt(a * b)}", like / sqrt(a * b) > 0.8)
+            for (i in join.last + 2 until frames) assertEquals("the song itself after", song(beat, i), out[i], 0f)
+        }
+    }
+
+    private fun envelope(a: FloatArray, i: Int, beat: Int = 0): Double {
+        var m = 0f
+        for (k in i - 60..i + 60 step 6) m = maxOf(m, abs(if (beat > 0) song(beat, k) else a[k]))
+        return m.toDouble()
+    }
+
+    @Test
+    fun `row 2318 - a mix lasts whole bars of the song that comes, less in a short song`() {
+        fun ms(setting: Float, song: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false) =
+            DjMixPlanning.mixMs(setting, song, inBpm, outBpm, soft)
+        assertEquals("no tempo known", 12_000f, ms(5_000f, 200_000L), 0f)
+        assertEquals("six bars at 120", 12_000f, ms(5_000f, 200_000L, inBpm = 120.0), 1f)
+        assertEquals("five bars at 95", 12_631.6f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 120.0), 1f)
+        assertEquals("the leaving song's when the new one is not measured", 12_631.6f, ms(5_000f, 200_000L, outBpm = 95.0), 1f)
+        assertEquals("a soft song comes in slower", 13_714.3f, ms(5_000f, 200_000L, inBpm = 70.0, soft = true), 1f)
+        assertEquals("the crossfade's own when it is longer", 15_000f, ms(15_000f, 200_000L, inBpm = 120.0), 0f)
+        assertEquals("a short song", 9_000f, ms(5_000f, 90_000L, inBpm = 120.0), 0f)
+        assertEquals("into a short song", 7_500f, DjMixPlanning.mixMs(5_000f, 200_000L, inBpm = 120.0, nextMs = 30_000L), 0f)
+        assertEquals("an interlude", 5_000f, ms(5_000f, 40_000L), 0f)
+        assertEquals("length not known yet", 12_000f, ms(5_000f, C.TIME_UNSET), 0f)
+    }
+
+    @Test
+    fun `a hurried turntable gives way softly wherever it is`() {
+        for (at in listOf(1, 3, 5)) { // seconds: still stopped, just starting, almost there
+            val spin = DjSpinUp(rate, 1, fadeMs, atMs = 0L, beatMs = 500.0)
+            val out = FloatArray(6 * rate) {
+                if (it == at * rate) spin.letGo = true
+                spin.process(0, tone(250.0, it))
+            }
+            var step = 0f
+            for (i in 1 until out.size) step = maxOf(step, abs(out[i] - out[i - 1]))
+            assertTrue("$at clicks: $step", step < 0.04f)
+            for (i in at * rate + rate / 5 until out.size) assertEquals("the song", tone(250.0, i), out[i], 0f)
+        }
+    }
+
+    @Test
+    fun `a turntable started late or in one channel does not break`() {
+        val late = DjSpinUp(rate, 1, 4_000L, atMs = 3_900L, beatMs = 500.0)
+        var peak = 0f
+        for (i in 0 until 4 * rate) peak = maxOf(peak, abs(late.process(0, song(24_000, i))))
+        assertTrue("$peak", peak < 0.7f)
+        assertTrue(late.matches(rate, 1) && !late.matches(rate, 2))
+    }
+
+    @Test
+    fun `the filter plays them on each song and lets go of them`() {
+        fun filter() = CrossfadeDjFilterAudioProcessor { true }.also {
+            it.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+            it.flush()
+            it.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, CrossfadeDjSweep.LOW_PASS_START_HZ)
+        }
+
+        /** The level of a tone in each second. */
+        fun play(dj: CrossfadeDjFilterAudioProcessor, seconds: Int): List<Float> = List(seconds) { s ->
+            var sum = 0.0
+            for (b in 0 until 10) {
+                val n = rate / 10
+                val buf = ByteBuffer.allocateDirect(n * 8).order(ByteOrder.nativeOrder())
+                for (i in 0 until n) repeat(2) { buf.putFloat(tone(250.0, (s * 10 + b) * n + i)) }
+                buf.flip()
+                dj.queueInput(buf)
+                val out = dj.output.order(ByteOrder.nativeOrder()).asFloatBuffer()
+                assertEquals("as much out as in", n * 2, out.remaining())
+                while (out.hasRemaining()) out.get().let { sum += it * it.toDouble() }
+            }
+            sqrt(sum / (rate * 2)).toFloat()
+        }
+        val old = filter().apply { outFx(DjOutStyle.DECKS, fadeMs, 0L, 0L, 500.0, Double.NaN, 0L, 1f, 375.0) }
+        val gone = play(old, 8)
+        assertTrue("$gone", gone[0] > 0.3f && gone[7] < 0.05f)
+        val new = filter().apply { spinUp(fadeMs, 0L, 500.0, 1f) }
+        val came = play(new, 8)
+        assertTrue("$came", came[0] < 0.1f && came[1] < 0.01f && came[7] > 0.3f) // the filter itself comes on in 100 ms, before the song is heard
+        val left = filter().apply { spinUp(fadeMs, 0L, 500.0, 1f); stop() }
+        assertTrue("a turntable let go is the song at once", play(left, 1)[0] > 0.3f)
+    }
+}

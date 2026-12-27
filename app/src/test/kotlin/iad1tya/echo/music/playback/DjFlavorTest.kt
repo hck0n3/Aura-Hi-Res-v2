@@ -50,8 +50,9 @@ class DjFlavorTest {
 
     @Test
     fun `every brake fits what is left of the fade`() {
-        assertEquals(DjFlavor.WIDE, DjFlavor.fit(DjFlavor.WIDE, 8_000L)) // 5.2 s left: the whole 3.24 s brake
+        assertEquals(4_860, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 8_000L))) // 5.2 s left: the whole long brake (row 2318)
         assertEquals(2_600, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 4_000L)))
+        assertEquals("row 2318: a long mix, a longer brake", listOf(4_050, 5_400, 7_290), DjFlavor.ALL.map { DjFlavor.tapeStopMs(DjFlavor.fit(it, 12_000L)) })
         // Review: where the rest of the fade leaves no more than the standard brake, the long one would sound just like it, so it
         // plays the short brake instead (still a different sound from the standard one).
         for (fade in listOf(1_000L, 2_000L, 3_000L)) {
@@ -80,7 +81,7 @@ class DjFlavorTest {
     @Test
     fun `a style never plays the flavour it had the last time, and each one comes up`() {
         val picker = DjStylePicker(Random(7))
-        for (style in listOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP)) {
+        for (style in listOf(DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB, DjOutStyle.TAPE_STOP, DjOutStyle.TAPE_ECHO)) {
             var prev: DjFlavor? = null
             val seen = HashSet<DjFlavor>()
             repeat(60) {
@@ -167,8 +168,8 @@ class DjFlavorTest {
     @Test
     fun `the flavour reaches the effects and is logged`() {
         val dj = main("playback/DjMixEngine.kt")
-        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm, fadeOutMs = crossfadeDuration\.toLong\(\)\) // row 2100""").findAll(dj).count())
-        assertEquals(2, Regex("""DjMixPlanning\.echoDelayMs\(bpm = outBpm, beats = flavor\.echoBeats\)""").findAll(dj).count())
+        assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm, fadeOutMs = (crossfadeDurationOf\(fadingPlayer\)|manualCrossfadeMs)\.toLong\(\)\) // row 2100""").findAll(dj).count())
+        assertEquals("each fade: the echo's delay and the tape's (row 2317)", 4, Regex("""DjMixPlanning\.echoDelayMs\(bpm = outBpm, beats = flavor\.echoBeats\)""").findAll(dj).count())
         assertTrue(dj.contains("flavor = flavor,\n    )"))
         assertTrue(dj.contains("style = style, flavor = flavor)"))
         assertEquals(2, Regex("""flavor=\$\{iad1tya\.echo\.music\.playback\.audio\.DjFlavor\.ALL\.indexOf\(flavor\)\}""").findAll(dj).count())

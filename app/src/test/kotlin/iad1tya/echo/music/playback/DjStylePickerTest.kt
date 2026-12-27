@@ -3,6 +3,7 @@ package iad1tya.echo.music.playback
 import iad1tya.echo.music.playback.DjGenreTable.GenreClass
 import iad1tya.echo.music.playback.DjStylePicker.Tier
 import iad1tya.echo.music.playback.audio.DjOutStyle
+import iad1tya.echo.music.playback.audio.DjTail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -39,8 +40,8 @@ class DjStylePickerTest {
             }
             val show = picks.count { DjStylePicker.tierOf(it) == Tier.SHOW } / 200.0
             val base = picks.count { DjStylePicker.tierOf(it) == Tier.BASE } / 200.0
-            // Row 1598 (owner: «más seguido, con criterio»): the showy ones about 1 transition in 7, still mostly plain.
-            assertTrue("show share $show (seed $seed)", show in 0.05..0.22)
+            // Row 2317: with six showy styles of twenty-one, all weighing the same, about 1 transition in 4.
+            assertTrue("show share $show (seed $seed)", show in 0.15..0.35)
             // Row 1602 (owner, beta 6: «siento los efectos muy repetitivos»): the plain ones about half, no longer most.
             assertTrue("base share $base (seed $seed)", base in 0.3..0.55)
             assertEquals("every style shows up (seed $seed)", DjOutStyle.values().toSet(), picks.toSet())
@@ -48,8 +49,11 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `rows 2313, 2314 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
-        val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP)
+    fun `rows 2313 to 2317 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
+        val chosen = setOf(
+            DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP,
+            DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS,
+        )
         for (out in GenreClass.values()) for (inc in GenreClass.values()) {
             assertEquals("$out+$inc", chosen, DjGenreTable.withEffect(DjGenreTable.eligible(out, inc)))
         }
@@ -57,7 +61,7 @@ class DjStylePickerTest {
             val picks = run(DjStylePicker(Random(seed)), 1_200, chosen, energetic = true)
             for (style in chosen) {
                 val share = picks.count { it == style } / 1_200.0
-                assertTrue("$style $share (seed $seed)", share in 0.2..0.42)
+                assertTrue("$style $share (seed $seed)", share in 0.08..0.22)
             }
             for (i in 1 until picks.size) assertNotEquals("seed $seed at $i", picks[i - 1], picks[i])
         }
@@ -65,6 +69,7 @@ class DjStylePickerTest {
         val p = DjStylePicker(Random(4))
         val quick = (0 until 40).map { p.next(chosen, hardEnding = false, manual = true, nowMs = it * 1_000L, loopRollPossible = false) }
         for (i in 1 until quick.size) assertTrue("$i", quick[i] != quick[i - 1] && DjOutStyle.LOW_PASS in quick.subList(i - 1, i + 1))
+        assertTrue("no turntable stop while skipping: $quick", quick.drop(1).none { DjStylePicker.tierOf(it) == Tier.SHOW })
     }
 
     @Test
@@ -78,16 +83,16 @@ class DjStylePickerTest {
             assertEquals("skip $i", Tier.BASE, DjStylePicker.tierOf(s))
         }
         // Row 1619 (owner 2026-12-17, «Eco solo más probable»; was «always an echo», row 1473): an abrupt ending weighs the
-        // echo styles x3. First transition of 1000 fresh pickers, with the styles of row 2312: about 37 % echo with an abrupt
-        // ending (6.0 of 16.4 in weight), about 16 % without (2.0 of 12.4) — clearly more often, and not always.
+        // echo styles x3. First transition of 1000 fresh pickers, with the styles of row 2317: about 29 % echo with an abrupt
+        // ending (6 of 21 in weight), about 12 % without (2 of 17) — clearly more often, and not always.
         assertEquals(3.0, DjStylePicker.HARD_ENDING_ECHO_FACTOR, 0.0)
         fun echoShare(hard: Boolean) = (0 until 1000).count {
             DjStylePicker(Random(it)).next(all, hardEnding = hard, manual = false, nowMs = 0L, loopRollPossible = true).echo
         } / 1000.0
         val hardShare = echoShare(hard = true)
         val plainShare = echoShare(hard = false)
-        assertTrue("an abrupt ending echoes often: $hardShare", hardShare in 0.30..0.45)
-        assertTrue("clearly more often than without: $hardShare vs $plainShare", hardShare > plainShare + 0.15)
+        assertTrue("an abrupt ending echoes often: $hardShare", hardShare in 0.22..0.36)
+        assertTrue("clearly more often than without: $hardShare vs $plainShare", hardShare > plainShare + 0.1)
         // The recent-styles memory still rotates a run of abrupt endings: never the same style twice in a row.
         val h = DjStylePicker(Random(11))
         val hardRun = (0 until 100).map { h.next(all, hardEnding = true, manual = false, nowMs = it * 200_000L, loopRollPossible = true) }
@@ -144,10 +149,10 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `row 2312 - a short fade never gets the riser nor the backspin`() {
+    fun `row 2312 - a short fade never gets an effect that needs time`() {
         val all = every
         val p = DjStylePicker(Random(8))
         val picks = (0 until 400).map { p.next(all, false, false, it * 200_000L, loopRollPossible = true, fadeMs = 3_900L) }
-        assertTrue(picks.none { it == DjOutStyle.RISER || it == DjOutStyle.BACKSPIN })
+        assertTrue(picks.none { it == DjOutStyle.RISER || it == DjOutStyle.BACKSPIN || it in DjTail.STYLES })
     }
 }

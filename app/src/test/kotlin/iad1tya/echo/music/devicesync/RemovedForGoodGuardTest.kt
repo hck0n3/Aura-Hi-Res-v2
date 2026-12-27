@@ -45,7 +45,7 @@ class RemovedForGoodGuardTest {
             val s = source(path)
             assertTrue(path, s.indexOf(deletion) in 0 until s.indexOf(told))
         }
-        assertTrue(source("devicesync/LibrarySyncAndroid.kt").contains("RemovedPlays.of(context.filesDir))"))
+        assertTrue(source("devicesync/LibrarySyncAndroid.kt").contains("RemovedPlays.of(context.filesDir), FollowTaps.of(context.filesDir))"))
         assertTrue(source("devicesync/LibrarySyncAdapter.kt").contains("database.syncDeletePlay("))
     }
 

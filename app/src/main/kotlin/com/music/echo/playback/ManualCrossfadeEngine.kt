@@ -147,7 +147,7 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
     traceCrossfade(
         "manual-swap",
         "to=${iad1tya.echo.music.utils.LogRedaction.forLog(incoming.currentMediaItem?.mediaId)} newQueue=${if (newQueue) 1 else 0} " +
-            "loading=${if (manualQueueLoadHeld()) 1 else 0} durMs=${crossfadeDuration.toLong()} xf=${if (crossfadeEnabled) 1 else 0} " +
+            "loading=${if (manualQueueLoadHeld()) 1 else 0} durMs=${manualCrossfadeMs.toLong()} xf=${if (crossfadeEnabled) 1 else 0} " +
             "dj=${if (crossfadeDjHint && !fidelityModeHint) 1 else 0}",
         id = fromId,
     )
