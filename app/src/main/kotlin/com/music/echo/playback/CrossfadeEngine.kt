@@ -1326,9 +1326,8 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
             playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
             // Prime Safe Volume on the incoming player's live EQ processor so a loud track is attenuated
             // from the FIRST fade-in sample (else it swells in at full native level, then drops at swap).
-            // MUST be the SAME full gain (attenuation x makeup) the main path applies when this track
-            // becomes current — priming only the attenuate half would make a quiet track fade in lower
-            // than it plays a moment later, i.e. an audible jump at the swap. No fade timing/curve here.
+            // MUST be the SAME gain the main path applies when this track becomes current, or the swap jumps.
+            // No fade timing/curve here.
             if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
             primedSyncGain = true
             Timber.tag(TAG).d("Crossfade: pre-leveled incoming $incomingId from cache (loudnessDb=$loudnessDb)")

@@ -207,11 +207,11 @@ class AuraUniversalProV2GuardTest {
         // Volumen seguro now ships OFF: its description no longer says «Activado por defecto».
         val es = res("values-es/sound_texts_strings.xml")
         val en = res("values/sound_texts_strings.xml")
-        assertTrue(es.contains("con un limitador suave.</string>"))
-        assertTrue(en.contains("with a soft limiter.</string>"))
+        assertTrue(es.contains("Apagado, cada canción suena tal como fue grabada.</string>"))
+        assertTrue(en.contains("When off, every song plays exactly as it was recorded.</string>"))
         // Acerca de (row 713, honest texts) said the same, twice.
         val about = main("ui/screens/settings/AboutScreen.kt")
-        assertTrue(about.contains("\"Volumen Seguro\", \"Iguala el volumen entre canciones:"))
+        assertTrue(about.contains("\"Volumen Seguro\", \"Baja las canciones muy fuertes hacia un nivel de referencia"))
         assertTrue(about.contains("Se enciende y se apaga en Ajustes ▸ Sonido."))
         assertTrue(about.contains("de fábrica vienen encendidos el ecualizador (perfil «Aura Universal Pro v2») y varios ajustes de Sonido"))
         assertTrue(!about.contains("Volumen Seguro viene encendido"))

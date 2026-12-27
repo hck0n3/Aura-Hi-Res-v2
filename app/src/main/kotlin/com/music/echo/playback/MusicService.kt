@@ -4322,7 +4322,7 @@ class MusicService :
                     a?.perceptualLoudnessDb == b?.perceptualLoudnessDb
             },
             // Owner 2026-12-21: the old hidden «audioNormalization» key (its switch was removed) no longer turns the
-            // levelling off: a stored false (an old backup) would leave quiet songs unraised with no way to see why.
+            // levelling off: a stored false (an old backup) would mute Volumen seguro with no way to see why.
             dataStore.data
                 .map { true }
                 .distinctUntilChanged(),
