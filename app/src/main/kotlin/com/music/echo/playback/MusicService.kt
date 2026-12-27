@@ -346,7 +346,7 @@ class MusicService :
     internal var crossfadeEnabled = false
     internal var crossfadeSettingMs = 5000f
 
-    /** The setting, or the length of a DJ mix at the end of a song when that is longer (row 2315). */
+    /** The setting, or the length of a DJ mix at the end of a song when that is longer (row 2317). */
     internal var crossfadeDuration: Float
         get() = crossfadeDurationOf(player)
         set(value) { crossfadeSettingMs = value }
@@ -361,11 +361,11 @@ class MusicService :
         )
     }
 
-    /** Row 2316: the length of a mix the user asks for by changing the song. */
+    /** Row 2318: the length of a mix the user asks for by changing the song. */
     internal val manualCrossfadeMs: Float
         get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS) else crossfadeSettingMs
 
-    /** Row 2316: how much longer than [ms] a blend may stretch to the end of the file; a DJ mix is long already. */
+    /** Row 2318: how much longer than [ms] a blend may stretch to the end of the file; a DJ mix is long already. */
     internal fun blendRoomMs(ms: Float): Long =
         CrossfadePlanning.stretchRoomMs(ms.toLong()).let { if (djMixActive()) minOf(it, DjMixPlanning.MAX_STRETCH_MS) else it }
     internal var crossfadeGapless = true
@@ -3431,7 +3431,7 @@ class MusicService :
     private fun applyFidelityMode(on: Boolean) {
         if (on == fidelityModeHint) return
         fidelityModeHint = on
-        if (crossfadeDjHint && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2315: the DJ mix turns off or on with it
+        if (crossfadeDjHint && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2317: the DJ mix turns off or on with it
         safeVolumeEnabledHint = iad1tya.echo.music.playback.audio.FidelityMode.effective(
             iad1tya.echo.music.playback.audio.FidelityMode.Stage.SAFE_VOLUME, safeVolumePrefHint, on,
         )
@@ -4698,7 +4698,7 @@ class MusicService :
             .collect(scope) { on ->
                 val changed = on != crossfadeDjHint
                 crossfadeDjHint = on // row 1180
-                if (changed && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2315: the song that plays ends with the new length
+                if (changed && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2317: the song that plays ends with the new length
             }
         // Row 1201: the sink taps feed the «Forma de onda» bar only while that style is the one selected.
         dataStore.data.map { it[iad1tya.echo.music.constants.SliderStyleKey] == iad1tya.echo.music.constants.SliderStyle.WAVEFORM.name }

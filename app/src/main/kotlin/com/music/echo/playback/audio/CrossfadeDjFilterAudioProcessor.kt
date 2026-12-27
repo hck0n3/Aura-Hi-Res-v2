@@ -59,7 +59,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
             reverbAmount = 0f // row 1588: nor an old reverb or replay
             varispeed = null
             outFx = null // row 2312
-            spinUp = null // row 2315
+            spinUp = null // row 2317
             sourceCut = 0f
         }
         cutoffHz = cutoff
@@ -153,13 +153,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         }
     }
 
-    /** Row 2315: this song's turntable is started ([DjSpinUp]) in a mix that is [atMs] along where the audio enters the chain. */
+    /** Row 2317: this song's turntable is started ([DjSpinUp]) in a mix that is [atMs] along where the audio enters the chain. */
     fun spinUp(fadeMs: Long, atMs: Long, beatMs: Double, speed: Float) {
         val f = inputAudioFormat
         if (f.sampleRate > 0 && f.channelCount > 0) spinUp = DjSpinUp(f.sampleRate, f.channelCount, fadeMs, atMs, beatMs, speed)
     }
 
-    /** Row 2315: the mix is being hurried: the turntable gives way to the song itself, softly. */
+    /** Row 2317: the mix is being hurried: the turntable gives way to the song itself, softly. */
     fun letSpinGo() {
         spinUp?.letGo = true
     }
@@ -186,7 +186,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         reverbFx = null
         varispeed = null
         outFx = null // row 2312
-        spinUp = null // row 2315
+        spinUp = null // row 2317
         sourceCut = 0f
         flavor = DjFlavor.STANDARD
     }
@@ -339,7 +339,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                     w = w * (1.0 - DjMixCurves.REVERB_DUCK * reverbMix) * (1.0 - cutMix) + wet * DjMixCurves.REVERB_RETURN * reverbMix
                 }
                 if (fx != null && spin == null) w = fx.process(c, w.toFloat()).toDouble()
-                if (turntable != null) w = turntable.process(c, w.toFloat()).toDouble() // row 2315
+                if (turntable != null) w = turntable.process(c, w.toFloat()).toDouble() // row 2317
                 dryBlock[i] = x
                 wetBlock[i] = w
                 peakDry = maxOf(peakDry, abs(x))
@@ -464,7 +464,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         reverbFx = null // row 1588
         varispeed = null
         outFx = null // row 2312
-        spinUp = null // row 2315
+        spinUp = null // row 2317
         sourceCut = 0f
         cutMix = 0.0
         flavor = DjFlavor.STANDARD

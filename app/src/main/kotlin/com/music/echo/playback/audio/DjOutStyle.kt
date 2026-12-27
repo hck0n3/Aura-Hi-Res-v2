@@ -52,7 +52,7 @@ enum class DjOutStyle(val log: String, val echo: Boolean, val incomingHighPass: 
     /** «Rebobinado»: the record is thrown backwards and slows to a stop. */
     BACKSPIN("backspin", echo = false, incomingHighPass = true),
 
-    // Row 2315: [DjTail].
+    // Row 2317: [DjTail].
 
     /** «Espacio»: the leaving song darkens and floats away into a huge hall. */
     SPACE("space", echo = false, incomingHighPass = false),
@@ -78,7 +78,7 @@ object DjOutStyles {
     /** Row 2312: how much of the low-pass sweep [DjOutStyle.LOW_PASS_ECHO] runs. */
     const val LOW_PASS_ECHO_SHARE = 0.6f
 
-    /** Row 2315: [DjOutStyle.SPACE] darkens a little slower than the plain sweep. */
+    /** Row 2317: [DjOutStyle.SPACE] darkens a little slower than the plain sweep. */
     const val SPACE_SHARE = 0.89f
 
     /** The filter type on the outgoing song. The open styles use a fully open low-pass (transparent), as the sweep starts. */

@@ -40,7 +40,7 @@ class DjStylePickerTest {
             }
             val show = picks.count { DjStylePicker.tierOf(it) == Tier.SHOW } / 200.0
             val base = picks.count { DjStylePicker.tierOf(it) == Tier.BASE } / 200.0
-            // Row 2315: with six showy styles of twenty-one, all weighing the same, about 1 transition in 4.
+            // Row 2317: with six showy styles of twenty-one, all weighing the same, about 1 transition in 4.
             assertTrue("show share $show (seed $seed)", show in 0.15..0.35)
             // Row 1602 (owner, beta 6: «siento los efectos muy repetitivos»): the plain ones about half, no longer most.
             assertTrue("base share $base (seed $seed)", base in 0.3..0.55)
@@ -49,7 +49,7 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `rows 2313 to 2315 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
+    fun `rows 2313 to 2317 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
         val chosen = setOf(
             DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP,
             DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS,
@@ -83,7 +83,7 @@ class DjStylePickerTest {
             assertEquals("skip $i", Tier.BASE, DjStylePicker.tierOf(s))
         }
         // Row 1619 (owner 2026-12-17, «Eco solo más probable»; was «always an echo», row 1473): an abrupt ending weighs the
-        // echo styles x3. First transition of 1000 fresh pickers, with the styles of row 2315: about 29 % echo with an abrupt
+        // echo styles x3. First transition of 1000 fresh pickers, with the styles of row 2317: about 29 % echo with an abrupt
         // ending (6 of 21 in weight), about 12 % without (2 of 17) — clearly more often, and not always.
         assertEquals(3.0, DjStylePicker.HARD_ENDING_ECHO_FACTOR, 0.0)
         fun echoShare(hard: Boolean) = (0 until 1000).count {

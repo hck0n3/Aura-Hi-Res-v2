@@ -94,8 +94,8 @@ internal class DjMixState {
      */
     var phraseRoomMs: Long = 0L
 
-    /** Row 2316: how long the mix out of each of the last songs planned lasts ([djMixPlanLength]), by its id. */
-    val lengths: LinkedHashMap<String, Float> = object : LinkedHashMap<String, Float>() {
+    /** Row 2318: how long the mix out of each of the last songs planned lasts ([djMixPlanLength]), by its id. */
+    val lengths: LinkedHashMap<String, Float> = object : LinkedHashMap<String, Float>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?): Boolean = size > 4
     }
     var tempoJob: Job? = null
@@ -530,7 +530,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         rollBeatMs = if (roll) 60_000.0 / (outFacts?.bpmZ ?: 120.0) else 0.0,
         beatMs = if (outBpm > 0f) 60_000.0 / outBpm else 0.0, // row 2312
         beatMediaMs = djMixBeatMediaMs(outFacts),
-        tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2315
+        tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         flavor = flavor,
     )
@@ -545,11 +545,11 @@ private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = 
     val out = mutableSetOf<DjOutStyle>()
     if (filter?.stereo != true) out += DjOutStyle.PAN
     if (filter?.knowsStreamTime != true) out += DjOutStyle.LOOP_ROLL
-    // Row 2315: their volumes need the leaving song nearly whole ([DjFadePlan.shape]).
+    // Row 2317: their volumes need the leaving song nearly whole ([DjFadePlan.shape]).
     val left = fadingPlayer?.let { p -> p.duration.takeIf { it != C.TIME_UNSET }?.let { it - p.currentPosition } }
     if (left != null && left < DjMixShape.MIN_OVERLAP * fadeMs) out += DjTail.STYLES
-    // A song that is already silent leaves nothing to brake: the new one must not wait behind it.
-    if (fadingPlayer?.let { playerSilenceProcessors[it] }?.isCurrentlySilent() == true) out += DjOutStyle.DECKS
+    // A song that is already silent leaves nothing to hear: the new one must not wait behind an effect.
+    if (fadingPlayer?.let { playerSilenceProcessors[it] }?.isCurrentlySilent() == true) out += styles - DjOutStyle.LOW_PASS
     if (earlyOutHandover) out += DjOutFx.STYLES + DjOutStyle.TAPE_STOP + DjOutStyle.LOOP_ROLL
     return (styles - out).ifEmpty { styles }
 }
@@ -557,7 +557,7 @@ private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = 
 /** Row 2312: how fast the outgoing song is played (read only: its effects are timed in what is heard). */
 internal fun MusicService.djMixOutSpeed(): Float = fadingPlayer?.playbackParameters?.speed?.takeIf { it > 0f } ?: 1f
 
-/** Row 2315: and the incoming one (read only). */
+/** Row 2317: and the incoming one (read only). */
 internal fun MusicService.djMixInSpeed(): Float = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f
 
 /** Row 2312: one beat of the outgoing song in its media ms, on the grid measured at its end; NaN when it has none. */
@@ -607,7 +607,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         loopRollPossible = false,
         energetic = outCls == DjGenreTable.GenreClass.ENERGETIC,
         pair = pair,
-        fadeMs = manualCrossfadeMs.toLong(), // rows 2312, 2315
+        fadeMs = manualCrossfadeMs.toLong(), // rows 2312, 2317
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = manualCrossfadeMs.toLong()) // row 2100
     djMixSaveStyles()
@@ -621,17 +621,17 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     return DjFadePlan(
         incomingTrimDb = trimDb, echoDelayMs = echoMs,
         beatMs = if (outBpm > 0f) 60_000.0 / outBpm else 0.0, // row 2312
-        tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2315
+        tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         style = style, flavor = flavor)
 }
 
-/** Row 2315: the beat [id] starts with, in its own ms, or 0. */
+/** Row 2317: the beat [id] starts with, in its own ms, or 0. */
 private fun MusicService.djMixIntroBeatMs(id: String?): Double =
     id?.let { djMix.facts[it] }?.bpmA?.takeIf { it > 0.0 }?.let { 60_000.0 / it } ?: 0.0
 
 /**
- * Row 2316 — from [scheduleCrossfade]: how long the mix out of the song that plays lasts, by the song that comes next. Kept until
+ * Row 2318 — from [scheduleCrossfade]: how long the mix out of the song that plays lasts, by the song that comes next. Kept until
  * the next plan, so the fade that starts is the one that was waited for.
  */
 internal fun MusicService.djMixPlanLength() {
@@ -643,11 +643,13 @@ internal fun MusicService.djMixPlanLength() {
         p.currentMediaItemIndex,
         p.nextMediaItemIndex,
     )
-    val inId = if (index == C.INDEX_UNSET || index >= p.mediaItemCount) null else p.getMediaItemAt(index).mediaId
+    val next = if (index == C.INDEX_UNSET || index >= p.mediaItemCount) null else p.getMediaItemAt(index)
+    val inId = next?.mediaId
     djMix.lengths[outId] = DjMixPlanning.mixMs(
         crossfadeSettingMs, p.duration,
         inBpm = inId?.let { djMix.facts[it] }?.bpmA ?: 0.0,
         outBpm = djMix.facts[outId]?.bpmZ ?: 0.0,
+        nextMs = (next?.metadata?.duration ?: 0).coerceAtLeast(0) * 1_000L,
         soft = djMixGenreOf(inId) == DjGenreTable.GenreClass.SOFT,
     )
 }

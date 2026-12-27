@@ -41,7 +41,7 @@ data class DjMixShape(
         /** The song behind the echo or the reverb goes away here, and only the repeats or the room are left. */
         const val ECHO_CUT = 0.56f
         const val REVERB_CUT = 0.6f
-        const val CUT_LENGTH = 0.2f // rows 2315, 2316 (was 0.05): never cut
+        const val CUT_LENGTH = 0.2f // rows 2317, 2318 (was 0.05): never cut
         const val GATE_AT = 0.25f
         const val GATE_FASTER = 0.5f
         const val RISER_DROP = 0.6f
@@ -75,9 +75,9 @@ data class DjMixShape(
             DjOutStyle.GATE -> DjMixShape(0.65f, 0.85f, 0.4f, 0.5f, 0.8f)
             DjOutStyle.RISER -> DjMixShape(0.58f, 0.66f, 0.35f, 0.56f, 0.64f)
             DjOutStyle.BACKSPIN -> after(BACKSPIN_AT + backspinMs(fadeMs) / fadeMs.toFloat(), 0.06f)
-            DjOutStyle.TAPE_STOP -> after((fxEndMs / fadeMs).toFloat(), 0.2f) // row 2316: never cut
+            DjOutStyle.TAPE_STOP -> after((fxEndMs / fadeMs).toFloat(), 0.2f) // row 2318: never cut
             DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat(), 0.06f)
-            // Row 2315.
+            // Row 2317.
             DjOutStyle.SPACE -> DjMixShape(0.72f, 1f, 0.4f, 0.4f, 0.78f, cutAt = 0.6f)
             DjOutStyle.TAPE_ECHO -> DjMixShape(0.7f, 1f, 0.5f, 0.34f, 0.6f, cutAt = 0.4f)
             DjOutStyle.BRAKE_ECHO -> DjMixShape(0.72f, 1f, 0.5f, 0.4f, 0.74f, cutAt = 0.64f)

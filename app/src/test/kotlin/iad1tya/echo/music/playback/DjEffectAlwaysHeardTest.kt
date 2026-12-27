@@ -36,7 +36,7 @@ class DjEffectAlwaysHeardTest {
             val picks = (0 until 300).map { p.next(eligible, hardEnding = false, manual = it % 2 == 0, nowMs = it * 5_000L, loopRollPossible = false) }
             assertFalse(DjOutStyle.CLEAN in picks)
             for (i in 1 until picks.size) assertTrue("seed $seed at $i", picks[i] != picks[i - 1])
-            assertEquals(eligible, picks.toSet()) // rows 2314, 2315: all of them
+            assertEquals(eligible, picks.toSet()) // rows 2314, 2317: all of them
         }
     }
 

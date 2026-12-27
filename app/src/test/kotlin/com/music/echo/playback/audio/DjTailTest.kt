@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 2315 (owner 2026-12-27: «no quiero que las transiciones se corten de golpe, las quiero lo más pro posible»): the four
+ * Row 2317 (owner 2026-12-27: «no quiero que las transiciones se corten de golpe, las quiero lo más pro posible»): the four
  * effects chosen from the second sample go away little by little, leave their echo or their hall, and last longer.
  */
 @Suppress("DEPRECATION")
@@ -144,7 +144,7 @@ class DjTailTest {
     }
 
     @Test
-    fun `row 2316 - a mix lasts whole bars of the song that comes, less in a short song`() {
+    fun `row 2318 - a mix lasts whole bars of the song that comes, less in a short song`() {
         fun ms(setting: Float, song: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false) =
             DjMixPlanning.mixMs(setting, song, inBpm, outBpm, soft)
         assertEquals("no tempo known", 12_000f, ms(5_000f, 200_000L), 0f)
@@ -154,6 +154,7 @@ class DjTailTest {
         assertEquals("a soft song comes in slower", 13_714.3f, ms(5_000f, 200_000L, inBpm = 70.0, soft = true), 1f)
         assertEquals("the crossfade's own when it is longer", 15_000f, ms(15_000f, 200_000L, inBpm = 120.0), 0f)
         assertEquals("a short song", 9_000f, ms(5_000f, 90_000L, inBpm = 120.0), 0f)
+        assertEquals("into a short song", 7_500f, DjMixPlanning.mixMs(5_000f, 200_000L, inBpm = 120.0, nextMs = 30_000L), 0f)
         assertEquals("an interlude", 5_000f, ms(5_000f, 40_000L), 0f)
         assertEquals("length not known yet", 12_000f, ms(5_000f, C.TIME_UNSET), 0f)
     }

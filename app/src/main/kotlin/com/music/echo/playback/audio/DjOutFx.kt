@@ -28,7 +28,7 @@ class DjOutFx(
     /** How fast the song is played after this filter: the mix is measured in time heard, the audio here in time of the song. */
     speed: Float = 1f,
     latencyMs: Long = 0L,
-    /** Row 2315: between the repeats of a tape echo. */
+    /** Row 2317: between the repeats of a tape echo. */
     tapeMs: Double = 375.0,
 ) {
     private val fadeFrames = (fadeMs.coerceAtLeast(1L) * speed * sampleRate / 1_000.0).toLong().coerceAtLeast(1L)
@@ -56,7 +56,7 @@ class DjOutFx(
     private var spinAt = -1
 
     private val gateBeat = beatFrames(beatMs)
-    private val tail = if (style in DjTail.STYLES) { // row 2315
+    private val tail = if (style in DjTail.STYLES) { // row 2317
         DjTail(style, sampleRate, channels, fadeFrames, gateBeat, (tapeMs * sampleRate / 1_000.0).toInt().coerceAtLeast(1))
     } else null
     private var gateFrom = (DjMixShape.GATE_AT * fadeFrames).toLong()

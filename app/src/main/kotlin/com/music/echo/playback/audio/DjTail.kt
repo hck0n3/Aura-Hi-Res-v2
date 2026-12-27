@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Row 2315 (owner 2026-12-27, after hearing seven more effects: «1, 4, 5, 6 me gustarían esos … no quiero que las transiciones se
+ * Row 2317 (owner 2026-12-27, after hearing seven more effects: «1, 4, 5, 6 me gustarían esos … no quiero que las transiciones se
  * corten de golpe, las quiero lo más pro posible»): what the leaving song does in [DjOutStyle.SPACE], [DjOutStyle.TAPE_ECHO],
  * [DjOutStyle.BRAKE_ECHO] and [DjOutStyle.DECKS]. It goes little by little, and what it left on the tape or in the hall goes on
  * without it. Used by [DjOutFx], which owns the clock; built on the main thread. Lengths in frames of the song. The numbers are
@@ -96,7 +96,7 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
     }
 }
 
-/** Row 2315: a tape echo; each repeat is darker and thinner than the one before, louder in one ear and then in the other. */
+/** Row 2317: a tape echo; each repeat is darker and thinner than the one before, louder in one ear and then in the other. */
 internal class DjTape(sampleRate: Int, private val channels: Int, private val delay: Int, private val feedback: Float) {
     // Two lines per channel, each feeding the other: the odd repeats and the even ones.
     private val line = FloatArray(2 * channels * delay)
@@ -130,7 +130,7 @@ internal class DjTape(sampleRate: Int, private val channels: Int, private val de
 }
 
 /**
- * Row 2315: a huge hall: eight damped combs side by side and four allpasses, with Freeverb's tunings (Jezar, public domain), a
+ * Row 2317: a huge hall: eight damped combs side by side and four allpasses, with Freeverb's tunings (Jezar, public domain), a
  * moment after the sound and without its bass. As loud as what goes in.
  */
 internal class DjHall(sampleRate: Int, private val channels: Int) {
@@ -189,7 +189,7 @@ internal class DjHall(sampleRate: Int, private val channels: Int) {
 }
 
 /**
- * Row 2315 ([DjOutStyle.DECKS]): the new song's turntable is started: silence, then its sound from a stop up to its own speed. One
+ * Row 2317 ([DjOutStyle.DECKS]): the new song's turntable is started: silence, then its sound from a stop up to its own speed. One
  * output sample per input sample, so it cannot read ahead of the song: what is heard while it starts is the song of a moment
  * before, a whole number of its beats back, and at the end it is handed over to the song itself on that same beat.
  */

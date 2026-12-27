@@ -110,7 +110,7 @@ internal object DjMixPlanning {
     }
 
     /**
-     * Rows 2315 and 2316 (owner 2026-12-27, «que todas las transiciones DJ no se corten tan rápido, para que se sientan como
+     * Rows 2317 and 2318 (owner 2026-12-27, «que todas las transiciones DJ no se corten tan rápido, para que se sientan como
      * transiciones reales, que se adaptan a la que viene»): about how long a DJ mix at the end of a song lasts when the
      * crossfade is shorter, more when the new song is a soft one.
      */
@@ -125,11 +125,14 @@ internal object DjMixPlanning {
 
     /**
      * How long the mix out of a song of [songMs] (unknown: 0 or less) lasts: whole bars of the new song at [inBpm] (or of the
-     * leaving one at [outBpm], when that is not known), never much of a short song nor less than the crossfade's [settingMs].
+     * leaving one at [outBpm], when that is not known), never much of a short song, nor of the next one ([nextMs], 0 when
+     * unknown), nor less than the crossfade's [settingMs].
      */
-    fun mixMs(settingMs: Float, songMs: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false): Float {
+    fun mixMs(settingMs: Float, songMs: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false, nextMs: Long = 0L): Float {
         val target = if (soft) SOFT_MIX_MS else MIX_MS
-        if (songMs in 1L until (10 * target).toLong()) return maxOf(settingMs, songMs / 10f)
+        // A quarter of the next song: a mix can still grow to twice its length, and that song has to outlive it.
+        val most = minOf(if (songMs > 0L) songMs / 10f else target, if (nextMs > 0L) nextMs / 4f else target)
+        if (most < target) return maxOf(settingMs, most)
         val bpm = if (inBpm > 0.0) inBpm else outBpm
         if (bpm !in 60.0..200.0) return maxOf(settingMs, target)
         val barMs = 240_000.0 / bpm
@@ -204,7 +207,7 @@ internal class DjFadePlan(
     /** Row 2312: the leaving song's beat for [DjOutStyle.GATE], 0 = unknown, and one of its beats in media ms, NaN = unknown. */
     val beatMs: Double = 0.0,
     val beatMediaMs: Double = Double.NaN,
-    /** Row 2315: between the repeats of a tape echo, and the new song's beat in its own time (0 = unknown). */
+    /** Row 2317: between the repeats of a tape echo, and the new song's beat in its own time (0 = unknown). */
     val tapeMs: Double = 375.0,
     val inBeatMs: Double = 0.0,
 ) {

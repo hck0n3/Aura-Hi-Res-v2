@@ -31,7 +31,7 @@ internal object DjGenreTable {
      */
     val CHOSEN = setOf(
         DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP,
-        DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, // row 2315: chosen from a second sample
+        DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, // row 2317: chosen from a second sample
     )
 
     val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = GenreClass.values().associateWith { CHOSEN }
@@ -316,7 +316,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
     }
 
     companion object {
-        val TIER_WEIGHT = mapOf(Tier.BASE to 1.0, Tier.ACCENT to 1.0, Tier.SHOW to 1.0) // row 2315 (showy 0.6 before): all evenly
+        val TIER_WEIGHT = mapOf(Tier.BASE to 1.0, Tier.ACCENT to 1.0, Tier.SHOW to 1.0) // row 2317 (showy 0.6 before): all evenly
         const val NO_REPEAT = 3 // row 2312
         const val HISTORY = 6
 
@@ -330,8 +330,8 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         const val RECENT_FAR_FACTOR = 0.5
         const val TAPE_STOP_GAP = 3 // row 2313 (was 8): one of four now
         const val LOOP_ROLL_GAP = 5
-        const val SHOW_GAP = 2 // row 2315 (was 3): three of seven are showy
-        const val MAX_NON_BASE_RUN = 5 // row 2315 (was 3): only one of seven is plain
+        const val SHOW_GAP = 2 // row 2317 (was 3): three of seven are showy
+        const val MAX_NON_BASE_RUN = 5 // row 2317 (was 3): only one of seven is plain
         const val RAPID_MANUAL_MS = 10_000L // row 1598 (was 20 s)
 
         /** Row 1619 (owner 2026-12-17): how much more an echo style weighs when the outgoing song ends abruptly. */

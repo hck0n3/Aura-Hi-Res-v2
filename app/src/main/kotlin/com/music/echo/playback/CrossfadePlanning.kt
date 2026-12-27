@@ -79,7 +79,7 @@ object CrossfadePlanning {
     /** Row 1586: where the fade-out tier aims its start, from the real end. */
     fun fadeOutAimMs(crossfadeDurationMs: Long, roomMs: Long = stretchRoomMs(crossfadeDurationMs)): Long = crossfadeDurationMs + roomMs
 
-    /** How much longer than the configured fade a stretched blend may be; a caller may allow less (row 2316). */
+    /** How much longer than the configured fade a stretched blend may be; a caller may allow less (row 2318). */
     fun stretchRoomMs(crossfadeDurationMs: Long): Long = crossfadeDurationMs * (FADE_OUT_BLEND_MAX_FACTOR - 1)
 
     /** Row 1586: how far from the real end the fade-out tier may fire. */
