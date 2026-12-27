@@ -46,11 +46,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
+import iad1tya.echo.music.constants.AccountEmailKey
 import iad1tya.echo.music.constants.DataSyncIdKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.VisitorDataKey
@@ -75,6 +78,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.utils.isLoggedCookie
 import iad1tya.echo.music.utils.rememberPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -161,10 +165,13 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
                 else it.remove(iad1tya.echo.music.devicesync.DeviceSyncServerKey)
             }
         }
-        if (session.licenseKey.isNotBlank()) {
+        suspend fun activate(): LicenseStatus {
             val status = LicenseManager.activateSubscription(context, session.licenseKey, session.licenseEmail.ifBlank { null })
             // The buyer's devices pair by the license (row 531), as LicenseGate tells device sync after an activation.
             if (status == LicenseStatus.ACTIVE) iad1tya.echo.music.devicesync.DeviceSyncHub.pairingRefresh.value++
+            return status
+        }
+        fun tellLicense(status: LicenseStatus) =
             Toast.makeText(
                 context,
                 context.getString(
@@ -177,7 +184,10 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
                 ),
                 Toast.LENGTH_LONG,
             ).show()
-        }
+        val license = if (session.licenseKey.isNotBlank()) activate() else null
+        // Full for a device of nobody: the account that comes in the same QR may say it is one more of the same person's.
+        val waitsForAccount = session.cookie.isNotBlank() && (license == LicenseStatus.DEVICE_MISMATCH || license == LicenseStatus.DEVICE_SHARED)
+        if (license != null && !waitsForAccount) tellLicense(license)
         if (session.cookie.isBlank()) {
             context.dataStore.edit { pairing(it) }
             importing = false
@@ -193,15 +203,20 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             { session.dataSyncId },
             pairing,
         ) { ok ->
-            importing = false
-            signInOk = ok
-            if (ok) {
-                Toast.makeText(context, context.getString(R.string.tvlink_signed_in, session.fromDevice), Toast.LENGTH_LONG).show()
-                onSignedIn()
+            // Not this screen's scope: leaving it does not stop the sign-in, nor the license that waits for it.
+            context.applicationScope.launch(Dispatchers.Main) {
+                if (waitsForAccount) tellLicense(if (ok) activate() else license!!)
+                importing = false
+                signInOk = ok
+                if (ok) {
+                    Toast.makeText(context, context.getString(R.string.tvlink_signed_in, session.fromDevice), Toast.LENGTH_LONG).show()
+                    onSignedIn()
+                }
             }
         }
         // Another sign-in was still being validated, so this one never ran and onFinished never comes: say so and offer a new code.
         if (!started) {
+            if (waitsForAccount) tellLicense(license!!)
             importing = false
             signInOk = false
         }
@@ -371,8 +386,19 @@ internal fun hasHingeSensor(context: Context): Boolean {
 private sealed interface SendPhase {
     data object Idle : SendPhase
     data object Checking : SendPhase
-    /** [ownDevices]: asked before sharing, when it lets go of that many devices but this one. [refused]: why it cannot be shared. */
-    class Confirm(val code: String, val device: String, val tvKey: ByteArray, val ownDevices: Int? = null, val refused: Int? = null) : SendPhase
+    /**
+     * [ownDevices]: asked before sharing, when it lets go of that many devices but this one. [refused]: why it cannot be shared.
+     * [emailFor]: the purchase email is asked before sending, to a device of this person (true) or of another one (false).
+     */
+    class Confirm(
+        val code: String,
+        val device: String,
+        val tvKey: ByteArray,
+        val ownDevices: Int? = null,
+        val refused: Int? = null,
+        val emailFor: Boolean? = null,
+        val emailProblem: Int? = null,
+    ) : SendPhase
     data class Sending(val code: String, val device: String) : SendPhase
     data class Sent(val device: String, val delivered: Boolean) : SendPhase
     data class Failed(val why: TvLinkRelay.Failure) : SendPhase
@@ -397,6 +423,9 @@ fun TvLinkSendScreen(
     var input by rememberSaveable(initialCode) { mutableStateOf(initialCode?.let(TvLinkCode::normalize)?.let(TvLinkCode::pretty).orEmpty()) }
     var phase by remember(initialCode) { mutableStateOf<SendPhase>(SendPhase.Idle) }
     val latestCode by rememberUpdatedState(initialCode)
+    val (accountEmail) = rememberPreference(AccountEmailKey, "")
+    // Most people buy with the account they listen with: then it is one tap.
+    var purchaseEmail by rememberSaveable(accountEmail) { mutableStateOf(accountEmail) }
     val (cookie) = rememberPreference(InnerTubeCookieKey, "")
     // Owner 2026-12-01: the QR also carries the Aura license, so a phone with a license and no Google session can set the TV up too.
     val licenseKey = remember { LicenseManager.storedKey(context) }
@@ -495,23 +524,75 @@ fun TvLinkSendScreen(
                         }
                     }
                     // Owner 2026-12-26: shared, each person has one device. Whoever has more is told before any of theirs stops.
+                    fun confirm(ownDevices: Int? = null, refused: Int? = null, emailFor: Boolean? = null, emailProblem: Int? = null) =
+                        SendPhase.Confirm(p.code, p.device, p.tvKey, ownDevices, refused, emailFor, emailProblem)
+                    // Another code typed or scanned meanwhile: the answer is for a device nobody is asking about any more.
+                    val replaced = { latestCode != initialCode || phase !is SendPhase.Checking || TvLinkCode.normalize(input) != p.code }
                     val askToShare = {
                         phase = SendPhase.Checking
                         scope.launch {
                             val info = LicenseManager.shareInfo(context)
-                            // Another code typed or scanned meanwhile: this answer is for a device nobody is asking about any more.
-                            if (latestCode != initialCode || phase !is SendPhase.Checking || TvLinkCode.normalize(input) != p.code) return@launch
-                            fun confirm(ownDevices: Int? = null, refused: Int? = null) = SendPhase.Confirm(p.code, p.device, p.tvKey, ownDevices, refused)
+                            if (replaced()) return@launch
                             when {
                                 info == null -> phase = SendPhase.Failed(TvLinkRelay.Failure.NETWORK)
                                 // Told just now that it is a master key: the button is gone.
                                 info.masterKey -> phase = confirm()
-                                !info.emailVerified -> phase = confirm(refused = R.string.tvlink_share_needs_email)
+                                !info.emailVerified -> phase = confirm(emailFor = false)
                                 info.sharedNow -> phase = confirm(refused = R.string.tvlink_share_already)
                                 info.ownDevices > 1 -> phase = confirm(ownDevices = info.ownDevices)
                                 else -> send(false)
                             }
                         }
+                    }
+                    // Owner 2026-12-26: «el objetivo es que solo lean el QR y se pueda activar». Whatever the license lacks is asked here.
+                    val sendMine = {
+                        phase = SendPhase.Checking
+                        scope.launch {
+                            val needed = LicenseManager.needsPurchaseEmail(context)
+                            if (replaced()) return@launch
+                            if (needed) phase = confirm(emailFor = true) else send(true)
+                        }
+                    }
+                    if (p.emailFor != null) {
+                        val mine = p.emailFor
+                        Text(stringResource(R.string.tvlink_email_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.tvlink_email_body), style = MaterialTheme.typography.bodyMedium)
+                        OutlinedTextField(
+                            value = purchaseEmail,
+                            onValueChange = { purchaseEmail = it },
+                            label = { Text(stringResource(R.string.tvlink_email_label)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        p.emailProblem?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                        Button(
+                            onClick = {
+                                ActionLog.tap(ActionId.TVLINK_EMAIL_CONTINUE)
+                                phase = SendPhase.Checking
+                                scope.launch {
+                                    val status = LicenseManager.addPurchaseEmail(context, purchaseEmail)
+                                    if (status == LicenseStatus.ACTIVE) iad1tya.echo.music.devicesync.DeviceSyncHub.pairingRefresh.value++
+                                    if (replaced()) return@launch
+                                    when (status) {
+                                        LicenseStatus.ACTIVE -> if (mine) send(true) else askToShare()
+                                        LicenseStatus.EMAIL_MISMATCH -> phase = confirm(emailFor = mine, emailProblem = R.string.tvlink_email_wrong)
+                                        LicenseStatus.NETWORK_ERROR -> phase = confirm(emailFor = mine, emailProblem = R.string.tvlink_err_network)
+                                        else -> phase = confirm(emailFor = mine, emailProblem = R.string.tvlink_email_failed)
+                                    }
+                                }
+                            },
+                            enabled = purchaseEmail.contains('@'),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.tvlink_continue)) }
+                        AuraOutlinedButton(
+                            onClick = {
+                                ActionLog.tap(ActionId.TVLINK_EMAIL_SKIP)
+                                if (mine) send(true) else phase = confirm(refused = R.string.tvlink_share_needs_email)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(if (mine) R.string.tvlink_email_skip else android.R.string.cancel)) }
+                        return@TvLinkScaffold
                     }
                     if (p.ownDevices != null) {
                         val others = p.ownDevices - 1
@@ -532,7 +613,7 @@ fun TvLinkSendScreen(
                         ) { Text(stringResource(R.string.tvlink_share_cancel)) }
                         return@TvLinkScaffold
                     }
-                    Button(onClick = { ActionLog.tap(ActionId.TVLINK_SEND); send(true) }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { ActionLog.tap(ActionId.TVLINK_SEND); sendMine() }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.tvlink_send))
                     }
                     Text(stringResource(R.string.tvlink_send_mine_desc), style = MaterialTheme.typography.bodySmall)

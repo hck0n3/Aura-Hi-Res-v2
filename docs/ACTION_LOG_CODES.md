@@ -2445,6 +2445,8 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.TVLINK.SEND_LICENSE` | «Es de otra persona»: compartir solo la licencia (pregunta antes si hay otros equipos en uso) |
 | `UI.TVLINK.SHARE_CONFIRM` | «Compartir y usar solo este» en el aviso de compartir la licencia |
 | `UI.TVLINK.SHARE_CANCEL` | «No compartir» en ese aviso |
+| `UI.TVLINK.EMAIL_CONTINUE` | «Continuar» tras escribir el correo de la compra, antes de enviar la licencia |
+| `UI.TVLINK.EMAIL_SKIP` | «Enviar sin el correo» (o «Cancelar», si es para otra persona) en esa pregunta |
 | `UI.TVLINK.CANCEL` | «Cancelar» en la confirmación del envío |
 | `UI.TVLINK.SETUP_SKIP` | «Configurar sin el móvil» en el primer arranque de la TV (sigue a las pantallas de licencia) |
 | `UI.TVLINK.SETUP_ON_DEVICE` | «Iniciar sesión en este dispositivo» en el primer arranque de la tablet (sigue a las pantallas de licencia y a «Conecta tu música») |

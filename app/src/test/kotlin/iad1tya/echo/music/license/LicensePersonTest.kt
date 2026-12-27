@@ -53,7 +53,8 @@ class LicensePersonTest {
         val send = screen.substringAfter("val send = { mine: Boolean ->")
         assertTrue(send.indexOf("TvLinkRelay.helloOf(p.code)") in 0 until send.indexOf("LicenseManager.share(context)"))
         val ask = screen.substringAfter("val askToShare = {")
-        assertTrue(ask.indexOf("TvLinkCode.normalize(input) != p.code) return@launch") in 0 until ask.indexOf("send(false)"))
+        assertTrue(ask.indexOf("if (replaced()) return@launch") in 0 until ask.indexOf("send(false)"))
+        assertTrue(screen.contains("val replaced = { latestCode != initialCode || phase !is SendPhase.Checking || TvLinkCode.normalize(input) != p.code }"))
     }
 
     @Test
@@ -80,6 +81,20 @@ class LicensePersonTest {
         assertTrue(screen.contains("if (LicenseManager.mayShare(context)) {"))
         val send = screen.substringAfter("val send = { mine: Boolean ->")
         assertTrue(send.indexOf("if (!mine && !LicenseManager.share(context)) {") in 0 until send.indexOf("TvLinkRelay.send("))
+    }
+
+    @Test
+    fun `reading the QR is enough, and what the license lacks is asked on the phone, once (row 2306)`() {
+        val manager = main("license/LicenseManager.kt")
+        val needs = manager.substringAfter("suspend fun needsPurchaseEmail(").substringBefore("\n    }\n")
+        assertTrue(needs.contains("if (!mayShare(context)) return@withContext false"))
+        assertTrue(needs.contains("!info.masterKey && !info.emailVerified"))
+        val screen = main("ui/screens/settings/TvLinkScreens.kt")
+        assertTrue(screen.contains("ActionLog.tap(ActionId.TVLINK_SEND); sendMine()"))
+        assertTrue(screen.contains("if (needed) phase = confirm(emailFor = true) else send(true)"))
+        assertTrue("the key alone never takes the email away", manager.contains("if (email != null || !sameKey) saveEmail("))
+        // The receiver: refused as a device of nobody, it asks again with the account of the same QR.
+        assertTrue(screen.contains("if (waitsForAccount) tellLicense(if (ok) activate() else license!!)"))
     }
 
     @Test

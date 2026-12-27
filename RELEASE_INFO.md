@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta11 — Portadas animadas en Tu sonido de hoy
+# Aura Hi-Res v2.0.80-beta12 — Activar con solo leer el QR
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 11 — lo nuevo
+## Beta 12 — lo nuevo
+
+- 1. **Activar con el QR:** basta con escanear. Si tu licencia necesita el correo de la compra, el teléfono te lo pregunta una sola vez, ya escrito.
+
+## Beta 11
 
 - 1. **Tu sonido de hoy:** si el artista o el disco tiene portada animada, ahora también se mueve en el Inicio, en el teléfono y la TV.
 - 2. **TV:** los nombres largos se ven completos en todas las páginas.

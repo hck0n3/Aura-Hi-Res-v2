@@ -212,6 +212,22 @@ object LicenseManager {
         verifyStoredDetailed(context, key).takeIf { it.status == LicenseStatus.ACTIVE }
     }
 
+    /**
+     * Whether another device could be turned away with what the QR carries: the server has not confirmed a purchase email here. Asked on
+     * the phone, so that reading the QR is enough on the other device (owner 2026-12-26). No answer: not asked.
+     */
+    suspend fun needsPurchaseEmail(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (!mayShare(context)) return@withContext false
+        val info = shareInfo(context) ?: return@withContext false
+        !info.masterKey && !info.emailVerified
+    }
+
+    /** Adds the purchase email to the license already here. */
+    suspend fun addPurchaseEmail(context: Context, email: String): LicenseStatus {
+        val key = storedKey(context) ?: return LicenseStatus.INVALID_KEY
+        return activateSubscription(context, key, email)
+    }
+
     /** Keeps a place for one more person and lets go of this person's other devices. False: nothing changed, nothing may be sent. */
     suspend fun share(context: Context): Boolean = withContext(Dispatchers.IO) {
         val key = storedKey(context) ?: return@withContext false
@@ -421,7 +437,8 @@ object LicenseManager {
                 save(context, LicenseLogic.withSubscriptionKey(load(context), key, now))
                 // The email is kept when the Worker confirmed it (`email_ok`) against the Gumroad purchase, or for a master key (row 851:
                 // never paired by, only the cloud backup secret). With an old Worker or no email nothing is kept, so nothing pairs by itself.
-                saveEmail(context, MasterKeyPolicy.emailToKeep(email, result.emailVerified, isMasterKey(context)))
+                // The key alone, sent again by a phone that lacks the email, does not take away the one already here.
+                if (email != null || !sameKey) saveEmail(context, MasterKeyPolicy.emailToKeep(email, result.emailVerified, isMasterKey(context)))
                 saveSharing(context, result)
                 // Not every way in goes back through the gate (the QR, Ajustes, the TV's pill).
                 saveResolved(context, LicenseLogic.AppState.SUBSCRIPTION_ACTIVE)
