@@ -63,4 +63,30 @@ class RecognitionWindowGuardTest {
         // a permission result that arrives after the window was closed must not start the mic
         assertTrue(s.contains("if (isGranted && RecognitionWindowState.request != null)"))
     }
+
+    @Test
+    fun `the result opens the artist and the album of the matched song, on both looks`() {
+        // Row 2315 (owner 2026-12-27).
+        val s = main("ui/screens/recognition/RecognitionScreen.kt")
+        val result = s.substringAfter("private fun SuccessState(").substringBefore("private fun NoMatchState(")
+        val glass = result.substringAfter("AuraGlassSlab {").substringBefore("} else Column(")
+        val light = result.substringAfter("} else Column(")
+        listOf("R.string.view_artist", "onViewArtist(result)", "R.string.view_album", "onViewAlbum(result)").forEach {
+            assertTrue("$it (vidrio)", glass.contains(it))
+            assertTrue("$it (fondo claro)", light.contains(it))
+        }
+        // the same matched song as Play, never a first search result
+        val open = s.substringAfter("fun openFromResult(").substringBefore("// Live liked state")
+        assertTrue(open.contains("recognizedMatch(it, result) != RecognitionSongMatcher.TitleMatch.NONE"))
+        assertTrue(open.contains("resolveSlot.resolve(result.trackId, coroutineScope) { resolveRecognizedSong(result) }"))
+        assertTrue(open.contains("resolveAlbumForSong(it.id)"))
+        // the page is seen: the window closes and an open player is minimized
+        val leave = s.substringAfter("fun leaveTo(").substringBefore("fun openArtist(")
+        assertTrue(leave.indexOf("RecognitionWindowState.close()") in 0 until leave.indexOf("navigateOnce(route)"))
+        assertTrue(leave.contains("onNavigated()"))
+        assertTrue(
+            main("MainActivity.kt").substringAfter("RecognitionWindowHost(navController) {").substringBefore("}")
+                .contains("playerBottomSheetState.collapseAfterNavigate()"),
+        )
+    }
 }
