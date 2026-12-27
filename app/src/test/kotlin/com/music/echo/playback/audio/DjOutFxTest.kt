@@ -155,7 +155,7 @@ class DjOutFxTest {
     @Test
     fun `each effect is heard over the new song and the mix never falls silent`() {
         for (style in DjOutStyle.values()) {
-            for (fade in listOf(4_000L, 6_000L, 12_000L)) for (fxEnd in listOf(0.37, 0.75)) {
+            for (fade in listOf(4_000L, 6_000L, 12_000L)) for (fxEnd in listOf(0.37, 0.75, 1.0)) {
                 val shape = DjMixShape.of(style, fade, fxEndMs = fade * fxEnd) ?: continue
                 assertEquals("$style starts whole", 1f, shape.outGain(0f), 1e-6f)
                 assertEquals("$style starts without the new song", 0f, shape.inGain(0f), 1e-6f)

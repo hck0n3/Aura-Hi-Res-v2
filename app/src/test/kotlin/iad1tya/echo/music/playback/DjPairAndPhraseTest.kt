@@ -15,7 +15,7 @@ import kotlin.random.Random
  */
 class DjPairAndPhraseTest {
 
-    private val energetic = DjGenreTable.eligible(DjGenreTable.GenreClass.ENERGETIC, DjGenreTable.GenreClass.ENERGETIC)
+    private val energetic = DjOutStyle.values().toSet() // row 2313: the picker itself, over every style
 
     private fun shares(pair: DjPairFit, seed: Int): Map<DjOutStyle, Double> {
         val p = DjStylePicker(Random(seed))

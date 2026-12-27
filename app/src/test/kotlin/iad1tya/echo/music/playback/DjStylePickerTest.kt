@@ -16,6 +16,9 @@ import kotlin.random.Random
  */
 class DjStylePickerTest {
 
+    /** Row 2313: the picker works over every style; [DjGenreTable.CHOSEN] is what the app gives it. */
+    private val every = DjOutStyle.values().toSet()
+
     private fun run(picker: DjStylePicker, n: Int, eligible: Set<DjOutStyle>, roll: Boolean = true, energetic: Boolean = false) =
         (0 until n).map {
             picker.next(eligible, hardEnding = false, manual = false, nowMs = it * 200_000L, loopRollPossible = roll, energetic = energetic)
@@ -24,7 +27,7 @@ class DjStylePickerTest {
     @Test
     fun `two hundred reggaeton transitions never repeat, keep the cooldowns and stay mostly plain`() {
         for (seed in listOf(1, 7, 42, 2026)) {
-            val picks = run(DjStylePicker(Random(seed)), 200, DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC), energetic = true)
+            val picks = run(DjStylePicker(Random(seed)), 200, every, energetic = true)
             for (i in 1 until picks.size) assertNotEquals("seed $seed at $i", picks[i - 1], picks[i])
             fun gaps(match: (DjOutStyle) -> Boolean) = picks.indices.filter { match(picks[it]) }.zipWithNext { a, b -> b - a }
             assertTrue("tape stop ${DjStylePicker.TAPE_STOP_GAP} apart", gaps { it == DjOutStyle.TAPE_STOP }.all { it >= DjStylePicker.TAPE_STOP_GAP })
@@ -45,16 +48,28 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `fifty ballads never get a showy effect nor the thin high-pass`() {
-        val picks = run(DjStylePicker(Random(5)), 50, DjGenreTable.eligible(GenreClass.SOFT, GenreClass.SOFT))
-        assertTrue(picks.none { DjStylePicker.tierOf(it) == Tier.SHOW })
-        assertTrue(picks.none { it == DjOutStyle.HIGH_PASS })
-        for (i in 1 until picks.size) assertNotEquals(picks[i - 1], picks[i])
+    fun `row 2313 - every kind of music plays only the four effects the owner chose, all of them, evenly`() {
+        val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.GATE)
+        for (out in GenreClass.values()) for (inc in GenreClass.values()) {
+            assertEquals("$out+$inc", chosen, DjGenreTable.withEffect(DjGenreTable.eligible(out, inc)))
+        }
+        for (seed in listOf(1, 7, 42, 2026)) {
+            val picks = run(DjStylePicker(Random(seed)), 1_200, chosen, energetic = true)
+            for (style in chosen) {
+                val share = picks.count { it == style } / 1_200.0
+                assertTrue("$style $share (seed $seed)", share in 0.18..0.33)
+            }
+            for (i in 2 until picks.size) assertEquals("two others in between (seed $seed at $i)", 3, picks.subList(i - 2, i + 1).toSet().size)
+        }
+        // Skipping fast: the plain sweep every other time, never the same twice in a row.
+        val p = DjStylePicker(Random(4))
+        val quick = (0 until 40).map { p.next(chosen, hardEnding = false, manual = true, nowMs = it * 1_000L, loopRollPossible = false) }
+        for (i in 1 until quick.size) assertTrue(quick[i] != quick[i - 1] && DjOutStyle.LOW_PASS in quick.subList(i - 1, i + 1))
     }
 
     @Test
     fun `no grid no loop roll, rapid skipping stays plain and an abrupt ending prefers an echo`() {
-        val all = DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC)
+        val all = every
         assertTrue(run(DjStylePicker(Random(3)), 200, all, roll = false).none { it == DjOutStyle.LOOP_ROLL })
         val p = DjStylePicker(Random(9))
         p.next(all, hardEnding = false, manual = true, nowMs = 0L, loopRollPossible = false)
@@ -84,14 +99,14 @@ class DjStylePickerTest {
 
     @Test
     fun `the clean mix is rarer on energetic songs`() {
-        val all = DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC)
+        val all = every
         val calm = run(DjStylePicker(Random(4)), 2_000, all).count { it == DjOutStyle.CLEAN }
         val busy = run(DjStylePicker(Random(4)), 2_000, all, energetic = true).count { it == DjOutStyle.CLEAN }
         assertTrue("$busy < $calm", busy < calm)
     }
 
     @Test
-    fun `the genre table sorts the families and keeps the conservative set when they differ`() {
+    fun `the genre table sorts the families`() {
         assertEquals(GenreClass.ENERGETIC, DjGenreTable.classOf("reggaeton", "urbano"))
         assertEquals(GenreClass.ENERGETIC, DjGenreTable.classOf(null, "electronica"))
         assertEquals(GenreClass.ENERGETIC, DjGenreTable.classOf("merengue", "tropical"))
@@ -101,19 +116,6 @@ class DjStylePickerTest {
         assertEquals(GenreClass.ROCK, DjGenreTable.classOf("metal", "rock"))
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.classOf(null, null))
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.classOf("pop", "pop"))
-
-        val showy = setOf(DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL, DjOutStyle.RISER, DjOutStyle.BACKSPIN)
-        val sways = setOf(DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN) // row 2312: they suit any music
-        assertEquals(DjOutStyle.values().toSet(), DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC))
-        for (c in GenreClass.values()) {
-            if (c != GenreClass.ENERGETIC) assertTrue("$c: no showy effect", DjGenreTable.ELIGIBLE.getValue(c).intersect(showy).isEmpty())
-        }
-        assertEquals(
-            setOf(DjOutStyle.CLEAN, DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO) + sways,
-            DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.SOFT),
-        )
-        assertEquals(setOf(DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO) + sways, DjGenreTable.eligible(GenreClass.ROCK, GenreClass.SOFT))
-        assertFalse(DjOutStyle.CLEAN in DjGenreTable.eligible(GenreClass.ROCK, GenreClass.ROCK))
     }
 
     @Test
@@ -129,7 +131,7 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `row 1598 - a measured fast tempo counts as energetic and an unknown new song does not narrow the set`() {
+    fun `row 1598 - a measured fast tempo counts as energetic`() {
         assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(126.0, null))
         assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(-1.0, 128.0))
         assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(127.0, 128.0))
@@ -138,49 +140,12 @@ class DjStylePickerTest {
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(72.0, null))
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(0.0, -1.0))
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(null, null))
-        assertEquals(DjOutStyle.values().toSet(), DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.UNKNOWN))
-        assertFalse(DjOutStyle.TAPE_STOP in DjGenreTable.eligible(GenreClass.UNKNOWN, GenreClass.UNKNOWN))
-        assertFalse(DjOutStyle.TAPE_STOP in DjGenreTable.eligible(GenreClass.SOFT, GenreClass.UNKNOWN))
         assertEquals(10_000L, DjStylePicker.RAPID_MANUAL_MS)
     }
 
     @Test
-    fun `row 1602 - songs of unknown genre get the whole plain set, each about as often, never the showy ones`() {
-        val unknown = DjGenreTable.eligible(GenreClass.UNKNOWN, GenreClass.UNKNOWN)
-        assertTrue(DjOutStyle.LOW_PASS_ECHO in unknown)
-        for (seed in listOf(1, 7, 42)) {
-            val picks = run(DjStylePicker(Random(seed)), 600, unknown)
-            assertTrue(picks.none { DjStylePicker.tierOf(it) == Tier.SHOW })
-            for (style in unknown) {
-                val share = picks.count { it == style } / 600.0
-                assertTrue("$style share $share (seed $seed)", share in 0.06..0.20)
-            }
-        }
-    }
-
-    @Test
-    fun `row 2312 - no effect takes over any kind of music and the last ones never come back`() {
-        for (c in GenreClass.values()) {
-            val styles = DjGenreTable.withEffect(DjGenreTable.eligible(c, c))
-            assertTrue("$c has ${styles.size}", styles.size >= 6)
-            for (seed in listOf(1, 7, 42, 2026)) {
-                val picks = run(DjStylePicker(Random(seed)), 1_200, styles, energetic = c == GenreClass.ENERGETIC)
-                assertEquals("$c: every effect plays", styles, picks.toSet())
-                assertTrue("$c: always an effect", DjOutStyle.CLEAN !in picks)
-                // Before, on soft music: low-pass 35 %, echo 33 %, reverb 32 %; elsewhere two plain filters took 43 to 47 %.
-                val most = picks.groupingBy { it }.eachCount().maxBy { it.value }
-                assertTrue("$c: ${most.key} takes ${most.value / 1_200.0}", most.value / 1_200.0 <= 0.21)
-                val apart = if (c == GenreClass.ENERGETIC) 3 else 2
-                for (i in picks.indices) for (back in 1..apart) {
-                    if (i >= back) assertNotEquals("$c, seed $seed at $i, $back before", picks[i - back], picks[i])
-                }
-            }
-        }
-    }
-
-    @Test
     fun `row 2312 - a short fade never gets the riser nor the backspin`() {
-        val all = DjGenreTable.eligible(GenreClass.ENERGETIC, GenreClass.ENERGETIC)
+        val all = every
         val p = DjStylePicker(Random(8))
         val picks = (0 until 400).map { p.next(all, false, false, it * 200_000L, loopRollPossible = true, fadeMs = 3_900L) }
         assertTrue(picks.none { it == DjOutStyle.RISER || it == DjOutStyle.BACKSPIN })

@@ -1,7 +1,6 @@
 package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.DjGenreTable.GenreClass
-import iad1tya.echo.music.playback.audio.DjOutStyle
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,20 +17,9 @@ class DjUnknownGenreTempoReachTest {
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
     private fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
 
-    private val showy = setOf(DjOutStyle.TAPE_STOP, DjOutStyle.LOOP_ROLL, DjOutStyle.RISER, DjOutStyle.BACKSPIN)
-
     @Test
-    fun `an unknown song already has every non-showy style`() {
-        assertEquals(DjOutStyle.values().toSet() - showy - DjOutStyle.GATE, DjGenreTable.ELIGIBLE.getValue(GenreClass.UNKNOWN))
-        assertTrue(showy.all { DjStylePicker.tierOf(it) == DjStylePicker.Tier.SHOW })
-    }
-
-    @Test
-    fun `the intro tempo alone opens the showy styles to an unknown song`() {
-        val byIntro = DjGenreTable.fromMeasuredTempo(bpmZ = null, bpmA = 124.0)
-        assertEquals(GenreClass.ENERGETIC, byIntro)
-        assertTrue(DjGenreTable.eligible(byIntro, GenreClass.UNKNOWN).containsAll(showy))
-        assertTrue(DjGenreTable.eligible(GenreClass.UNKNOWN, byIntro).containsAll(showy))
+    fun `a song's genre can come from its measured intro alone`() {
+        assertEquals(GenreClass.ENERGETIC, DjGenreTable.fromMeasuredTempo(bpmZ = null, bpmA = 124.0))
         // A slow or doubtful reading does not.
         assertEquals(GenreClass.UNKNOWN, DjGenreTable.fromMeasuredTempo(bpmZ = null, bpmA = 92.0))
     }

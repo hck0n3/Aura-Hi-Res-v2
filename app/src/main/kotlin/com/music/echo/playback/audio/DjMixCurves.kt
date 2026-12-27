@@ -60,9 +60,10 @@ object DjMixCurves {
     const val REVERB_RETURN = 0.9f
     const val REVERB_DUCK = 0.7f
 
-    /** Row 1588 (tape stop): it starts at this outgoing progress and lasts [TAPE_STOP_MS] (design: ~1.2 s, a hand brake). */
-    const val TAPE_STOP_AT = 0.6f
-    const val TAPE_STOP_MS = 1_200
+    /** Row 1588 (tape stop): it starts at this outgoing progress and lasts [TAPE_STOP_MS]. Row 2313 (owner: «el freno de disco lo quiero
+     * más largo»): twice as long, and from earlier so that it fits (was 0.6 and 1.2 s). */
+    const val TAPE_STOP_AT = 0.35f
+    const val TAPE_STOP_MS = 2_400
 
     /** Row 1588 (loop roll): it starts on the first beat past this outgoing progress. */
     const val LOOP_ROLL_AT = 0.45f

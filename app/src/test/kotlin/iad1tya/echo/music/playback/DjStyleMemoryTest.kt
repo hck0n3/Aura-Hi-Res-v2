@@ -48,7 +48,7 @@ class DjStyleMemoryTest {
 
     @Test
     fun `the last six effects survive in order and a long session keeps working after the restore`() {
-        val all = DjGenreTable.eligible(DjGenreTable.GenreClass.ENERGETIC, DjGenreTable.GenreClass.ENERGETIC)
+        val all = DjOutStyle.values().toSet()
         val before = DjStylePicker(Random(7))
         repeat(40) { pick(before, all, it * 200_000L) }
         val after = DjStylePicker(Random(8))

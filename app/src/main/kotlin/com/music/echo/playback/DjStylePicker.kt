@@ -11,32 +11,26 @@ import iad1tya.echo.music.playback.audio.DjOutStyle
 internal object DjGenreTable {
 
     enum class GenreClass(val log: String) {
-        /** Urban, dance, electronic, tropical: every style, and the only home of the showy ones. */
+        /** Urban, dance, electronic, tropical. */
         ENERGETIC("energetic"),
 
-        /** Rock and alternative: the filters and the echo/reverb, never the clean mix or the showy ones. */
+        /** Rock and alternative. */
         ROCK("rock"),
 
-        /** Ballads, romantic, acoustic, classical, jazz, soul, worship: gentle styles only. */
+        /** Ballads, romantic, acoustic, classical, jazz, soul, worship. */
         SOFT("soft"),
 
-        /** Genre not known: the safe set. */
+        /** Genre not known. */
         UNKNOWN("unknown"),
     }
 
-    private val ALL = DjOutStyle.values().toSet()
+    /**
+     * Row 2313 (owner 2026-12-27, after hearing the thirteen effects one by one: «1, 4, 6 …, 11, estos fueron los que me
+     * gustaron»): the only effects a DJ transition plays, for any music. The other ones stay in the code, never chosen.
+     */
+    val CHOSEN = setOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.GATE)
 
-    /** Row 2312: the new effects that suit any music. */
-    private val SWAYS = setOf(DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN)
-
-    val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = mapOf(
-        GenreClass.ENERGETIC to ALL,
-        GenreClass.ROCK to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.REVERB) +
-            SWAYS + DjOutStyle.GATE,
-        GenreClass.SOFT to setOf(DjOutStyle.CLEAN, DjOutStyle.LOW_PASS, DjOutStyle.REVERB, DjOutStyle.ECHO) + SWAYS,
-        // Row 1602: most of the owner's songs have no known genre; the dark sweep with echo joins their set.
-        GenreClass.UNKNOWN to setOf(DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS, DjOutStyle.CLEAN, DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO) + SWAYS,
-    )
+    val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = GenreClass.values().associateWith { CHOSEN }
 
     /** Styles (MusicStyle ids) that decide on their own, whatever their family says. */
     private val SOFT_STYLES = setOf(
@@ -226,8 +220,9 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         }.ifEmpty { base }.ifEmpty { listOf(DjOutStyle.LOW_PASS) }
         val prev = history.lastOrNull()
         // Row 2231 review: a base tier of one style (soft music without the clean mix) never repeats it; another allowed style plays.
-        val rest = history.takeLast((candidates.size / 3).coerceIn(1, NO_REPEAT)) // row 2312
-        val choices = pool.filter { it !in rest }.ifEmpty { pool.filter { it != prev } }.ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
+        val rest = history.takeLast((eligible.size / 2).coerceIn(1, NO_REPEAT)) // rows 2312, 2313: two of the four
+        val choices = pool.filter { it !in rest }.ifEmpty { pool.filter { it != prev } }.ifEmpty { candidates.filter { it !in rest } }
+            .ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
         val recent = history.toList()
         val weights = choices.map { s ->
             val near = recent.takeLast(RECENT_NEAR).contains(s)
@@ -328,7 +323,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         const val RECENT_NEAR = 3
         const val RECENT_NEAR_FACTOR = 0.2
         const val RECENT_FAR_FACTOR = 0.5
-        const val TAPE_STOP_GAP = 8
+        const val TAPE_STOP_GAP = 3 // row 2313 (was 8): one of four now
         const val LOOP_ROLL_GAP = 5
         const val SHOW_GAP = 3
         const val MAX_NON_BASE_RUN = 3 // row 1602 (was 2)

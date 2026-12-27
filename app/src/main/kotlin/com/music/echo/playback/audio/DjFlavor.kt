@@ -35,16 +35,15 @@ data class DjFlavor(
             style == DjOutStyle.ECHO || style == DjOutStyle.LOW_PASS_ECHO || style == DjOutStyle.REVERB || style == DjOutStyle.TAPE_STOP
 
         /**
-         * Fresh review: the tape stop starts at [DjMixCurves.TAPE_STOP_AT] of the outgoing fade ([fadeOutMs]); a longer brake than the
-         * rest of the fade is cut by the fade's end, so it shrinks to that rest. Where that rest leaves it no longer than the row-1588
-         * brake (it would sound just like [STANDARD]), it plays the short brake of [TIGHT] instead. Same object when it fits.
+         * Fresh review: the tape stop starts at [DjMixCurves.TAPE_STOP_AT] of the outgoing fade ([fadeOutMs]) and never outlasts it:
+         * a longer brake shrinks to the rest of the fade. Row 2313: with less room than the usual brake takes, all shrink with
+         * it. Where [WIDE] has no room to be longer than [STANDARD] it plays as [TIGHT]. Same object when it fits.
          */
         fun fit(flavor: DjFlavor, fadeOutMs: Long): DjFlavor {
-            val room = Math.round((1f - DjMixCurves.TAPE_STOP_AT) * fadeOutMs)
-            val ms = tapeStopMs(flavor)
-            if (ms <= DjMixCurves.TAPE_STOP_MS || ms <= room) return flavor
-            if (room <= DjMixCurves.TAPE_STOP_MS) return flavor.copy(tapeStopScale = TIGHT.tapeStopScale)
-            return flavor.copy(tapeStopScale = room.toFloat() / DjMixCurves.TAPE_STOP_MS)
+            val share = (1f - DjMixCurves.TAPE_STOP_AT) * fadeOutMs / DjMixCurves.TAPE_STOP_MS
+            if (share > 1f) return if (flavor.tapeStopScale <= share) flavor else flavor.copy(tapeStopScale = share)
+            val scale = if (flavor.tapeStopScale > 1f) TIGHT.tapeStopScale else flavor.tapeStopScale
+            return flavor.copy(tapeStopScale = scale * share)
         }
 
         /**
