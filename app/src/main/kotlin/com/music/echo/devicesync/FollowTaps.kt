@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Row 2315 — the artists followed or unfollowed with a tap, on any of the user's devices, as they travel between them: `fo:` key →
+ * Row 2316 — the artists followed or unfollowed with a tap, on any of the user's devices, as they travel between them: `fo:` key →
  * the register's value, unfollows included. The `artist` table cannot say this: its follows also come and go with the YouTube account's
  * own list, which can lag behind a tap, so an artist that is not followed there is not something the user took away.
  */

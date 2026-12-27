@@ -476,7 +476,7 @@ class LibrarySync(
             placed.forEach { ledger[it.key] = it }
             store.append(placed)
         }
-        // Row 2315: follow taps an older version of the app took from the room without knowing what they were.
+        // Row 2316: follow taps an older version of the app took from the room without knowing what they were.
         val follows = ledger.values.filter { LibrarySyncCore.isFollow(it.key) && !it.parked }
         if (follows.isNotEmpty()) {
             val here = adapter.followTapsHere()
@@ -712,7 +712,7 @@ interface LibraryBackend {
     /** Row 2113: which of these `hv:` listens the History here still has, however old. */
     suspend fun playsHere(keys: List<String>): Set<String> = emptySet()
 
-    /** Row 2315: the `fo:` keys this device keeps ([FollowTaps]). */
+    /** Row 2316: the `fo:` keys this device keeps ([FollowTaps]). */
     fun followTapsHere(): Set<String> = emptySet()
 }
 

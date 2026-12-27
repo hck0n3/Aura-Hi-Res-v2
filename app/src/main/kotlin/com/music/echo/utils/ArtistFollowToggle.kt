@@ -75,7 +75,7 @@ suspend fun MusicDatabase.toggleArtistFollow(
 
 private val telling = Mutex()
 
-/** Row 2315: what the tap left goes to the user's other devices, under the channel the button subscribes. */
+/** Row 2316: what the tap left goes to the user's other devices, under the channel the button subscribes. */
 private suspend fun tellDevices(db: MusicDatabase, artistId: String, fallback: ArtistEntity?) {
     try {
         val stored = db.artistRowsOfChannelInTransaction(ArtistSyncPolicy.aliasIds(artistId))

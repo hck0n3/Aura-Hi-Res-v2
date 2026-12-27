@@ -15,7 +15,7 @@ package iad1tya.echo.music.devicesync
  *  · `sg:<songId>`              title / artist / cover of a song the other device may never have seen; create-only
  *  · `ab:<albumId>`             an album saved to the library (the heart on the album page)   "1" / "0" — NOT its songs' likes
  *  · `ag:<albumId>`             title / cover / year / size of a saved album the other device may never have seen; create-only
- *  · `fo:<channelId>`          an artist followed with a tap (row 2315), by the channel the button subscribes; value
+ *  · `fo:<channelId>`          an artist followed with a tap (row 2316), by the channel the button subscribes; value
  *                               `{"n":"name","c":"cover","on":"1"/"0","at":"ms"}`, never plain "0": only a tap says either ([isFollow])
  *  · `pn:<scope>:<code>:<id>`   something pinned: scope `l` = Biblioteca ▸ Fijados, `h` = «Fijadas en inicio»; the code is the kind
  *                               (P playlist, A album, R artist, S song); value = the snapshot to draw it ({"t","s","c","l","x","at"}) / "0"
@@ -93,7 +93,7 @@ object LibrarySyncCore {
     /** Row 900: a song's position in a playlist. Never sent as «gone», never counted as an item of the library. */
     fun isOrder(key: String) = key.startsWith("po:")
 
-    /** Row 2315: a follow tap. One missing here never means «gone»: only a tap says so, in its value. */
+    /** Row 2316: a follow tap. One missing here never means «gone»: only a tap says so, in its value. */
     fun isFollow(key: String) = key.startsWith("fo:")
 
     /** `sg:` and `ag:` registers only describe something so another device can show it: sent once, never changed, never removed. */
@@ -236,7 +236,7 @@ object LibrarySyncCore {
         val playRemovals: List<Pair<String, Long>> = emptyList(),
         val pinUpserts: List<Pair<PinRef, PinMeta>> = emptyList(),
         val pinRemovals: List<PinRef> = emptyList(),
-        /** Row 2315: what was tapped. Not in [removalCount]: only an explicit unfollow takes one away. */
+        /** Row 2316: what was tapped. Not in [removalCount]: only an explicit unfollow takes one away. */
         val follows: List<Follow> = emptyList(),
         val undecoded: Set<String> = emptySet(),
         /** Row 740: what the ledger said about the playlists before this batch, and what it says with the batch in it. */
@@ -250,7 +250,7 @@ object LibrarySyncCore {
                 albumSaves.count { !it.second } + pinRemovals.size
     }
 
-    /** Row 2315: a follow tap of another device, with the register's own [value]. */
+    /** Row 2316: a follow tap of another device, with the register's own [value]. */
     data class Follow(val channelId: String, val value: String, val meta: FollowMeta)
 
     /**

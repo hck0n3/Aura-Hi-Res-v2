@@ -1670,7 +1670,7 @@ class ArtistViewModel @Inject constructor(
     // the id the page was opened under: the library sync stores the account's artists under the id
     // YouTube lists them with, which is not always the one a song or an album links to. Only a tap and
     // the library sync's subscription read-back write that column; opening a page never does (row 700).
-    // Row 2315: and of the channel the page's button subscribes, which is usually another id: a follow made on another device is
+    // Row 2316: and of the channel the page's button subscribes, which is usually another id: a follow made on another device is
     // stored under it, and the open page must show it.
     val isSubscribed = snapshotFlow { artistPage?.artist?.channelId }
         .flatMapLatest { channel ->

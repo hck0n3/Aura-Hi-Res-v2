@@ -28,7 +28,7 @@ class LibrarySyncAdapter(
     private val pins: PinsBackend? = null,
     /** Row 2113: the listens deleted here, waiting to be told; null = none (tests). */
     private val removedPlays: RemovedPlays? = null,
-    /** Row 2315: the follow taps; null = none (tests). */
+    /** Row 2316: the follow taps; null = none (tests). */
     private val followTaps: FollowTaps? = null,
 ): LibraryBackend {
     override fun removedPlays(): List<String> = removedPlays?.load().orEmpty()
@@ -253,7 +253,7 @@ class LibrarySyncAdapter(
             applied++
         }
 
-        // 4c. Row 2315: artists followed or unfollowed on another device. Kept as taps first, so they are never taken for a change
+        // 4c. Row 2316: artists followed or unfollowed on another device. Kept as taps first, so they are never taken for a change
         // made here; and, like the likes above, never sent to this device's account: a follow is stored as already there, an
         // unfollow as already confirmed.
         followTaps?.remember(plan.follows.associate { LibrarySyncCore.followKey(it.channelId) to it.value })

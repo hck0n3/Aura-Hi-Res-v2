@@ -12,7 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Registry row 2315: an artist followed on one device is followed on the others, without waiting for the YouTube account. */
+/** Registry row 2316: an artist followed on one device is followed on the others, without waiting for the YouTube account. */
 class FollowTapsTest {
     @get:Rule val folder = TemporaryFolder()
 

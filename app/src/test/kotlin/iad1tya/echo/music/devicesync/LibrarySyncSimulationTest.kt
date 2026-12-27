@@ -183,7 +183,7 @@ class LibrarySyncSimulationTest {
         val browseIds = HashMap<String, String>()
         /** Biblioteca ▸ Fijados, local playlists only: row id → the pin's snapshot. */
         val pins = LinkedHashMap<String, LibrarySyncCore.PinMeta>()
-        /** Row 2315: the artists followed here, and the taps `FollowTaps` keeps. */
+        /** Row 2316: the artists followed here, and the taps `FollowTaps` keeps. */
         val follows = HashSet<String>()
         val followTaps = HashMap<String, String>()
 
@@ -419,7 +419,7 @@ class LibrarySyncSimulationTest {
     }
 
     @Test
-    fun `row 2315 - an artist followed on one device is followed on the others, and unfollowed too`() {
+    fun `row 2316 - an artist followed on one device is followed on the others, and unfollowed too`() {
         val phone = Device("phone"); val tablet = Device("tablet")
         phone.connect(); tablet.connect()
         settle()
@@ -434,7 +434,7 @@ class LibrarySyncSimulationTest {
     }
 
     @Test
-    fun `row 2315 - a follow the account's list has not shown yet is neither sent as gone nor lost`() {
+    fun `row 2316 - a follow the account's list has not shown yet is neither sent as gone nor lost`() {
         val phone = Device("phone"); val tablet = Device("tablet")
         phone.connect(); tablet.connect()
         settle()
@@ -448,7 +448,7 @@ class LibrarySyncSimulationTest {
     }
 
     @Test
-    fun `row 2315 - a follow an older version took without knowing it is applied, not sent back as gone`() {
+    fun `row 2316 - a follow an older version took without knowing it is applied, not sent back as gone`() {
         val phone = Device("phone")
         phone.connect()
         settle()
