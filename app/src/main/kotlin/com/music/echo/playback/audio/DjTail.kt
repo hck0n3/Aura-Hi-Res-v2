@@ -290,7 +290,7 @@ internal class DjSpinUp(
 
     companion object {
         /** In shares of the mix. */
-        const val SPIN_AT = 0.12f
+        const val SPIN_AT = 0.2f // row 2326: late enough to have heard its beat, also in a change by hand
         const val SPIN_LENGTH = 0.24f
         private const val JOIN_SECONDS = 0.15f
     }

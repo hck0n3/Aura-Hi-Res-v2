@@ -137,6 +137,24 @@ class DjTailTest {
         }
     }
 
+    @Test
+    fun `row 2326 - a change by hand leaves time to hear the beat, and nothing of the new song before its turntable`() {
+        for (beat in listOf(18_000, 21_600, 24_000, 28_800)) { // 160 to 100 BPM, not measured
+            val ms = DjMixPlanning.MIN_MANUAL_MIX_MS.toLong()
+            val spin = DjSpinUp(rate, 1, ms, atMs = 540L, beatMs = 0.0)
+            val out = FloatArray((ms * rate / 1_000).toInt()) { spin.process(0, song(beat, it)) }
+            val end = ((DjSpinUp.SPIN_AT + DjSpinUp.SPIN_LENGTH) * out.size).toInt() - 540 * rate / 1_000
+            var like = 0.0; var a = 0.0; var b = 0.0
+            for (i in end - beat / 8 until end + rate / 10) {
+                val x = envelope(out, i); val y = envelope(FloatArray(0), i, beat)
+                like += x * y; a += x * x; b += y * y
+            }
+            assertTrue("$beat on the beat: ${like / sqrt(a * b)}", like / sqrt(a * b) > 0.8)
+        }
+        val shape = DjMixShape.of(DjOutStyle.DECKS, 5_000L)!!
+        assertEquals(0f, shape.inGain(DjSpinUp.SPIN_AT - 0.01f), 0f)
+    }
+
     private fun envelope(a: FloatArray, i: Int, beat: Int = 0): Double {
         var m = 0f
         for (k in i - 60..i + 60 step 6) m = maxOf(m, abs(if (beat > 0) song(beat, k) else a[k]))

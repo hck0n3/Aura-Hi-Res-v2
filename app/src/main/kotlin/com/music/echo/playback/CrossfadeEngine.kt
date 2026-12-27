@@ -1723,7 +1723,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
                     .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2317: sought: it does not wait
                 val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
-                val xfHeadroom = shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, inP), 0f, xfPeak) } // row 2326
+                val xfHeadroom = shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326
                     ?: CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
                 try {

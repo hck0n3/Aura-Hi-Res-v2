@@ -93,7 +93,8 @@ data class DjMixShape(
             DjOutStyle.SPACE -> together(0.72f, 1f, 0.64f, cutAt = 0.72f)
             DjOutStyle.TAPE_ECHO -> together(0.76f, 1f, 0.6f, cutAt = 0.62f)
             DjOutStyle.BRAKE_ECHO -> together(0.8f, 1f, 0.62f, cutAt = 0.78f)
-            DjOutStyle.DECKS -> together(0.8f, 1f, 0.62f, cutAt = 0.78f)
+            // Nothing of the new song until its turntable starts: not even what the audio track held of it.
+            DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f)
         }
 
         /**
