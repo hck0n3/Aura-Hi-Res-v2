@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Registry row 2321 (owner 2026-12-27): «que los artistas de la nube muestren si está o no suscrito, al igual que el contenido local». */
+/** Registry row 2330 (owner 2026-12-27): «que los artistas de la nube muestren si está o no suscrito, al igual que el contenido local». */
 class OwnArtistFollowTest {
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")

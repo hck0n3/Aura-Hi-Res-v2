@@ -1680,7 +1680,7 @@ class ArtistViewModel @Inject constructor(
             database.isAnyArtistFollowed((ArtistSyncPolicy.aliasIds(artistId) + channel?.let(ArtistSyncPolicy::aliasIds).orEmpty()).distinct())
         }
         .let { byId ->
-            // Row 2321: an artist of the user's own files has no channel; its name tells.
+            // Row 2330: an artist of the user's own files has no channel; its name tells.
             if (!iad1tya.echo.music.localmedia.isLocalArtistId(artistId)) byId
             else combine(byId, libraryArtist.flatMapLatest { database.isNameFollowed(it?.artist?.name.orEmpty()) }) { id, name -> id || name }
         }
@@ -1699,7 +1699,7 @@ class ArtistViewModel @Inject constructor(
         // check runs inside the toggle's transaction, and the guard is held until that write is committed.
         val shownFollowed = isSubscribed.value
         if (!toggleInFlight.compareAndSet(false, true)) return
-        // Row 2321: an own artist's channel may have to be looked up first; leaving the page does not lose the tap.
+        // Row 2330: an own artist's channel may have to be looked up first; leaving the page does not lose the tap.
         val own = iad1tya.echo.music.localmedia.isLocalArtistId(artistId)
         (if (own) context.applicationScope else viewModelScope).launch(Dispatchers.IO) {
             try {

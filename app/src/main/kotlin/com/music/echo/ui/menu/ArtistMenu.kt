@@ -80,7 +80,7 @@ fun ArtistMenu(
     // Row 716: same definition as the artist page (ArtistViewModel.isSubscribed): any spelling of the channel id counts.
     val isSubscribedById by database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artist.id))
         .collectAsState(initial = artist.artist.followedByUserAt != null)
-    // Row 2321: an artist of the user's own files has no channel; its name tells.
+    // Row 2330: an artist of the user's own files has no channel; its name tells.
     val isSubscribedByName by remember(artist.artist.isLocal, artist.artist.name) {
         if (artist.artist.isLocal) database.isNameFollowed(artist.artist.name) else flowOf(false)
     }.collectAsState(initial = false)

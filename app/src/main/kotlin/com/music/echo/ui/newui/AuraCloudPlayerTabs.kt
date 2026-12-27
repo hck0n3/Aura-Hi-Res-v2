@@ -336,7 +336,7 @@ internal fun AuraCloudAlbumsTab(albums: List<CloudAlbumRow>, padding: PaddingVal
 
 // ── Artistas ──────────────────────────────────────────────────────────────────────────────────────
 
-/** Row 2321: the names of the artists subscribed to; null until read. */
+/** Row 2330: the names of the artists subscribed to; null until read. */
 @Composable
 private fun rememberFollowedNames(): Set<String>? {
     val database = LocalDatabase.current

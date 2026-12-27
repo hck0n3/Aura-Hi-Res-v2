@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
- * Row 2321: an artist of the phone's or the cloud's files has a name and no channel, so whether the user is subscribed to them is told
+ * Row 2330: an artist of the phone's or the cloud's files has a name and no channel, so whether the user is subscribed to them is told
  * by the exact name ([RelatedRelevance.fold]). It only reads follows; the one write is the user's own tap ([toggleOwnArtistFollow]).
  */
 object OwnArtistFollow {
