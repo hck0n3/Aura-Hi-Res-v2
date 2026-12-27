@@ -63,6 +63,9 @@ object RcloneProcessPolicy {
         "rcd",
         "--rc-addr=127.0.0.1:$port",
         "--rc-serve",
+        // Row 2319: a serve first asks the cloud to be told of changes and waits for the answer; an account that is refused
+        // it (OneDrive does to some) left the serve waiting for ever, and the song with it.
+        "--disable=ChangeNotify",
         "--config=$config",
         "--cache-dir=$cacheDir",
         "--ask-password=false",
