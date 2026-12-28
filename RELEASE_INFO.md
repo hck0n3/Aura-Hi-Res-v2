@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta24 — El cristal ya no se pierde
+# Aura Hi-Res v2.0.80-beta25 — El sonido de la 2.0.77
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 24 — lo nuevo
+## Beta 25 — lo nuevo
+
+- 1. **El sonido de la 2.0.77:** Aura ya no sube las canciones bajitas, que era lo que hacía bajar más la voz con cada bajo.
+
+## Beta 24
 
 - 1. **El cristal se queda:** el mini reproductor y la barra de abajo ya no se quedan medio transparentes.
 
