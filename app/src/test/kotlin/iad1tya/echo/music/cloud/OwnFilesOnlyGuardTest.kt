@@ -53,6 +53,8 @@ class OwnFilesOnlyGuardTest {
         val library = engine.substringAfter("suspend fun tryOwnLibrary()").substringBefore("}.getOrElse")
         assertTrue(library.contains(".all { it.id.isLocalMediaId() }"))
         assertTrue("through the gate", library.contains(".any { appendSeed(it, fill = false) }"))
+        val wait = library.indexOf("if (!landed && own.isNotEmpty() && onlyReserve()) throw")
+        assertTrue("row 2071: nothing is loosened with songs still ahead", wait in 0 until library.indexOf("relaxLevel = level"))
         assertTrue("no phone video", main("playback/OwnFileSeeds.kt").contains(".take(OWN_LIBRARY_SAMPLE)).filter { !it.song.isVideo }"))
         val singer = engine.substringAfter("suspend fun tryOwnFileSinger(").substringBefore("}.getOrElse")
         assertTrue(singer.indexOf("tryOwnLibrary()") in singer.indexOf("var landed = land(own)")..singer.indexOf("ownFileSingerSongs("))

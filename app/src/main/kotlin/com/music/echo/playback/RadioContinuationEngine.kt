@@ -1119,9 +1119,12 @@ fun MusicService.startRadioSeamlessly(
             val own = ownFilesOf(null, radioSeedPool + currentMediaMetadata) { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
             val batches = own.chunked(ARTIST_CATALOGUE_BATCH)
             var landed = batches.any { appendSeed(it, fill = false) }
+            // Row 2071: with songs still ahead no filter is loosened, and YouTube is not asked while own files are left: the last song asks again.
+            if (!landed && own.isNotEmpty() && onlyReserve()) throw CancellationException("own files wait for the last song")
             if (!landed && relaxLevel < 2) {
                 val asked = relaxLevel
-                relaxLevel = 2
+                val level = 2
+                relaxLevel = level
                 try {
                     landed = batches.take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it, fill = false) }
                 } finally {
