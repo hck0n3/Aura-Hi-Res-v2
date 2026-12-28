@@ -468,7 +468,9 @@ internal fun MusicService.scheduleCrossfade() {
         // Row 1260: only on the duration it was learnt on (another version of the same id must not be cut by it).
         rawHintMs = targetMediaId?.takeIf {
             TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[it], player.duration)
-        }?.let { tailSilenceHintMs[it] } ?: 0L,
+        }?.let { tailSilenceHintMs[it] }
+            ?: targetMediaId?.let { djMixMeasuredTailMs(it) } // row 2338: measured before it sounds
+            ?: 0L,
         durationMs = player.duration,
         crossfadeDurationMs = crossfadeDuration.toLong()
     )

@@ -215,9 +215,10 @@ internal object DjBeatPlanning {
             null
         }
         if (a != null && z != null) {
-            val beats = (z.anchorMs - a.anchorMs) / ((a.beatMs + z.beatMs) / 2)
-            val whole = kotlin.math.round(beats)
-            if (abs(a.beatMs / z.beatMs - 1.0) < 0.005 && whole >= 1.0 && abs(beats - whole) < 0.2) {
+            // Each end counts them on its own: a song that wanders in between seldom says so twice.
+            val whole = kotlin.math.round((z.anchorMs - a.anchorMs) / a.beatMs)
+            fun agrees(beatMs: Double) = abs((z.anchorMs - a.anchorMs) / beatMs - whole) < 0.25
+            if (whole >= 1.0 && agrees(a.beatMs) && agrees(z.beatMs)) {
                 return Pulse(a.anchorMs, (z.anchorMs - a.anchorMs) / whole, a.bar && z.bar && whole % 4.0 == 0.0)
             }
         }

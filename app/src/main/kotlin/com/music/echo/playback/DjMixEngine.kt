@@ -24,6 +24,7 @@ import iad1tya.echo.music.utils.DeviceCapabilities
 import iad1tya.echo.music.utils.DeviceTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,6 +88,8 @@ internal class DjMixState {
 
     /** Row 2338: the songs measured before they sound ([djMixMeasureAhead]), and what was tried already. */
     var aheadJob: Job? = null
+    var aheadWork: kotlinx.coroutines.Deferred<Boolean>? = null // goes on when the job is planned again: nothing is decoded twice
+    var aheadLearnt = false // since the last plan
     val aheadHeads = HashMap<String, Long>() // the bytes there were of its start
     val aheadTails = HashSet<String>()
 
@@ -312,6 +315,7 @@ private const val AHEAD_STOP_MS = 20_000L
 private fun MusicService.djMixMeasureAhead(currentId: String?, triggerDelayMs: Long) {
     djMix.aheadJob?.cancel()
     djMix.aheadJob = null
+    djMix.aheadLearnt = false
     if (currentId == null || !djMixActive() || _videoMode.value) return
     val p = player
     val stopAt = android.os.SystemClock.elapsedRealtime() + triggerDelayMs - AHEAD_STOP_MS
@@ -322,9 +326,14 @@ private fun MusicService.djMixMeasureAhead(currentId: String?, triggerDelayMs: L
             if (djMix.factsLoaded && djAnalysisAllowed()) {
                 val index = CrossfadePlanning.crossfadeTargetIndex(p.repeatMode == Player.REPEAT_MODE_ONE, p.currentMediaItemIndex, p.nextMediaItemIndex)
                 val next = if (index == C.INDEX_UNSET || index >= p.mediaItemCount) null else p.getMediaItemAt(index)
-                val learnt = next?.let { djMixMeasureHead(it) } == true
-                val tail = djMixMeasureTail(currentId, p.currentMediaItem?.localConfiguration?.uri, p.duration)
-                if ((learnt || tail) && player === p && p.isPlaying && !isCrossfading && secondaryPlayer == null &&
+                val uri = p.currentMediaItem?.localConfiguration?.uri
+                val durationMs = p.duration
+                val work = djMix.aheadWork?.takeIf { it.isActive } ?: scope.async {
+                    val head = next?.let { djMixMeasureHead(it) } == true
+                    (djMixMeasureTail(currentId, uri, durationMs) || head).also { if (it) djMix.aheadLearnt = true }
+                }.also { djMix.aheadWork = it }
+                work.await()
+                if (djMix.aheadLearnt && player === p && p.isPlaying && !isCrossfading && secondaryPlayer == null &&
                     p.currentMediaItem?.mediaId == currentId && android.os.SystemClock.elapsedRealtime() < stopAt
                 ) {
                     scheduleCrossfade() // measures on what is still missing, in a new job
@@ -335,6 +344,10 @@ private fun MusicService.djMixMeasureAhead(currentId: String?, triggerDelayMs: L
         }
     }
 }
+
+/** Row 2338: where the music of the song [id] that plays ends, before the end of its file, as measured on this length, or null. */
+internal fun MusicService.djMixMeasuredTailMs(id: String): Long? = djMix.facts[id]
+    ?.takeIf { djMixActive() && it.relTailMs >= 0L && TailSilenceHintStore.durationMatches(it.durationMs, player.duration) }?.relTailMs
 
 /** Row 2338: true when something new is known of how [item] starts. */
 private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
@@ -357,7 +370,9 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     }
     if (bytes == 0L) return false
     djMix.aheadHeads[id] = bytes
-    if (reading != null) {
+    // Few seconds without a beat say nothing of the rest of its start: that is for playback to measure, as before.
+    val learnt = reading != null && (reading.beat != null || (reading.result.bassDb?.size ?: 0) >= DjAudioProbe.INTRO_BEAT_HOPS)
+    if (reading != null && learnt) {
         val r = reading.result
         val old = djMix.facts[id] ?: DjTrackFactsStore.Facts()
         if (old.bpmA >= 0.0) return false // it played meanwhile
@@ -371,8 +386,8 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
             ),
         )
     }
-    traceCrossfade("dj-ahead-A", "ok=${if (reading != null) 1 else 0} bpm=${fmt(reading?.beat?.bpm ?: 0.0)}", id = id)
-    return reading != null
+    traceCrossfade("dj-ahead-A", "ok=${if (learnt) 1 else 0} bpm=${fmt(reading?.beat?.bpm ?: 0.0)}", id = id)
+    return learnt
 }
 
 /** Row 2338: true when something new is known of how the song [id], [durationMs] long, ends. */
@@ -1044,6 +1059,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                 }
                 delay(DjBeatPlanning.EASE_STEP_MS)
             }
+            if (inP !== player && inP !== fadingPlayer && djMix.tempoOwned == inP.playbackParameters) djMix.tempoOwned = null
             // Row 1477: the schedule for the NEXT transition was made while this song was still stretched, when
             // [djMixAlignedDelayMs] plans nothing (and its timing assumed 1.0): made again now that it plays at 1.0.
             if (eased && inP === player && !isCrossfading) runCatching { scheduleCrossfade() }

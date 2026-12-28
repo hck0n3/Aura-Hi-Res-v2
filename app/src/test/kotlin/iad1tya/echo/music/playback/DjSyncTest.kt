@@ -52,6 +52,7 @@ class DjSyncTest {
     fun `a song that changes tempo is only known near its ends`() {
         val live = steady.copy(bpmA = 117.0)
         assertNull(DjBeatPlanning.pulse(live, 200_000L, 100_000.0))
+        assertNull("almost the same tempo, another number of beats", DjBeatPlanning.pulse(steady.copy(bpmA = 120.3), 200_000L, 100_000.0))
         assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 20_000.0))
         assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 150_000.0))
         assertNull("a length nobody knows", DjBeatPlanning.pulse(live, 0L, 150_000.0))
@@ -170,7 +171,10 @@ class DjSyncTest {
         assertTrue(ahead.contains("if (currentId == null || !djMixActive() || _videoMode.value) return"))
         assertTrue(ahead.contains("if (djMix.factsLoaded && djAnalysisAllowed()) {"))
         assertTrue("the mix is planned again with it", ahead.contains("scheduleCrossfade()"))
-        assertTrue(fn(dj, "private suspend fun MusicService.djMixMeasureHead(").contains("djMix.aheadHeads[id] = bytes"))
+        assertTrue(fn(dj, "private suspend fun MusicService.djMixMeasureHead(").let {
+            it.contains("djMix.aheadHeads[id] = bytes") && it.contains("if (reading != null && learnt) {")
+        })
+        assertTrue("where the music ends is used at once", main("CrossfadeEngine.kt").contains("?: targetMediaId?.let { djMixMeasuredTailMs(it) } // row 2338"))
         assertTrue(fn(dj, "private suspend fun MusicService.djMixMeasureTail(").contains("djMix.aheadTails += id"))
         val measure = main("DjAheadMeasure.kt")
         assertTrue(measure.contains("Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)"))
