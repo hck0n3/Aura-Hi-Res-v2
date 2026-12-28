@@ -1108,8 +1108,9 @@ fun MusicService.startRadioSeamlessly(
         // YouTube Music (owner 2026-12-28: the cloud and the phone are never completed with streaming).
         // Their style first, in all that was read; then any style of the same language and faith, still theirs. Asked once per seed.
         var ownLibrarySpent = false
+        var ownReserveSpent = false
         suspend fun tryOwnLibrary(): Boolean = runCatching {
-            if (ownLibrarySpent || activeMoodParams != null || exactStyle.chipSteered || (radioSeedPool.isEmpty() && radioAnchorId != null) ||
+            if (ownLibrarySpent || (ownReserveSpent && onlyReserve()) || activeMoodParams != null || exactStyle.chipSteered || (radioSeedPool.isEmpty() && radioAnchorId != null) ||
                 iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null ||
                 !radioSeedPool.ifEmpty { listOf(currentMediaMetadata) }.all { it.id.isLocalMediaId() }
             ) return@runCatching false
@@ -1135,6 +1136,7 @@ fun MusicService.startRadioSeamlessly(
                 if (!landed && onlyReserve()) {
                     // Row 2071: with songs still ahead no filter is loosened. YouTube is not asked either while own files may still fit: the
                     // last song asks again, unless it already did in this queue and none did.
+                    ownReserveSpent = true
                     if (refusedBefore) return@runCatching false
                     throw CancellationException("own files wait for the last song")
                 }

@@ -2726,6 +2726,7 @@ internal fun MusicService.refreshStylePreview() {
 internal fun MusicService.setExactStyleOverride(override: StyleContinuity.Override?, teach: Boolean = true) {
     val st = exactStyle
     st.override = override
+    ownFileSeeds.refused = null
     st.follow.value = st.follow.value?.let { f ->
         val detected = StyleContinuity.Target(f.detected.toSet().ifEmpty { null }, f.language, f.christian)
         f.copy(applied = StyleContinuity.applyOverride(detected, override).styles.orEmpty().sorted(), override = override)
