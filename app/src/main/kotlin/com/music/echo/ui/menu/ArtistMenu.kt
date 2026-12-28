@@ -46,6 +46,7 @@ import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ArtistSongSortType
+import iad1tya.echo.music.localmedia.isLocalArtistId
 import iad1tya.echo.music.db.entities.SpeedDialItem
 import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.extensions.toMediaItem
@@ -107,6 +108,7 @@ fun ArtistMenu(
                 val all = database
                     .artistLibraryOrLikedSongs(artist.id, artist.artist.name)
                     .first()
+                    .filter { it.song.isLocal || !isLocalArtistId(artist.id) }
                     .asReversed()
                 // UNPLAYED-FIRST start: the opener is guaranteed to be an unheard song while any
                 // remain. After a reset the memory is empty, so a plain shuffle already is that order.
@@ -172,6 +174,7 @@ fun ArtistMenu(
                                                 database
                                                     .artistLibraryOrLikedSongs(artist.id, artist.artist.name)
                                                     .first()
+                                                    .filter { it.song.isLocal || !isLocalArtistId(artist.id) }
                                                     .asReversed()
                                                     .map { it.toMediaItem() }
                                             }

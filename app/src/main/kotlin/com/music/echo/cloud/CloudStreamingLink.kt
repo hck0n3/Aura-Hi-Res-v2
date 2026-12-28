@@ -43,6 +43,9 @@ internal object CloudStreamingLink {
     /** Folded artist name -> channel id; empty = YouTube Music has no artist of that name. */
     private val artists = ConcurrentHashMap<String, String>()
 
+    /** Album and artists as asked -> its page; empty = YouTube Music has no such album. */
+    private val albums = ConcurrentHashMap<String, String>()
+
     /** File id -> video id of the same song; empty = not found. */
     private val songs = ConcurrentHashMap<String, String>()
 
@@ -82,8 +85,12 @@ internal object CloudStreamingLink {
     }
 
     /** The streaming page of the album called [title] by one of [artists]; null when there is none, or the search failed. */
-    suspend fun albumId(title: String, artists: List<String>): String? =
-        search((listOf(title) + artists).joinToString(" ").trim(), YouTube.SearchFilter.FILTER_ALBUM)?.let { pickAlbum(title, artists, it) }
+    suspend fun albumId(title: String, artists: List<String>): String? {
+        val query = (listOf(title) + artists).joinToString(" ").trim()
+        albums[query]?.let { return it.ifEmpty { null } }
+        val found = search(query, YouTube.SearchFilter.FILTER_ALBUM)?.ifEmpty { null } ?: return null
+        return pickAlbum(title, artists, found).also { albums[query] = it.orEmpty() }
+    }
 
     /** The video ids of [own] files (the same songs on YouTube Music), to ask what is related to them. */
     suspend fun seedsOf(own: List<RelatedRelevance.PageSong>): List<String> = coroutineScope {

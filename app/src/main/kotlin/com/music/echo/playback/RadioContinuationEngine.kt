@@ -1106,16 +1106,29 @@ fun MusicService.startRadioSeamlessly(
 
         // Row 2331 — a queue made only of the user's own files goes on with their other files, whoever sings them, before anything of
         // YouTube Music (owner 2026-12-28: the cloud and the phone are never completed with streaming).
+        // Their style first, in all that was read; then any style of the same language and faith, still theirs. Asked once per seed.
+        var ownLibrarySpent = false
         suspend fun tryOwnLibrary(): Boolean = runCatching {
             weaveOwn = false
-            if (activeMoodParams != null || exactStyle.chipSteered || (radioSeedPool.isEmpty() && radioAnchorId != null) ||
+            if (ownLibrarySpent || activeMoodParams != null || exactStyle.chipSteered || (radioSeedPool.isEmpty() && radioAnchorId != null) ||
                 iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null ||
                 !radioSeedPool.ifEmpty { listOf(currentMediaMetadata) }.all { it.id.isLocalMediaId() }
             ) return@runCatching false
             contextSteerActive = true
             val queued = liveQueueSnapshot(afterCurrent = false)
             val own = ownFilesOf(null, radioSeedPool + currentMediaMetadata) { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
-            val landed = own.chunked(ARTIST_CATALOGUE_BATCH).take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it, fill = false) }
+            val batches = own.chunked(ARTIST_CATALOGUE_BATCH)
+            var landed = batches.any { appendSeed(it, fill = false) }
+            if (!landed && relaxLevel < 2) {
+                val asked = relaxLevel
+                relaxLevel = 2
+                try {
+                    landed = batches.take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it, fill = false) }
+                } finally {
+                    relaxLevel = asked
+                }
+            }
+            ownLibrarySpent = !landed
             // Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("OWN_LIBRARY own=%d landed=%b", own.size, landed)
             if (landed) currentQueue = EmptyQueue

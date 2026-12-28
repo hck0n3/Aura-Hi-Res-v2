@@ -330,8 +330,8 @@ internal suspend fun MusicService.ownFilesOf(
 ): List<MediaItem> = withContext(Dispatchers.IO) {
     val songs = runCatching {
         if (name != null) database.artistLibraryOrLikedSongs("", name).first()
-        else database.getSongsByIds(database.localSongIds().shuffled().take(OWN_LIBRARY_SAMPLE))
-    }.getOrDefault(emptyList()).filter { it.song.isLocal }.let { if (name == null) it.shuffled() else it }
+        else database.getSongsByIds(database.localSongIds().shuffled().take(OWN_LIBRARY_SAMPLE)).filter { !it.song.isVideo }.shuffled()
+    }.getOrDefault(emptyList()).filter { it.song.isLocal }
     val remotes = if (songs.none { it.id.isCloudSongId() }) emptyMap() else {
         runCatching { CloudLibraryStore.read(this@ownFilesOf).files.associate { it.id to it.remote } }.getOrDefault(emptyMap())
     }

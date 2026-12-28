@@ -35,6 +35,9 @@ class OwnFilesOnlyGuardTest {
             assertTrue(path, main(path).contains("navController.navigateOnce(\"artist/\$full\")"))
         }
         assertTrue(main("ui/tv/TvArtistScreen.kt").contains("if (ownFiles) {"))
+        // Its menu plays the same songs, and «Ver todo» lists every album.
+        assertEquals(3, main("ui/menu/ArtistMenu.kt").split(".filter { it.song.isLocal || !isLocalArtistId(artist.id) }").size)
+        assertTrue(main("viewmodels/ArtistAlbumsViewModel.kt").contains("artistAlbumsPreview(artistId, Int.MAX_VALUE)"))
     }
 
     @Test
@@ -50,6 +53,7 @@ class OwnFilesOnlyGuardTest {
         val library = engine.substringAfter("suspend fun tryOwnLibrary()").substringBefore("}.getOrElse")
         assertTrue(library.contains(".all { it.id.isLocalMediaId() }"))
         assertTrue("through the gate", library.contains(".any { appendSeed(it, fill = false) }"))
+        assertTrue("no phone video", main("playback/OwnFileSeeds.kt").contains(".take(OWN_LIBRARY_SAMPLE)).filter { !it.song.isVideo }"))
         val singer = engine.substringAfter("suspend fun tryOwnFileSinger(").substringBefore("}.getOrElse")
         assertTrue(singer.indexOf("tryOwnLibrary()") in singer.indexOf("var landed = land(own)")..singer.indexOf("ownFileSingerSongs("))
         assertEquals(3, engine.split("tryOwnLibrary()) return@runCatching true").size)
