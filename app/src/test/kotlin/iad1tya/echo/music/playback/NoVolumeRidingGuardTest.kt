@@ -23,9 +23,9 @@ class NoVolumeRidingGuardTest {
         assertTrue(svc.contains("internal fun safeVolumeAppliedGain(baseGain: Float): Float = baseGain\n"))
         val calls = playback.walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
             val flat = file.readText().replace(Regex("\\s+"), " ")
-            Regex("\\?*\\.applySafeVolume\\( ?(\\w+), (.{0,120})").findAll(flat).map { it.groupValues[1] to it.groupValues[2] }
+            Regex("\\?*\\.applySafeVolume\\( ?(\\w+), (?=(.{0,120}))").findAll(flat).map { it.groupValues[1] to it.groupValues[2] }
         }.toList()
-        assertEquals(calls.toString(), 11, calls.size)
+        assertEquals(calls.toString(), 12, calls.size)
         for ((on, gain) in calls) {
             val expected = when (on) {
                 "false" -> "1f)"
