@@ -452,7 +452,7 @@ constructor(
                     // Owner 2026-12-22: the same songs as the page's section, the cloud's included, in the order the query gives.
                     if (!ownLibrary) own else own.withCloudSongsOf(database, name).map { all -> all.sortedBy { it.song.inLibrary ?: it.song.likedDate } }
                 }.map { all ->
-                    // Row 2331: an artist of the user's own files lists only those.
+                    // Row 2332: an artist of the user's own files lists only those.
                     val list = if (iad1tya.echo.music.localmedia.isLocalArtistId(artistId)) all.filter { it.song.isLocal } else all
                     val sorted = when (sortType) {
                         ArtistSongSortType.CREATE_DATE -> list

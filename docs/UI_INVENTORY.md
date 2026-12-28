@@ -8083,7 +8083,7 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | Biblioteca ▸ Nube | Botón «Listas automáticas» junto a Sincronizar y Buscar | `AuraCloudLibraryScreen.kt` |
 | TV ▸ Local | Etiqueta «Listas automáticas» junto a «Descargado», con su página para el mando | `TvLocalSongsScreen.kt`, `TvAutoListScreens.kt` |
 
-## Anexo 2026-12-28: la nube y lo local, solo con lo propio (fila 2331) — orden del dueño
+## Anexo 2026-12-28: la nube y lo local, solo con lo propio (fila 2332) — orden del dueño
 
 | Dónde | Qué cambia | Dónde queda lo que se quitó de ahí |
 |---|---|---|

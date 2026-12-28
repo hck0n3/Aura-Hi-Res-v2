@@ -1668,7 +1668,7 @@ class ArtistViewModel @Inject constructor(
     val libraryArtist = database.artist(artistId)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    /** Row 2331: the whole artist on YouTube Music, when this page is of the user's own files; null while unknown or when there is none. */
+    /** Row 2332: the whole artist on YouTube Music, when this page is of the user's own files; null while unknown or when there is none. */
     val fullArtistId = libraryArtist
         .map { it?.artist?.name?.takeIf { iad1tya.echo.music.localmedia.isLocalArtistId(artistId) } }
         .distinctUntilChanged()
@@ -1806,7 +1806,7 @@ class ArtistViewModel @Inject constructor(
         .map { it[HideExplicitKey] ?: false }
         .distinctUntilChanged()
         .flatMapLatest { hideExplicit ->
-            // Row 2331: all of them on the page of the user's own files, which has nothing else.
+            // Row 2332: all of them on the page of the user's own files, which has nothing else.
             val own = iad1tya.echo.music.localmedia.isLocalArtistId(artistId)
             (if (own) database.artistAlbumsPreview(artistId, Int.MAX_VALUE) else database.artistAlbumsPreview(artistId)).map { it.filterExplicitAlbums(hideExplicit) }
         }

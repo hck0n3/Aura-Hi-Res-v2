@@ -115,7 +115,7 @@ internal fun TvArtistScreen(
     val hasFailed by viewModel.hasFailed.collectAsState()
     val fullArtistId by viewModel.fullArtistId.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
-    // Row 2331: an artist of the user's own files shows those files, and a button to the whole artist.
+    // Row 2332: an artist of the user's own files shows those files, and a button to the whole artist.
     val ownFiles = iad1tya.echo.music.localmedia.isLocalArtistId(viewModel.artistId)
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
@@ -531,7 +531,7 @@ internal fun TvArtistScreen(
     }
 }
 
-/** Row 2331: what the user has of the artist in their own files. */
+/** Row 2332: what the user has of the artist in their own files. */
 private fun <T : LocalItem> LazyListScope.ownShelf(
     key: String,
     title: String,

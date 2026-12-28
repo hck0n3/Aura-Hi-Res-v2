@@ -1104,7 +1104,7 @@ fun MusicService.startRadioSeamlessly(
             ok
         }.getOrElse { radioSourceFailed("mood", it) }
 
-        // Row 2331 — a queue made only of the user's own files goes on with their other files, whoever sings them, before anything of
+        // Row 2332 — a queue made only of the user's own files goes on with their other files, whoever sings them, before anything of
         // YouTube Music (owner 2026-12-28: the cloud and the phone are never completed with streaming).
         // Their style first, in all that was read; then any style of the same language and faith, still theirs. Asked once per seed.
         var ownLibrarySpent = false
@@ -1606,7 +1606,7 @@ fun MusicService.startRadioSeamlessly(
         // Once a last source fed this queue, the radio sources are spent: go to them first instead of paying the whole cascade
         // (its waits and relaxed rounds) at every end of a batch (rule 7, row 656). If they fail, everything runs as before.
         var lastSourcesTried = false
-        // Row 2331: the user's own files still go before them.
+        // Row 2332: the user's own files still go before them.
         var appended = exactStyle.fallbackLanded && !artistLockExhausted && tryOwnLibrary()
         if (exactStyle.fallbackLanded && !artistLockExhausted) {
             lastSourcesTried = true

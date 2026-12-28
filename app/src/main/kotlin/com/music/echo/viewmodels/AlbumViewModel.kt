@@ -87,7 +87,7 @@ constructor(
     val moreFromArtistLink = MutableStateFlow<MoreFromArtistLink?>(null)
     var youMightAlsoLike = MutableStateFlow<List<YTItem>>(emptyList())
     var appearsOn = MutableStateFlow<List<PlaylistItem>>(emptyList())
-    /** Row 2331: the whole album on YouTube Music, when this one is made of the user's own files; null while unknown or when there is none. */
+    /** Row 2332: the whole album on YouTube Music, when this one is made of the user's own files; null while unknown or when there is none. */
     val fullAlbumId = MutableStateFlow<String?>(null)
     var description = MutableStateFlow<String?>(null)
     var descriptionRuns = MutableStateFlow<List<com.music.innertube.models.Run>?>(null)
@@ -454,7 +454,7 @@ constructor(
             // Owner 2026-12-21 (the cloud's own player opens this page): an album of the phone's or the cloud's files is complete in the
             // library; YouTube has no such id, and its «not found» would delete the album below.
             if (album?.album?.isLocal == true) {
-                // Row 2331: only what the user has; the whole album is a page of its own.
+                // Row 2332: only what the user has; the whole album is a page of its own.
                 fullAlbumId.value = CloudStreamingLink.albumId(album.album.title, album.artists.map { it.name })
                 return@launch
             }

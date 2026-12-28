@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Registry row 2331 (owner 2026-12-28): the cloud and the phone are never completed with streaming; the whole album or artist is one tap away. */
+/** Registry row 2332 (owner 2026-12-28): the cloud and the phone are never completed with streaming; the whole album or artist is one tap away. */
 class OwnFilesOnlyGuardTest {
     private val root: File by lazy {
         generateSequence(File("").absoluteFile) { it.parentFile }.firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
