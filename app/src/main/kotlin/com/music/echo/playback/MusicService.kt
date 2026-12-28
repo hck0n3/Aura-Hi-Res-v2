@@ -191,6 +191,7 @@ import iad1tya.echo.music.models.PersistQueue
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.audio.AudioOffloadGate
 import iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor
+import iad1tya.echo.music.playback.audio.UpwardLeveling
 import iad1tya.echo.music.playback.queues.EmptyQueue
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.LocalAlbumRadio
@@ -4322,7 +4323,7 @@ class MusicService :
                     a?.perceptualLoudnessDb == b?.perceptualLoudnessDb
             },
             // Owner 2026-12-21: the old hidden «audioNormalization» key (its switch was removed) no longer turns the
-            // levelling off: a stored false (an old backup) would mute Volumen seguro with no way to see why.
+            // levelling off: a stored false (an old backup) would leave quiet songs unraised with no way to see why.
             dataStore.data
                 .map { true }
                 .distinctUntilChanged(),
@@ -4559,7 +4560,11 @@ class MusicService :
                 (p[CrossfadeEnabledKey] ?: false) to
                     (p[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false)
             }.distinctUntilChanged(),
-            dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.distinctUntilChanged(),
+            // Owner 2026-12-21 (UpwardLeveling): with Volumen seguro off the same stage still raises quiet songs, so it
+            // vetoes offload too, except in Modo Fidelidad, where nothing is levelled.
+            dataStore.data.map {
+                (it[SafeVolumeEnabledKey] ?: true) || !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)
+            }.distinctUntilChanged(),
             combine(
                 eqProfileRepository.activeProfile,
                 eqProfileRepository.unsavedProfile,
@@ -10321,9 +10326,7 @@ class MusicService :
         lastNormalizedId = mediaId
         NormalizationGainAudioProcessor.gain = gain
         TruePeakLimiterAudioProcessor.loudnessMakeup = makeup
-        if (safeVolumeEnabledHint) {
-            currentEqProcessor?.applySafeVolume(true, safeVolumeAppliedGain(gain * makeup))
-        }
+        applyLevel(currentEqProcessor, safeVolumeEnabledHint, gain * makeup)
     }
 
     internal fun setupLoudnessEnhancer() {
@@ -10364,10 +10367,7 @@ class MusicService :
                         withContext(Dispatchers.Main) {
                             NormalizationGainAudioProcessor.gain = lastAppliedGain
                             TruePeakLimiterAudioProcessor.loudnessMakeup = lastAppliedMakeup
-                            playerEqProcessors[player]?.applySafeVolume(
-                                safeVol,
-                                if (safeVol) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
-                            )
+                            applyLevel(playerEqProcessors[player], safeVol, lastAppliedGain * lastAppliedMakeup)
                         }
                         return@launch
                     }
@@ -10387,20 +10387,14 @@ class MusicService :
                         if (isPlayingLoudnessFrozen(currentMediaId, lastNormalizedId)) {
                             NormalizationGainAudioProcessor.gain = lastAppliedGain
                             TruePeakLimiterAudioProcessor.loudnessMakeup = lastAppliedMakeup
-                            playerEqProcessors[player]?.applySafeVolume(
-                                safeVol,
-                                if (safeVol) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
-                            )
+                            applyLevel(playerEqProcessors[player], safeVol, lastAppliedGain * lastAppliedMakeup)
                             return@withContext
                         }
                         lastAppliedGain = targetGain
                         lastAppliedMakeup = targetMakeup
                         NormalizationGainAudioProcessor.gain = targetGain
                         TruePeakLimiterAudioProcessor.loudnessMakeup = targetMakeup
-                        playerEqProcessors[player]?.applySafeVolume(
-                            safeVol,
-                            if (safeVol) safeVolumeAppliedGain(targetGain * targetMakeup) else 1f,
-                        )
+                        applyLevel(playerEqProcessors[player], safeVol, targetGain * targetMakeup)
                         lastNormalizedId = currentMediaId
                         playerNormProcessors[player]?.measureThisTrack = false
                         Timber.tag(TAG).i("Normalization set (loudnessDb=$loudnessDb, real=$hasRealLoudness, known=$hasKnownLoudness, makeup=${TruePeakLimiterAudioProcessor.loudnessMakeup})")
@@ -10999,7 +10993,14 @@ class MusicService :
         mediaItem?.mediaId?.let { id ->
             if (id != lastNormalizedId) lastNormalizedId = null
             if (normalizationEnabledHint || safeVolumeEnabledHint) {
-                loudnessHintCache[id]?.let { applyAndFreezeLoudness(id, it) }
+                val hint = loudnessHintCache[id]
+                if (hint != null) {
+                    applyAndFreezeLoudness(id, hint)
+                } else if (!safeVolumeEnabledHint && id != lastNormalizedId) {
+                    // Owner 2026-12-21: a song whose loudness is not known yet must not keep the previous song's
+                    // raise; it plays untouched until its stream resolve (lockLoudnessIfCurrent) levels it.
+                    applyLevel(currentEqProcessor, false, 1f, known = false)
+                }
             }
         }
         // A track boundary is the cheap moment to engage audio offload: the renderer re-init the
@@ -14157,12 +14158,29 @@ class MusicService :
      * independent: the preamp is the native front gain, applied live from the EQ profile flow; Safe Volume is its
      * own stage before the true-peak limiter (-1 dBTP ceiling, row 911) and the -0.1 dBFS hard clamp, which bound
      * the output below full scale whatever the total gain.
-     *
-     * Row 2325 (owner 2026-12-27, «se baja el volumen cuando suenan los bajos y cuando suenan las voces se eleva, como
-     * ondas»): it only ever lowers. A raised song passes that limiter's ceiling on every bass hit, and the limiter turns
-     * the whole song down and lets it back up: +6 dB makes a steady voice drop 6.6 dB on each hit.
      */
-    internal fun safeVolumeAppliedGain(baseGain: Float): Float = baseGain.coerceAtMost(1f)
+    internal fun safeVolumeAppliedGain(baseGain: Float): Float = baseGain
+
+    /**
+     * Owner 2026-12-21 ([UpwardLeveling]): what the level stage of [eq] gets for a song whose Volumen seguro gain is
+     * [safeGain]. Volumen seguro on ([safeOn]): its gain, as before. Off: quiet songs are raised to the loud ones and a
+     * loud song is left untouched (stage off, so it stays bit-perfect). Modo Fidelidad: nothing (row 902).
+     */
+    internal fun applyLevel(eq: CustomEqualizerAudioProcessor?, safeOn: Boolean, safeGain: Float, known: Boolean = true) {
+        if (eq == null) return
+        if (safeOn) {
+            eq.applySafeVolume(true, safeVolumeAppliedGain(safeGain))
+            return
+        }
+        // [known] false: [safeGain] is the unity placeholder of a song not levelled yet, not a song at loudness 0.
+        val boost = if (fidelityModeHint || !known) 1f else UpwardLeveling.boostFromSafeVolumeGain(safeGain)
+        eq.applySafeVolume(boost > 1f, boost)
+    }
+
+    /** [UpwardLeveling] for the DJ trim (row 1472): a song's loudness as heard while Volumen seguro is off. */
+    internal fun heardLoudnessDb(loudnessDb: Double): Double =
+        if (safeVolumeEnabledHint || fidelityModeHint || !normalizationEnabledHint) loudnessDb
+        else UpwardLeveling.levelledLoudnessDb(loudnessDb)
 
     /** FASE B: implementation moved verbatim to [VideoModeCoordinator.exitVideoMode]. */
     fun exitVideoMode() = videoCoordinator.exitVideoMode()
@@ -14509,12 +14527,7 @@ class MusicService :
             // this same track's values (never re-normalizes — no instanceGain pin, so nothing to clean up).
             // Full gain (attenuation x makeup) — must match what the main path applied for this same track,
             // or the published player starts at a different level than the one it replaces.
-            if (safeVolumeEnabledHint) {
-                playerEqProcessors[pre]?.applySafeVolume(
-                    true,
-                    safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup),
-                )
-            }
+            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId == player.currentMediaItem?.mediaId)
             // Row 1229 (review 2): the output picked in the app, set before prepare() as the crossfade does with its
             // secondary (CrossfadeEngine), so the published player plays where the speaker cap measures and its
             // AudioTrack is never rebuilt at the swap (row 421).
@@ -14637,10 +14650,7 @@ class MusicService :
             // before publish (mirrors the per-track re-assert at ~line 2801). This guarantees the published
             // player is level-identical to the running one at the swap instant — never a mid-song level jump
             // even if lastAppliedGain / the Safe Volume toggle changed between pre-prepare and this swap.
-            playerEqProcessors[pre]?.applySafeVolume(
-                safeVolumeEnabledHint,
-                if (safeVolumeEnabledHint) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
-            )
+            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId == player.currentMediaItem?.mediaId)
 
             // ---- COMMIT: publish (mirrors performCrossfadeSwap's swap block) ----
             committed = true

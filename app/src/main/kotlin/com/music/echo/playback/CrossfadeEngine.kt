@@ -1326,9 +1326,10 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
             playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
             // Prime Safe Volume on the incoming player's live EQ processor so a loud track is attenuated
             // from the FIRST fade-in sample (else it swells in at full native level, then drops at swap).
-            // MUST be the SAME gain the main path applies when this track becomes current, or the swap jumps.
-            // No fade timing/curve here.
-            if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+            // MUST be the SAME full gain (attenuation x makeup) the main path applies when this track
+            // becomes current — priming only the attenuate half would make a quiet track fade in lower
+            // than it plays a moment later, i.e. an audible jump at the swap. No fade timing/curve here.
+            applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
             primedSyncGain = true
             Timber.tag(TAG).d("Crossfade: pre-leveled incoming $incomingId from cache (loudnessDb=$loudnessDb)")
         }
@@ -1355,7 +1356,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
                     val makeup = dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true))
                     playerNormProcessors[sec]?.instanceGain = mult
                     playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
-                    if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+                    applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
                     if (player === sec) {
                         lastAppliedGain = mult
                         lastAppliedMakeup = makeup
@@ -1446,8 +1447,9 @@ internal fun MusicService.performCrossfadeSwap() {
         loudnessHintCache[incomingIdNow]?.let { ld ->
             lastAppliedGain = normalizationMultiplier(ld, enabled = true)
             lastAppliedMakeup = dbToLinear(loudnessMakeupDb(ld, enabled = true))
-            // Frozen only with the incoming song's own gain. On a miss lastApplied* still hold the OUTGOING song's; the
-            // new song's resolve or the async prime levels it instead.
+            // Owner 2026-12-21: frozen only with the incoming song's own gain. On a miss lastApplied* still hold the
+            // OUTGOING song's, and freezing them would keep its raise on the new song; its resolve or the async prime
+            // levels it instead.
             lastNormalizedId = incomingIdNow
         }
     }
