@@ -2186,6 +2186,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.ALBUM.RETRY` | «Reintentar» (álbum) |
 | `UI.ALBUM.EDITION_OTHER` | «Se abrió la edición completa · Ver la otra»: abre tal cual el álbum de recortes que se sustituyó (fila 1262) |
 | `UI.ALBUM.EDITION_OPEN` | «Hay una edición completa (N canciones) · Abrir»: abre la edición completa hallada tarde (fila 1262) |
+| `UI.ALBUM.FULL_OPEN` | Página de un álbum de los archivos propios: «Ver álbum completo» |
 
 ### Página de artista
 
@@ -2195,6 +2196,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.ART.RADIO` | «Radio» del artista |
 | `UI.ART.SHUFFLE` | «Aleatorio» del artista |
 | `UI.ART.PLAY` | Diseño nuevo: «Reproducir» (círculo central) de un artista local: sus canciones en orden |
+| `UI.ART.FULL_OPEN` | Página de un artista de los archivos propios: «Ver artista completo» |
 | `UI.ART.SONGS` | Cabecera «Canciones» (ver todas) |
 | `UI.ART.ALBUMS` | Cabecera «Álbumes» (ver todos) |
 | `UI.ART.ALBUM` | Abrir un álbum del artista |
@@ -2536,6 +2538,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.ART_ALL_ITEM_MENU` | «Ver todo» de una sección del artista en la TV (cuadrícula): pulsación larga en una tarjeta (su menú) |
 | `UI.TV.ART_CHIP` | Artista de la TV: chip Todo / sección |
 | `UI.TV.ART_FOLLOW` | Artista de la TV ▸ «Suscribirme / Suscrito» |
+| `UI.TV.ART_FULL` | TV, artista de los archivos propios: «Ver artista completo» |
 | `UI.TV.ART_ITEM` | Artista de la TV: abrir o reproducir una tarjeta |
 | `UI.TV.ART_ITEM_MENU` | Artista de la TV: pulsación larga en una tarjeta (su menú) |
 | `UI.TV.ART_LIBRARY` | Artista de la TV ▸ «Tu biblioteca» (fila 673) |
@@ -2547,6 +2550,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.ART_SHUFFLE` | Artista de la TV ▸ aleatorio |
 | `UI.TV.COL_ABOUT` | Álbum de la TV ▸ «Acerca de este álbum» (desplegar o plegar) |
 | `UI.TV.COL_ARTIST` | Álbum / lista de la TV: el artista o autor (abre su página) |
+| `UI.TV.COL_FULL_ALBUM` | TV, álbum de los archivos propios: «Ver álbum completo» |
 | `UI.TV.COL_DOWNLOAD` | Lista de otra plataforma en la TV ▸ «Descargar o exportar» |
 | `UI.TV.COL_MANAGE` | Lista de la TV, propia o automática (Me gusta, Descargado, Exportado, Mi top, En caché…), o «Tu biblioteca» de un artista ▸ «Gestionar» (la página completa de la lista) |
 | `UI.TV.COL_MENU` | Álbum / lista de la TV ▸ «Más opciones» |

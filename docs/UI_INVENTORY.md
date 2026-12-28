@@ -8082,3 +8082,12 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | «Repetidas» | Las copias de cada canción lado a lado, la mejor primero. No borra nada | `SongsTwiceScreen.kt` |
 | Biblioteca ▸ Nube | Botón «Listas automáticas» junto a Sincronizar y Buscar | `AuraCloudLibraryScreen.kt` |
 | TV ▸ Local | Etiqueta «Listas automáticas» junto a «Descargado», con su página para el mando | `TvLocalSongsScreen.kt`, `TvAutoListScreens.kt` |
+
+## Anexo 2026-12-28: la nube y lo local, solo con lo propio (fila 2331) — orden del dueño
+
+| Dónde | Qué cambia | Dónde queda lo que se quitó de ahí |
+|---|---|---|
+| Álbum de los archivos propios (teléfono y TV) | Sin «Más de», «Aparece en» ni «Quizá te guste» de streaming; una línea «Aquí solo está tu música · **Ver álbum completo**» (en la TV, un botón) | En la página del álbum completo |
+| Artista de los archivos propios (teléfono y TV) | Solo sus archivos; «**Ver artista completo**». En la TV muestra ahora sus álbumes y canciones | En la página del artista completo, que también muestra lo de la nube |
+| Nube ▸ Artistas | Abre la página propia, no la de streaming | «Ver artista completo» |
+| Pie de Nube | Sin sugerencias de streaming; siguen «Más en tu nube» y «Seguir escuchando» | — |

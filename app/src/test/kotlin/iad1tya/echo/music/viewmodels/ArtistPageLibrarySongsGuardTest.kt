@@ -113,7 +113,7 @@ class ArtistPageLibrarySongsGuardTest {
     fun `the TV «Tu biblioteca» button shows only with liked songs`() {
         val tv = main("ui/tv/TvArtistScreen.kt")
         assertTrue(tv.contains("val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()"))
-        val button = tv.substringAfter("if (artistPageLibrarySongs.isNotEmpty()) {").substringBefore("if (hasFailed && artistPage == null) {")
+        val button = tv.substringAfter("if (artistPageLibrarySongs.isNotEmpty() && !ownFiles) {").substringBefore("if (hasFailed && artistPage == null && !ownFiles) {")
         assertTrue(button.contains("text = stringResource(R.string.your_library)"))
         assertTrue(button.contains("navController.navigate(artistOwnLibrarySongsRoute(viewModel.artistId, artistPageLibraryName))"))
         assertFalse(tv.contains("if (allLibrarySongs.isNotEmpty()) {"))

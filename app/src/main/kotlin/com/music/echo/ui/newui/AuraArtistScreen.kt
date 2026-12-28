@@ -231,6 +231,7 @@ fun AuraArtistScreen(
     val artistPageLibraryName by viewModel.artistPageLibraryName.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
     val cloudAlbums by viewModel.cloudAlbums.collectAsState()
+    val fullArtistId by viewModel.fullArtistId.collectAsState()
     val artistVideoUrl by viewModel.artistVideoUrl.collectAsState()
     val artistVideoSong by viewModel.artistVideoSong.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
@@ -1230,6 +1231,19 @@ fun AuraArtistScreen(
         ) {
             if (isKnownArtist || showLocal) {
                 if (showLocal) {
+                    fullArtistId?.let { full ->
+                        item(key = "aura_artist_full", contentType = "aura_artist_full") {
+                            AlbumEditionNotice(
+                                text = stringResource(R.string.own_only_yours),
+                                action = stringResource(R.string.own_view_full_artist),
+                                onAction = {
+                                    ActionLog.tap(ActionId.ART_FULL_OPEN)
+                                    navController.navigateOnce("artist/$full")
+                                },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
                     // Full local catalogue for play/queue; the shelf preview is only for what we DRAW.
                     val filteredLibrarySongs = if (hideExplicit) {
                         allLibrarySongs.filter { !it.song.explicit }

@@ -121,7 +121,6 @@ private fun AuraCloudLibraryScreen(
     val database = LocalDatabase.current
     val syncUtils = LocalSyncUtils.current
     val scope = rememberCoroutineScope()
-    val openArtist = rememberOpenArtist(navController)
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
@@ -289,7 +288,7 @@ private fun AuraCloudLibraryScreen(
                 }
             }
         },
-        artist = { artist -> ActionLog.tap(ActionId.CLOUDLIB_ARTIST); openArtist(artist.id) {} },
+        artist = { artist -> ActionLog.tap(ActionId.CLOUDLIB_ARTIST); navController.navigateOnce("artist/${artist.id}") },
         artistMenu = { artist ->
             ActionLog.tap(ActionId.CLOUDLIB_ARTIST_MENU)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -389,7 +388,7 @@ private fun AuraCloudLibraryScreen(
     val foot: (@Composable (Modifier) -> Unit)? = if (!bitChord) null else ({ modifier ->
         AuraSuggestedFooter(
             footerPage = footerPage,
-            withOnline = true,
+            withOnline = false,
             ofCloud = true,
             excludeIds = emptySet(),
             navController = navController,

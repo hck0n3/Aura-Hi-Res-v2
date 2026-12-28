@@ -13,7 +13,6 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.AlbumPage
 import iad1tya.echo.music.cloud.CloudStreamingLink
-import iad1tya.echo.music.cloud.isCloudSongId
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.utils.reportException
@@ -88,6 +87,8 @@ constructor(
     val moreFromArtistLink = MutableStateFlow<MoreFromArtistLink?>(null)
     var youMightAlsoLike = MutableStateFlow<List<YTItem>>(emptyList())
     var appearsOn = MutableStateFlow<List<PlaylistItem>>(emptyList())
+    /** Row 2331: the whole album on YouTube Music, when this one is made of the user's own files; null while unknown or when there is none. */
+    val fullAlbumId = MutableStateFlow<String?>(null)
     var description = MutableStateFlow<String?>(null)
     var descriptionRuns = MutableStateFlow<List<com.music.innertube.models.Run>?>(null)
 
@@ -299,8 +300,6 @@ constructor(
         pageSongs: List<RelatedRelevance.PageSong>,
         albumArtists: List<com.music.innertube.models.Artist>,
         singleArtist: Boolean,
-        /** Titles «Más de» must not repeat besides this edition: an album of the cloud, which may carry no year. */
-        withoutTitle: String? = null,
     ) {
         // Row 1717 (owner 2026-12-20; chose «Álbum: "Aparece en" filtrado»): the album's artists and style judge
         // its «Aparece en», worked out once (the stored songs when the page came without them).
@@ -320,7 +319,7 @@ constructor(
                 current = thisAlbum,
                 isGuestSection = ::isArtistGuestSectionTitle,
                 better = AlbumEditions.all.value,
-            ).filterNot { release -> withoutTitle != null && RelatedRelevance.fold(release.title) == RelatedRelevance.fold(withoutTitle) }
+            )
             val discography = AlbumMoreFromArtist.discographySection(artistPage.sections, ::isArtistGuestSectionTitle)
             moreFromArtistLink.value = MoreFromArtistLink(
                 artistId = firstArtistId,
@@ -379,31 +378,6 @@ constructor(
                 show(artistPage)
             }
         }
-    }
-
-    /**
-     * Owner 2026-12-22 («las sugerencias las quiero como lo que hace Aura cuando uno explora en el artista, EP, álbum»): an album of the
-     * cloud ends with the same shelves, about the same artist on YouTube Music. Nothing when there is none of that name or no network.
-     */
-    private suspend fun loadCloudShelves(album: iad1tya.echo.music.db.entities.Album) {
-        val songs = database.albumWithSongs(albumId).first()?.songs.orEmpty()
-        if (songs.none { it.id.isCloudSongId() }) return
-        val name = (album.artists.singleOrNull() ?: songs.firstOrNull()?.artists?.firstOrNull())?.name ?: return
-        val artistId = CloudStreamingLink.artistId(name) ?: return
-        val artist = com.music.innertube.models.Artist(name, artistId)
-        loadArtistShelves(
-            firstArtistId = artistId,
-            thisAlbum = AlbumItem(
-                browseId = albumId, playlistId = "", title = album.album.title, artists = listOf(artist), year = album.album.year,
-                thumbnail = album.album.thumbnailUrl.orEmpty(),
-            ),
-            pageSongs = songs.map { song ->
-                RelatedRelevance.PageSong(song.id, song.artists.map { a -> com.music.innertube.models.Artist(a.name, a.id) }, song.title)
-            },
-            albumArtists = listOf(artist),
-            singleArtist = false,
-            withoutTitle = album.album.title,
-        )
     }
 
     private data class RelatedArtistData(
@@ -480,12 +454,8 @@ constructor(
             // Owner 2026-12-21 (the cloud's own player opens this page): an album of the phone's or the cloud's files is complete in the
             // library; YouTube has no such id, and its «not found» would delete the album below.
             if (album?.album?.isLocal == true) {
-                relatedArtistCache[albumId]?.let { cached ->
-                    moreFromArtist.value = cached.moreFromArtist
-                    moreFromArtistLink.value = cached.moreFromArtistLink
-                    appearsOn.value = cached.appearsOn
-                    youMightAlsoLike.value = cached.youMightAlsoLike
-                } ?: withContext(Dispatchers.IO) { loadCloudShelves(album) }
+                // Row 2331: only what the user has; the whole album is a page of its own.
+                fullAlbumId.value = CloudStreamingLink.albumId(album.album.title, album.artists.map { it.name })
                 return@launch
             }
             val cachedSongCount = database.albumWithSongs(albumId).first()?.songs?.size ?: 0

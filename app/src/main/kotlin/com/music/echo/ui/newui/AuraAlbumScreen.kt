@@ -228,6 +228,7 @@ fun AuraAlbumScreen(
     val moreFromArtistLink by viewModel.moreFromArtistLink.collectAsState()
     val youMightAlsoLike by viewModel.youMightAlsoLike.collectAsState()
     val appearsOn by viewModel.appearsOn.collectAsState()
+    val fullAlbumId by viewModel.fullAlbumId.collectAsState()
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
@@ -361,7 +362,6 @@ fun AuraAlbumScreen(
         .calculateBottomPadding()
 
     val album = albumWithSongs.takeUnless { lookingForBetterEdition || swapping }
-    // Owner 2026-12-22: on an album of the cloud each suggestion says whether it is Aura's streaming or the cloud's.
     val cloudPage = remember(album) { album?.songs.orEmpty().any { it.id.isCloudSongId() } }
     // Row 1040: «Lo que dijo la crítica» is read once the album is on screen (the TV has its own page and never asks).
     val criticAlbum = album?.takeIf { it.songs.isNotEmpty() }
@@ -516,6 +516,19 @@ fun AuraAlbumScreen(
                                 modifier = Modifier.animateItem(),
                             )
                         }
+                    }
+                }
+                fullAlbumId?.let { full ->
+                    item(key = "aura_album_full", contentType = "aura_album_edition_notice") {
+                        AlbumEditionNotice(
+                            text = stringResource(R.string.own_only_yours),
+                            action = stringResource(R.string.own_view_full_album),
+                            onAction = {
+                                ActionLog.tap(ActionId.ALBUM_FULL_OPEN)
+                                navController.navigateOnce("album/$full")
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
                 if (filteredSongs.isNotEmpty()) {
@@ -690,7 +703,6 @@ fun AuraAlbumScreen(
                 val releases = releasesForYou.distinctBy { it.id }.filter { it.id !in fromArtistIds }
                 if (releases.isNotEmpty()) {
                     auraAlbumRelatedShelf(
-                        streamingMark = cloudPage,
                         key = "releases",
                         titleRes = R.string.more_to_listen,
                         items = releases,
@@ -709,7 +721,6 @@ fun AuraAlbumScreen(
                     .filter { item -> item.id != albumWithSongs?.album?.id }
                 if (related.isNotEmpty()) {
                     auraAlbumRelatedShelf(
-                        streamingMark = cloudPage,
                         key = "also_like",
                         titleRes = R.string.album_you_might_also_like,
                         items = related,
@@ -728,7 +739,6 @@ fun AuraAlbumScreen(
                 val featuredOn = notRecommended.without(appearsOn) { hides(it) }.distinctBy { it.id }
                 if (featuredOn.isNotEmpty()) {
                     auraAlbumRelatedShelf(
-                        streamingMark = cloudPage,
                         key = "appears_on",
                         titleRes = R.string.appears_on,
                         items = featuredOn,
@@ -749,7 +759,6 @@ fun AuraAlbumScreen(
                 if (fromArtist.isNotEmpty()) {
                     val link = moreFromArtistLink
                     auraAlbumRelatedShelf(
-                        streamingMark = cloudPage,
                         key = "from_artist",
                         titleRes = if (link?.artistName.isNullOrBlank()) R.string.more_from_artist else R.string.more_from_artist_named,
                         titleArg = link?.artistName?.takeIf { it.isNotBlank() },
@@ -776,7 +785,7 @@ fun AuraAlbumScreen(
                         AuraSuggestedFooter(
                             ofCloud = cloudPage,
                             footerPage = footerPage,
-                            withOnline = versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
+                            withOnline = !album.album.isLocal && versions.isEmpty() && releases.isEmpty() && related.isEmpty() && featuredOn.isEmpty() &&
                                 fromArtist.isEmpty(),
                             excludeIds = setOf(album.album.id),
                             navController = navController,
@@ -1951,7 +1960,7 @@ private fun AlbumWikipediaSourceLine(url: String) {
 
 /** Row 1262: one line on the album page — what happened with its full edition — and its action, in the accent colour. */
 @Composable
-private fun AlbumEditionNotice(text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AlbumEditionNotice(text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
     Text(
         text = buildAnnotatedString {
             append(text)
@@ -2259,8 +2268,6 @@ internal fun AuraDetailTopBar(
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf(
-    /** On an album of the cloud: «Aura» on each card, so it is not taken for the cloud's. */
-    streamingMark: Boolean,
     key: String,
     titleRes: Int,
     items: List<YTItem>,
@@ -2301,7 +2308,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
                     isActive = mediaMetadata?.album?.id == item.id || mediaMetadata?.id == item.id,
                     isPlaying = isPlaying,
                     squareArtists = squareArtists,
-                    badge = if (streamingMark && mediaMetadata?.album?.id != item.id && mediaMetadata?.id != item.id) ({ AuraSourceBadge(cloud = false) }) else null,
                     onClick = {
                         ActionLog.tap(ActionId.ALBUM_RELATED)
                         when (item) {

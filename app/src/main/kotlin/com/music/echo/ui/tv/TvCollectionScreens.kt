@@ -395,6 +395,7 @@ internal fun TvAlbumScreen(
     val moreFromArtistLink by viewModel.moreFromArtistLink.collectAsState()
     val youMightAlsoLike by viewModel.youMightAlsoLike.collectAsState()
     val appearsOn by viewModel.appearsOn.collectAsState()
+    val fullAlbumId by viewModel.fullAlbumId.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val notFound by viewModel.notFound.collectAsState()
     val description by viewModel.description.collectAsState()
@@ -517,6 +518,12 @@ internal fun TvAlbumScreen(
                     }
                 },
             )
+            fullAlbumId?.let { full ->
+                TvPillButton(
+                    text = stringResource(R.string.own_view_full_album),
+                    onClick = { ActionLog.tap(ActionId.TV_COL_FULL_ALBUM); navController.navigateOnce("album/$full") },
+                )
+            }
         },
         content = {
             itemsIndexed(songs, key = { _, s -> s.id }) { _, song ->

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -49,6 +50,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ShowArtistDescriptionKey
 import iad1tya.echo.music.constants.ShowMonthlyListenersKey
+import iad1tya.echo.music.db.entities.LocalItem
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
@@ -110,6 +112,10 @@ internal fun TvArtistScreen(
     val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()
     val artistPageLibraryName by viewModel.artistPageLibraryName.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
+    val fullArtistId by viewModel.fullArtistId.collectAsState()
+    val libraryAlbums by viewModel.libraryAlbums.collectAsState()
+    // Row 2331: an artist of the user's own files shows those files, and a button to the whole artist.
+    val ownFiles = iad1tya.echo.music.localmedia.isLocalArtistId(viewModel.artistId)
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
     val fallbackBioSettled by viewModel.fallbackBioSettled.collectAsState()
@@ -361,7 +367,14 @@ internal fun TvArtistScreen(
                         )
                     }
                 }
-                if (artistPageLibrarySongs.isNotEmpty()) {
+                fullArtistId?.let { full ->
+                    Spacer(Modifier.height(12.dp))
+                    TvPillButton(
+                        text = stringResource(R.string.own_view_full_artist),
+                        onClick = { ActionLog.tap(ActionId.TV_ART_FULL); navController.navigateOnce("artist/$full") },
+                    )
+                }
+                if (artistPageLibrarySongs.isNotEmpty() && !ownFiles) {
                     Spacer(Modifier.height(12.dp))
                     // Row 965: «Tu biblioteca» on an artist (liked songs only), shown only when there are some.
                     TvPillButton(
@@ -373,7 +386,7 @@ internal fun TvArtistScreen(
                         },
                     )
                 }
-                if (hasFailed && artistPage == null) {
+                if (hasFailed && artistPage == null && !ownFiles) {
                     Spacer(Modifier.height(12.dp))
                     TvPillButton(
                         text = stringResource(R.string.retry),
@@ -420,6 +433,29 @@ internal fun TvArtistScreen(
                     contentPadding = PaddingValues(bottom = 48.dp),
                     modifier = Modifier.fillMaxSize().focusRestorer(),
                 ) {
+                    if (ownFiles) {
+                        ownShelf(
+                            "albums", context.getString(R.string.albums), libraryAlbums, kinds, memory,
+                            active = mediaMetadata?.album?.id,
+                            onClick = { actions.openLocal(it) },
+                            onMenu = { actions.menuLocal(it) },
+                        )
+                        ownShelf(
+                            "songs", context.getString(R.string.songs), allLibrarySongs, kinds, memory,
+                            active = mediaMetadata?.id,
+                            onClick = { song ->
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = name,
+                                        items = allLibrarySongs.map { it.toMediaItem() },
+                                        startIndex = allLibrarySongs.indexOf(song).coerceAtLeast(0),
+                                    ),
+                                )
+                            },
+                            onMenu = { actions.menuLocal(it) },
+                            onSeeAll = { navController.navigate("artist/${viewModel.artistId}/songs") },
+                        )
+                    }
                     sections.forEach { shelf ->
                         val section = shelf.section
                         val sectionItems = shelf.items
@@ -489,6 +525,42 @@ internal fun TvArtistScreen(
                         item(key = "loading") { TvMessage(stringResource(R.string.tv_loading)) }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Row 2331: what the user has of the artist in their own files. */
+private fun <T : LocalItem> LazyListScope.ownShelf(
+    key: String,
+    title: String,
+    items: List<T>,
+    kinds: TvKinds,
+    memory: TvFocusMemory,
+    active: String?,
+    onClick: (T) -> Unit,
+    onMenu: (T) -> Unit,
+    onSeeAll: (() -> Unit)? = null,
+) {
+    if (items.isEmpty()) return
+    item(key = "own_$key") {
+        Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+            TvFitText(text = title, style = TvType.Shelf, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
+                contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 8.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().focusRestorer(),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    TvCard(
+                        tile = item.toTvTile(kinds),
+                        memory = memory,
+                        active = item.id == active,
+                        onClick = { ActionLog.tap(ActionId.TV_ART_ITEM); onClick(item) },
+                        onLongClick = { ActionLog.tap(ActionId.TV_ART_ITEM_MENU); onMenu(item) },
+                    )
+                }
+                if (onSeeAll != null) item(key = "see_all") { TvSeeAllCard(onClick = { ActionLog.tap(ActionId.TV_ART_SEE_ALL); onSeeAll() }) }
             }
         }
     }

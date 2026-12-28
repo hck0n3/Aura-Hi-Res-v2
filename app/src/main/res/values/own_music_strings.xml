@@ -90,4 +90,9 @@
     <string name="own_auto_delete_title">Delete “%1$s”?</string>
     <string name="own_auto_delete_desc">Only the playlist goes. Your songs stay.</string>
     <string name="own_auto_gone">This playlist is gone.</string>
+
+    <!-- Row 2331: a page of the user's own files, and the way to the whole one -->
+    <string name="own_only_yours">Only your music is here</string>
+    <string name="own_view_full_album">View full album</string>
+    <string name="own_view_full_artist">View full artist</string>
 </resources>

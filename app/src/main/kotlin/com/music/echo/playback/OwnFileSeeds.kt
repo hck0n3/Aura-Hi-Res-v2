@@ -220,6 +220,9 @@ internal class OwnFileSeedState {
 /** Songs taken per batch from a cloud that has not been asked for one yet: too few to run the queue into the ground if it is gone. */
 private const val UNPROVEN_FILES = 2
 
+/** Files read at once of the whole library when the queue goes on with any of them. */
+private const val OWN_LIBRARY_SAMPLE = 200
+
 /** How long [ownFileSingerSongs] keeps a singer's songs: a page that failed halfway is asked for again. */
 private const val CATALOGUE_KEPT_MS = 30 * 60_000L
 
@@ -318,13 +321,17 @@ internal suspend fun MusicService.prepareOwnFileSeeds(playing: MediaMetadata, ge
  * Row 2193: the user's other files of [name] that are still [playable], for a queue of theirs to go on with. Those of a disconnected
  * cloud stay in the library and would fail one after another: a cloud's songs only when it opened one last time it was asked
  * ([CloudStreams.answers]); one nobody asked yet (its song of [pool] came from the cache) gives [UNPROVEN_FILES].
+ * Row 2331: with no [name], any of the user's files ([OWN_LIBRARY_SAMPLE] at random: a library can hold thousands).
  */
 internal suspend fun MusicService.ownFilesOf(
-    name: String,
+    name: String?,
     pool: List<MediaMetadata>,
     playable: (MediaItem) -> Boolean,
 ): List<MediaItem> = withContext(Dispatchers.IO) {
-    val songs = runCatching { database.artistLibraryOrLikedSongs("", name).first() }.getOrDefault(emptyList()).filter { it.song.isLocal }
+    val songs = runCatching {
+        if (name != null) database.artistLibraryOrLikedSongs("", name).first()
+        else database.getSongsByIds(database.localSongIds().shuffled().take(OWN_LIBRARY_SAMPLE))
+    }.getOrDefault(emptyList()).filter { it.song.isLocal }.let { if (name == null) it.shuffled() else it }
     val remotes = if (songs.none { it.id.isCloudSongId() }) emptyMap() else {
         runCatching { CloudLibraryStore.read(this@ownFilesOf).files.associate { it.id to it.remote } }.getOrDefault(emptyMap())
     }

@@ -119,7 +119,7 @@ class CloudStreamingLinkTest {
         for (path in listOf("ui/menu/SongMenu.kt", "ui/newui/AuraPlayer.kt", "ui/newui/AuraPlayerMenu.kt")) {
             assertFalse(path, Regex("""resolveOnlineArtistBrowseId\(\w+\.name\)""").containsMatchIn(main(path)))
         }
-        for (path in listOf("ui/menu/AlbumMenu.kt", "ui/menu/QueueMenu.kt", "ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraCloudLibraryScreen.kt", "ui/newui/AuraLyricsScreen.kt", "ui/newui/AuraLiveSearch.kt", "ui/tv/TvNowPlaying.kt", "ui/tv/TvCollectionScreens.kt")) {
+        for (path in listOf("ui/menu/AlbumMenu.kt", "ui/menu/QueueMenu.kt", "ui/newui/AuraAlbumScreen.kt", "ui/newui/AuraLyricsScreen.kt", "ui/newui/AuraLiveSearch.kt", "ui/tv/TvNowPlaying.kt", "ui/tv/TvCollectionScreens.kt")) {
             assertTrue(path, main(path).contains("rememberOpenArtist(navController)"))
         }
         val footer = main("ui/newui/AuraSuggestedFooter.kt")
@@ -127,7 +127,6 @@ class CloudStreamingLinkTest {
         assertTrue("no request offline, with data saver or where the page has its own shelves", footer.contains("if (ownFiles.isEmpty() || !withOnline || offline || dataSaver) return@LaunchedEffect"))
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("LocalAuraSourceBadges.current) AuraSourceBadge(cloud = false)"))
         assertTrue(footer.contains("LocalAuraSourceBadges provides cloudPage"))
-        assertTrue(main("viewmodels/AlbumViewModel.kt").contains("?: withContext(Dispatchers.IO) { loadCloudShelves(album) }"))
         // A name, a title or a search never reaches the log (AGENTS.md rule 4).
         assertFalse(main("cloud/CloudStreamingLink.kt").contains("Timber"))
     }

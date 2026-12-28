@@ -1104,6 +1104,24 @@ fun MusicService.startRadioSeamlessly(
             ok
         }.getOrElse { radioSourceFailed("mood", it) }
 
+        // Row 2331 — a queue made only of the user's own files goes on with their other files, whoever sings them, before anything of
+        // YouTube Music (owner 2026-12-28: the cloud and the phone are never completed with streaming).
+        suspend fun tryOwnLibrary(): Boolean = runCatching {
+            weaveOwn = false
+            if (activeMoodParams != null || exactStyle.chipSteered || (radioSeedPool.isEmpty() && radioAnchorId != null) ||
+                iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null ||
+                !radioSeedPool.ifEmpty { listOf(currentMediaMetadata) }.all { it.id.isLocalMediaId() }
+            ) return@runCatching false
+            contextSteerActive = true
+            val queued = liveQueueSnapshot(afterCurrent = false)
+            val own = ownFilesOf(null, radioSeedPool + currentMediaMetadata) { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
+            val landed = own.chunked(ARTIST_CATALOGUE_BATCH).take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it, fill = false) }
+            // Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("OWN_LIBRARY own=%d landed=%b", own.size, landed)
+            if (landed) currentQueue = EmptyQueue
+            landed
+        }.getOrElse { radioSourceFailed("own library", it) }
+
         // Row 2193 — a queue of the user's own files (cloud or phone) by one singer goes on with that singer: their other files, then their
         // songs on YouTube Music, whether or not the song itself was found there. [any]: nothing else was found, whoever sings the last one.
         suspend fun tryOwnFileSinger(any: Boolean = false): Boolean = runCatching {
@@ -1125,6 +1143,8 @@ fun MusicService.startRadioSeamlessly(
             val own = ownFilesOf(singer, radioSeedPool + currentMediaMetadata) { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
             var online: List<MediaItem>? = null
             var landed = land(own)
+            if (!landed && tryOwnLibrary()) return@runCatching true
+            weaveOwn = false
             if (!landed) {
                 online = ownFileSingerSongs(singer, currentMediaMetadata)
                 stopIfStale()
@@ -1163,6 +1183,7 @@ fun MusicService.startRadioSeamlessly(
                 if (queueGeneration != seedGeneration) return@runCatching false
             }
             if (tryOwnFileSinger()) return@runCatching true
+            if (tryOwnLibrary()) return@runCatching true
             weaveOwn = true
             if (radioSeedPool.size <= 1) return@runCatching false
             // Genre-aware continuation: this IS the context's own continuation — steer its batches
