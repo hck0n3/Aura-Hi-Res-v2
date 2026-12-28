@@ -13,8 +13,13 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.AlbumPage
 import iad1tya.echo.music.cloud.CloudStreamingLink
+import iad1tya.echo.music.cloud.CloudStreams
+import iad1tya.echo.music.cloud.isCloudSongId
+import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.extensions.isInternetConnected
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
+import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -454,6 +459,13 @@ constructor(
             // Owner 2026-12-21 (the cloud's own player opens this page): an album of the phone's or the cloud's files is complete in the
             // library; YouTube has no such id, and its «not found» would delete the album below.
             if (album?.album?.isLocal == true) {
+                // Row 2334: the folder of an album of the cloud is reached while its page shows, not after the tap.
+                launch(Dispatchers.IO) {
+                    val cloudIds = database.albumWithSongs(albumId).first()?.songs.orEmpty().map { it.id }.filter { it.isCloudSongId() }.toSet()
+                    if (cloudIds.isNotEmpty() && context.dataStore.data.first()[OfflineModeKey] != true && context.isInternetConnected()) {
+                        CloudStreams.prewarm(context, cloudIds)
+                    }
+                }
                 // Row 2332: only what the user has; the whole album is a page of its own.
                 fullAlbumId.value = CloudStreamingLink.albumId(album.album.title, album.artists.map { it.name })
                 return@launch

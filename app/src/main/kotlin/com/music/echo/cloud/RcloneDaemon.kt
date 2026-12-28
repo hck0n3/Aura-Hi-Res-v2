@@ -30,7 +30,9 @@ import timber.log.Timber
  *  - Listens on 127.0.0.1 only, on a random free port, behind a random basic-auth pair (16 + 32 random bytes) passed in
  *    the ENVIRONMENT (RCLONE_RC_USER / RCLONE_RC_PASS), never in argv. No --rc-no-auth, no web GUI. --rc-serve (row 2319)
  *    hands the player one file by its path, behind that same pair.
- *  - Stops [IDLE_STOP_MS] after the last use (one delayed job, rescheduled on each release: no polling), with core/quit
+ *  - Stops [IDLE_STOP_MS] after the last use (row 2334: long enough for the next song, or a look through the page, to find it
+ *    up with the folders it knows; starting over costs a sign-in and one request per folder of the path). One delayed job,
+ *    rescheduled on each release, no polling, with core/quit
  *    and then destroy(). An app process killed by Android takes the child with it; if one ever survives (or the process
  *    died mid-use), the pid recorded at start is killed on the next start, after checking /proc/<pid>/cmdline is ours.
  *  - Its stdout/stderr (it can print the OAuth URL and paths) are drained into a bounded in-memory buffer and NEVER
@@ -78,7 +80,7 @@ object RcloneProcessPolicy {
 }
 
 object RcloneDaemon {
-    const val IDLE_STOP_MS = 60_000L
+    const val IDLE_STOP_MS = 5 * 60_000L
     private const val TAG = "Cloud"
     private const val HEALTH_TRIES = 50
     private const val HEALTH_STEP_MS = 200L

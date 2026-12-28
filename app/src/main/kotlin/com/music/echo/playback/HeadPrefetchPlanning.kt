@@ -28,6 +28,9 @@ object HeadPrefetchPlanning {
      */
     const val HEAD_MARKER = "custom_aura_head_prefetch"
 
+    /** Row 2334: the next cloud song's head. Bigger: its file starts with its cover, and it is often lossless. */
+    const val CLOUD_HEAD_BYTES = 2L * 1024L * 1024L
+
     /** Bytes for the song at [distanceIndex] among the planned ones (0 = the next). */
     fun headBytes(distanceIndex: Int): Long = when {
         distanceIndex < 0 -> 0L
@@ -109,8 +112,9 @@ object HeadPrefetchPlanning {
     /**
      * True for a key that holds only what this prefetch wrote: not a song the user has cached. [contentLengthKnown]: the
      * key has its total length recorded — the prefetch never records one, the player's cache layer does as soon as it
-     * streams the song — so a short song played whole within [NEXT_HEAD_BYTES] still counts as cached.
+     * streams the song — so a short song played whole within [NEXT_HEAD_BYTES] still counts as cached. A cloud song's head records it:
+     * there [contentLengthKnown] is whether it is all here, and [most] its own head's size.
      */
-    fun headOnly(marked: Boolean, contentLengthKnown: Boolean, cachedTotal: () -> Long): Boolean =
-        marked && !contentLengthKnown && cachedTotal() <= NEXT_HEAD_BYTES
+    fun headOnly(marked: Boolean, contentLengthKnown: Boolean, most: Long = NEXT_HEAD_BYTES, cachedTotal: () -> Long): Boolean =
+        marked && !contentLengthKnown && cachedTotal() <= most
 }

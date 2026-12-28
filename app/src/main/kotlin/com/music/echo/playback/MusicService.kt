@@ -17543,6 +17543,14 @@ class MusicService :
         val playOrder = withContext(Dispatchers.Main) { upcomingInPlayOrder(limit) }
         val saverNow by lazy(LazyThreadSafetyMode.NONE) { NetworkStreamQuality.saverForCurrentNetwork(connectivityManager) }
         val nextToPlay = HeadPrefetchPlanning.inPlayOrder(planned, playOrder, limit)
+        prefetchCloudHead(
+            nextToPlay,
+            stillAhead = { id ->
+                withContext(Dispatchers.Main) { player.playbackState == Player.STATE_READY && upcomingInPlayOrder(1).firstOrNull() == id }
+            },
+            rangeFree = ::headRangeFree,
+            commit = ::commitHead,
+        )
         val targets = HeadPrefetchPlanning.targets(nextToPlay, isLocalMediaId = { it.isLocalMediaId() }) { mediaId ->
             // The same live-and-reusable test as the preload's hasCachedUrl: the URL the resolver will serve.
             songUrlCache[mediaId]?.takeIf { entry ->

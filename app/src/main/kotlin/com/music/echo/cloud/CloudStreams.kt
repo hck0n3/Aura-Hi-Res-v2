@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Credentials
+import okhttp3.Request
 
 /*
  * Registry rows 891-892 — one read-only HTTP server per connected cloud (`rclone serve http` started through rc), on
@@ -161,18 +162,24 @@ object CloudStreams {
      * daemon and each cloud's serve start now (the account's sign-in and drive are reached once here, not after the tap); with
      * nothing played they stop on their own after the daemon's idle time (row 888). Never on mobile data's index rules: this
      * is a few small requests, like opening the page of a streaming app.
+     *
+     * Row 2334: a cloud is asked for every folder of a song's path, one after another, before the song itself, and the daemon remembers
+     * them while it runs. The folder all the songs share is asked for now; with [songIds] (an album's page), the folders of those songs.
      */
-    suspend fun prewarm(context: Context) {
-        // A daemon already up is kept up a minute more and its serves started (one already started costs nothing). A cloud
+    suspend fun prewarm(context: Context, songIds: Set<String>? = null) {
+        // A daemon already up is kept up a while more and its serves started (one already started costs nothing). A cloud
         // that refused last time is not waited on (a tap would wait behind its serve start).
-        val remotes = CloudLibraryStore.current(context).files.mapTo(LinkedHashSet()) { it.remote }.filter { answers(it) != false }
+        val files = CloudLibraryStore.current(context).files.filter { songIds == null || it.id in songIds }
+        val remotes = files.mapTo(LinkedHashSet()) { it.remote }.filter { answers(it) != false }
         if (remotes.isEmpty()) return
         try {
             // A cloud that does not answer (disconnected) does not keep the others cold.
             RcloneDaemon.use(context) { client ->
                 for (remote in remotes) {
                     try {
-                        ensureServe(client, remote)
+                        val serve = ensureServe(client, remote)
+                        val paths = files.filter { it.remote == remote }.map { it.path }
+                        for (folder in foldersToWarm(paths, each = songIds != null)) reachFolder(serve, remote, folder)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Throwable) {
@@ -185,6 +192,22 @@ object CloudStreams {
             // The tap resolves again and says why.
         }
     }
+
+    /** Pure: the deepest folder all [paths] share, or with [each] the folders they are in ([FOLDERS_AT_ONCE] at most). Never the root. */
+    internal fun foldersToWarm(paths: List<String>, each: Boolean): List<String> {
+        val folders = paths.mapTo(LinkedHashSet()) { it.trim('/').substringBeforeLast('/', "") }
+        if (each) return folders.filter { it.isNotEmpty() }.take(FOLDERS_AT_ONCE)
+        val shared = folders.map { it.split('/') }.reduceOrNull { a, b -> a.zip(b).takeWhile { (x, y) -> x == y }.map { it.first } }
+        return listOfNotNull(shared?.joinToString("/")?.takeIf { it.isNotEmpty() })
+    }
+
+    /** A name that is not there costs one look inside [folder]: no list, no song (as Aura PC does). The answer does not matter. */
+    private suspend fun reachFolder(serve: Serve, remote: String, folder: String) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(fileUrl(serve, remote, "$folder/aura")).head().header("Authorization", serve.client.authorization).build()
+        CloudLoopbackHttp.client.newCall(request).execute().close()
+    }
+
+    private const val FOLDERS_AT_ONCE = 3
 
     internal fun failureOf(e: Throwable): CloudFailure = when (e) {
         is RcloneDaemon.NoBinaryException -> CloudFailure.NO_BINARY

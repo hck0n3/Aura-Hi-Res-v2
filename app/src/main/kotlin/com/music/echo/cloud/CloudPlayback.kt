@@ -14,7 +14,9 @@ import java.io.IOException
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 
@@ -60,6 +62,33 @@ object CloudPlayback {
         }
     }
 
+    /** Row 2334: the first bytes of a cloud song and the whole file's length. */
+    class Head(val data: ByteArray, val total: Long)
+
+    /** Row 2334: up to [bytes] from the start of [songId], or null when its cloud does not give them. Off the main thread. */
+    suspend fun head(context: Context, songId: String, bytes: Long): Head? = withContext(Dispatchers.IO) {
+        val target = CloudStreams.target(context, songId) as? CloudStreams.Target.Ready ?: return@withContext null
+        // The song playing goes first, if it is opening its own cloud now.
+        CloudStreams.awaitPlayerOpened()
+        val source = CloudLoopbackDataSource(null, forPlayer = false)
+        try {
+            source.open(DataSpec.Builder().setUri(Uri.parse(target.url)).setLength(bytes).build())
+            val total = source.responseHeaders.entries.firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
+                ?.value?.firstOrNull()?.substringAfterLast('/')?.toLongOrNull() ?: return@withContext null
+            val data = ByteArray(minOf(bytes, total).toInt())
+            var at = 0
+            while (at < data.size) {
+                ensureActive()
+                val read = source.read(data, at, data.size - at)
+                if (read < 0) break
+                at += read
+            }
+            if (at == data.size) Head(data, total) else null
+        } finally {
+            runCatching { source.close() }
+        }
+    }
+
     /** The cloud songs' cache chain (see the file comment, step 2). */
     fun cacheChain(downloadCache: Cache, playerCache: Cache): DataSource.Factory =
         CacheDataSource.Factory()
@@ -96,7 +125,8 @@ internal object CloudLoopbackHttp {
  */
 /** [forPlayer]: the player's chain (the index waits for it, and why it failed goes to the log); a download or a share not. */
 class CloudLoopbackDataSource(private val upstream: DataSource?, private val forPlayer: Boolean = true) : DataSource {
-    private val loopback: DataSource = OkHttpDataSource.Factory(CloudLoopbackHttp.client).createDataSource()
+    private val loopback: DataSource =
+        OkHttpDataSource.Factory(if (forPlayer) CloudHedgedCalls(CloudLoopbackHttp.client) else CloudLoopbackHttp.client).createDataSource()
     private var current: DataSource? = null
     private var retained = false
     private var opening = false

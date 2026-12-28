@@ -18,6 +18,7 @@ import iad1tya.echo.music.extensions.filterVideoSongs
 import iad1tya.echo.music.playback.HeadPrefetchPlanning
 import iad1tya.echo.music.playback.StreamCacheKeys
 import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.isCloudMediaId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -59,9 +60,12 @@ class CachePlaylistViewModel @Inject constructor(
 
     private fun isPrefetchedHeadOnly(key: String): Boolean {
         val metadata = playerCache.getContentMetadata(key)
+        val length = androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata)
+        val cloud = key.isCloudMediaId()
         return HeadPrefetchPlanning.headOnly(
             marked = metadata.get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L,
-            contentLengthKnown = androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata) > 0,
+            contentLengthKnown = length > 0 && (!cloud || playerCache.isCached(key, 0, length)),
+            most = if (cloud) HeadPrefetchPlanning.CLOUD_HEAD_BYTES else HeadPrefetchPlanning.NEXT_HEAD_BYTES,
         ) { playerCache.getCachedSpans(key).sumOf { it.length } }
     }
 
