@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta21 — El sonido de la 2.0.79 y tu nube solo con lo tuyo
+# Aura Hi-Res v2.0.80-beta22 — Comparte Aura con un código para la TV
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 21 — lo nuevo
+## Beta 22 — lo nuevo
+
+- 1. **Compartir Aura con código para la TV:** al compartir sale también el código 3028344 para instalar Aura en la TV con la app Downloader.
+
+## Beta 21
 
 - 1. **El sonido de antes:** las canciones vuelven a sonar igual que en la versión 2.0.79.
 - 2. **Tu nube y tu música local, solo con lo tuyo:** los álbumes y artistas ya no se completan con streaming; un botón te lleva al álbum o artista completo.
