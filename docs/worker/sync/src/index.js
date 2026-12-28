@@ -50,6 +50,32 @@ const PRUNE_FAMILIES = /^(lk|dk|pl|pm|ab|pn):/; // the removals the app sends; n
 const DEVICE_NOTE_EVERY_MS = 3600_000; // a device's «pulled up to» is rewritten at most once an hour (row 2309): an old one only makes the cleanup wait
 const pad = (n) => String(n).padStart(12, "0");
 
+// Row 2337: nobody floods this Worker for free. Its stored rows are ONE daily quota for the QR, the rooms and the sync of everyone.
+/** Per network, route and Cloudflare location (approximate). Without the binding, or if it fails, everyone passes. */
+async function tooMany(request, env, path) {
+  if (!env.LIMITER) return false;
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  try {
+    return !(await env.LIMITER.limit({ key: path + "|" + (ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip) })).success;
+  } catch {
+    return false;
+  }
+}
+/** A socket may send a burst of FLOOD_BURST messages and FLOOD_PER_S a second from then on; beyond that it is closed (chosen, not measured). */
+const FLOOD_BURST = 400;
+const FLOOD_PER_S = 20;
+const spent = new WeakMap();
+function floods(ws) {
+  const now = Date.now();
+  const s = spent.get(ws) || { left: FLOOD_BURST, at: now };
+  s.left = Math.min(FLOOD_BURST, s.left + ((now - s.at) / 1000) * FLOOD_PER_S) - 1;
+  s.at = now;
+  spent.set(ws, s);
+  if (s.left >= 0) return false;
+  try { ws.close(1008, "too many messages"); } catch { /* closing */ }
+  return true;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -59,6 +85,7 @@ export default {
     const group = url.searchParams.get("g") || "";
     if (!/^[a-f0-9]{64}$/.test(group)) return json({ error: "bad_group" }, 400);
     if (request.headers.get("Upgrade") !== "websocket") return json({ error: "websocket_required" }, 426);
+    if (await tooMany(request, env, "/sync")) return json({ error: "too_many" }, 429);
     const stub = env.SYNC_ROOM.get(env.SYNC_ROOM.idFromName(group));
     return stub.fetch(request);
   },
@@ -81,6 +108,7 @@ export class SyncRoom {
 
   async webSocketMessage(ws, message) {
     if (typeof message !== "string") return;
+    if (floods(ws)) return;
     if (message.length > MAX_MESSAGE_BYTES) {
       ws.close(1009, "message too big");
       return;

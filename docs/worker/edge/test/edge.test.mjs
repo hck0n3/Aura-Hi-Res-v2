@@ -501,6 +501,26 @@ test("judge: asks the AI, budget per IP and day, and 503 without the AI binding"
   assert.equal((await judgeRun({ EDGE: kv, AI: { run: async () => ({ response: "rubbish" }) } }, input, "5.5.5.5")).status, 502);
 });
 
+test("judge: 400 questions a day per network, and only one stored value every 20 (row 2337)", async () => {
+  let writes = 0;
+  const env = { EDGE: { get: async () => null, put: async () => { writes++; } }, AI: { run: async () => ({ response: '{"keep":[1]}' }) } };
+  const input = { ctx: [{ t: "a", a: "b" }], cand: [{ i: 1, t: "c", a: "d" }] };
+  const got = [];
+  for (let i = 0; i < 410; i++) got.push((await judgeRun(env, input, "4.4.4.4")).status);
+  assert.equal(got.filter((c) => c === 200).length, 400);
+  assert.equal(got.filter((c) => c === 429).length, 10);
+  assert.equal(writes, 20);
+});
+
+test("a flood from one network is turned away at the door; another one gets in (row 2337)", async () => {
+  const seen = {};
+  const env = { LIMITER: { limit: async ({ key }) => ({ success: (seen[key] = (seen[key] || 0) + 1) <= 5 }) } };
+  const ask = async (ip) => (await worker.fetch(new Request("https://edge/health", { headers: { "CF-Connecting-IP": ip } }), env)).status;
+  for (let i = 0; i < 5; i++) assert.equal(await ask("1.1.1.1"), 200);
+  assert.equal(await ask("1.1.1.1"), 429);
+  assert.equal(await ask("2.2.2.2"), 200);
+});
+
 test("judge: the answer text is read from every shape, and a failure says which model failed and why", async () => {
   assert.equal(aiText({ response: "x" }), "x");
   assert.equal(aiText({ response: { keep: [1] } }), '{"keep":[1]}');

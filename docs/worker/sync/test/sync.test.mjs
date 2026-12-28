@@ -726,3 +726,40 @@ test("row 2309: a first pull of many pages notes the device twice, not once per 
   await pull(100, t0 + 3600_001 + 2500);
   assert.equal(data.get("ld:phone-0001").since, 100);
 });
+
+// Row 2337
+test("a flood of connections from one network is turned away; other networks still get in", async () => {
+  const slow = new Miniflare({
+    modules: true,
+    scriptPath: path.join(here, "../src/index.js"),
+    modulesRoot: path.join(here, "../src"),
+    modulesRules: [{ type: "ESModule", include: ["**/*.js"], fallthrough: true }],
+    compatibilityDate: "2024-11-01",
+    durableObjects: { SYNC_ROOM: "SyncRoom" },
+    ratelimits: { LIMITER: { simple: { limit: 5, period: 60 } } },
+  });
+  try {
+    const open = async (i, ip) => (await slow.dispatchFetch(`http://x/sync?g=${createHash("sha256").update("f" + i).digest("hex")}`, { headers: { Upgrade: "websocket", "CF-Connecting-IP": ip } })).status;
+    const got = [];
+    for (let i = 0; i < 12; i++) got.push(await open(i, "1.1.1.1"));
+    assert.ok(got.filter((c) => c === 429).length >= 2, String(got));
+    assert.equal(await open(99, "2.2.2.2"), 101);
+  } finally {
+    await slow.dispose();
+  }
+});
+
+test("a socket that never stops sending is closed; a first sync of 150 full messages is not", async () => {
+  const g = createHash("sha256").update("flood").digest("hex");
+  const calm = await connect(g, phone);
+  await calm.next((m) => m.t === "hello_ok");
+  for (let i = 0; i < 150; i++) calm.send({ t: "lib_push", ops: [["lk:f" + i, 1, "1", "id" + i]] });
+  for (let i = 0; i < 150; i++) await calm.next((m) => m.t === "lib_ack");
+  const wild = await connect(g, tablet);
+  await wild.next((m) => m.t === "hello_ok");
+  const closed = new Promise((resolve) => wild.ws.addEventListener("close", (e) => resolve(e.code)));
+  for (let i = 0; i < 700; i++) wild.send({ t: "ping" });
+  assert.equal(await closed, 1008);
+  calm.send({ t: "ping" });
+  await calm.next((m) => m.t === "pong");
+});

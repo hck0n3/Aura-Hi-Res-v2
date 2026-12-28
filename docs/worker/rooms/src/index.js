@@ -16,6 +16,33 @@ const CAPTURE_MAX_AGE_MS = 5_000;
 const SYNC_START_LEAD_MS = 400;
 const HOST_GRACE_MS = 60_000;
 const EMPTY_ROOM_MS = 5 * 60_000;
+const MAX_SUGGESTIONS = 50;
+
+// Row 2337: nobody floods this Worker for free. Its stored rows are ONE daily quota for the QR, the rooms and the sync of everyone.
+/** Per network, route and Cloudflare location (approximate). Without the binding, or if it fails, everyone passes. */
+async function tooMany(request, env, path) {
+  if (!env.LIMITER) return false;
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  try {
+    return !(await env.LIMITER.limit({ key: path + "|" + (ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip) })).success;
+  } catch {
+    return false;
+  }
+}
+/** A socket may send a burst of FLOOD_BURST messages and FLOOD_PER_S a second from then on; beyond that it is closed (chosen, not measured). */
+const FLOOD_BURST = 400;
+const FLOOD_PER_S = 20;
+const spent = new WeakMap();
+function floods(ws) {
+  const now = Date.now();
+  const s = spent.get(ws) || { left: FLOOD_BURST, at: now };
+  s.left = Math.min(FLOOD_BURST, s.left + ((now - s.at) / 1000) * FLOOD_PER_S) - 1;
+  s.at = now;
+  spent.set(ws, s);
+  if (s.left >= 0) return false;
+  try { ws.close(1008, "too many messages"); } catch { /* closing */ }
+  return true;
+}
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
 const rid = (n = 8) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ALPHABET[b % ALPHABET.length]).join("");
@@ -185,6 +212,7 @@ export class Room {
   // ── messages ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
   async webSocketMessage(ws, data) {
     const text = typeof data === "string" ? data : new TextDecoder().decode(data);
+    if (floods(ws)) return;
     if (text.length > MAX_FRAME) return send(ws, { t: "error", code: "too_big" });
     const receivedAt = Date.now();
     let env;
@@ -452,6 +480,7 @@ export class Room {
     if (!this.requireMember(ws, a)) return;
     const tr = cleanTrack(m.track);
     if (!tr) return send(ws, { t: "error", code: "bad_track" });
+    if (Object.keys(this.room.suggestions).length >= MAX_SUGGESTIONS) return send(ws, { t: "error", code: "bad_state" });
     tr.suggestedBy = this.room.users[a.id].name;
     const id = rid(6);
     this.room.suggestions[id] = { by: a.id, track: tr };
@@ -545,6 +574,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/health") return json({ ok: true, rooms: 1 });
+    if (await tooMany(req, env, url.pathname)) return json({ error: "too_many" }, 429);
     // Row 907: the TV sign-in relay lives under its own prefix; every room path below is untouched.
     const tvlink = await routeTvLink(req, env, url);
     if (tvlink) return tvlink;
@@ -691,6 +721,7 @@ export class TvLink {
 
   async webSocketMessage(ws, data) {
     const text = typeof data === "string" ? data : new TextDecoder().decode(data);
+    if (floods(ws)) return;
     if (text.length > TV_MAX_FRAME) return tvSend(ws, "error", { code: "too_big" });
     let msg;
     try { msg = JSON.parse(text); } catch { return tvSend(ws, "error", { code: "bad_json" }); }

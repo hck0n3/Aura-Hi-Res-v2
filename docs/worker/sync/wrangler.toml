@@ -10,3 +10,12 @@ class_name = "SyncRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SyncRoom"]
+
+# Row 2337: connections per network, route and Cloudflare location (approximate; a mobile network shares one address between many people).
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "2338"
+
+  [ratelimits.simple]
+  limit = 120
+  period = 60

@@ -608,6 +608,10 @@ const JUDGE_MAX_BODY = 12 * 1024;
 const JUDGE_MAX_CTX = 10;
 const JUDGE_MAX_CAND = 24;
 const JUDGE_DAILY_PER_IP = 400;
+// Row 2337: the account may store 1,000 KV values a day, and a license needs one to activate. A question to the judge used to spend one
+// each, so three networks could stop every activation: the count lives in memory and is stored once every JUDGE_NOTE_EVERY questions.
+const JUDGE_NOTE_EVERY = 20;
+const judged = new Map();
 const JUDGE_MODELS = ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-4-scout-17b-16e-instruct"];
 
 const clip = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
@@ -680,9 +684,16 @@ export async function judgeRun(env, input, ip) {
   if (!env.AI) return { status: 503, body: { error: "no ai" } };
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const key = "rate:judge:" + (ip || "unknown") + ":" + day;
-  const used = Number((await env.EDGE.get(key)) || 0);
-  if (used >= JUDGE_DAILY_PER_IP) return { status: 429, body: { error: "slow down" } };
-  await env.EDGE.put(key, String(used + 1), { expirationTtl: 172800 });
+  const seen = judged.get(key) || { stored: Number((await env.EDGE.get(key)) || 0), here: 0 };
+  if (seen.stored + seen.here >= JUDGE_DAILY_PER_IP) return { status: 429, body: { error: "slow down" } };
+  seen.here++;
+  if (judged.size > 500) judged.clear();
+  judged.set(key, seen);
+  if (seen.here >= JUDGE_NOTE_EVERY) {
+    seen.stored += seen.here;
+    seen.here = 0;
+    await env.EDGE.put(key, String(seen.stored), { expirationTtl: 172800 }).catch(() => {});
+  }
   const ids = clean.cand.map((x) => x.i);
   const tried = [];
   for (const model of JUDGE_MODELS) {
@@ -711,11 +722,24 @@ export function aiText(r) {
   return "";
 }
 
+/** Row 2337: per network, route and Cloudflare location (approximate). Without the binding, or if it fails, everyone passes. */
+async function tooMany(req, env, p) {
+  if (!env.LIMITER) return false;
+  const ip = req.headers.get("CF-Connecting-IP") || "unknown";
+  const route = p.split("/").slice(0, 3).join("/");
+  try {
+    return !(await env.LIMITER.limit({ key: route + "|" + (ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip) })).success;
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
+      if (await tooMany(req, env, p)) return json({ error: "slow down" }, 429);
       if (req.method === "GET" && p === "/health") return json({ ok: true, edge: 1 });
       if (req.method === "GET" && p === "/v1/config") return await handleConfig(req, env);
       if (req.method === "GET" && p === "/v1/tags") {

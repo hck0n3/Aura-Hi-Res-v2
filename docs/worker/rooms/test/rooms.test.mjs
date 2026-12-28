@@ -519,3 +519,30 @@ test("a host still inside its minute of grace keeps the room when a guest comes 
   assert.equal(room.room.hostId, "host");
   assert.equal(back.got.find((m) => m.type === "reconnected").payload.isHost, false);
 });
+
+// Row 2337
+test("a guest who never stops sending is closed and the room goes on", async () => {
+  const { h, created } = await host();
+  const g = await open("/rooms/join?code=" + created.roomCode);
+  const closed = new Promise((resolve) => g.ws.addEventListener("close", (e) => resolve(e.code)));
+  for (let i = 0; i < 700; i++) g.send("ping", { sequence: i });
+  assert.equal(await closed, 1008);
+  h.send("ping", { sequence: 1 });
+  await h.next(is("pong"));
+});
+
+test("a flood of new rooms from one network is turned away", async () => {
+  const slow = new Miniflare({
+    modules: true, scriptPath: path.join(here, "../src/index.js"), compatibilityDate: "2024-11-01",
+    durableObjects: { ROOM: "Room" }, ratelimits: { LIMITER: { simple: { limit: 5, period: 60 } } },
+  });
+  try {
+    const create = async (ip) => (await slow.dispatchFetch("http://x/rooms/create", { headers: { Upgrade: "websocket", "CF-Connecting-IP": ip } })).status;
+    const got = [];
+    for (let i = 0; i < 12; i++) got.push(await create("1.1.1.1"));
+    assert.ok(got.filter((c) => c === 429).length >= 2, String(got));
+    assert.equal(await create("2.2.2.2"), 101);
+  } finally {
+    await slow.dispose();
+  }
+});
