@@ -105,12 +105,10 @@ export default {
     try {
       const ask = { licenseKey, deviceId, person: body.person, share: body.share === true, emailOk, buyerEmail: gum.email };
       if (ask.share && !emailOk) return json({ status: "email_needed" });
-      const raw = await env.LICENSES.get(licenseKey);
-      // Quien ya está dentro solo renueva su lugar. El que entra nuevo, o comparte, pasa de uno en uno por la puerta.
-      const inside = parseBinding(raw).some((d) => d.id === deviceId);
-      const queued = inside && !ask.share ? null : await atGate(env, "license:" + licenseKey, { op: "seat", ask });
+      // Todos por la misma puerta, también quien solo renueva: si unos escribieran por fuera, la puerta decidiría con datos viejos.
+      const queued = await atGate(env, "license:" + licenseKey, { op: "seat", ask });
       if (queued && queued.failed) return json({ status: "error" });
-      const decision = queued || (await seat(env, ask, raw));
+      const decision = queued || (await seat(env, ask, await env.LICENSES.get(licenseKey)));
       if (decision.allowed) {
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas (su límite, por persona, es `masterIsFull`).
@@ -152,8 +150,8 @@ async function seat(env, ask, raw) {
 }
 
 // KV no sabe contar cuando muchos llegan a la vez: todos leen lo mismo y todos pasan. Un objeto `Gate` atiende de uno en uno a los que
-// comparten nombre: uno por licencia (no guarda nada, no gasta filas) y uno por día para los contadores de IA y pruebas (guarda una
-// fila por petición y se borra solo a los 2 días). Cambiar esta clase obliga a leer docs/worker/README.md antes de desplegar.
+// comparten nombre: uno por licencia (guarda 2 minutos lo último que escribió) y uno por día para los contadores de IA y pruebas
+// (se borra solo a los 2 días). Cambiar esta clase obliga a leer docs/worker/README.md antes de desplegar.
 const GATE_KEEP_MS = 2 * 24 * 60 * 60 * 1000;
 // KV puede tardar un minuto en enseñar a todos lo último escrito: durante este tiempo manda lo que la puerta recuerda.
 const GATE_FRESH_MS = 2 * 60 * 1000;
@@ -162,8 +160,6 @@ export class Gate {
     this.ctx = ctx;
     this.env = env;
     this.turn = Promise.resolve();
-    this.last = null;
-    this.memory = new Map();
   }
 
   async fetch(request) {
@@ -178,26 +174,29 @@ export class Gate {
   }
 
   async seat(ask) {
-    const fresh = this.last && Date.now() - this.last.at < GATE_FRESH_MS;
-    const raw = fresh ? this.last.raw : await this.env.LICENSES.get(ask.licenseKey);
+    const storage = this.ctx.storage;
+    const last = await storage.get("last").catch(() => null); // sin cupo de filas, manda KV
+    const fresh = last && Date.now() - last.at < GATE_FRESH_MS;
+    const raw = fresh ? last.raw : await this.env.LICENSES.get(ask.licenseKey);
     const { binding, ...decision } = await seat(this.env, ask, raw);
-    if (binding) this.last = { raw: JSON.stringify(binding), at: Date.now() };
+    if (binding) {
+      try {
+        await storage.put("last", { raw: JSON.stringify(binding), at: Date.now() });
+        await storage.setAlarm(Date.now() + GATE_FRESH_MS);
+      } catch (e) {
+        // Sin cupo de filas: el lugar ya está dado y guardado en KV, que es lo que vale.
+      }
+    }
     return decision;
   }
 
-  /**
-   * `limits`: {nombre: tope}. Pasa solo si caben todos; `by: -1` devuelve lo tomado. La red de quien pide una prueba solo se
-   * recuerda en memoria, nunca se guarda: la política de privacidad no dice que se guarde. El total del día sí queda guardado.
-   */
+  /** `limits`: {nombre: tope}. Pasa solo si caben todos; `by: -1` devuelve lo tomado. */
   async count({ limits, by = 1 }) {
     const storage = this.ctx.storage;
     const names = Object.keys(limits);
-    const kept = names.filter((n) => !n.startsWith("demo:"));
-    const stored = await storage.get(kept);
-    const next = names.map((n) => [n, Math.max(0, ((kept.includes(n) ? stored : this.memory).get(n) || 0) + by)]);
-    if (by > 0 && next.some(([n, used]) => used > limits[n])) return { allowed: false };
-    await storage.put(Object.fromEntries(next.filter(([n]) => kept.includes(n))));
-    for (const [n, used] of next) if (!kept.includes(n)) this.memory.set(n, used);
+    const used = await storage.get(names);
+    if (by > 0 && names.some((n) => (used.get(n) || 0) + by > limits[n])) return { allowed: false };
+    await storage.put(Object.fromEntries(names.map((n) => [n, Math.max(0, (used.get(n) || 0) + by)])));
     if ((await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + GATE_KEEP_MS);
     return { allowed: true };
   }
@@ -238,6 +237,15 @@ function network(request) {
   const right = tail ? tail.split(":") : [];
   const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
   return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+/**
+ * Para contar pruebas sin guardar la dirección de nadie (la política de privacidad no dice que se guarde): solo se anota en cuál de
+ * 1024 grupos cae hoy. En cada grupo caben millones de redes, así que no dice de quién es, y cada día se reparten de nuevo.
+ */
+async function crowd(request) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(today() + "|" + network(request)));
+  return new DataView(bytes).getUint16(0) % 1024;
 }
 
 async function tooFast(env, request, path) {
@@ -478,7 +486,7 @@ async function handleDemo(request, env) {
       started = parseInt(existing, 10);
       if (!Number.isFinite(started)) started = now;
     } else if (start) {
-      const limits = { ["demo:" + network(request)]: DEMOS_PER_NETWORK, demos: DEMOS_PER_DAY };
+      const limits = { ["demo:" + (await crowd(request))]: DEMOS_PER_NETWORK, demos: DEMOS_PER_DAY };
       if ((await countToday(env, limits)) === false) return json({ status: "error" });
       started = now;
       await env.LICENSES.put(k, String(started));
@@ -523,8 +531,11 @@ async function verifyGumroad(productId, licenseKey) {
       const ms = typeof t === "number" ? (t < 1e12 ? t * 1000 : t) : Date.parse(t);
       return Number.isFinite(ms) ? ms <= now : true;
     };
-    // Dueño 2026-12-28: un pago devuelto (reembolso o contracargo) deja de activar.
-    const paidBack = p.refunded === true || p.chargebacked === true;
+    // Dueño 2026-12-28: un pago devuelto (reembolso o contracargo) deja de activar. En una suscripción, `refunded` habla solo del
+    // PRIMER pago: quien recibió ese mes de vuelta y sigue pagando no pierde nada; se corta cuando además está cancelada.
+    const recurring = "subscription_ended_at" in p || "subscription_cancelled_at" in p;
+    const refunded = p.refunded === true && (!recurring || !!p.subscription_cancelled_at);
+    const paidBack = refunded || p.chargebacked === true || (p.disputed === true && p.dispute_won !== true);
     const ended = paidBack || isPast(p.subscription_ended_at) || isPast(p.subscription_failed_at);
     return { status: ended ? "ended" : "active", email: p.email };
   } catch (e) {

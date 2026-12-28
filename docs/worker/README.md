@@ -28,7 +28,7 @@ La primera vez que se despliega la clase `Gate`, Cloudflare ya no deja usar `wra
 
 | Qué | Límite | Si falla el contador |
 |---|---|---|
-| Equipos nuevos de una licencia | de uno en uno, por `Gate` | entra como antes, sin turno |
+| Equipos de una licencia | de uno en uno, por `Gate` | entra como antes, sin turno |
 | IA | 30 al día por red, 8192 tokens, 128 KB | contador antiguo en KV |
-| Pruebas gratis nuevas | 10 al día por red, 300 al día en total | se permite |
+| Pruebas gratis nuevas | 10 al día por grupo de redes (1024 grupos: no se guarda la dirección), 300 al día en total | se permite |
 | Todo | 30 por minuto por red y ruta (aproximado) | se permite |

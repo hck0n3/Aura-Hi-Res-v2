@@ -102,6 +102,36 @@ test("a paid back purchase stops activating", async () => {
   }
 });
 
+test("a subscription: a charge back ends it; a courtesy refund of the first month does not", async () => {
+  start();
+  const answer = async (extra) => {
+    purchase = { email: "buyer@mail.com", subscription_ended_at: null, subscription_cancelled_at: null, ...extra };
+    return (await verify("a")).status;
+  };
+  assert.equal(await answer({ refunded: true }), "active");
+  assert.equal(await answer({ refunded: true, subscription_cancelled_at: "2026-12-01T00:00:00Z" }), "ended");
+  assert.equal(await answer({ subscription_cancelled_at: "2026-12-01T00:00:00Z" }), "active");
+  assert.equal(await answer({ disputed: true, dispute_won: false }), "ended");
+  assert.equal(await answer({ disputed: true, dispute_won: true }), "active");
+});
+
+test("signing in after activating counts at once: the same person's next device gets in", async () => {
+  start();
+  const ana = ["a".repeat(32)];
+  assert.equal((await verify("phone", { person: [], email: undefined })).status, "active");
+  assert.equal((await verify("phone", { person: ana, email: undefined })).status, "active");
+  assert.equal((await verify("pc", { person: ana, email: undefined })).status, "active");
+});
+
+test("a device that renews while another one enters keeps its seat, and so does the new one", async () => {
+  start();
+  await verify("a");
+  await verify("b");
+  await many(12, (i) => verify(["a", "b", "c"][i % 3]));
+  assert.equal((await verify("d")).status, "device_mismatch");
+  for (const d of ["a", "b", "c"]) assert.equal((await verify(d)).status, "active");
+});
+
 test("AI: 30 a day per network, also with 100 requests at once", async () => {
   start();
   assert.deepEqual(tally(await many(100, () => ask()), "http"), { 200: 30, 429: 70 });
@@ -132,6 +162,8 @@ test("trial: 10 new ones a day per network; one that exists is always answered",
   start();
   const demo = (id, ip, startIt = true) => post("/demo", { device_id: id, start: startIt }, ip);
   assert.deepEqual(tally(await many(50, (i) => demo("t" + i)), "status"), { ok: 10, error: 40 });
+  await new Promise((r) => setTimeout(r, 12_000)); // Cloudflare vacía la memoria de una puerta quieta: la cuenta tiene que seguir
+  assert.equal((await demo("again")).status, "error");
   assert.equal((await demo("other", "3.3.3.3")).status, "ok");
   const first = await demo("other", "3.3.3.3");
   assert.equal((await demo("other", "1.1.1.1", false)).demo_started_at, first.demo_started_at);
@@ -139,7 +171,7 @@ test("trial: 10 new ones a day per network; one that exists is always answered",
 
 test("trial: 300 new ones a day in all, so activations keep their share of KV writes", async () => {
   start();
-  const answers = await many(400, (i) => post("/demo", { device_id: "t" + i, start: true }, "10.0.0." + (i % 80)));
+  const answers = await many(400, (i) => post("/demo", { device_id: "t" + i, start: true }, "10.0.0." + (i % 200)));
   assert.deepEqual(tally(answers, "status"), { ok: 300, error: 100 });
   assert.equal((await verify("paid")).status, "active");
 });
