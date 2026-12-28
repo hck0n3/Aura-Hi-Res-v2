@@ -8091,3 +8091,7 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | Artista de los archivos propios (teléfono y TV) | Solo sus archivos; «**Ver artista completo**». En la TV muestra ahora sus álbumes y canciones | En la página del artista completo, que también muestra lo de la nube |
 | Nube ▸ Artistas | Abre la página propia, no la de streaming | «Ver artista completo» |
 | Pie de Nube | Sin sugerencias de streaming; siguen «Más en tu nube» y «Seguir escuchando» | — |
+
+### Anexo 2026-12-28: el código para la TV al compartir — se añade, no se quita nada
+
+- **Compartir Aura:** debajo de las tarjetas, la misma franja de la página de descarga: «¿Tienes una TV? Instala Aura con un código», los tres pasos, el código de Downloader **3028344** y «Compartir el código». El mensaje de «Compartir enlace» (sin elegir sistema) y el de «Android TV» llevan también el código. Dueño: «que en Aura de Android también salga el código para TV a la hora de compartir».

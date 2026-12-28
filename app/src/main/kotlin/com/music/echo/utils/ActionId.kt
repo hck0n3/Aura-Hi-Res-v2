@@ -1273,6 +1273,7 @@ enum class ActionId(val code: String) {
     // ── «Compartir Aura» ──
     SHAREAPP_SEND("UI.SHAREAPP.SEND"),
     SHAREAPP_SYSTEM("UI.SHAREAPP.SYSTEM"),
+    SHAREAPP_TV("UI.SHAREAPP.TV"),
     SHAREAPP_CLOSE("UI.SHAREAPP.CLOSE"),
 
     // ── Settings ▸ Accounts ──
