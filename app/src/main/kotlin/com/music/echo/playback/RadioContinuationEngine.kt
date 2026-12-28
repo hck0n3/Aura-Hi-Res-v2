@@ -1109,14 +1109,19 @@ fun MusicService.startRadioSeamlessly(
         // Their style first, in all that was read; then any style of the same language and faith, still theirs. Asked once per seed.
         var ownLibrarySpent = false
         suspend fun tryOwnLibrary(): Boolean = runCatching {
-            weaveOwn = false
             if (ownLibrarySpent || activeMoodParams != null || exactStyle.chipSteered || (radioSeedPool.isEmpty() && radioAnchorId != null) ||
                 iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) != null ||
                 !radioSeedPool.ifEmpty { listOf(currentMediaMetadata) }.all { it.id.isLocalMediaId() }
             ) return@runCatching false
+            weaveOwn = false
             contextSteerActive = true
             val queued = liveQueueSnapshot(afterCurrent = false)
-            val own = ownFilesOf(null, radioSeedPool + currentMediaMetadata) { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
+            val refused = ownFileSeeds.refused.takeIf { it.first == seedGeneration }?.second.orEmpty()
+            val skipped = if (onlyReserve()) refused else emptySet()
+            val own = ownFilesOf(null, radioSeedPool + currentMediaMetadata) {
+                it.mediaId != currentMediaId && it.mediaId !in skipped && !it.isHeardForSmartQueue(queued)
+            }
+            stopIfStale()
             val batches = own.chunked(ARTIST_CATALOGUE_BATCH)
             var landed = batches.any { appendSeed(it, fill = false) }
             // Row 2071: with songs still ahead no filter is loosened, and YouTube is not asked while own files are left: the last song asks again.
@@ -1126,12 +1131,13 @@ fun MusicService.startRadioSeamlessly(
                 val level = 2
                 relaxLevel = level
                 try {
-                    landed = batches.take(ARTIST_CATALOGUE_TRIES).any { appendSeed(it, fill = false) }
+                    landed = batches.any { appendSeed(it, fill = false) }
                 } finally {
                     relaxLevel = asked
                 }
             }
             ownLibrarySpent = !landed
+            if (!landed) ownFileSeeds.refused = seedGeneration to refused + own.map { it.mediaId }
             // Counts only (AGENTS.md rule 4).
             Timber.tag(TAG).i("OWN_LIBRARY own=%d landed=%b", own.size, landed)
             if (landed) currentQueue = EmptyQueue
@@ -1583,10 +1589,11 @@ fun MusicService.startRadioSeamlessly(
         // Once a last source fed this queue, the radio sources are spent: go to them first instead of paying the whole cascade
         // (its waits and relaxed rounds) at every end of a batch (rule 7, row 656). If they fail, everything runs as before.
         var lastSourcesTried = false
-        var appended = false
+        // Row 2331: the user's own files still go before them.
+        var appended = exactStyle.fallbackLanded && !artistLockExhausted && tryOwnLibrary()
         if (exactStyle.fallbackLanded && !artistLockExhausted) {
             lastSourcesTried = true
-            appended = tryContinuationSearch() || tryYouTubeAutoplay(level = 1)
+            appended = appended || tryContinuationSearch() || tryYouTubeAutoplay(level = 1)
             if (!appended) relaxLevel = 0
         }
         if (!appended) appended = trySources()
