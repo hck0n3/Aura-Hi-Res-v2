@@ -3,6 +3,7 @@ package iad1tya.echo.music.echomusic.updater
 import iad1tya.echo.music.echomusic.updater.UpdateApkFiles.ReleaseApk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Row 331 (plan B4): which release APK each device downloads. */
@@ -80,5 +81,19 @@ class UpdateAssetPickTest {
             assertEquals(arm64, legacyPick(order, phone))
             assertEquals(universal, legacyPick(order, tv32))
         }
+    }
+
+    /** Row 2333: the copy for the TV code changes nothing for the updater, in any order. */
+    @Test
+    fun theFixedNameTvApkIsNeverPickedOverTheVersionedOnes() {
+        val tvCode = ReleaseApk("Aura-universal-TV.apk", "t", 87)
+        listOf(listOf(tvCode, arm64, universal), listOf(universal, arm64, tvCode)).forEach { order ->
+            assertEquals(arm64, pick(order, phone))
+            assertEquals(universal, pick(order, tv32))
+            assertEquals(arm64, legacyPick(order, phone))
+        }
+        val workflow = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
+            .map { java.io.File(it, ".github/workflows/gradle.yml") }.first { it.isFile }.readText()
+        assertTrue(workflow.contains("/${tvCode.name}\""))
     }
 }
