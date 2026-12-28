@@ -1,10 +1,11 @@
-# Aura Hi-Res v2.0.80-beta21 — El sonido de la 2.0.79
+# Aura Hi-Res v2.0.80-beta21 — El sonido de la 2.0.79 y tu nube solo con lo tuyo
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
 ## Beta 21 — lo nuevo
 
 - 1. **El sonido de antes:** las canciones vuelven a sonar igual que en la versión 2.0.79.
+- 2. **Tu nube y tu música local, solo con lo tuyo:** los álbumes y artistas ya no se completan con streaming; un botón te lleva al álbum o artista completo.
 
 ## Beta 20
 
