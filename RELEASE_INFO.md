@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta22 — Comparte Aura con un código para la TV
+# Aura Hi-Res v2.0.80-beta23 — Tu nube empieza antes
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 22 — lo nuevo
+## Beta 23 — lo nuevo
+
+- 1. **Tu nube empieza antes:** Aura mantiene lista la conexión con tu nube y prepara la siguiente canción antes de que la toques.
+
+## Beta 22
 
 - 1. **Compartir Aura con código para la TV:** al compartir sale también el código 3028344 para instalar Aura en la TV con la app Downloader.
 
