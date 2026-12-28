@@ -1641,6 +1641,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 |---|---|
 | `UI.SHAREAPP.SEND` | «Compartir enlace» |
 | `UI.SHAREAPP.SYSTEM` | Una tarjeta: Android, Android TV, Windows, Mac o Linux |
+| `UI.SHAREAPP.TV` | «Compartir el código» de la TV |
 | `UI.SHAREAPP.CLOSE` | Cerrar |
 
 ### Ajustes ▸ Cuentas

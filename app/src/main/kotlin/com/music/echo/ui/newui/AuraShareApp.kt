@@ -76,6 +76,9 @@ import iad1tya.echo.music.utils.ActionLog
 object AuraShareApp {
     const val PAGE = "https://hck0n3.github.io/aura-pc-v2/"
 
+    /** What the TV app Downloader opens: always the universal APK of the newest stable (registry row 2333). It can never change. */
+    const val TV_CODE = "3028344"
+
     /**
      * [full] names it in the message and over the code. Android has two files: most phones take the small arm64 one; TVs and older
      * devices are often 32-bit and take the universal one.
@@ -99,7 +102,12 @@ object AuraShareApp {
 
     fun message(only: System?): String {
         val systems = only?.full ?: "Android, Windows, Mac o Linux"
-        return "Escucha tu música con Aura Hi-Res. Descárgala para $systems:\n${link(only)}"
+        val tvCode = when (only) {
+            null -> "\n¿Tienes una TV? Escribe el código $TV_CODE en la app Downloader."
+            System.Tv -> "\nEn la TV, abre la app Downloader y escribe el código $TV_CODE. O usa el enlace:"
+            else -> ""
+        }
+        return "Escucha tu música con Aura Hi-Res. Descárgala para $systems:$tvCode\n${link(only)}"
     }
 
     /** The switch that opens the screen, read by [AuraShareAppHost]. A global like [ShareChoiceState]. */
@@ -151,6 +159,10 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
     val send = {
         ActionLog.tap(ActionId.SHAREAPP_SEND)
         AuraShareApp.send(context, only)
+    }
+    val sendTvCode = {
+        ActionLog.tap(ActionId.SHAREAPP_TV)
+        AuraShareApp.send(context, AuraShareApp.System.Tv)
     }
     val pick = { system: AuraShareApp.System ->
         ActionLog.tap(ActionId.SHAREAPP_SYSTEM)
@@ -211,6 +223,7 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
                         row.forEach { SystemCard(it, it == only, Modifier.weight(1f)) { pick(it) } }
                     }
                 }
+                TvCode(wide = true, sendTvCode)
             } else {
                 Heading(big = false)
                 Spacer(Modifier.height(18.dp))
@@ -222,7 +235,8 @@ private fun AuraShareAppScreen(onClose: () -> Unit) {
                         pair.forEach { SystemCard(it, it == only, Modifier.weight(1f)) { pick(it) } }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                TvCode(wide = false, sendTvCode)
+                Spacer(Modifier.height(18.dp))
                 SendButton(Modifier.fillMaxWidth(), send)
             }
         }
@@ -308,6 +322,75 @@ private fun SystemCard(system: AuraShareApp.System, picked: Boolean, modifier: M
             Icon(painterResource(system.icon), contentDescription = null, tint = Ink, modifier = Modifier.size(28.dp))
             Text(system.label, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
             Text(system.detail, color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+/** The same strip as the download page: typing a code on a TV is easier than opening a link. */
+@Composable
+private fun TvCode(wide: Boolean, onShare: () -> Unit) {
+    val steps: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "¿Tienes una TV? Instala Aura con un código",
+                color = Ink,
+                fontSize = 18.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            listOf(
+                "1. En la tienda de tu TV, instala la app Downloader.",
+                "2. Ábrela, escribe el código y pulsa Go.",
+                "3. Cuando termine de descargar, pulsa Instalar.",
+            ).forEach { Text(it, color = Muted, fontSize = 14.sp, lineHeight = 20.sp) }
+        }
+    }
+    val code: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Código de Downloader", color = Muted, fontSize = 13.sp)
+            Text(
+                text = AuraShareApp.TV_CODE,
+                color = Accent,
+                fontSize = 40.sp,
+                lineHeight = 48.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 3.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Button(
+                onClick = onShare,
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(containerColor = Hairline, contentColor = Ink),
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f),
+            ) {
+                Text("Compartir el código", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = Card,
+        border = BorderStroke(1.dp, Hairline),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        if (wide) {
+            Row(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                steps(Modifier.weight(1f))
+                code(Modifier)
+            }
+        } else {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                steps(Modifier.fillMaxWidth())
+                code(Modifier.fillMaxWidth())
+            }
         }
     }
 }

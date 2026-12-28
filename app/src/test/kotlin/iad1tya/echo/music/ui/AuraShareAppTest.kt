@@ -23,6 +23,16 @@ class AuraShareAppTest {
         assertTrue("Android TV y dispositivos anteriores" in AuraShareApp.message(AuraShareApp.System.Tv))
     }
 
+    // Owner 2026-12-28: the TV code comes out when sharing from Android too. It is the one on the download page.
+    @Test
+    fun `the TV code goes with Aura for everyone and with Android TV, and with nothing else`() {
+        assertEquals("3028344", AuraShareApp.TV_CODE)
+        assertEquals(
+            listOf(null, AuraShareApp.System.Tv),
+            (listOf(null) + AuraShareApp.System.entries).filter { AuraShareApp.TV_CODE in AuraShareApp.message(it) },
+        )
+    }
+
     @Test
     fun `the message ends in the link and never names a version`() {
         for (only in listOf(null) + AuraShareApp.System.entries) {
