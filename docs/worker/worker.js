@@ -30,6 +30,14 @@ const AI_MODELS = [
   "@cf/meta/llama-3.1-8b-instruct-fast",
 ];
 const AI_DAILY_LIMIT = 30;
+// Topes elegidos, no medidos. 8192 es lo máximo que pide la app para una lista; una traducción pide 100 por línea y usa mucho menos.
+const AI_MAX_TOKENS = 8192;
+const AI_MAX_BODY = 128 * 1024;
+// Pruebas gratis NUEVAS al día: por red (en una red móvil la comparte mucha gente) y en total, para que inventar equipos no gaste
+// las escrituras diarias de KV que necesita quien activa una licencia. Volver a mirar una prueba que ya existe no cuenta.
+const DEMOS_PER_NETWORK = 10;
+const DEMOS_PER_DAY = 300;
+const MAX_ID = 200;
 
 // Refuerzo anti-invención SOLO para las peticiones de LISTAS IA de la app (Aura Hi-Res v2).
 // La ruta /ai la comparten TRES clientes con system prompts propios: listas IA, Recomendado IA y
@@ -59,6 +67,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method !== "POST") return json({ status: "invalid" }, 404);
+    // Quien inunda el servidor. Las apps leen "error" como «sin conexión» y siguen con su margen: a nadie se le apaga la licencia.
+    if (await tooFast(env, request, url.pathname)) return json({ status: "error", error: { message: "Too many requests" } }, 429);
 
     if (url.pathname === "/demo") return handleDemo(request, env);
     if (url.pathname === "/ai") return handleAi(request, env);
@@ -68,7 +78,7 @@ export default {
     try { body = await request.json(); } catch (e) { return json({ status: "invalid" }, 400); }
     const licenseKey = body && body.license_key;
     const deviceId = body && body.device_id;
-    if (!licenseKey || !deviceId) return json({ status: "invalid" }, 400);
+    if (!isId(licenseKey) || !isId(deviceId)) return json({ status: "invalid" }, 400);
 
     const masterKeys = (env.MASTER_KEYS || "").split(",").map((s) => s.trim()).filter(Boolean);
     if (masterKeys.includes(licenseKey)) {
@@ -93,30 +103,14 @@ export default {
     if (sentEmail !== "" && !emailOk) return json({ status: "email_mismatch" });
 
     try {
-      const now = Date.now();
+      const ask = { licenseKey, deviceId, person: body.person, share: body.share === true, emailOk, buyerEmail: gum.email };
+      if (ask.share && !emailOk) return json({ status: "email_needed" });
       const raw = await env.LICENSES.get(licenseKey);
-      const maxDevices = parseMaxDevices(env.MAX_DEVICES);
-      const share = body.share === true;
-      if (share && !emailOk) return json({ status: "email_needed" });
-      const devices = parseBinding(raw);
-      const person = parsePerson(body.person);
-      // Sin escribir el correo (dueño 2026-12-26: «que solo lean el QR y se pueda activar»): la cuenta de Google ya dice de quién es.
-      // Quien ya está dentro pasa siempre por la regla de personas: si no, tres equipos sin correo podrían acabar siendo de tres.
-      const inside = devices.some((d) => d.id === deviceId);
-      const owner = emailOk || inside || (await isBuyer(person, licenseKey, gum.email)) || onlyTheirs(devices, deviceId, now, person);
-      const decision = decideBinding(devices, deviceId, now, owner ? maxDevices : 1, {
-        person,
-        share,
-        heldAt: parseHold(raw),
-      });
-      if (decision.binding) {
-        try {
-          await store(env, licenseKey, decision.binding);
-        } catch (e) {
-          // Sin cupo de escrituras en KV, quien ya estaba dentro no deja de usar lo que pagó: solo falta anotar que sigue ahí.
-          if (!inside || !decision.allowed || share) throw e;
-        }
-      }
+      // Quien ya está dentro solo renueva su lugar. El que entra nuevo, o comparte, pasa de uno en uno por la puerta.
+      const inside = parseBinding(raw).some((d) => d.id === deviceId);
+      const queued = inside && !ask.share ? null : await atGate(env, "license:" + licenseKey, { op: "seat", ask });
+      if (queued && queued.failed) return json({ status: "error" });
+      const decision = queued || (await seat(env, ask, raw));
       if (decision.allowed) {
         // email_ok: la app solo empareja sola los equipos del comprador cuando ESTE Worker confirmó su correo contra Gumroad.
         // Las claves maestras salen antes (arriba), sin esta marca: nunca se emparejan solas (su límite, por persona, es `masterIsFull`).
@@ -130,6 +124,130 @@ export default {
     }
   },
 };
+
+/** Da (o niega) un lugar en la licencia a partir de lo que hay guardado en `raw`, y lo guarda. */
+async function seat(env, ask, raw) {
+  const { licenseKey, deviceId, share, emailOk } = ask;
+  const now = Date.now();
+  const devices = parseBinding(raw);
+  const person = parsePerson(ask.person);
+  // Sin escribir el correo (dueño 2026-12-26: «que solo lean el QR y se pueda activar»): la cuenta de Google ya dice de quién es.
+  // Quien ya está dentro pasa siempre por la regla de personas: si no, tres equipos sin correo podrían acabar siendo de tres.
+  const inside = devices.some((d) => d.id === deviceId);
+  const owner = emailOk || inside || (await isBuyer(person, licenseKey, ask.buyerEmail)) || onlyTheirs(devices, deviceId, now, person);
+  const decision = decideBinding(devices, deviceId, now, owner ? parseMaxDevices(env.MAX_DEVICES) : 1, {
+    person,
+    share,
+    heldAt: parseHold(raw),
+  });
+  if (decision.binding) {
+    try {
+      await store(env, licenseKey, decision.binding);
+    } catch (e) {
+      // Sin cupo de escrituras en KV, quien ya estaba dentro no deja de usar lo que pagó: solo falta anotar que sigue ahí.
+      if (!inside || !decision.allowed || share) throw e;
+    }
+  }
+  return decision;
+}
+
+// KV no sabe contar cuando muchos llegan a la vez: todos leen lo mismo y todos pasan. Un objeto `Gate` atiende de uno en uno a los que
+// comparten nombre: uno por licencia (no guarda nada, no gasta filas) y uno por día para los contadores de IA y pruebas (guarda una
+// fila por petición y se borra solo a los 2 días). Cambiar esta clase obliga a leer docs/worker/README.md antes de desplegar.
+const GATE_KEEP_MS = 2 * 24 * 60 * 60 * 1000;
+// KV puede tardar un minuto en enseñar a todos lo último escrito: durante este tiempo manda lo que la puerta recuerda.
+const GATE_FRESH_MS = 2 * 60 * 1000;
+export class Gate {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.turn = Promise.resolve();
+    this.last = null;
+    this.memory = new Map();
+  }
+
+  async fetch(request) {
+    const job = await request.json();
+    const run = this.turn.then(() => (job.op === "seat" ? this.seat(job.ask) : this.count(job)));
+    this.turn = run.catch(() => {});
+    try {
+      return json(await run);
+    } catch (e) {
+      return json({ failed: true });
+    }
+  }
+
+  async seat(ask) {
+    const fresh = this.last && Date.now() - this.last.at < GATE_FRESH_MS;
+    const raw = fresh ? this.last.raw : await this.env.LICENSES.get(ask.licenseKey);
+    const { binding, ...decision } = await seat(this.env, ask, raw);
+    if (binding) this.last = { raw: JSON.stringify(binding), at: Date.now() };
+    return decision;
+  }
+
+  /**
+   * `limits`: {nombre: tope}. Pasa solo si caben todos; `by: -1` devuelve lo tomado. La red de quien pide una prueba solo se
+   * recuerda en memoria, nunca se guarda: la política de privacidad no dice que se guarde. El total del día sí queda guardado.
+   */
+  async count({ limits, by = 1 }) {
+    const storage = this.ctx.storage;
+    const names = Object.keys(limits);
+    const kept = names.filter((n) => !n.startsWith("demo:"));
+    const stored = await storage.get(kept);
+    const next = names.map((n) => [n, Math.max(0, ((kept.includes(n) ? stored : this.memory).get(n) || 0) + by)]);
+    if (by > 0 && next.some(([n, used]) => used > limits[n])) return { allowed: false };
+    await storage.put(Object.fromEntries(next.filter(([n]) => kept.includes(n))));
+    for (const [n, used] of next) if (!kept.includes(n)) this.memory.set(n, used);
+    if ((await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + GATE_KEEP_MS);
+    return { allowed: true };
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+/** Lo que contesta la puerta, o null si no hay (sin configurar, o Cloudflare sin cupo): entonces se sigue como antes de que existiera. */
+async function atGate(env, name, job) {
+  if (!env.GATE) return null;
+  try {
+    const stub = env.GATE.get(env.GATE.idFromName(name));
+    const res = await stub.fetch("https://gate/", { method: "POST", body: JSON.stringify(job) });
+    return res.ok ? await res.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+const today = () => new Date().toISOString().slice(0, 10).replace(/-/g, "");
+
+/** true: cabe, y ya está contado. false: no cabe. null: no se pudo contar. */
+async function countToday(env, limits, by) {
+  const answer = await atGate(env, "day:" + today(), { op: "count", limits, by });
+  return answer && typeof answer.allowed === "boolean" ? answer.allowed : null;
+}
+
+const isId = (v) => typeof v === "string" && v.length > 0 && v.length <= MAX_ID;
+
+/** De qué red viene. En IPv6 una casa tiene millones de direcciones: cuenta su bloque /64. */
+function network(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+async function tooFast(env, request, path) {
+  if (!env.LIMITER) return false;
+  try {
+    return !(await env.LIMITER.limit({ key: path + "|" + network(request) })).success;
+  } catch (e) {
+    return false;
+  }
+}
 
 // Dueño 2026-12-26: «solo tres dispositivos, siempre del mismo dueño». Cada persona (cuenta de Google) activada con una clave maestra
 // tiene sus propios lugares, con la regla de siempre: un equipo libera el suyo tras 2 días sin usar Aura. Un registro por huella de la
@@ -296,17 +414,20 @@ function refusal(others, p, limit, hold) {
 }
 
 async function handleAi(request, env) {
-  // Rate limit por IP y día: clave KV `ai:<ip>:<yyyymmdd>` (no colisiona con licencias/demo).
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const rlKey = `ai:${ip}:${day}`;
-  const used = parseInt((await env.LICENSES.get(rlKey)) || "0", 10);
-  if (used >= AI_DAILY_LIMIT) return json({ error: { message: "Daily AI limit reached, try again tomorrow" } }, 429);
-
+  const text = await request.text();
+  if (text.length > AI_MAX_BODY) return json({ error: { message: "Request too big" } }, 413);
   let body;
-  try { body = await request.json(); } catch (e) { return json({ error: { message: "Invalid JSON body" } }, 400); }
+  try { body = JSON.parse(text); } catch (e) { return json({ error: { message: "Invalid JSON body" } }, 400); }
   const messages = body && body.messages;
   if (!Array.isArray(messages) || messages.length === 0) return json({ error: { message: "messages[] is required" } }, 400);
+  const maxTokens = Math.min(AI_MAX_TOKENS, Math.max(1, Math.floor(Number(body.max_tokens)) || 2048));
+
+  // Límite por red y día, contado ANTES de llamar al modelo. Sin la puerta, el de siempre: clave KV `ai:<red>:<yyyymmdd>`.
+  const limits = { ["ai:" + network(request)]: AI_DAILY_LIMIT };
+  const counted = await countToday(env, limits);
+  const rlKey = `ai:${network(request)}:${today()}`;
+  const used = counted === null ? parseInt((await env.LICENSES.get(rlKey)) || "0", 10) : 0;
+  if (counted === false || used >= AI_DAILY_LIMIT) return json({ error: { message: "Daily AI limit reached, try again tomorrow" } }, 429);
 
   // Prueba cada modelo en orden; usa el primero que responda. Un modelo deprecado (5028) o caído lanza
   // y se pasa al siguiente. Solo si TODOS fallan devolvemos 500 (y la app cae a su fallback keyless).
@@ -323,15 +444,18 @@ async function handleAi(request, env) {
   let lastErr = "no model available";
   for (const model of AI_MODELS) {
     try {
-      const r = await env.AI.run(model, { messages: effectiveMessages, max_tokens: body.max_tokens || 2048 });
+      const r = await env.AI.run(model, { messages: effectiveMessages, max_tokens: maxTokens });
       if (r && typeof r.response === "string") { result = r; usedModel = model; break; }
     } catch (e) {
       lastErr = (e && e.message) ? e.message : String(e);
     }
   }
-  if (!result) return json({ error: { message: "Workers AI error: " + lastErr } }, 500);
+  if (!result) {
+    if (counted) await countToday(env, limits, -1);
+    return json({ error: { message: "Workers AI error: " + lastErr } }, 500);
+  }
 
-  await env.LICENSES.put(rlKey, String(used + 1), { expirationTtl: 172800 });
+  if (counted === null) await env.LICENSES.put(rlKey, String(used + 1), { expirationTtl: 172800 });
   // "model" expone QUÉ eslabón respondió: la cascada conmuta en silencio y desde fuera era
   // imposible distinguir un 70B correcto de un relleno inventando canciones (2026-09-04 — el
   // diagnóstico requirió inferir por velocidad/estilo). La app ignora el campo (solo Lee el
@@ -343,7 +467,7 @@ async function handleDemo(request, env) {
   let body;
   try { body = await request.json(); } catch (e) { return json({ status: "invalid" }, 400); }
   const deviceId = body && body.device_id;
-  if (!deviceId) return json({ status: "invalid" }, 400);
+  if (!isId(deviceId)) return json({ status: "invalid" }, 400);
   const start = body.start === true;
   try {
     const now = Date.now();
@@ -354,6 +478,8 @@ async function handleDemo(request, env) {
       started = parseInt(existing, 10);
       if (!Number.isFinite(started)) started = now;
     } else if (start) {
+      const limits = { ["demo:" + network(request)]: DEMOS_PER_NETWORK, demos: DEMOS_PER_DAY };
+      if ((await countToday(env, limits)) === false) return json({ status: "error" });
       started = now;
       await env.LICENSES.put(k, String(started));
     } else {
@@ -397,7 +523,9 @@ async function verifyGumroad(productId, licenseKey) {
       const ms = typeof t === "number" ? (t < 1e12 ? t * 1000 : t) : Date.parse(t);
       return Number.isFinite(ms) ? ms <= now : true;
     };
-    const ended = isPast(p.subscription_ended_at) || isPast(p.subscription_failed_at);
+    // Dueño 2026-12-28: un pago devuelto (reembolso o contracargo) deja de activar.
+    const paidBack = p.refunded === true || p.chargebacked === true;
+    const ended = paidBack || isPast(p.subscription_ended_at) || isPast(p.subscription_failed_at);
     return { status: ended ? "ended" : "active", email: p.email };
   } catch (e) {
     return { status: "error" };

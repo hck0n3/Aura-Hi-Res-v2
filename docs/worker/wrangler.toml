@@ -1,0 +1,30 @@
+# Aura Hi-Res — Worker de licencias. Leer README.md antes de desplegar: con `Gate` no se puede volver atrás con `wrangler rollback`.
+name = "round-math-d64e"
+main = "worker.js"
+compatibility_date = "2026-06-15"
+# PRODUCT_ID y MAX_DEVICES se cambian en el panel de Cloudflare; MASTER_KEYS es un secreto. Nada de eso va aquí.
+keep_vars = true
+
+[[kv_namespaces]]
+binding = "LICENSES"
+id = "56c7e25dc5a54644a9bc0f1c39d4f8bb"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "GATE"
+class_name = "Gate"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Gate"]
+
+# Por red (IP), ruta y centro de datos de Cloudflare. Es aproximado: para contar de verdad está `Gate`.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "2336"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60

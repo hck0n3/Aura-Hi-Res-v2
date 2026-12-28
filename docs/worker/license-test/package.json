@@ -1,0 +1,11 @@
+{
+  "name": "aura-license-worker-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test license.test.mjs gate.test.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "^3.20241106.0"
+  }
+}

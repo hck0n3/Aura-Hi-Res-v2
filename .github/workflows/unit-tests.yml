@@ -43,9 +43,9 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v7
 
-      # Worker de licencia (fila 530): JS puro, sin dependencias; corre en segundos y falla antes que Gradle.
+      # Worker de licencia (filas 530 y 2336): sus reglas, y muchos equipos a la vez sobre workerd real; falla antes que Gradle.
       - name: Worker license tests
-        run: node --test docs/worker/license-test/license.test.mjs
+        run: cd docs/worker/license-test && npm ci --no-audit --no-fund --silent && npm test
 
       # Worker «edge» (fila 543): firma de la configuración, diagnóstico y vigilante, sobre workerd real.
       - name: Worker edge tests
