@@ -65,7 +65,7 @@ object CloudPlayback {
     /** Row 2334: the first bytes of a cloud song and the whole file's length. */
     class Head(val data: ByteArray, val total: Long)
 
-    /** Row 2334: up to [bytes] from the start of [songId], or null when its cloud does not give them. Off the main thread. */
+    /** Row 2334: up to [bytes] from the start of [songId], or null when its cloud does not give them or the file is no longer than that. Off the main thread. */
     suspend fun head(context: Context, songId: String, bytes: Long): Head? = withContext(Dispatchers.IO) {
         val target = CloudStreams.target(context, songId) as? CloudStreams.Target.Ready ?: return@withContext null
         // The song playing goes first, if it is opening its own cloud now.
@@ -74,8 +74,8 @@ object CloudPlayback {
         try {
             source.open(DataSpec.Builder().setUri(Uri.parse(target.url)).setLength(bytes).build())
             val total = source.responseHeaders.entries.firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
-                ?.value?.firstOrNull()?.substringAfterLast('/')?.toLongOrNull() ?: return@withContext null
-            val data = ByteArray(minOf(bytes, total).toInt())
+                ?.value?.firstOrNull()?.substringAfterLast('/')?.toLongOrNull()?.takeIf { it > bytes } ?: return@withContext null
+            val data = ByteArray(bytes.toInt())
             var at = 0
             while (at < data.size) {
                 ensureActive()

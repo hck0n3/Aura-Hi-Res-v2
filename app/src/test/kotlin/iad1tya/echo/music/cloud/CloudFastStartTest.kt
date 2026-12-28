@@ -36,9 +36,10 @@ class CloudFastStartTest {
     fun `the start of the next cloud song waits in the player's cache, with its length`() {
         val head = main("playback/CloudHeadPrefetch.kt")
         assertTrue("never over what the player cached", head.contains("playerCache.getCachedSpans(id).isNotEmpty() || !stillAhead(id) || !rangeFree(id, 0L, bytes)"))
-        assertTrue("never a whole song", head.contains("head.total <= bytes"))
-        assertTrue("media3 knows how long it is", head.contains("ContentMetadataMutations.setContentLength(ContentMetadataMutations(), head.total)"))
-        assertTrue("the loopback address is not kept", head.contains("commit(id.toUri(), id, 0L, head.data, false)"))
+        assertTrue("never a whole song", main("cloud/CloudPlayback.kt").contains("?.takeIf { it > bytes } ?: return@withContext null"))
+        assertTrue("media3 knows how long it is, before it sees a byte",
+            head.indexOf("ContentMetadataMutations.setContentLength(") in 0 until head.indexOf("commit(id.toUri(), id"))
+        assertTrue("the loopback address is not kept", head.contains("commit(id.toUri(), id, 0L, head.data, true)"))
         val heads = main("playback/MusicService.kt").substringAfter("private suspend fun prefetchUpcomingHeads(").substringBefore("\n    }\n")
         assertTrue("under the same gates", heads.indexOf("if (!allowed) return") in 0 until heads.indexOf("prefetchCloudHead("))
         assertTrue("the song playing goes first", main("cloud/CloudPlayback.kt").substringAfter("suspend fun head(").contains("CloudStreams.awaitPlayerOpened()"))
@@ -49,7 +50,7 @@ class CloudFastStartTest {
         val most = HeadPrefetchPlanning.CLOUD_HEAD_BYTES
         assertTrue(HeadPrefetchPlanning.headOnly(marked = true, contentLengthKnown = false, most = most) { most })
         assertFalse(HeadPrefetchPlanning.headOnly(marked = true, contentLengthKnown = false, most = most) { most + 1 })
-        assertTrue(main("viewmodels/CachePlaylistViewModel.kt").contains("contentLengthKnown = length > 0 && (!cloud || playerCache.isCached(key, 0, length))"))
+        assertTrue(main("viewmodels/CachePlaylistViewModel.kt").contains("contentLengthKnown = CloudPlayback.isComplete(playerCache, key)"))
     }
 
     @Test

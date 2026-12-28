@@ -14,6 +14,7 @@ import iad1tya.echo.music.di.DownloadCache
 import iad1tya.echo.music.di.PlayerCache
 import iad1tya.echo.music.dislike.withoutNotRecommended
 import iad1tya.echo.music.extensions.filterExplicit
+import iad1tya.echo.music.cloud.CloudPlayback
 import iad1tya.echo.music.extensions.filterVideoSongs
 import iad1tya.echo.music.playback.HeadPrefetchPlanning
 import iad1tya.echo.music.playback.StreamCacheKeys
@@ -60,12 +61,17 @@ class CachePlaylistViewModel @Inject constructor(
 
     private fun isPrefetchedHeadOnly(key: String): Boolean {
         val metadata = playerCache.getContentMetadata(key)
-        val length = androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata)
-        val cloud = key.isCloudMediaId()
+        // Row 2334: a cloud song's head has the whole file's length recorded with it.
+        if (key.isCloudMediaId()) {
+            return HeadPrefetchPlanning.headOnly(
+                marked = metadata.get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L,
+                contentLengthKnown = CloudPlayback.isComplete(playerCache, key),
+                most = HeadPrefetchPlanning.CLOUD_HEAD_BYTES,
+            ) { playerCache.getCachedSpans(key).sumOf { it.length } }
+        }
         return HeadPrefetchPlanning.headOnly(
             marked = metadata.get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L,
-            contentLengthKnown = length > 0 && (!cloud || playerCache.isCached(key, 0, length)),
-            most = if (cloud) HeadPrefetchPlanning.CLOUD_HEAD_BYTES else HeadPrefetchPlanning.NEXT_HEAD_BYTES,
+            contentLengthKnown = androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata) > 0,
         ) { playerCache.getCachedSpans(key).sumOf { it.length } }
     }
 
