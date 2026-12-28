@@ -278,14 +278,16 @@ class BottomSheetState(
     private val coroutineScope: CoroutineScope,
     private val animatable: Animatable<Dp, AnimationVector1D>,
     private val onAnchorChanged: (Int) -> Unit,
-    collapsedBound: Dp,
+    // Row 2335: NOT named like the property: [isCollapsed] and [progress] are property initializers, where a constructor parameter
+    // hides the property of the same name, so they kept measuring from the rest the state was built with.
+    initialCollapsedBound: Dp,
     private val readAnchor: () -> Int,
 ) : DraggableState by draggableState {
     /**
      * Row 1154: the collapsed rest moves IN PLACE (a fold of the new design's bar on scroll, the bar hiding): before, each new rest
      * built a new state, so its caller, the player and every effect or gesture keyed on the state restarted on each fold.
      */
-    var collapsedBound by mutableStateOf(collapsedBound)
+    var collapsedBound by mutableStateOf(initialCollapsedBound)
         internal set
 
     /** Row 1154: the slide to a new rest that owns [followingCollapsedBound] now (a newer slide takes it over). */
@@ -642,7 +644,7 @@ fun rememberBottomSheetState(
             onAnchorChanged = { previousAnchor = it },
             coroutineScope = coroutineScope,
             animatable = animatable,
-            collapsedBound = startCollapsedBound,
+            initialCollapsedBound = startCollapsedBound,
             readAnchor = { previousAnchor },
         ).also { state ->
             state.holdRestWhileFollowing = holdRestWhileFollowing

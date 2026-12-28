@@ -28,7 +28,7 @@ class SmoothAnimationsGuardTest {
         assertTrue(remember.contains("remember(dismissedBound, expandedBound, coroutineScope, holdRestWhileFollowing) {"))
         assertFalse(Regex("""remember\([^)]*collapsedBound""").containsMatchIn(remember))
         // It moves in place, collected outside composition.
-        assertTrue(sheet.contains("var collapsedBound by mutableStateOf(collapsedBound)"))
+        assertTrue(sheet.contains("var collapsedBound by mutableStateOf(initialCollapsedBound)"))
         assertTrue(remember.contains("snapshotFlow { latestCollapsedBound + latestCollapsedBoundExtra() }"))
         assertTrue(remember.contains("if (bound != sheetState.collapsedBound) slideToAnchor(sheetState, bound)"))
         assertTrue(remember.contains("Snapshot.withoutReadObservation { collapsedBoundExtra() }"))
