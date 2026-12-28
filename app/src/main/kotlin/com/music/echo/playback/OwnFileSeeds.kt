@@ -207,8 +207,8 @@ internal class OwnFileSeedState {
     /** Files YouTube answered about, found or not: never asked again. A search that failed is not here. */
     val answered: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** Row 2331: the queue ([MusicService.queueGeneration]) and its own files that no filter level let in: an early batch does not wait for them. */
-    @Volatile var refused: Pair<Int, Set<String>> = -1 to emptySet()
+    /** Row 2331: a queue ([MusicService.queueGeneration], [ExactStyleState.faithRebuilds]) and the own files that no filter level let into it. */
+    @Volatile var refused: Pair<Pair<Int, Int>, Set<String>>? = null
 
     /** The last singer asked for by [ownFileSingerSongs] (folded) and their songs. */
     @Volatile var catalogue: Pair<String, List<MediaItem>>? = null
@@ -325,11 +325,12 @@ internal suspend fun MusicService.prepareOwnFileSeeds(playing: MediaMetadata, ge
  * Row 2193: the user's other files of [name] that are still [playable], for a queue of theirs to go on with. Those of a disconnected
  * cloud stay in the library and would fail one after another: a cloud's songs only when it opened one last time it was asked
  * ([CloudStreams.answers]); one nobody asked yet (its song of [pool] came from the cache) gives [UNPROVEN_FILES].
- * Row 2331: with no [name], any of the user's files: at random, a library can hold thousands, until [OWN_LIBRARY_SAMPLE] of them can play.
+ * Row 2331: with no [name], any of the user's files: at random, a library can hold thousands, until [OWN_LIBRARY_SAMPLE] of them can play, those of [last] at the end.
  */
 internal suspend fun MusicService.ownFilesOf(
     name: String?,
     pool: List<MediaMetadata>,
+    last: Set<String> = emptySet(),
     playable: (MediaItem) -> Boolean,
 ): List<MediaItem> = withContext(Dispatchers.IO) {
     val songs = if (name == null) emptyList() else {
@@ -342,7 +343,7 @@ internal suspend fun MusicService.ownFilesOf(
     val unasked = pool.mapNotNullTo(HashSet()) { remotes[it.id] }.filterTo(HashSet()) { CloudStreams.answers(it) == null }
     fun opens(id: String) = !id.isCloudSongId() || remotes[id]?.let { r -> r in unasked || CloudStreams.answers(r) == true } == true
     val files = if (name != null) songs.map { it.toMediaItem() }.filter(playable).filter { opens(it.mediaId) } else buildList<MediaItem> {
-        for (some in ids.filter(::opens).shuffled().sortedBy { remotes[it] in unasked }.chunked(OWN_LIBRARY_SAMPLE)) {
+        for (some in ids.filter(::opens).shuffled().sortedBy { (if (remotes[it] in unasked) 2 else 0) + (if (it in last) 1 else 0) }.chunked(OWN_LIBRARY_SAMPLE)) {
             ensureActive()
             val read = runCatching { database.getSongsByIds(some) }.getOrDefault(emptyList())
             addAll(read.filter { !it.song.isVideo }.map { it.toMediaItem() }.filter(playable).shuffled())

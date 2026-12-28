@@ -1116,30 +1116,45 @@ fun MusicService.startRadioSeamlessly(
             weaveOwn = false
             contextSteerActive = true
             val queued = liveQueueSnapshot(afterCurrent = false)
-            val refused = ownFileSeeds.refused.takeIf { it.first == seedGeneration }?.second.orEmpty()
-            val skipped = if (onlyReserve()) refused else emptySet()
-            val own = ownFilesOf(null, radioSeedPool + currentMediaMetadata) {
-                it.mediaId != currentMediaId && it.mediaId !in skipped && !it.isHeardForSmartQueue(queued)
-            }
-            stopIfStale()
-            val batches = own.chunked(ARTIST_CATALOGUE_BATCH)
-            var landed = batches.any { appendSeed(it, fill = false) }
-            // Row 2071: with songs still ahead no filter is loosened, and YouTube is not asked while own files are left: the last song asks again.
-            if (!landed && own.isNotEmpty() && onlyReserve()) throw CancellationException("own files wait for the last song")
-            if (!landed && relaxLevel < 2) {
-                val asked = relaxLevel
-                val level = 2
-                relaxLevel = level
-                try {
-                    landed = batches.any { appendSeed(it, fill = false) }
-                } finally {
-                    relaxLevel = asked
+            val queue = seedGeneration to exactStyle.faithRebuilds
+            val refused = ownFileSeeds.refused?.takeIf { it.first == queue }?.second.orEmpty().toHashSet()
+            val refusedBefore = refused.isNotEmpty()
+            var asked = 0
+            var landed = false
+            // A few reads at most, each of files not judged yet: a big library can hold hundreds that do not fit this queue.
+            for (round in 0 until ARTIST_CATALOGUE_TRIES) {
+                val skipped = if (round > 0 || onlyReserve()) refused else emptySet()
+                val own = ownFilesOf(null, radioSeedPool + currentMediaMetadata, refused) {
+                    it.mediaId != currentMediaId && it.mediaId !in skipped && !it.isHeardForSmartQueue(queued)
                 }
+                stopIfStale()
+                if (own.isEmpty()) break
+                asked += own.size
+                val batches = own.chunked(ARTIST_CATALOGUE_BATCH)
+                landed = batches.any { appendSeed(it, fill = false) }
+                if (!landed && onlyReserve()) {
+                    // Row 2071: with songs still ahead no filter is loosened. YouTube is not asked either while own files may still fit: the
+                    // last song asks again, unless it already did in this queue and none did.
+                    if (refusedBefore) return@runCatching false
+                    throw CancellationException("own files wait for the last song")
+                }
+                if (!landed && relaxLevel < 2) {
+                    val before = relaxLevel
+                    val level = 2
+                    relaxLevel = level
+                    try {
+                        landed = batches.any { appendSeed(it, fill = false) }
+                    } finally {
+                        relaxLevel = before
+                    }
+                }
+                if (landed) break
+                refused += own.map { it.mediaId }
             }
             ownLibrarySpent = !landed
-            if (!landed) ownFileSeeds.refused = seedGeneration to refused + own.map { it.mediaId }
+            if (!landed && queue.second == exactStyle.faithRebuilds) ownFileSeeds.refused = queue to refused
             // Counts only (AGENTS.md rule 4).
-            Timber.tag(TAG).i("OWN_LIBRARY own=%d landed=%b", own.size, landed)
+            Timber.tag(TAG).i("OWN_LIBRARY own=%d landed=%b", asked, landed)
             if (landed) currentQueue = EmptyQueue
             landed
         }.getOrElse { radioSourceFailed("own library", it) }
