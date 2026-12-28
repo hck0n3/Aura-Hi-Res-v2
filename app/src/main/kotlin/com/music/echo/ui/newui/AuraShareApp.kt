@@ -101,13 +101,18 @@ object AuraShareApp {
     fun link(only: System?): String = if (only == null) PAGE else "$PAGE#${only.id}"
 
     fun message(only: System?): String {
-        val systems = only?.full ?: "Android, Windows, Mac o Linux"
-        val tvCode = when (only) {
-            null -> "\n¿Tienes una TV? Escribe el código $TV_CODE en la app Downloader."
-            System.Tv -> "\nEn la TV, abre la app Downloader y escribe el código $TV_CODE. O usa el enlace:"
-            else -> ""
+        val text = when (only) {
+            null ->
+                "Escucha tu música con Aura Hi-Res, en Android, Windows, Mac o Linux.\n" +
+                    "¿Tienes una TV? Escribe el código $TV_CODE en la app Downloader.\n" +
+                    "Para los demás equipos, descárgala aquí:"
+            System.Tv ->
+                "Escucha tu música con Aura Hi-Res en ${only.full}.\n" +
+                    "En la TV, abre la app Downloader y escribe el código $TV_CODE.\n" +
+                    "O descárgala con el enlace:"
+            else -> "Escucha tu música con Aura Hi-Res. Descárgala para ${only.full}:"
         }
-        return "Escucha tu música con Aura Hi-Res. Descárgala para $systems:$tvCode\n${link(only)}"
+        return "$text\n${link(only)}"
     }
 
     /** The switch that opens the screen, read by [AuraShareAppHost]. A global like [ShareChoiceState]. */
@@ -356,7 +361,6 @@ private fun TvCode(wide: Boolean, onShare: () -> Unit) {
                 lineHeight = 48.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 3.sp,
-                maxLines = 1,
                 softWrap = false,
             )
             Button(
