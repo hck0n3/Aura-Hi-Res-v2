@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.80-beta23 — Tu nube empieza antes
+# Aura Hi-Res v2.0.80-beta24 — El cristal ya no se pierde
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 23 — lo nuevo
+## Beta 24 — lo nuevo
+
+- 1. **El cristal se queda:** el mini reproductor y la barra de abajo ya no se quedan medio transparentes.
+
+## Beta 23
 
 - 1. **Tu nube empieza antes:** Aura mantiene lista la conexión con tu nube y prepara la siguiente canción antes de que la toques.
 
