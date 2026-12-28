@@ -48,7 +48,7 @@ class DjEffectsWiringGuardTest {
         assertTrue(auto.contains("loopRollPossible = rollMs >= 0.0,"))
         assertTrue(auto.contains("manual = false,"))
         assertTrue(auto.contains("style=\${style.log} fam=\${outCls.log}+\${inCls.log}"))
-        val manual = fn(dj, "internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean): DjFadePlan {")
+        val manual = fn(dj, "internal fun MusicService.djMixManualFadePlan(")
         assertTrue(manual.contains("manual = true,"))
         assertTrue(manual.contains("loopRollPossible = false,"))
         assertTrue(manual.contains("style=\${style.log} fam=\${outCls.log}+\${inCls.log}"))

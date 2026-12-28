@@ -46,13 +46,30 @@ object DjBeatAnalysis {
      */
     class Beat(val bpm: Double, val firstBeatMs: Double, val bar: Boolean, val confidence: Double)
 
-    fun analyse(bassDb: FloatArray, n: Int = bassDb.size, hopMs: Double): Beat? {
+    /**
+     * Row 2338: the bass alone says it best; where it is busy or missing (no steady beat in it), all the drums together do:
+     * [allDb] and [highDb] are the levels of the whole song and of its highs, hop by hop like [bassDb].
+     */
+    fun analyse(bassDb: FloatArray, n: Int = bassDb.size, hopMs: Double, allDb: FloatArray? = null, highDb: FloatArray? = null): Beat? {
         if (n < MIN_HOPS || hopMs <= 0.0) return null
+        val bass = onsets(bassDb, n)
+        find(bass, bassDb, n, hopMs)?.let { return it }
+        if (allDb == null || highDb == null || allDb.size < n || highDb.size < n) return null
+        val all = onsets(allDb, n)
+        val high = onsets(highDb, n)
+        return find(DoubleArray(n) { bass[it] + all[it] + high[it] }, bassDb, n, hopMs)
+    }
+
+    /** How much a level rises from one hop to the next: kicks, bass notes and strokes. */
+    private fun onsets(db: FloatArray, n: Int): DoubleArray {
         val raw = DoubleArray(n)
         for (i in 1 until n) {
-            raw[i] = max(0.0, max(bassDb[i].toDouble(), FLOOR_DB) - max(bassDb[i - 1].toDouble(), FLOOR_DB))
+            raw[i] = max(0.0, max(db[i].toDouble(), FLOOR_DB) - max(db[i - 1].toDouble(), FLOOR_DB))
         }
-        val onset = smooth(raw)
+        return smooth(raw)
+    }
+
+    private fun find(onset: DoubleArray, bassDb: FloatArray, n: Int, hopMs: Double): Beat? {
         val lagMin = floor(60_000.0 / MAX_BPM / hopMs).toInt().coerceAtLeast(2)
         val lagMax = (60_000.0 / MIN_BPM / hopMs).toInt() + 1
         if (lagMax * 8 > n) return null
