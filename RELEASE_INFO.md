@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.80-beta28 — Sonido más equilibrado y Aura en la TV
+# Aura Hi-Res v2.0.80-beta29 — Abre en más televisores y teléfonos
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 28 — lo nuevo
+## Beta 29 — lo nuevo
+
+- 1. **Aura abre en Android 8 a 11:** se cerraba al abrir en muchos Amazon Fire TV y en teléfonos con esas versiones.
+- 2. **Modo invitado con o sin memoria:** al entrar eliges si el invitado sigue donde quedó o empieza en cero.
+
+## Beta 28
 
 - 1. **Agudos más suaves:** Recuperar agudos sigue siempre activo, con la mitad de brillo.
 - 2. **Canciones con pocos bajos, equilibradas:** ya no suenan tan agudas, y el bajo no retumba.
