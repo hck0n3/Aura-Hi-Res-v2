@@ -5,43 +5,9 @@ on:
     paths: [".github/workflows/tv-crash-probe.yml", "scripts/tv_crash_probe/**"]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift || true
-      - uses: actions/setup-java@v6
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-emulator-${{ hashFiles('**/*.gradle*') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-emulator-
-            ${{ runner.os }}-gradle-
-      - run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
-      - run: |
-          mkdir -p ~/.android
-          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: tools/rclone-android/go.mod
-          cache: false
-      - run: scripts/build-rclone-android.sh x86
-      - run: ./gradlew :app:assembleX86GmsDebug -Pnosub=true --console=plain
-      - uses: actions/upload-artifact@v4
-        with:
-          name: probe-apk
-          path: app/build/outputs/apk/x86Gms/debug/*.apk
-          retention-days: 3
   probe:
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -58,6 +24,8 @@ jobs:
         with:
           name: probe-apk
           path: apk
+          run-id: 52558950572
+          github-token: ${{ github.token }}
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
@@ -68,7 +36,7 @@ jobs:
           ram-size: 2048M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -noaudio
-          script: bash scripts/tv_crash_probe/run.sh out
+          script: python3 scripts/tv_crash_probe/run.py out
       - if: always()
         uses: actions/upload-artifact@v4
         with:
