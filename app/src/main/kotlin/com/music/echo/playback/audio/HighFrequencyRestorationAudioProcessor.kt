@@ -269,6 +269,7 @@ class HighFrequencyRestorationAudioProcessor(
         cutoffHz = 0
         measuredCutoffHz = 0
         carriedOver = false
+        balance?.newSong()
         detector?.let {
             it.restart()
             it.stride = 1
@@ -489,10 +490,7 @@ class HighFrequencyRestorationAudioProcessor(
         // decoder's format event decides, as before.
         val uid = sinkPeriodUid ?: streamMetadata.periodUid
         val newIdentity = if (uid != null) uid != trackUid else trackUid != null || sourceGeneration != trackGeneration
-        if (newIdentity) {
-            newTrack(uid)
-            balance?.newSong()
-        }
+        if (newIdentity) newTrack(uid)
         // A seek or a track boundary keeps the added treble running where it was (item 5): no cut, the ramp decides.
         // Only a new PCM format, a new output stream and so already a discontinuity, restarts it from silence.
         val format = inputAudioFormat

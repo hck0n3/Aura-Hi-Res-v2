@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback.audio
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.log10
@@ -13,9 +14,11 @@ import kotlin.math.sqrt
  * balance by lowering what is above the bass ([SHELF_HZ], up to [TILT_MAX_DB]), never by raising the bass: a loud master
  * has no room for more, and raised bass would make the limiter pull the voice down again (rows 2339 and 2342).
  *
- * How thin a song is: the power of its 40 to 120 Hz against its 250 Hz to 4 kHz, averaged over [FOLLOW_SECONDS] of the song.
- * From [FULL_DB] up nothing is done; from [THIN_DB] down the whole tilt; under [NO_BASS_DB] (a voice with a guitar) it fades
- * out again, because there is no bass to bring forward. It moves over [GLIDE_SECONDS], too slowly to be heard moving.
+ * How thin a song is: its 40 to 120 Hz against its 250 Hz to 4 kHz, in windows of [WINDOW_SECONDS]. The fullest window of the
+ * song decides, so the arrangement does not: a breakdown never engages it and one full passage settles the song as full.
+ * Windows without bass (an intro, a voice alone) say nothing, and nothing is done before [WINDOWS_TO_DECIDE] have bass. It
+ * comes and goes over [GLIDE_SECONDS] (about 0.1 dB a second), and a new song lets go of it in [RELEASE_SECONDS].
+ * From [FULL_DB] up nothing is done; from [THIN_DB] down the whole tilt, fading out towards [NO_BASS_DB].
  *
  * Audio thread only. Works in place on interleaved frames.
  */
@@ -29,18 +32,19 @@ internal class BassBalance(sampleRate: Int, private val channels: Int) {
     private val bodyLp = DoubleArray(5)
     private val measureState = DoubleArray(24)
     private val rate = sampleRate.toDouble()
-    private val keep = exp(-1.0 / (FOLLOW_SECONDS * sampleRate))
+    private val windowFrames = (WINDOW_SECONDS * sampleRate).toInt()
     private val mixStep = 1.0 / (HighFrequencyRestorationAudioProcessor.RAMP_SECONDS * sampleRate)
     private var bassPower = 0.0
     private var bodyPower = 0.0
-    private var weight = 0.0
+    private var measuredFrames = 0
+    private var windows = 0
+    private var fullest = NO_BASS_DB
+    private var peak = 0.0
     private var mix = 0.0
 
     /** How thin the song is, 0 (full) to 1, as heard now. */
     var thin = 0.0
         private set
-
-    val idle: Boolean get() = mix == 0.0
 
     init {
         highShelf(shelf, SHELF_HZ, rate, -TILT_MAX_DB)
@@ -54,18 +58,23 @@ internal class BassBalance(sampleRate: Int, private val channels: Int) {
     fun clear() {
         state.fill(0.0)
         measureState.fill(0.0)
+        peak = 0.0
     }
 
-    /** The next song is measured on its own; until then the balance stays where it is. */
+    /** The next song starts without the balance and is measured on its own. */
     fun newSong() {
         bassPower = 0.0
         bodyPower = 0.0
-        weight = 0.0
+        measuredFrames = 0
+        windows = 0
+        fullest = NO_BASS_DB
     }
 
     fun process(x: DoubleArray, frames: Int, on: Boolean) {
         val target = if (on) 1.0 else 0.0
-        val step = (measured() - thin) * (1.0 - exp(-frames / (GLIDE_SECONDS * rate))) / frames
+        val goal = decided()
+        val seconds = if (windows == 0) RELEASE_SECONDS else GLIDE_SECONDS
+        val step = (goal - thin) * (1.0 - exp(-frames / (seconds * rate))) / frames
         for (f in 0 until frames) {
             val first = f * channels
             mix = if (mix < target) minOf(target, mix + mixStep) else maxOf(target, mix - mixStep)
@@ -74,10 +83,15 @@ internal class BassBalance(sampleRate: Int, private val channels: Int) {
             for (c in 0 until channels) {
                 val v = x[first + c]
                 mono += v
-                x[first + c] = v + mix * thin * (biquad(shelf, state, c * 4, v) - v)
+                peak = maxOf(peak * PEAK_KEEP, abs(v))
+                val limit = minOf(CrossfadeDjFilterAudioProcessor.TOP, maxOf(CrossfadeDjFilterAudioProcessor.CEILING, peak))
+                val y = v + mix * thin * (biquad(shelf, state, c * 4, v) - v)
+                // A clipped bass can come out rounder and a hair higher than it went in: never past the song's own peak.
+                x[first + c] = if (abs(y) > limit) y.coerceIn(-maxOf(limit, abs(v)), maxOf(limit, abs(v))) else y
             }
             measure(mono / channels)
         }
+        if (goal == 0.0 && thin < 1e-4) thin = 0.0
     }
 
     private fun measure(mono: Double) {
@@ -87,30 +101,39 @@ internal class BassBalance(sampleRate: Int, private val channels: Int) {
         bass = biquad(bassLp, m, 8, bass)
         var body = biquad(bodyHp, m, 12, mono)
         body = biquad(bodyLp, m, 16, body)
-        bassPower = keep * bassPower + bass * bass
-        bodyPower = keep * bodyPower + body * body
-        weight = keep * weight + 1.0
+        bassPower += bass * bass
+        bodyPower += body * body
+        if (++measuredFrames < windowFrames) return
+        val db = 10.0 * log10(bassPower / (bodyPower + 1e-12) + 1e-12)
+        if (bodyPower / measuredFrames > BODY_FLOOR && db > NO_BASS_DB) {
+            windows++
+            fullest = maxOf(fullest, db)
+        }
+        bassPower = 0.0
+        bodyPower = 0.0
+        measuredFrames = 0
     }
 
-    private fun measured(): Double {
-        if (weight < MEASURE_SECONDS * rate || bodyPower / weight < BODY_FLOOR) return thin
-        val db = 10.0 * log10(bassPower / bodyPower + 1e-12)
-        val lacking = ((FULL_DB - db) / (FULL_DB - THIN_DB)).coerceIn(0.0, 1.0)
-        val present = ((db - NO_BASS_DB) / NO_BASS_FADE_DB).coerceIn(0.0, 1.0)
+    private fun decided(): Double {
+        if (windows < WINDOWS_TO_DECIDE) return 0.0
+        val lacking = ((FULL_DB - fullest) / (FULL_DB - THIN_DB)).coerceIn(0.0, 1.0)
+        val present = ((fullest - NO_BASS_DB) / NO_BASS_FADE_DB).coerceIn(0.0, 1.0)
         return lacking * present
     }
 
     companion object {
-        /** Measured (row 2347): «Flex» reads about +5 dB and is left alone, «Coqueta» about -1 dB. */
+        /** Fullest window measured (row 2347): «Flex» +6.8 dB, left alone; «Coqueta» +0.5 dB. */
         const val TILT_MAX_DB = 2.5
         const val SHELF_HZ = 170.0
-        const val FULL_DB = 2.0
-        const val THIN_DB = -2.0
+        const val FULL_DB = 4.0
+        const val THIN_DB = 0.0
         const val NO_BASS_DB = -18.0
         const val NO_BASS_FADE_DB = 6.0
-        const val FOLLOW_SECONDS = 20.0
-        const val MEASURE_SECONDS = 3.0
-        const val GLIDE_SECONDS = 3.0
+        const val WINDOW_SECONDS = 3.0
+        const val WINDOWS_TO_DECIDE = 4
+        const val GLIDE_SECONDS = 8.0
+        const val RELEASE_SECONDS = 0.5
+        private const val PEAK_KEEP = 0.99998
         private const val BODY_FLOOR = 1e-6
 
         /** RBJ cookbook high shelf, slope 1. */

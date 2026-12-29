@@ -161,7 +161,7 @@ class TrebleAirTest {
 
     @Test
     fun `a song short of bass has the rest lowered, not the bass (row 2347)`() {
-        val x = noise(-6.0, 0.5, seconds = 20, bass = 3.0)
+        val x = noise(-6.0, 0.5, seconds = 40, bass = 3.0)
         val y = Rig(C.ENCODING_PCM_16BIT).feed(x)
         assertTrue("body ${rise(x, y, 2_000.0)}", rise(x, y, 2_000.0) < -1.5)
         assertTrue("over the bass, the treble is not lifted either", rise(x, y, 15_000.0) < 0.0)

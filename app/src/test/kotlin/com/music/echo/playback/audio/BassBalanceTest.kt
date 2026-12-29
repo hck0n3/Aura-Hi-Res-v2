@@ -15,7 +15,7 @@ class BassBalanceTest {
     private val rate = 48_000
 
     /** An 80 Hz bass and a 1 kHz body, [bassDb] apart, stereo. */
-    private fun song(bassDb: Double, seconds: Int = 24, level: Double = 0.2): DoubleArray {
+    private fun song(bassDb: Double, seconds: Int = 50, level: Double = 0.2): DoubleArray {
         val bass = level * Math.pow(10.0, bassDb / 20)
         return DoubleArray(seconds * rate * 2) {
             val t = (it / 2).toDouble() / rate
@@ -64,7 +64,7 @@ class BassBalanceTest {
         val b = BassBalance(rate, 2)
         val x = song(-6.0)
         val y = run(b, x)
-        assertEquals(1.0, b.thin, 0.02)
+        assertEquals(1.0, b.thin, 0.03)
         assertTrue("bass ${change(x, y, 80.0)}", abs(change(x, y, 80.0)) < 0.5)
         assertEquals(-BassBalance.TILT_MAX_DB, change(x, y, 1_000.0), 0.15)
     }
@@ -79,7 +79,7 @@ class BassBalanceTest {
     @Test
     fun `it settles over seconds, never in a jump`() {
         val b = BassBalance(rate, 2)
-        val x = song(-6.0, seconds = 12)
+        val x = song(-6.0, seconds = 30)
         var last = 0.0
         var largest = 0.0
         for (at in 0 until x.size - 2_048 step 2_048) {
@@ -87,20 +87,48 @@ class BassBalanceTest {
             largest = maxOf(largest, abs(b.thin - last))
             last = b.thin
         }
-        assertTrue("$largest", largest < 0.01)
+        assertTrue("$largest", largest < 0.003)
     }
 
     @Test
-    fun `silence holds the balance, a new song is measured afresh`() {
+    fun `the arrangement does not move it, only the song does`() {
+        // A long intro without bass, the drop, a breakdown, the drop again: a full song all the way.
+        for (intro in listOf(-40.0, -14.0)) {
+            val b = BassBalance(rate, 2)
+            for ((db, seconds) in listOf(intro to 9, 7.0 to 20, -30.0 to 30, -8.0 to 30, 7.0 to 20)) {
+                run(b, song(db, seconds))
+                assertEquals("$intro $db", 0.0, b.thin, 0.0)
+            }
+        }
+    }
+
+    @Test
+    fun `one full passage lets go of it for good`() {
+        val b = BassBalance(rate, 2)
+        run(b, song(-8.0, 40))
+        assertTrue(b.thin > 0.9)
+        run(b, song(7.0, 60))
+        assertTrue("${b.thin}", b.thin < 0.01)
+        run(b, song(-8.0, 40))
+        assertTrue("${b.thin}", b.thin < 0.01)
+    }
+
+    @Test
+    fun `a new song starts without it`() {
         val b = BassBalance(rate, 2)
         run(b, song(-6.0))
-        val held = b.thin
         b.newSong()
-        run(b, DoubleArray(2 * rate * 5))
-        assertEquals(held, b.thin, 1e-9)
-        b.newSong()
-        run(b, song(6.0))
-        assertTrue("${b.thin}", b.thin < 0.02)
+        run(b, song(6.0, 3))
+        assertTrue("${b.thin}", b.thin < 0.01)
+    }
+
+    @Test
+    fun `a clipped master never comes out past its own peak`() {
+        val x = song(3.0, 50, level = 1.2).let { s -> DoubleArray(s.size) { s[it].coerceIn(-0.99, 0.99) } }
+        val b = BassBalance(rate, 2)
+        val y = run(b, x)
+        assertTrue("engaged ${b.thin}", b.thin > 0.02)
+        assertTrue("${y.maxOf { abs(it) }}", y.maxOf { abs(it) } <= 0.9901)
     }
 
     @Test
