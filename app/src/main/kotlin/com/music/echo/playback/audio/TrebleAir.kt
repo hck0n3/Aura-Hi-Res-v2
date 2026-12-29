@@ -81,13 +81,13 @@ internal class TrebleAir(val sampleRate: Int, private val channels: Int) {
     }
 
     /** Lifts [frames] frames of [x]; [on] false ramps the lift out. */
-    fun process(x: DoubleArray, frames: Int, on: Boolean) {
+    fun process(x: DoubleArray, frames: Int, on: Boolean, thin: Double) {
         val samples = frames * channels
         if (add.size < samples) add = DoubleArray(samples)
         if (gains.size < frames) gains = DoubleArray(frames)
         val target = if (on) 1.0 else 0.0
         val mixStep = 1.0 / (HighFrequencyRestorationAudioProcessor.RAMP_SECONDS * sampleRate)
-        val shareStep = (targetShare() - share) * (1.0 - exp(-frames / (GLIDE_SECONDS * sampleRate))) / frames
+        val shareStep = (targetShare() * (1.0 - THIN_CUT * thin) - share) * (1.0 - exp(-frames / (GLIDE_SECONDS * sampleRate))) / frames
         for (f in 0 until frames) {
             val first = f * channels
             mix = if (mix < target) minOf(target, mix + mixStep) else maxOf(target, mix - mixStep)
@@ -165,6 +165,8 @@ internal class TrebleAir(val sampleRate: Int, private val channels: Int) {
         /** Row 2346: the owner asked for half of the first level (2.0 / 3.5). Measured on 19 songs: +0.9 to +1.7 dB at 14-16 kHz. */
         const val LIFT_MIN_DB = 1.0
         const val LIFT_MAX_DB = 1.75
+        /** Row 2347: a song short of bass gets half the lift, so it never turns sharp. */
+        const val THIN_CUT = 0.5
         const val SHELF_HZ = 9_000.0
         const val TOP_HZ = 10_000.0
         const val BRIGHT_DB = -12.0

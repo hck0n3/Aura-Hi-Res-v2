@@ -128,11 +128,13 @@ class HighFrequencyRestorationAudioProcessor(
         genPower = 0.0
         resetLimiter()
         air?.clear()
+        balance?.clear()
     }
 
     // ---- audio thread only ----
 
     private var air: TrebleAir? = null
+    private var balance: BassBalance? = null // row 2347, lives and dies with [air]
 
     private var passThrough: ByteBuffer? = null
 
@@ -220,7 +222,10 @@ class HighFrequencyRestorationAudioProcessor(
         val engage = newState == State.ENGAGED && cutoffHz > 0 && (!running || appliedCutoff == cutoffHz)
         val target = if (engage) 1.0 else 0.0
         val lift = trebleLift && wanted && !paused && lossy && format.sampleRate >= TrebleAir.MIN_SAMPLE_RATE
-        if (!lift && air?.mix == 0.0) air = null
+        if (!lift && air?.mix == 0.0) {
+            air = null
+            balance = null
+        }
         val generate = target != 0.0 || (running && mix > 0.0)
         if (!generate) {
             running = false
@@ -243,7 +248,10 @@ class HighFrequencyRestorationAudioProcessor(
             resetLimiter()
             running = true
         }
-        if (lift && air == null) air = TrebleAir(format.sampleRate, channels)
+        if (lift && air == null) {
+            air = TrebleAir(format.sampleRate, channels)
+            balance = BassBalance(format.sampleRate, channels)
+        }
         process(inputBuffer, frames, channels, bytesPerSample, isFloat, format.sampleRate, target, lift)
     }
 
@@ -446,7 +454,8 @@ class HighFrequencyRestorationAudioProcessor(
                 i++
             }
         }
-        air?.process(dryBlock, frames, lift)
+        balance?.process(dryBlock, frames, lift)
+        air?.process(dryBlock, frames, lift, balance?.thin ?: 0.0)
         val out = replaceOutputBuffer(size)
         for (k in 0 until samples) {
             if (isFloat) {
@@ -480,7 +489,10 @@ class HighFrequencyRestorationAudioProcessor(
         // decoder's format event decides, as before.
         val uid = sinkPeriodUid ?: streamMetadata.periodUid
         val newIdentity = if (uid != null) uid != trackUid else trackUid != null || sourceGeneration != trackGeneration
-        if (newIdentity) newTrack(uid)
+        if (newIdentity) {
+            newTrack(uid)
+            balance?.newSong()
+        }
         // A seek or a track boundary keeps the added treble running where it was (item 5): no cut, the ramp decides.
         // Only a new PCM format, a new output stream and so already a discontinuity, restarts it from silence.
         val format = inputAudioFormat
@@ -491,6 +503,7 @@ class HighFrequencyRestorationAudioProcessor(
             state0 = DoubleArray(size)
             resetLimiter()
             air = null
+            balance = null
         }
         if (detector?.sampleRate != format.sampleRate) detector = null
         // A frame half filled before the flush would be analysed spliced to what follows: dropped (round 2, item 3).
@@ -504,6 +517,7 @@ class HighFrequencyRestorationAudioProcessor(
         mix = 0.0
         state0 = DoubleArray(0)
         air = null
+        balance = null
         dryBlock = DoubleArray(0)
         addBlock = DoubleArray(0)
         gainBlock = DoubleArray(0)

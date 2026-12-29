@@ -63,8 +63,8 @@ class TrebleAirTest {
         }
     }
 
-    /** Noise whose level above 1 kHz falls [slope] dB per octave, full band. */
-    private fun noise(slope: Double, peak: Double, seconds: Int = 8, seed: Long = 3): DoubleArray {
+    /** Noise whose level above 1 kHz falls [slope] dB per octave, full band, with or without a full bass (row 2347). */
+    private fun noise(slope: Double, peak: Double, seconds: Int = 8, seed: Long = 3, bass: Double = 16.0): DoubleArray {
         val n = 1 shl 15
         val rnd = Random(seed)
         val re = DoubleArray(n) { rnd.nextGaussian() }
@@ -74,7 +74,7 @@ class TrebleAirTest {
         CodecCutoffDetector.fft(re, im, c, s)
         for (k in 0 until n) {
             val f = minOf(k, n - k).toDouble() * rate / n
-            val g = if (f < 1_000) 1.0 else (f / 1_000).pow(slope / 6.0206)
+            val g = if (f in 40.0..120.0) bass else if (f < 1_000) 1.0 else (f / 1_000).pow(slope / 6.0206)
             re[k] *= g
             im[k] *= -g
         }
@@ -157,6 +157,15 @@ class TrebleAirTest {
             // 100 ms of ramp, then the same buffer again.
             assertTrue("${rig.untouched} of ${rig.blocks}", rig.untouched >= rig.blocks / 2 - 7)
         }
+    }
+
+    @Test
+    fun `a song short of bass has the rest lowered, not the bass (row 2347)`() {
+        val x = noise(-6.0, 0.5, seconds = 20, bass = 3.0)
+        val y = Rig(C.ENCODING_PCM_16BIT).feed(x)
+        assertTrue("body ${rise(x, y, 2_000.0)}", rise(x, y, 2_000.0) < -1.5)
+        assertTrue("over the bass, the treble is not lifted either", rise(x, y, 15_000.0) < 0.0)
+        assertTrue("no louder", y.maxOf { abs(it) } <= x.maxOf { abs(it) } * 1.05)
     }
 
     @Test
