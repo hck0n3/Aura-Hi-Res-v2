@@ -251,11 +251,14 @@ class DjSyncTest {
         for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
             for (apart in listOf(false, true)) for (fade in listOf(10_000L, 16_000L)) {
                 val shape = DjFadePlan(style = style, apart = apart).shape(fade, fade, 0L)!!
-                assertEquals("$style", 3f, shape.liftDb(0.74f), 1e-3f)
-                for (p in listOf(0f, 0.3f, 0.5f, 0.94f, 1f)) assertEquals("$style $p", 0f, shape.liftDb(p), 1e-3f)
+                assertEquals("$style", DjMixShape.LIFT, (0..100).maxOf { shape.lift(it / 100f) }, 0.02f)
+                for (p in listOf(0f, 0.3f, 0.5f, 0.94f, 1f)) assertEquals("$style $p", 1f, shape.lift(p), 1e-3f)
+                // What is lifted takes its whole room: together the two never pass full scale.
+                val top = (0..100).map { it / 100f }.maxByOrNull { shape.lift(it) }!!
+                assertTrue("$style $top", shape.sum(0f, top, 1f, top) > shape.copy(voiceAt = null, voiceCutDb = 0f).sum(0f, top, 1f, top) * 0.8f)
             }
         }
         val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
-        assertTrue(engine.contains("djIn?.lift(if (outHeld) 0f else shape?.liftDb(fxInP) ?: 0f)"))
+        assertTrue(engine.contains("djIn?.lift(if (outHeld) 1f else shape?.lift(fxInP) ?: 1f)"))
     }
 }

@@ -123,13 +123,13 @@ class DjBassSwapTest {
     @Test
     fun `the new song is lifted under the limiter, and a new sweep starts without it`() {
         for (encoding in listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)) {
-            assertEquals(3.0, levelDb(processor(encoding, 0f).also { it.lift(DjMixShape.LIFT_DB) }, 1_000.0, encoding), 0.3)
+            assertEquals(3.0, levelDb(processor(encoding, 0f).also { it.lift(DjMixShape.LIFT) }, 1_000.0, encoding), 0.3)
         }
-        val dj = processor(C.ENCODING_PCM_FLOAT, 0f).also { it.lift(DjMixShape.LIFT_DB) }
+        val dj = processor(C.ENCODING_PCM_FLOAT, 0f).also { it.lift(DjMixShape.LIFT) }
         dj.stop()
         dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.HIGH_PASS_END_HZ)
         assertEquals(0.0, levelDb(dj, 1_000.0, C.ENCODING_PCM_FLOAT), 0.3)
-        val loud = processor(C.ENCODING_PCM_FLOAT, 0f).also { it.lift(DjMixShape.LIFT_DB) }
+        val loud = processor(C.ENCODING_PCM_FLOAT, 0f).also { it.lift(DjMixShape.LIFT) }
         val input = ByteBuffer.allocateDirect(rate * 8).order(ByteOrder.nativeOrder())
         repeat(rate) { i -> val v = (0.99 * sin(2 * PI * 1_000.0 * i / rate)).toFloat(); input.putFloat(v); input.putFloat(v) }
         input.flip()

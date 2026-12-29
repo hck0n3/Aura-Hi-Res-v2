@@ -1776,7 +1776,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     else djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, inApart.apartCutoffHz(fxInP))
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
                     djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f) // row 2343: one voice at a time
-                    djIn?.lift(if (outHeld) 0f else shape?.liftDb(fxInP) ?: 0f) // row 2358: no space as the songs change
+                    djIn?.lift(if (outHeld) 1f else shape?.lift(fxInP) ?: 1f) // row 2358: no space as the songs change
                     if (!djSpinFired && !outHeld && shape != null && inElapsed > 0L && djFade.style == DjOutStyle.DECKS) { // row 2317
                         djSpinFired = true
                         djIn?.spinUp(
