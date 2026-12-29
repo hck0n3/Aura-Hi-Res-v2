@@ -87,6 +87,16 @@ internal object TvColors {
     val Kicker = Color(0xFF63F0DA)
 }
 
+/** The controls of the account menu and of Ajustes: a button's plate, Ajustes' right side, a chosen and a free choice, a switch. */
+internal object TvControls {
+    val Plate = Color(0x1FFFFFFF)
+    val Panel = Color(0x66000000)
+    val Chosen = Color(0x59FFFFFF)
+    val Free = Color(0x33000000)
+    val SwitchOff = Color(0xFF5A5A5A)
+    val SwitchOffFocused = Color(0xFF8A8A8A)
+}
+
 /** The TV's «Cristal transparente» ([tvGlass]) and the ground a menu's glass keeps under it, dark enough to read on. */
 internal object TvGlass {
     val Clear = Color(0x00FFFFFF)

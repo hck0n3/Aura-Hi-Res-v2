@@ -556,6 +556,8 @@ private fun UpdateCard(
 ) {
     val skin = rememberAuraPanelSkin()
     val hazeState = LocalOverlayHazeState.current
+    // Owner 2026-12-29: the TV has no blur, so the glass was only see-through there: a solid card.
+    val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()
     val shape = AuraShapes.Card
     val context = LocalContext.current
     // Row 1244 (third review): «…y te avisará al terminar» only when the notice can really be shown (permission and channel),
@@ -585,7 +587,9 @@ private fun UpdateCard(
                 .fillMaxWidth()
                 .clip(shape)
                 .then(
-                    if (skin.darkGround) {
+                    if (tvShell && skin.darkGround) {
+                        Modifier.background(iad1tya.echo.music.ui.tv.TvGlass.Menu.copy(alpha = 1f))
+                    } else if (skin.darkGround) {
                         // The floating windows' glass (AuraGlassMenu / AuraInWindowDialog): the plate only shows before the first sample.
                         Modifier.background(AuraPalette.FloatingWindowPlate).floatingWindowGlass(hazeState)
                     } else {
