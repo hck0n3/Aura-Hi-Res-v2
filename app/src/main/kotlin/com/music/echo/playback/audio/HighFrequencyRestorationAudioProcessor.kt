@@ -22,6 +22,8 @@ import kotlin.math.tan
  * Row 1200 («Recuperar agudos», like Sony's DSEE): one per player. When the user switches it on and the track comes from a
  * lossy codec, it measures the codec's low-pass cutoff and, only if there is a real band missing below
  * [ENGAGE_BELOW_HZ], adds estimated treble above that cutoff. The added content was not in the file.
+ * Row 2344: on every known lossy track, full band included, [TrebleAir] also lifts the treble the song has; everything
+ * below describes the generator, which is unchanged ([trebleLift] false leaves it alone, for its tests).
  *
  *  - Both sample domains of Aura's chains: 16-bit PCM and 32-bit float (same as [CrossfadeDjFilterAudioProcessor]).
  *    Anything else (24/32-bit integer: hi-res, lossless) leaves it inactive.
@@ -34,7 +36,7 @@ import kotlin.math.tan
  *    track counts as unknown: passed through. Only a known lossy codec ([LOSSY_MIME_TYPES]) is measured; FLAC, ALAC,
  *    WAV/raw PCM or anything unknown is passed through untouched. Without a period id, the decoder's format event alone
  *    starts a new track (review 1, item 4).
- *  - Outside its effect (switched off, lossless or unknown source, measuring, full band) the input is handed on as the
+ *  - Outside both effects (switched off, Fidelity, lossless or unknown source) the input is handed on as the
  *    output itself: same buffer, nothing copied, nothing written, bit-exact. Measuring only reads the buffer.
  *  - Cutoff ([CodecCutoffDetector]): measured from [CodecCutoffDetector.ANALYSIS_FRAMES] frames at the start of a track,
  *    and only from frames loud enough to tell a cut from the noise floor. Then, while a cutoff is in use, one frame out of
@@ -70,6 +72,7 @@ import kotlin.math.tan
 class HighFrequencyRestorationAudioProcessor(
     private val fidelity: () -> Boolean,
     private val switchOn: () -> Boolean,
+    private val trebleLift: Boolean = true,
 ) : BaseAudioProcessor() {
 
     /** What the processor is doing, for the log and the tests. Written by the audio thread. */
@@ -124,9 +127,12 @@ class HighFrequencyRestorationAudioProcessor(
         refPower = 0.0
         genPower = 0.0
         resetLimiter()
+        air?.clear()
     }
 
     // ---- audio thread only ----
+
+    private var air: TrebleAir? = null
 
     private var passThrough: ByteBuffer? = null
 
@@ -213,9 +219,14 @@ class HighFrequencyRestorationAudioProcessor(
         // Engaged only on a known cutoff, and a new cutoff only after the previous one has ramped out.
         val engage = newState == State.ENGAGED && cutoffHz > 0 && (!running || appliedCutoff == cutoffHz)
         val target = if (engage) 1.0 else 0.0
-        if (target == 0.0 && (!running || mix <= 0.0)) {
+        val lift = trebleLift && wanted && !paused && lossy && format.sampleRate >= TrebleAir.MIN_SAMPLE_RATE
+        if (!lift && air?.mix == 0.0) air = null
+        val generate = target != 0.0 || (running && mix > 0.0)
+        if (!generate) {
             running = false
             mix = 0.0
+        }
+        if (!generate && !lift && air == null) {
             passThrough = inputBuffer
             return
         }
@@ -223,7 +234,7 @@ class HighFrequencyRestorationAudioProcessor(
             passThrough = inputBuffer
             return
         }
-        if (!running) {
+        if (generate && !running) {
             design(cutoffHz, format.sampleRate)
             appliedCutoff = cutoffHz
             state0.fill(0.0)
@@ -232,7 +243,8 @@ class HighFrequencyRestorationAudioProcessor(
             resetLimiter()
             running = true
         }
-        process(inputBuffer, frames, channels, bytesPerSample, isFloat, format.sampleRate, target)
+        if (lift && air == null) air = TrebleAir(format.sampleRate, channels)
+        process(inputBuffer, frames, channels, bytesPerSample, isFloat, format.sampleRate, target, lift)
     }
 
     /** A new track starts: what the previous one leaves is only an engaged cutoff with its source format (item 5). */
@@ -368,6 +380,7 @@ class HighFrequencyRestorationAudioProcessor(
         isFloat: Boolean,
         sampleRate: Int,
         target: Double,
+        lift: Boolean,
     ) {
         inputBuffer.order(ByteOrder.nativeOrder())
         val start = inputBuffer.position()
@@ -385,7 +398,15 @@ class HighFrequencyRestorationAudioProcessor(
         val take = 1.0 - levelDecay
         var pos = start
         var i = 0
-        for (f in 0 until frames) {
+        if (!running) {
+            while (i < samples) {
+                dryBlock[i] = read(inputBuffer, pos, isFloat)
+                addBlock[i] = 0.0
+                i++
+                pos += bytesPerSample
+            }
+            gainBlock.fill(0.0, 0, frames)
+        } else for (f in 0 until frames) {
             var peakDry = 0.0
             var refSum = 0.0
             var genSum = 0.0
@@ -413,23 +434,26 @@ class HighFrequencyRestorationAudioProcessor(
             for (k in first until i) gain = minOf(gain, requiredGain(dryBlock[k], addBlock[k], threshold))
             gainBlock[f] = gain
         }
-        limit(frames, sampleRate, hold, release)
+        if (running) limit(frames, sampleRate, hold, release)
         val step = 1.0 / (RAMP_SECONDS * sampleRate)
         var m = mix
-        val out = replaceOutputBuffer(size)
         i = 0
         for (f in 0 until frames) {
             m = if (m < target) minOf(target, m + step) else maxOf(target, m - step)
             val g = m * gainBlock[f]
             for (c in 0 until channels) {
-                val y = dryBlock[i] + g * addBlock[i]
+                dryBlock[i] += g * addBlock[i]
                 i++
-                if (isFloat) {
-                    out.putFloat(y.toFloat())
-                } else {
-                    // In range by construction (the limiter keeps |y| at or under the dry peak or 32767): a guard only.
-                    out.putShort((y * PCM16_SCALE).roundToInt().coerceIn(-32768, 32767).toShort())
-                }
+            }
+        }
+        air?.process(dryBlock, frames, lift)
+        val out = replaceOutputBuffer(size)
+        for (k in 0 until samples) {
+            if (isFloat) {
+                out.putFloat(dryBlock[k].toFloat())
+            } else {
+                // In range by construction (the limiters keep it at or under the dry peak or 32767): a guard only.
+                out.putShort((dryBlock[k] * PCM16_SCALE).roundToInt().coerceIn(-32768, 32767).toShort())
             }
         }
         mix = m
@@ -461,11 +485,12 @@ class HighFrequencyRestorationAudioProcessor(
         // Only a new PCM format, a new output stream and so already a discontinuity, restarts it from silence.
         val format = inputAudioFormat
         val size = format.channelCount.coerceAtLeast(0) * STATE_PER_CHANNEL
-        if (state0.size != size || (running && designedRate != format.sampleRate)) {
+        if (state0.size != size || (running && designedRate != format.sampleRate) || air?.let { it.sampleRate != format.sampleRate } == true) {
             running = false
             mix = 0.0
             state0 = DoubleArray(size)
             resetLimiter()
+            air = null
         }
         if (detector?.sampleRate != format.sampleRate) detector = null
         // A frame half filled before the flush would be analysed spliced to what follows: dropped (round 2, item 3).
@@ -478,6 +503,7 @@ class HighFrequencyRestorationAudioProcessor(
         running = false
         mix = 0.0
         state0 = DoubleArray(0)
+        air = null
         dryBlock = DoubleArray(0)
         addBlock = DoubleArray(0)
         gainBlock = DoubleArray(0)
@@ -509,9 +535,9 @@ class HighFrequencyRestorationAudioProcessor(
             State.ENGAGED -> if (carried) return else "engaged: codec cutoff $measuredCutoffHz Hz ($codec)"
             State.FIDELITY -> "bypass: Fidelity mode"
             State.NOT_LOSSY -> if (trackKnown) "bypass: source is not a known lossy codec ($codec)" else "bypass: source codec not known yet"
-            State.FULL_BAND -> "bypass: full band, cutoff $measuredCutoffHz Hz (>= $ENGAGE_BELOW_HZ Hz), nothing missing ($codec)"
-            State.NO_CUTOFF -> "bypass: no codec cutoff found, nothing missing ($codec)"
-            State.CUTOFF_TOO_LOW -> "bypass: codec cutoff $measuredCutoffHz Hz is below $ENGAGE_FROM_HZ Hz ($codec)"
+            State.FULL_BAND -> "treble lift only: full band, cutoff $measuredCutoffHz Hz (>= $ENGAGE_BELOW_HZ Hz), nothing missing ($codec)"
+            State.NO_CUTOFF -> "treble lift only: no codec cutoff found, nothing missing ($codec)"
+            State.CUTOFF_TOO_LOW -> "treble lift only: codec cutoff $measuredCutoffHz Hz is below $ENGAGE_FROM_HZ Hz ($codec)"
         }
         if (line != lastLine) Timber.tag(TAG).i("%s", line)
         lastLine = line

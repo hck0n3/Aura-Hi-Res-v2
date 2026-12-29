@@ -26,6 +26,7 @@ import kotlin.math.sin
  * Review 1: a cutoff measured too low is raised as soon as real content shows above it; almost nothing folds back below
  * Nyquist; the level follows the real band just below the cutoff (a lone tone makes almost nothing); track identity comes
  * from the period id, a same-format gapless successor carries the cutoff over, and a flush never cuts the effect off.
+ * Row 2344: this file tests the generator alone (`trebleLift = false`); the lift is in TrebleAirTest.
  * The constants it states as measured ([CodecCutoffDetector.CLIFF_DB], [HighFrequencyRestorationAudioProcessor.LEVEL_DB],
  * [HighFrequencyRestorationAudioProcessor.SOURCE_TOP_FRACTION]) are measured here.
  */
@@ -40,7 +41,7 @@ class HighFrequencyRestorationAudioProcessorTest {
         var fidelity: Boolean = false,
         uid: Any? = null,
     ) {
-        val p = HighFrequencyRestorationAudioProcessor(fidelity = { fidelity }, switchOn = { on }).also {
+        val p = HighFrequencyRestorationAudioProcessor(fidelity = { fidelity }, switchOn = { on }, trebleLift = false).also {
             it.onSourceFormat(uid, mime)
             it.configure(AudioProcessor.AudioFormat(rate, 2, encoding))
             if (uid != null) it.flush(period(uid)) else it.flush()
