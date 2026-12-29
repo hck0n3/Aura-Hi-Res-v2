@@ -162,9 +162,9 @@ internal class TrebleAir(val sampleRate: Int, private val channels: Int) {
     private fun onePole(hz: Double) = 1.0 - exp(-2.0 * PI * hz / sampleRate)
 
     companion object {
-        /** Measured on 19 songs in Opus (row 2344): +1.5 to +3.5 dB at 14-16 kHz, nothing under 4 kHz. */
-        const val LIFT_MIN_DB = 2.0
-        const val LIFT_MAX_DB = 3.5
+        /** Row 2346: the owner asked for half of the first level (2.0 / 3.5). Measured on 19 songs: +0.9 to +1.7 dB at 14-16 kHz. */
+        const val LIFT_MIN_DB = 1.0
+        const val LIFT_MAX_DB = 1.75
         const val SHELF_HZ = 9_000.0
         const val TOP_HZ = 10_000.0
         const val BRIGHT_DB = -12.0

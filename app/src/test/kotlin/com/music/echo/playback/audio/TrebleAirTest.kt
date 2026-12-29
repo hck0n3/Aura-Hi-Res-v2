@@ -130,7 +130,7 @@ class TrebleAirTest {
         val x = noise(-4.0, 1.5).let { n -> DoubleArray(n.size) { n[it].coerceIn(-1.0, 32767.0 / 32768) } }
         for (enc in listOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_16BIT)) {
             val y = Rig(enc).feed(x)
-            assertTrue("$enc: ${rise(x, y, 14_000.0)} dB", rise(x, y, 14_000.0) > 1.2)
+            assertTrue("$enc: ${rise(x, y, 14_000.0)} dB", rise(x, y, 14_000.0) > 0.6)
             assertTrue("$enc", y.all { abs(it) <= 1.0 })
         }
     }
