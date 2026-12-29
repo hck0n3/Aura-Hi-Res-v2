@@ -26,12 +26,12 @@ class TrebleAirTest {
 
     private val rate = 48_000
 
-    private class Rig(val encoding: Int, mime: String = MimeTypes.AUDIO_OPUS, rate: Int = 48_000) {
+    private class Rig(val encoding: Int, mime: String = MimeTypes.AUDIO_OPUS) {
         var on = true
         var fidelity = false
         val p = HighFrequencyRestorationAudioProcessor(fidelity = { fidelity }, switchOn = { on }).also {
             it.onSourceFormat("A", mime)
-            it.configure(AudioProcessor.AudioFormat(rate, 2, encoding))
+            it.configure(AudioProcessor.AudioFormat(48_000, 2, encoding))
             it.flush(AudioProcessor.StreamMetadata.Builder().setPeriodUid("A").build())
         }
         var untouched = 0
@@ -182,5 +182,42 @@ class TrebleAirTest {
         x[1_000] = Double.NaN
         x[1_001] = Double.POSITIVE_INFINITY
         assertTrue(rig.feed(x).all { it.isFinite() && abs(it) <= 1.0 })
+    }
+
+    private fun Rig.next(uid: String, mime: String, rate: Int = 48_000) {
+        p.onSourceFormat(uid, mime)
+        if (rate != 48_000) p.configure(AudioProcessor.AudioFormat(rate, 2, encoding))
+        p.onSinkConfigured(uid)
+        p.flush(AudioProcessor.StreamMetadata.Builder().setPeriodUid(uid).build())
+    }
+
+    @Test
+    fun `a gapless Opus successor keeps the lift, a FLAC one only its 100 ms way out`() {
+        val x = noise(-12.0, 0.5)
+        val rig = Rig(C.ENCODING_PCM_FLOAT)
+        val steady = rig.feed(x)
+        rig.next("B", MimeTypes.AUDIO_OPUS)
+        val b = rig.feed(x.copyOfRange(0, 16_384))
+        assertEquals(0, rig.untouched)
+        assertEquals("same lift from the first moment", rise(x, steady, 15_000.0), rise(x.copyOfRange(0, 16_384), b, 15_000.0), 0.5)
+        rig.next("C", MimeTypes.AUDIO_FLAC)
+        val before = rig.blocks
+        rig.feed(x)
+        assertTrue(rig.blocks - before - rig.untouched in 1..6)
+    }
+
+    @Test
+    fun `a new sample rate starts afresh, and below 32 kHz there is no lift`() {
+        val rig = Rig(C.ENCODING_PCM_16BIT)
+        val x = noise(-6.0, 0.5, seconds = 2)
+        rig.feed(x)
+        rig.next("B", MimeTypes.AUDIO_OPUS, 44_100)
+        val y = rig.feed(x)
+        assertTrue((0 until 48).all { abs(y[it] - x[it]) < 5e-3 })
+        assertEquals(0, rig.untouched)
+        rig.next("C", MimeTypes.AUDIO_OPUS, 24_000)
+        val before = rig.blocks
+        rig.feed(x.copyOfRange(0, 24_000))
+        assertEquals(rig.blocks - before, rig.untouched)
     }
 }

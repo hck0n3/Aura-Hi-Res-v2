@@ -145,7 +145,7 @@ internal class TrebleAir(val sampleRate: Int, private val channels: Int) {
         low += lowA * (mono - low)
         high += highA * (mono - low - high)
         val t = biquad(top, topState, 0, mono)
-        if (high * high > BODY_FLOOR || bodyPower * (1.0 - keep) > BODY_FLOOR * weight) {
+        if (high * high > BODY_FLOOR || bodyPower > BODY_FLOOR * weight) {
             bodyPower = keep * bodyPower + high * high
             topPower = keep * topPower + t * t
             weight = keep * weight + 1.0
