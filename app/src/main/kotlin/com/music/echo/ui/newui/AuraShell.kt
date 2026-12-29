@@ -1189,7 +1189,7 @@ fun AuraMiniPlayer(
     }
     // Owner 2026-12-02 («la animación cuando cambio la canción deslizando el mini reproductor se traba, no es fluido»):
     //  · the gesture handler is installed once (pointerInput(Unit)), so what it reads must be the CURRENT values;
-    // Owner 2026-12-03: the pill keeps its glass while dragged and springs back to the middle as the song changes
+    // Owner 2026-12-03: the pill keeps its glass while dragged and springs back to the middle, then the song changes
     // (no carousel: «no quería que hicieras ese cambio»).
     val swipeThreshold by rememberUpdatedState(autoSwipeThreshold)
     val skipPreviousNow by rememberUpdatedState(canSkipPrevious)
@@ -1251,13 +1251,23 @@ fun AuraMiniPlayer(
                             val committed = kotlin.math.abs(offsetX.value) > swipeThreshold ||
                                 velocity > swipeThreshold * 4
                             val toPrevious = offsetX.value > 0
-                            if (committed) ActionLog.tap(if (toPrevious) ActionId.MINI_SWIPE_PREV else ActionId.MINI_SWIPE_NEXT)
-                            // Row 2340: the mini gets home first, then the song changes.
+                            if (committed) {
+                                if (toPrevious) ActionLog.tap(ActionId.MINI_SWIPE_PREV) else ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
+                            }
+                            // Row 2340: the mini gets home first, then the song changes — unless the song swiped is gone by then (it
+                            // ended, or he tapped another): no skip on top of that. An earlier skip still under way does not count.
+                            val swipedId = playerConnection.player.currentMediaItem?.mediaId
+                            val ownSkipUnderWay = playerConnection.service.manualDjPending != null || playerConnection.service.crossfadingNow
+                            val stillSwiped = {
+                                ownSkipUnderWay || iad1tya.echo.music.devicesync.RemotePlayback.active ||
+                                    playerConnection.player.currentMediaItem?.mediaId == swipedId
+                            }
                             scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                                 returnMiniThenChangeSong(offsetX) {
-                                    if (committed && toPrevious) {
+                                    if (!committed || !stillSwiped()) return@returnMiniThenChangeSong
+                                    if (toPrevious) {
                                         if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
-                                    } else if (committed) {
+                                    } else {
                                         if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
                                     }
                                 }

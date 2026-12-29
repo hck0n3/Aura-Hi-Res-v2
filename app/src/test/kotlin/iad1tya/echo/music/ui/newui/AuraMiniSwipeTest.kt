@@ -83,6 +83,9 @@ class AuraMiniSwipeTest {
         val swipe = main("newui/AuraShell.kt").substringAfter("Modifier.pointerInputSwipe(").substringBefore("} else Modifier,")
         assertTrue(swipe.contains("returnMiniThenChangeSong(offsetX) {"))
         assertFalse(swipe.substringBefore("returnMiniThenChangeSong(offsetX) {").contains("seekTo"))
+        // A song that ended (or another one tapped) while the mini came back is not skipped on top.
+        assertTrue(swipe.contains("if (!committed || !stillSwiped()) return@returnMiniThenChangeSong"))
+        assertTrue(swipe.contains("playerConnection.player.currentMediaItem?.mediaId == swipedId"))
         val shadow = main("component/backdrop/shadow/ShadowModifier.kt")
         assertTrue(shadow.substringBefore("shadowLayer.record(").contains("if (recordedShadow != shadow || recordedSize != shadowSize ||"))
         val rim = main("component/backdrop/highlight/HighlightModifier.kt")
