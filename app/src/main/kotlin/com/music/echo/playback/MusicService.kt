@@ -904,6 +904,7 @@ class MusicService :
             fadingPlayer?.setPreferredAudioDevice(deviceInfo) // row 1229: crossfade's outgoing player, still sounding in the fade
             preferredDeviceId = deviceId
             speakerVolumeCap.onOutputChanged() // row 1229
+            refreshWifiLockForOutput() // row 2341
         }
     }
 
@@ -2765,12 +2766,35 @@ class MusicService :
             eventTime: AnalyticsListener.EventTime,
             audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,
         ) {
+            val output = routedOutputDeviceType()
+            refreshWifiLockForOutput(output) // row 2341
             Timber.tag(TAG).i(
                 iad1tya.echo.music.playback.audio.AudioTrackDiagnostics.line(
                     encoding = audioTrackConfig.encoding,
                     sampleRate = audioTrackConfig.sampleRate,
                     channelConfig = audioTrackConfig.channelConfig,
                     offload = audioTrackConfig.offload,
+                    deviceType = output,
+                ),
+            )
+        }
+
+        /** Row 2341: says whether a cut was made on the phone; at most one line per [UNDERRUN_LOG_MIN_INTERVAL_MS]. */
+        override fun onAudioUnderrun(
+            eventTime: AnalyticsListener.EventTime,
+            bufferSize: Int,
+            bufferSizeMs: Long,
+            elapsedSinceLastFeedMs: Long,
+        ) {
+            underrunCount++
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (underrunLoggedAtMs != 0L && now - underrunLoggedAtMs < UNDERRUN_LOG_MIN_INTERVAL_MS) return
+            underrunLoggedAtMs = now
+            Timber.tag(TAG).w(
+                iad1tya.echo.music.playback.audio.AudioTrackDiagnostics.underrunLine(
+                    bufferMs = bufferSizeMs,
+                    sinceFeedMs = elapsedSinceLastFeedMs,
+                    count = underrunCount,
                     deviceType = routedOutputDeviceType(),
                 ),
             )
@@ -2796,6 +2820,26 @@ class MusicService :
             else -> null
         }
     }.getOrNull()
+
+    // Row 2341. Main thread, like the listener above.
+    private var underrunCount = 0
+    private var underrunLoggedAtMs = 0L
+
+    /** Row 2341: the Wi-Fi lock of every player and of [playbackKeepAlive]; see `BluetoothRadioPolicy`. */
+    private var wifiLockWanted = true
+
+    private fun playerWakeMode(): Int = if (wifiLockWanted) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL
+
+    private fun refreshWifiLockForOutput(deviceType: Int? = routedOutputDeviceType()) {
+        val wanted = iad1tya.echo.music.playback.audio.BluetoothRadioPolicy.holdsWifiLock(Build.VERSION.SDK_INT, deviceType)
+        if (wanted == wifiLockWanted) return
+        wifiLockWanted = wanted
+        Timber.tag(TAG).i("WIFI_LOCK wanted=%b", wanted)
+        playbackKeepAlive.setWifiLockWanted(wanted)
+        // The players in use (createExoPlayer gives every new one the current mode).
+        if (::player.isInitialized) player.setWakeMode(playerWakeMode())
+        listOfNotNull(secondaryPlayer, fadingPlayer, instantVideoPlayer).forEach { it.setWakeMode(playerWakeMode()) }
+    }
 
 
     internal var currentMediaIdRetryCount = mutableMapOf<String, Int>()
@@ -3005,6 +3049,7 @@ class MusicService :
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
             speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: a DAC plugged in
+            refreshWifiLockForOutput() // row 2341
             refreshListeningRoute(autoSession) // row 1677: the kind of output only
         }
 
@@ -3018,6 +3063,7 @@ class MusicService :
             if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
             speakerVolumeCap.onOutputChanged() // row 1229
             bitPerfectUsb.onAudioDevicesChanged() // row 902: unplugged → cleared
+            refreshWifiLockForOutput() // row 2341
             refreshListeningRoute(isAndroidAutoControllerConnected()) // row 1677: the kind of output only
         }
     }
@@ -5097,7 +5143,7 @@ class MusicService :
                     .build(),
             )
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setWakeMode(playerWakeMode()) // row 2341
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -11923,6 +11969,7 @@ class MusicService :
         if (isPlaying) swapLogDone("video->audio", "rebuild")
         val autoConnected = isAndroidAutoControllerConnected()
         playbackKeepAlive.setAndroidAutoConnected(autoConnected)
+        if (isPlaying) refreshWifiLockForOutput() // row 2341
         playbackKeepAlive.setPlaying(isPlaying)
         iad1tya.echo.music.utils.PowerTimeline.log(this, if (isPlaying) "play" else "pause", playing = isPlaying)
         if (isPlaying) {
@@ -17117,6 +17164,9 @@ class MusicService :
         // competes with the running track's own startup buffering. 1200 ms is enough once the URL is warm
         // without waiting a full 2.5 s of dead air before the speculative path can help.
         internal const val INSTANT_VIDEO_PREPARE_DELAY_MS = 1200L
+
+        /** Row 2341: a run of underruns writes one line, not hundreds; `n` in the line keeps the count. */
+        private const val UNDERRUN_LOG_MIN_INTERVAL_MS = 10_000L
 
         /** How long after [markSourceSwap] a same-track transition still counts as the swap's own echo. */
         private const val SOURCE_SWAP_WINDOW_MS = 2_500L

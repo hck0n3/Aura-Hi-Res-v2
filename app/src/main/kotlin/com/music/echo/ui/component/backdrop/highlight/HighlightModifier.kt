@@ -10,6 +10,7 @@
 package iad1tya.echo.music.ui.component.backdrop.highlight
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
@@ -93,6 +94,12 @@ internal class HighlightNode(
 
     private var prevStyle: HighlightStyle? = null
 
+    // Vendored change (row 2340): what the layer holds now, like the shadow's.
+    private var recordedHighlight: Highlight? = null
+    private var recordedSize: Size = Size.Unspecified
+    private var recordedDensity = 0f
+    private var recordedOutline: Outline? = null
+
     override fun ContentDrawScope.draw() {
         val highlight = highlight()
         if (highlight == null || highlight.width.value <= 0f) {
@@ -121,18 +128,26 @@ internal class HighlightNode(
                     null
                 }
 
-            configurePaint(highlight)
+            if (recordedHighlight != highlight || recordedSize != size || recordedDensity != density.density ||
+                recordedOutline != outline
+            ) {
+                configurePaint(highlight)
 
-            highlightLayer.alpha = highlight.alpha
-            highlightLayer.blendMode = highlight.style.blendMode
-            highlightLayer.record(safeSize) {
-                translate(1f, 1f) {
-                    val canvas = drawContext.canvas
-                    canvas.save()
-                    canvas.clipOutline(outline, clipPath)
-                    canvas.drawOutline(outline, paint)
-                    canvas.restore()
+                highlightLayer.alpha = highlight.alpha
+                highlightLayer.blendMode = highlight.style.blendMode
+                highlightLayer.record(safeSize) {
+                    translate(1f, 1f) {
+                        val canvas = drawContext.canvas
+                        canvas.save()
+                        canvas.clipOutline(outline, clipPath)
+                        canvas.drawOutline(outline, paint)
+                        canvas.restore()
+                    }
                 }
+                recordedHighlight = highlight
+                recordedSize = size
+                recordedDensity = density.density
+                recordedOutline = outline
             }
 
             translate(-1f, -1f) {
@@ -155,6 +170,8 @@ internal class HighlightNode(
         clipPath = null
         runtimeShaderCache.clear()
         prevStyle = null
+        recordedHighlight = null
+        recordedOutline = null
     }
 
     private fun DrawScope.configurePaint(highlight: Highlight) {

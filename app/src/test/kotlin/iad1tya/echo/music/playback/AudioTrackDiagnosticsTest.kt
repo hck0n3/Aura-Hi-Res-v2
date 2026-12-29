@@ -62,6 +62,14 @@ class AudioTrackDiagnosticsTest {
     }
 
     @Test
+    fun `an underrun line says how long the phone left the output without audio`() {
+        assertEquals(
+            "AUDIO_UNDERRUN n=3 bufferMs=500 sinceFeedMs=812 device=BLUETOOTH_A2DP",
+            AudioTrackDiagnostics.underrunLine(500, 812, 3, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP),
+        )
+    }
+
+    @Test
     fun `every player logs its AudioTrack and the listener reads nothing about the song`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
@@ -81,6 +89,7 @@ class AudioTrackDiagnosticsTest {
         val listener = service.substring(start, service.indexOf("\n    }\n", start))
         assertTrue(listener.contains("Timber.tag(TAG).i("))
         assertTrue(listener.contains("AudioTrackDiagnostics.line("))
+        assertTrue("row 2341: an underrun leaves a line", listener.contains("override fun onAudioUnderrun(") && listener.contains("AudioTrackDiagnostics.underrunLine("))
         for (userData in listOf("mediaItem", "metadata", "mediaId", "title", "eventTime.")) {
             assertFalse("the AUDIO_TRACK listener must not read $userData", listener.contains(userData))
         }

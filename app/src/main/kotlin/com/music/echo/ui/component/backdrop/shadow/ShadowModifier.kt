@@ -11,6 +11,7 @@ package iad1tya.echo.music.ui.component.backdrop.shadow
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -79,6 +80,13 @@ internal class ShadowNode(
 
     private val paint = Paint()
 
+    // Vendored change (row 2340): what the layer holds now. A surface that only moves draws it again instead of recording the
+    // same blurred shadow on every frame.
+    private var recordedShadow: Shadow? = null
+    private var recordedSize: IntSize = IntSize.Zero
+    private var recordedDensity = 0f
+    private var recordedOutline: Outline? = null
+
     override fun ContentDrawScope.draw() {
         val shadow = shadow() ?: return drawContent()
 
@@ -97,18 +105,26 @@ internal class ShadowNode(
             )
             val outline = shapeProvider.shape.createOutline(size, layoutDirection, density)
 
-            configurePaint(shadow)
+            if (recordedShadow != shadow || recordedSize != shadowSize || recordedDensity != density.density ||
+                recordedOutline != outline
+            ) {
+                configurePaint(shadow)
 
-            shadowLayer.alpha = shadow.alpha
-            shadowLayer.blendMode = shadow.blendMode
-            shadowLayer.record(shadowSize) {
-                translate(radius * 2f + offsetX, radius * 2f + offsetY) {
-                    val canvas = drawContext.canvas
-                    canvas.drawOutline(outline, paint)
-                    canvas.translate(-offsetX, -offsetY)
-                    canvas.drawOutline(outline, ShadowMaskPaint)
-                    canvas.translate(offsetX, offsetY)
+                shadowLayer.alpha = shadow.alpha
+                shadowLayer.blendMode = shadow.blendMode
+                shadowLayer.record(shadowSize) {
+                    translate(radius * 2f + offsetX, radius * 2f + offsetY) {
+                        val canvas = drawContext.canvas
+                        canvas.drawOutline(outline, paint)
+                        canvas.translate(-offsetX, -offsetY)
+                        canvas.drawOutline(outline, ShadowMaskPaint)
+                        canvas.translate(offsetX, offsetY)
+                    }
                 }
+                recordedShadow = shadow
+                recordedSize = shadowSize
+                recordedDensity = density.density
+                recordedOutline = outline
             }
 
             translate(-radius * 2f, -radius * 2f) {
@@ -133,6 +149,8 @@ internal class ShadowNode(
             graphicsContext.releaseGraphicsLayer(layer)
             shadowLayer = null
         }
+        recordedShadow = null
+        recordedOutline = null
     }
 
     private fun DrawScope.configurePaint(shadow: Shadow) {
