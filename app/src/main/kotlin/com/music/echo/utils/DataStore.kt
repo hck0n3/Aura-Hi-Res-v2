@@ -36,6 +36,7 @@ private val Context.rawSettingsDataStore: DataStore<Preferences> by preferencesD
 
 // Guest mode (GuestProfile): the guest's own settings file, never the owner's.
 private val Context.rawGuestSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = GuestProfile.GUEST_SETTINGS)
+private val Context.rawMemoryGuestSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = GuestProfile.MEMORY_SETTINGS)
 
 // HALLAZGO-013 (2026-08-25): el único punto de entrada al DataStore de ajustes ahora envuelve el
 // store real con EncryptedSecretsDataStore, que cifra/descifra las credenciales de forma
@@ -48,14 +49,19 @@ private val encryptedDataStores: MutableMap<Context, DataStore<Preferences>> =
 val Context.dataStore: DataStore<Preferences>
     get() = encryptedDataStores.getOrPut(applicationContext) {
         EncryptedSecretsDataStore(
-            if (GuestProfile.active) applicationContext.rawGuestSettingsDataStore else applicationContext.rawSettingsDataStore,
+            when {
+                !GuestProfile.active -> applicationContext.rawSettingsDataStore
+                GuestProfile.remembers -> applicationContext.rawMemoryGuestSettingsDataStore
+                else -> applicationContext.rawGuestSettingsDataStore
+            },
         )
     }
 
 /** Guest mode: the guest's settings start as the owner's minus [GuestProfile.NOT_COPIED] (stored values copied as they are). */
-internal suspend fun Context.seedGuestSettings() {
+internal suspend fun Context.seedGuestSettings(remember: Boolean) {
     val owner = applicationContext.rawSettingsDataStore.data.first()
-    applicationContext.rawGuestSettingsDataStore.updateData { GuestProfile.guestCopyOf(owner) }
+    val guest = if (remember) applicationContext.rawMemoryGuestSettingsDataStore else applicationContext.rawGuestSettingsDataStore
+    guest.updateData { GuestProfile.guestCopyOf(owner) }
 }
 
 /**

@@ -92,10 +92,19 @@
         path="datastore/settings_guest.preferences_pb" />
     <exclude
         domain="file"
+        path="datastore/settings_guest_memory.preferences_pb" />
+    <exclude
+        domain="file"
         path="./guest_profile" />
+    <exclude
+        domain="file"
+        path="./guest_memory" />
     <exclude
         domain="database"
         path="song_guest.db" />
+    <exclude
+        domain="database"
+        path="song_guest_memory.db" />
     <!-- Rows 2031/2032: the key of Aura's own notice taps and the temporary notices stay on this phone. -->
     <exclude
         domain="sharedpref"
@@ -106,4 +115,7 @@
     <exclude
         domain="sharedpref"
         path="aura_notices__guest.xml" />
+    <exclude
+        domain="sharedpref"
+        path="aura_notices__guest_memory.xml" />
 </full-backup-content>

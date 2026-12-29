@@ -117,7 +117,7 @@ class GuestProfileGuardTest {
         val store = main("utils/DataStore.kt")
         assertTrue("the owner's file keeps its name", Regex("preferencesDataStore\\(\\s*name\\s*=\\s*\"settings\"").containsMatchIn(store))
         assertTrue(store.contains("preferencesDataStore(name = GuestProfile.GUEST_SETTINGS)"))
-        assertTrue(store.contains("if (GuestProfile.active) applicationContext.rawGuestSettingsDataStore else applicationContext.rawSettingsDataStore"))
+        assertTrue(store.contains("!GuestProfile.active -> applicationContext.rawSettingsDataStore"))
 
         // The names in NOT_COPIED are the real keys' names.
         val dropped = listOf<Preferences.Key<*>>(
@@ -240,10 +240,10 @@ class GuestProfileGuardTest {
     @Test
     fun `switching stops playback, starts a fresh guest, saves the choice and restarts, and never touches the licence`() {
         val profile = main("utils/GuestProfile.kt")
-        val switch = profile.substringAfter("fun switchTo(context: Context, guest: Boolean) {")
+        val switch = profile.substringAfter("fun switchTo(context: Context, guest: Boolean, remember: Boolean = false) {")
         val stop = switch.indexOf("app.stopService(Intent(app, MusicService::class.java))")
         val discard = switch.indexOf("discardGuestData(app)")
-        val seed = switch.indexOf("app.seedGuestSettings()")
+        val seed = switch.indexOf("app.seedGuestSettings(remember)")
         val save = switch.indexOf("putBoolean(KEY_ACTIVE, guest).commit()")
         val restart = switch.indexOf("exitProcess(0)")
         assertTrue(stop in 0 until discard && discard < seed && seed < save && save < restart)
@@ -255,6 +255,39 @@ class GuestProfileGuardTest {
         assertFalse(profile.lowercase().contains("license."))
         assertFalse(profile.contains("LicenseManager"))
         assertFalse("jr_license" in GuestProfile.NOT_COPIED)
+    }
+
+    /** Row 2352 (owner 2026-12-29: «que el modo invitado pregunte si quiere acceder al modo invitado con memoria o sin memoria»). */
+    @Test
+    fun `entering asks for the guest with memory or without, and each has its own files`() {
+        assertEquals("song_guest_memory.db", GuestProfile.dbNameFor(guest = true, remembers = true))
+        assertEquals("the owner's, whatever the last guest was", "song.db", GuestProfile.dbNameFor(guest = false, remembers = true))
+        assertEquals("artist_genres__guest_memory", GuestProfile.prefsNameFor("artist_genres", guest = true, remembers = true))
+        assertEquals("artist_genres", GuestProfile.prefsNameFor("artist_genres", guest = false, remembers = true))
+        val profile = main("utils/GuestProfile.kt")
+        assertTrue(profile.contains("File(base, if (remembers) MEMORY_DIR else GUEST_DIR)"))
+        assertTrue(main("utils/DataStore.kt").contains("GuestProfile.remembers -> applicationContext.rawMemoryGuestSettingsDataStore"))
+
+        // What the exit and the owner's start delete never reaches the guest with memory.
+        val discard = profile.substringAfter("fun discardGuestData(context: Context) {").substringBefore("\n    }\n")
+        assertFalse(discard.contains("MEMORY_"))
+        assertFalse("artist_genres__guest_memory.xml".endsWith("${GuestProfile.GUEST_PREFS_SUFFIX}.xml"))
+        val switch = profile.substringAfter("fun switchTo(context: Context, guest: Boolean, remember: Boolean = false) {")
+        assertTrue("its settings are not copied over again", switch.contains("if (!remember || !app.preferencesDataStoreFile(MEMORY_SETTINGS).exists()) {"))
+        assertTrue(switch.contains("putBoolean(KEY_REMEMBERS, guest && remember)"))
+
+        val dialog = main("ui/component/GuestModeDialog.kt")
+        assertTrue(dialog.contains("enter(ActionId.SETDLG_GUEST_MEMORY, true)"))
+        assertTrue(dialog.contains("enter(ActionId.SETDLG_GUEST_NO_MEMORY, false)"))
+        assertTrue(dialog.contains("if (GuestProfile.remembers) R.string.guest_dialog_exit_body_memory else R.string.guest_dialog_exit_body"))
+
+        // Like the other guest's, its files never go to Google's backup.
+        for (xml in listOf("backup_rules.xml" to 1, "data_extraction_rules.xml" to 2)) {
+            val rules = File(root, "app/src/main/res/xml/${xml.first}").readText()
+            for (path in listOf("datastore/settings_guest_memory.preferences_pb", "./guest_memory", "song_guest_memory.db")) {
+                assertEquals("${xml.first} $path", xml.second, Regex.fromLiteral("path=\"$path\"").findAll(rules).count())
+            }
+        }
     }
 
     @Test
@@ -270,10 +303,10 @@ class GuestProfileGuardTest {
         assertTrue("the header says it", sheet.contains("val line = if (guest) stringResource(R.string.guest_mode)"))
         val dialog = main("ui/component/GuestModeDialog.kt")
         assertTrue(dialog.contains("AuraAlertDialog("))
-        assertTrue(dialog.contains("GuestProfile.switchTo(context, guest = !leaving)"))
+        assertTrue(dialog.contains("GuestProfile.switchTo(context, guest = false)"))
         assertTrue("the confirmation says the guest's data goes on exit", dialog.contains("R.string.guest_dialog_exit_body") && dialog.contains("R.string.guest_dialog_enter_body"))
         val es = File(root, "app/src/main/res/values-es/guest_strings.xml").readText()
-        assertTrue("…in the owner's language too", es.contains("se borra al salir") && es.contains("se borrará"))
+        assertTrue("…in the owner's language too", es.contains("se borra todo al salir") && es.contains("se borrará"))
         val bar = main("ui/newui/AuraShell.kt").substringAfter("if (showAccount) {")
         assertTrue(bar.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until bar.indexOf("text = stringResource(R.string.guest_badge),"))
     }

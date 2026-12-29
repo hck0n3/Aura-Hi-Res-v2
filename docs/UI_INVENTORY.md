@@ -316,10 +316,10 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 
 > **Modo invitado (fila 1316, dueño 2026-12-16)** — en las dos versiones de la hoja (la clásica, que es también la de la TV
 > desde «Cuenta», y la «C · Dial»), primera fila de **«App»**: **«Modo invitado»** *(`R.string.guest_mode`, inglés y español desde 2026-12-16)* — desc. «Un perfil nuevo que
-> no toca tu cuenta ni tus recomendaciones» → confirmación (`GuestModeConfirmDialog`, la ventana `AuraAlertDialog` de siempre:
-> «Cancelar» / «Entrar») → la app se reinicia como invitado. Con el invitado activo la misma fila dice **«Salir del modo
+> no toca tu cuenta ni tus recomendaciones» → pregunta (`GuestModeConfirmDialog`, la ventana `AuraAlertDialog` de siempre):
+> **«Con memoria»** / **«Sin memoria»** / «Cancelar» (fila 2352) → la app se reinicia como invitado. Con el invitado activo la misma fila dice **«Salir del modo
 > invitado»** — desc. «Volver a tu perfil y a tu cuenta» → confirmación («Cancelar» / «Salir»; avisa de que lo del invitado se
-> borra) → la app se reinicia en el perfil del dueño. Mientras dura: la cabecera dice **«Modo invitado»**, la barra de arriba del
+> borra, o de que queda guardado si entró con memoria) → la app se reinicia en el perfil del dueño. Mientras dura: la cabecera dice **«Modo invitado»**, la barra de arriba del
 > diseño nuevo muestra la etiqueta **«Invitado»** junto al botón de cuenta, y no se ofrecen «Iniciar sesión» ni las filas de
 > cuenta (el invitado nunca tiene sesión). Nada se quita para el dueño: las 7 filas de «App» siguen iguales debajo de la nueva.
 > **Descargas como invitado (fila 1352):** el invitado puede descargar y quitar lo que ÉL descargó; quitar una descarga del dueño

@@ -7,7 +7,11 @@
     <string name="guest_badge">Guest</string>
     <string name="guest_not_available">Not available in guest mode</string>
     <string name="guest_dialog_exit_body">You go back to your profile and your account just as you left them. Everything from the guest (history, likes, playlists and recommendations) will be deleted. The music will stop and the app will restart.</string>
-    <string name="guest_dialog_enter_body">Aura will open as a new profile, without your account, history, likes or recommendations. Nothing played as the guest reaches your profile or your account, and it is deleted when you exit. The music will stop and the app will restart.</string>
+    <string name="guest_dialog_enter_body">Without your account, history, likes or recommendations. Nothing played as the guest reaches your profile. The music will stop and the app will restart.</string>
     <string name="guest_dialog_exit_confirm">Exit</string>
-    <string name="guest_dialog_enter_confirm">Enter</string>
+    <string name="guest_dialog_exit_body_memory">You go back to your profile and your account just as you left them. What the guest listened to is kept for the next time you enter with memory; only their downloads are deleted. The music will stop and the app will restart.</string>
+    <string name="guest_with_memory">With memory</string>
+    <string name="guest_with_memory_desc">Goes on where the guest left off, and keeps everything on exit.</string>
+    <string name="guest_without_memory">Without memory</string>
+    <string name="guest_without_memory_desc">Starts from zero, and everything is deleted on exit.</string>
 </resources>
