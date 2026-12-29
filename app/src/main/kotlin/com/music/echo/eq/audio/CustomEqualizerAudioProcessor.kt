@@ -797,7 +797,7 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
     }
 
     // Row 911: a flush right after a drain is media3 moving to the next item of a gapless sequence (configure ->
-    // drainToEndOfStream -> flush): the limiter's ~2 ms tail must flow into it, so the line is kept. Any other flush
+    // drainToEndOfStream -> flush): the ~8 ms native tail (bass yield + limiter) must flow into it, so the line is kept. Any other flush
     // (a seek) clears it.
     @Volatile
     private var drainedBeforeFlush = false
@@ -807,7 +807,7 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
         drainedBeforeFlush = true
     }
 
-    // Row 911: a seek or a reconfigure flushes the chain; the native limiter's ~2 ms delay line and the EQ state must
+    // Row 911: a seek or a reconfigure flushes the chain; the native ~8 ms delay line and the EQ state must
     // not carry audio from before it. Only raises a native flag (the processor is kept, never freed here).
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         super.onFlush(streamMetadata)

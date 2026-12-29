@@ -71,6 +71,10 @@ class AuraBassYieldMirror(sampleRate: Int, private val channels: Int) {
                     z[s][1][ch] = b0[s] * y - a2[s] * o
                     y = o
                 }
+                if (!(abs(y) < 1e6)) {
+                    for (s in 0..1) z[s].forEach { it[ch] = 0.0 }
+                    y = 0.0
+                }
                 low[pos][ch] = y.toFloat()
                 val v = aligned[ch].toDouble()
                 val over = abs(v) - ceiling

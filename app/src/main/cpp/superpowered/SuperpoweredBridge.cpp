@@ -597,15 +597,16 @@ public:
         }
     }
 
-    /// Row 2341: how far the bass may give way, in dB: what Aura adds to it on this block (preamp, equalizer, Tidal
-    /// signature, low-volume loudness). Safe Volume is not a bass boost, so it does not count.
+    /// Row 2341: how far the bass may give way, in dB: what Aura adds to it on this block (equalizer, Tidal signature,
+    /// low-volume loudness). Safe Volume and a raised preamp lift everything, not the bass, so they do not count; a
+    /// lowered preamp makes room, so it does.
     double bassYieldDb(bool eqOn) const {
         double added = -200.0;
         for (int p = 0; p < aura::kByProbes; ++p) {
             const double db = (eqOn ? eqLowDb[p] : 0.0) + (activeTidalSimulationEnabled ? aura::kByTidalDb[p] : 0.0);
             if (db > added) added = db;
         }
-        added += 20.0 * std::log10(std::max(1e-6, (double) activePreampMultiplier));
+        added += 20.0 * std::log10(std::min(1.0, std::max(1e-6, (double) activePreampMultiplier)));
         if (loudness) added += 20.0 * std::log10(std::max(1e-6, loudness->currentBass() * loudness->currentTrim()));
         return added > 0.1 ? added + aura::kByMarginDb : 0.0;
     }

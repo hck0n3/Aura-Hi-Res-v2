@@ -93,12 +93,29 @@ class BassYieldTest {
     }
 
     @Test
+    fun `one broken sample does not stay for the rest of the song`() {
+        val x = song(0.3, 1.1)
+        x[2 * sr / 2] = Float.NaN
+        AuraBassYieldMirror(sr, 2).apply { setBoostDb(6.0) }.process(x)
+        assertEquals(1, x.count { !it.isFinite() })
+    }
+
+    @Test
+    fun `a raised preamp is not a bass boost, a lowered one makes room`() {
+        assertTrue(bridge.contains("std::min(1.0, std::max(1e-6, (double) activePreampMultiplier))"))
+        assertTrue(bridge.contains("return added > 0.1 ? added + aura::kByMarginDb : 0.0;"))
+    }
+
+    @Test
     fun `the mirror and the native header keep the same maths and constants`() {
         for (line in listOf(
             "constexpr double kByCutoffHz = 160.0;", "constexpr double kByLookaheadMs = 4.0;",
             "constexpr double kByReleaseMs = 80.0;", "constexpr double kByCeilingDbfs = -1.2;",
             "constexpr double kByMarginDb = 0.6;", "factor[2] = {1.4302, 1.6034}, q[2] = {0.5219, 0.8055};",
             "maxCut = boostDb > 0.0 ? 1.0 - std::pow(10.0, -boostDb / 20.0) : 0.0;",
+            "if (k > cut) k = cut;", "double k = over / toward;", "int peakPos = pos - align;", "int outPos = pos + 1;",
+            "int lowPos = outPos + align;", "(float) ((double) outIn[ch] - k * (double) outLow[ch])",
+            "return align + lookahead - 1;", "if (!(std::fabs(y) < 1e6)) {",
             "held = hold > held ? hold : held + (hold - held) * releaseCoef;",
         )) assertTrue(line, header.contains(line))
         assertEquals(160.0, AuraBassYieldMirror.CUTOFF_HZ, 0.0)

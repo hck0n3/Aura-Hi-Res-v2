@@ -7,7 +7,8 @@
 //     out = in - k x LP(in)       0 <= k <= 1 - 1 / boost
 //
 //  1. LP is a 4th-order Bessel low-pass (160 Hz): flat group delay, so delaying the input by it lines both up.
-//  2. k is what each peak over the ceiling needs, never more than the bass Aura adds: the song's own bass stays.
+//  2. k is what each peak over the ceiling needs, up to a limit: about what Aura adds to the bass at its highest point
+//     (kByProbeHz), one cut for the whole band, so away from that point the song's own bass can go down a little too.
 //  3. LOOKAHEAD 4 ms: maximum over the window, then a moving average, so k is there when the peak is. RELEASE 80 ms.
 //
 // k = 0 is a bit-exact delayed copy. The delay is the same with the stage on or off, so switching it drops no samples.
@@ -81,12 +82,13 @@ public:
         sum = held = 0.0;
         pos = ringPos = dqHead = dqCount = 0;
         counter = 0;
+        idle = true;
     }
 
     /// Frames the audio is delayed, always.
     int latencyFrames() const { return align + lookahead - 1; }
 
-    /// How far the bass may go down: the boost Aura adds to it, in dB. 0 or less = the stage only delays.
+    /// How far the bass may go down, about the boost Aura adds to it, in dB. 0 or less = the stage only delays.
     void setBoostDb(double boostDb) { maxCut = boostDb > 0.0 ? 1.0 - std::pow(10.0, -boostDb / 20.0) : 0.0; }
 
     /// In place, interleaved. More than kMaxChannels channels is left untouched, like the limiter.
@@ -99,6 +101,7 @@ private:
     void run(float* data, int frames, int channels, double cut) {
         if (channels < 1 || channels > kMaxChannels) return;
         const int dqSize = lookahead + 1;
+        if (cut > 0.0) idle = false;
         for (int i = 0; i < frames; ++i) {
             float* frame = data + (size_t) i * channels;
             float* inNow = &in[(size_t) pos * kMaxChannels];
@@ -109,6 +112,15 @@ private:
             // The oldest frame leaves before the new one takes its place in the ring.
             int outPos = pos + 1;
             if (outPos >= capacity) outPos -= capacity;
+            if (idle) {
+                // Nothing may give way and nothing is: only the delay runs (battery).
+                for (int ch = 0; ch < channels; ++ch) {
+                    inNow[ch] = frame[ch];
+                    frame[ch] = in[(size_t) outPos * kMaxChannels + ch];
+                }
+                pos = outPos;
+                continue;
+            }
             double need = 0.0;
             for (int ch = 0; ch < channels; ++ch) {
                 const double x = frame[ch];
@@ -119,6 +131,11 @@ private:
                     z[s][0][ch] = 2.0 * b0[s] * y - a1[s] * o + z[s][1][ch];
                     z[s][1][ch] = b0[s] * y - a2[s] * o;
                     y = o;
+                }
+                if (!(std::fabs(y) < 1e6)) {
+                    // One NaN or Inf sample must not stay in the filter for the rest of the song.
+                    for (int s = 0; s < 2; ++s) z[s][0][ch] = z[s][1][ch] = 0.0;
+                    y = 0.0;
                 }
                 lowNow[ch] = (float) y;
                 const double v = aligned[ch], over = std::fabs(v) - ceiling;
@@ -161,7 +178,21 @@ private:
             }
             pos = outPos;
             ++counter;
+            if (cut <= 0.0 && held == 0.0 && sum == 0.0) settle();
         }
+        // Silence: no denormals left in the filters.
+        for (int s = 0; s < 2; ++s)
+            for (int n = 0; n < 2; ++n)
+                for (int ch = 0; ch < channels; ++ch) if (std::fabs(z[s][n][ch]) < 1e-15) z[s][n][ch] = 0.0;
+    }
+
+    /// Everything but the delay line back to its start, for the next time something may give way.
+    void settle() {
+        std::memset(z, 0, sizeof(z));
+        std::fill(low.begin(), low.end(), 0.0f);
+        std::fill(ring.begin(), ring.end(), 0.0);
+        ringPos = dqHead = dqCount = 0;
+        idle = true;
     }
 
     double b0[2], a1[2], a2[2];
@@ -174,6 +205,7 @@ private:
     double sum = 0.0, held = 0.0;
     int pos = 0, ringPos = 0, dqHead = 0, dqCount = 0;
     int64_t counter = 0;
+    bool idle = true;
 };
 
 } // namespace aura
