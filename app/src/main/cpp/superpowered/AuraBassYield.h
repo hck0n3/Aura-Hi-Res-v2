@@ -1,4 +1,4 @@
-// Aura Hi-Res — bass yield (row 2341). Original code written for this app (GPL-3.0, like the app).
+// Aura Hi-Res — bass yield (row 2342). Original code written for this app (GPL-3.0, like the app).
 //
 // The song already arrives at full scale, so the bass Aura adds (equalizer, Tidal signature, low-volume loudness) does not
 // fit, and the true-peak limiter after this stage used to lower the WHOLE song, voice included, on every bass note. Here

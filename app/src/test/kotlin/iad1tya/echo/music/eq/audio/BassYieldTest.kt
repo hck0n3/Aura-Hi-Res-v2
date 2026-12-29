@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 2341 (owner 2026-12-29: «siempre se siente el ondeo y que los bajos apagan a las voces»; chose the fix that keeps the
+ * Row 2342 (owner 2026-12-29: «siempre se siente el ondeo y que los bajos apagan a las voces»; chose the fix that keeps the
  * volume): before the true-peak limiter, the bass Aura adds gives way when it does not fit, instead of the whole song.
  */
 class BassYieldTest {

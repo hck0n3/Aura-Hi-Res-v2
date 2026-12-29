@@ -352,9 +352,9 @@ public:
     aura::LoudnessCompensation* loudness = nullptr;
     // Row 920: psychoacoustic bass for the phone speaker (AuraVirtualBass.h); Kotlin asks for it only on that route.
     aura::VirtualBass* virtualBass = nullptr;
-    // Row 2341: right before the limiter, the bass Aura adds gives way when it does not fit (AuraBassYield.h).
+    // Row 2342: right before the limiter, the bass Aura adds gives way when it does not fit (AuraBassYield.h).
     aura::BassYield* bassYield = nullptr;
-    // Row 2341: what the enabled EQ bands add at aura::kByProbeHz, in dB. Audio thread only.
+    // Row 2342: what the enabled EQ bands add at aura::kByProbeHz, in dB. Audio thread only.
     double eqLowDb[aura::kByProbes] = {};
 
     Superpowered::Filter* tidalLowShelf = nullptr;
@@ -597,7 +597,7 @@ public:
         }
     }
 
-    /// Row 2341: how far the bass may give way, in dB: what Aura adds to it on this block (equalizer, Tidal signature,
+    /// Row 2342: how far the bass may give way, in dB: what Aura adds to it on this block (equalizer, Tidal signature,
     /// low-volume loudness). Safe Volume and a raised preamp lift everything, not the bass, so they do not count; a
     /// lowered preamp makes room, so it does.
     double bassYieldDb(bool eqOn) const {
@@ -1472,7 +1472,7 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
             processor->glueCompressor->process(workBuffer, workBuffer, num_frames);
         }
 
-        // BASS YIELD (row 2341) — when the bass Aura adds does not fit, only it goes down, not the whole song.
+        // BASS YIELD (row 2342) — when the bass Aura adds does not fit, only it goes down, not the whole song.
         if (processor->bassYield) {
             processor->bassYield->setBoostDb(processor->bassYieldDb(runEq));
             processor->bassYield->process(workBuffer, num_frames, channels);

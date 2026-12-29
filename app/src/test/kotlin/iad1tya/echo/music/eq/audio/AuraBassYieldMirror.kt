@@ -8,7 +8,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Row 2341: JVM copy of `aura::BassYield` (app/src/main/cpp/superpowered/AuraBassYield.h). [BassYieldTest] pins both. */
+/** Row 2342: JVM copy of `aura::BassYield` (app/src/main/cpp/superpowered/AuraBassYield.h). [BassYieldTest] pins both. */
 class AuraBassYieldMirror(sampleRate: Int, private val channels: Int) {
     private val b0 = DoubleArray(2)
     private val a1 = DoubleArray(2)
