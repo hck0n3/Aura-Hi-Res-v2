@@ -256,7 +256,7 @@ class ReleaseRadarWorker(
 
             // Row 2355: every subscription's own YouTube Music page, first: what it gives is in the table (and in [known]) for the stores.
             val ownPages = OwnPages.readAll(context, pulled = !isStale(context))
-            if (ownPages.ok) sourceAnswered = true
+            if (ownPages.answered) sourceAnswered = true
             ownPagesOk = ownPages.ok
 
             // Snapshot BEFORE writing: the notification counts only releases the table did not hold, and a known

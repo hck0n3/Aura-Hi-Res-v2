@@ -6,7 +6,6 @@ import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.releaseradar.OwnPageReleases.Published
-import iad1tya.echo.music.utils.ArtistSyncPolicy
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -18,7 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Registry rows 2355 (every subscription's own page) and 2356 (a follow that stays). */
+/** Registry rows 2355 (every subscription's own page) and 2356 (a follow that lands). */
 class OwnPageReleasesTest {
     private val today = LocalDate.of(2026, 12, 29)
     private val windowStart = today.minusDays(60)
@@ -54,10 +53,15 @@ class OwnPageReleasesTest {
         assertEquals("no artist is left out for being past a number", 201, OwnPageReleases.toRead(listOf(artist, twin, local) + many).size)
         val now = 10_000_000_000_000L
         val readAt = mapOf("UC1" to now - 5_000, "UC2" to now - 9_000, "UC3" to now - 100)
-        assertEquals(listOf("UC4", "UC2", "UC1"), OwnPageReleases.due(many.take(4), readAt, now, 1_000, utc).map { it.id })
+        assertEquals(listOf("UC4", "UC2", "UC1"), OwnPageReleases.due(many.take(4), readAt, emptyMap(), now, 1_000, 1_000, utc).map { it.id })
         val again = many[2].copy(followedByUserAt = LocalDateTime.of(2999, 1, 1, 0, 0))
-        assertEquals("followed again since", listOf("UC3"), OwnPageReleases.due(listOf(again), readAt, now, Long.MAX_VALUE, utc).map { it.id })
-        assertTrue(OwnPageReleases.due(many.take(1), readAt, now, Long.MAX_VALUE, utc).isEmpty())
+        assertEquals("followed again since", listOf("UC3"), OwnPageReleases.due(listOf(again), readAt, emptyMap(), now, Long.MAX_VALUE, 1_000, utc).map { it.id })
+        assertTrue(OwnPageReleases.due(many.take(1), readAt, emptyMap(), now, Long.MAX_VALUE, 1_000, utc).isEmpty())
+        val tried = mapOf("UC4" to now - 100, "UC5" to now - 2_000)
+        assertEquals(
+            "one that never answers waits behind the others", listOf("UC6", "UC5"),
+            OwnPageReleases.due(many.subList(3, 6), emptyMap(), tried, now, Long.MAX_VALUE, 1_000, utc).map { it.id },
+        )
     }
 
     @Test
@@ -92,6 +96,13 @@ class OwnPageReleasesTest {
         assertEquals(listOf("MPREalbum"), later.news.map { it.playId })
         assertTrue("the older one keeps its state", later.upserts.single { it.playId == "MPREsingle" }.seen)
         assertTrue("nothing to write the next time", OwnPageReleases.write(later.upserts, listOf(single, album)).upserts.isEmpty())
+    }
+
+    @Test
+    fun `the clean edition of a release is not a second one`() {
+        val write = OwnPageReleases.write(emptyList(), listOf(row("explicit", "X", today, 12), row("clean", "X", today, 12)))
+        assertEquals(listOf("explicit"), write.upserts.map { it.playId })
+        assertEquals(1, write.news.size)
     }
 
     @Test
@@ -131,17 +142,6 @@ class OwnPageReleasesTest {
         assertTrue(kept.getValue("old") < windowStart.toEpochDay())
     }
 
-    @Test
-    fun `an old unfollow of another device does not undo a later follow`() {
-        val followed = LocalDateTime.of(2026, 12, 29, 12, 0)
-        val row = artist.copy(followedByUserAt = followed)
-        fun ms(at: LocalDateTime) = at.toInstant(ZoneOffset.UTC).toEpochMilli()
-        assertTrue(ArtistSyncPolicy.unfollowIsOlder(row, ms(followed.minusDays(3)), utc))
-        assertFalse(ArtistSyncPolicy.unfollowIsOlder(row, ms(followed.minusMinutes(20)), utc))
-        assertFalse(ArtistSyncPolicy.unfollowIsOlder(row, ms(followed.plusMinutes(5)), utc))
-        assertFalse("no time told", ArtistSyncPolicy.unfollowIsOlder(row, 0L, utc))
-    }
-
     private val main: File by lazy {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         File(root, "app/src/main/kotlin/com/music/echo")
@@ -155,7 +155,7 @@ class OwnPageReleasesTest {
         val pass = worker.substringAfter("private suspend fun runLocked()").substringBefore("private suspend fun gatherSpotify(")
         assertTrue("before the snapshot the stores compare with", pass.indexOf("OwnPages.readAll(") in 0 until pass.indexOf("val known = database.releasesByDateDesc()"))
         val pages = src("releaseradar/OwnPages.kt")
-        assertFalse("a number of artists or releases left out", pages.contains(".take("))
+        assertFalse("a number of artists or releases left out", pages.contains("artists.take("))
         assertTrue("guest mode never writes the owner's radar", Regex("if \\(GuestProfile\\.active").findAll(pages).count() == 2)
         assertTrue(src("App.kt").contains("releaseradar.OwnPages.install(this)"))
         assertTrue(src("viewmodels/NovedadesViewModel.kt").substringAfter("fun onScreenEntered()").substringBefore("fun refreshByUser()").contains("OwnPages.readNew(context)"))

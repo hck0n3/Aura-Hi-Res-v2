@@ -448,15 +448,6 @@ object ArtistSyncPolicy {
 
     // ---- Row 2102: an artist's page id and the channel its button subscribes are usually different -------------
 
-    /**
-     * Row 2356: an unfollow tapped on another device ([tappedAtMs]) well before this row's follow is an old one still kept in the room
-     * (a device set up or updated later hears it then): the later follow stands. The hour is for a list read right after the tap.
-     */
-    fun unfollowIsOlder(row: ArtistEntity, tappedAtMs: Long, zone: java.time.ZoneId): Boolean {
-        val followedMs = row.followedByUserAt?.atZone(zone)?.toInstant()?.toEpochMilli() ?: return false
-        return tappedAtMs > 0L && followedMs - tappedAtMs > 60 * 60_000L
-    }
-
     /** One key per SUBSCRIPTION: the channel the artist's button subscribes when it is known, else [channelKey] of its own id. */
     fun subscriptionKey(id: String, channelId: String?): String =
         channelKey(channelId?.takeIf { channelKey(it).startsWith("UC") } ?: id)

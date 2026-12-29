@@ -261,9 +261,7 @@ class LibrarySyncAdapter(
             database.withTransaction {
                 val rows = artistRowsOfChannelInTransaction(ArtistSyncPolicy.aliasIds(channel))
                 if (!follow.on) {
-                    val followed = rows.filter { it.followedByUserAt != null }
-                    if (followed.any { ArtistSyncPolicy.unfollowIsOlder(it, follow.at, java.time.ZoneId.systemDefault()) }) return@withTransaction
-                    followed.forEach {
+                    rows.filter { it.followedByUserAt != null }.forEach {
                         update(
                             it.copy(followedByUserAt = null, bookmarkedAt = null, ytmSyncedAt = null, unfollowedByUserAt = now, unfollowConfirmedAt = now),
                         )

@@ -26,13 +26,25 @@ object OwnPageReleases {
         .filter { it.name.isNotBlank() && ArtistSyncPolicy.channelKey(it.id).startsWith("UC") }
         .distinctBy { ArtistSyncPolicy.subscriptionKey(it) }
 
-    /** The artists whose page is due, the one read longest ago first. One followed again after its last read is due at once. */
-    fun due(artists: List<ArtistEntity>, readAt: Map<String, Long>, nowMs: Long, minAgeMs: Long, zone: ZoneId): List<ArtistEntity> =
-        artists.filter { artist ->
-            val at = readAt[artist.id] ?: return@filter true
-            val followedMs = artist.followedByUserAt?.atZone(zone)?.toInstant()?.toEpochMilli() ?: 0L
-            followedMs > at || nowMs - at >= minAgeMs || at > nowMs
-        }.sortedBy { readAt[it.id] ?: Long.MIN_VALUE }
+    /**
+     * The artists whose page is due, the one looked at longest ago first. One followed again after its last read is due at once; one that
+     * did not answer whole ([triedAt]) waits [retryMs] and its turn, so pages that never answer do not keep the others out.
+     */
+    fun due(
+        artists: List<ArtistEntity>,
+        readAt: Map<String, Long>,
+        triedAt: Map<String, Long>,
+        nowMs: Long,
+        minAgeMs: Long,
+        retryMs: Long,
+        zone: ZoneId,
+    ): List<ArtistEntity> = artists.filter { artist ->
+        val read = readAt[artist.id] ?: 0L
+        val tried = triedAt[artist.id] ?: 0L
+        val followedMs = artist.followedByUserAt?.atZone(zone)?.toInstant()?.toEpochMilli() ?: 0L
+        val isDue = read == 0L || followedMs > read || nowMs - read >= minAgeMs || read > nowMs
+        isDue && (tried == 0L || tried > nowMs || followedMs > tried || nowMs - tried >= retryMs)
+    }.sortedBy { maxOf(readAt[it.id] ?: 0L, triedAt[it.id] ?: 0L) }
 
     /** The page's albums, singles and EPs that can be inside the window by their year, shelf by shelf (each one is newest first). */
     fun candidates(sections: List<ArtistSection>, windowStart: LocalDate): List<List<AlbumItem>> =
@@ -109,6 +121,7 @@ object OwnPageReleases {
             val holder = table[row.id]
             when {
                 holder == null || holder.source == ReleaseRadarRetention.SOURCE_YT || holder.playId.isBlank() -> put(row)
+                sameRelease(holder, row) -> news.removeAll { it.playId == row.playId }
                 holder.releaseDate.isBefore(row.releaseDate) -> {
                     put(holder.copy(id = ownId(holder)))
                     put(row)
@@ -118,6 +131,10 @@ object OwnPageReleases {
         }
         return Write(deletes.filterNot { it in upserts }, upserts.values.toList(), news)
     }
+
+    /** YouTube Music lists the explicit and the clean edition apart: one title, the same days, the same kind. */
+    private fun sameRelease(a: ReleaseRadarItem, b: ReleaseRadarItem): Boolean = a.title.equals(b.title, ignoreCase = true) &&
+        a.type == b.type && kotlin.math.abs(a.releaseDate.toLocalDate().toEpochDay() - b.releaseDate.toLocalDate().toEpochDay()) <= 1
 
     private fun ownId(row: ReleaseRadarItem) = "${row.id}|${row.playId}"
 
