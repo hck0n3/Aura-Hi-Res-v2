@@ -384,8 +384,10 @@ object ReleaseRadarRetention {
      *  list the release twice: it is not inserted. */
     fun withoutDuplicateAlbums(known: Collection<ReleaseRadarItem>, items: List<ReleaseRadarItem>): List<ReleaseRadarItem> {
         val heldAlbums = known.mapNotNull { row -> row.playId.takeIf { it.isNotBlank() }?.let { it to row.id } }.toMap()
+        // Row 2355: nor a store's row of an album the artist's own page already gave, under the store's spelling of its title.
+        val ownPageAlbums = known.filter { it.source == OwnPageReleases.SOURCE }.mapTo(HashSet()) { it.playId }
         return items.filterNot { item ->
-            item.source == SOURCE_YT && heldAlbums[item.playId].let { it != null && it != item.id }
+            (item.source == SOURCE_YT || item.playId in ownPageAlbums) && heldAlbums[item.playId].let { it != null && it != item.id }
         }
     }
 

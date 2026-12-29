@@ -154,6 +154,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // account: remember the context and, off the main thread, re-arm the retry if something is pending.
         iad1tya.echo.music.utils.AccountPush.init(this)
         iad1tya.echo.music.devicesync.FollowTaps.install(filesDir)
+        iad1tya.echo.music.releaseradar.OwnPages.install(this)
 
         // Seed the process-wide image-cache-size mirror synchronously from a cheap SharedPreferences copy
         // (NOT DataStore) so newImageLoader() — which Coil invokes lazily on the main thread at first image

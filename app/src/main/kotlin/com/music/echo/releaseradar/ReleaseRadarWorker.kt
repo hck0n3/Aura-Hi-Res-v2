@@ -106,6 +106,9 @@ class ReleaseRadarWorker(
     /** Row 968: whether a source answered this pass, or there was nobody to ask (see [runLocked]). */
     @Volatile private var sourceAnswered = false
 
+    /** Row 2355: the subscriptions' own pages answered this pass; the year-only fallback has nothing to add then. */
+    @Volatile private var ownPagesOk = false
+
     /**
      * Row 1215 (fifth/sixth reviews): Apple card id → its release type and song count, from this worker's Apple step (missing: unknown,
      * see [savePresaved]). In memory only: the «Próximamente» table has no column for it (no schema change for this).
@@ -251,6 +254,11 @@ class ReleaseRadarWorker(
             // Review of row 1266: when the store proof began (stamped once, by the first pass with it), read before any row is written.
             val identitySince = identitySince()
 
+            // Row 2355: every subscription's own YouTube Music page, first: what it gives is in the table (and in [known]) for the stores.
+            val ownPages = OwnPages.readAll(context, pulled = !isStale(context))
+            if (ownPages.ok) sourceAnswered = true
+            ownPagesOk = ownPages.ok
+
             // Snapshot BEFORE writing: the notification counts only releases the table did not hold, and a known
             // release is not searched on YouTube again (its row already has the playable browseId).
             val known = database.releasesByDateDesc().first().associateBy { it.id }
@@ -375,7 +383,8 @@ class ReleaseRadarWorker(
             // Sixth review: so is one that took a year-only row of ANOTHER album ([ReleaseRadarRetention.YtUpgrade.changedIds]).
             val replacedIds = newerOfKey.mapTo(HashSet()) { it.id } + upgrade.changedIds
             val newCount = items.count {
-                (it.id !in existingIds || it.id in replacedIds) && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
+                (it.id !in existingIds || it.id in replacedIds) && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) } +
+                ownPages.news.count { !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
             if (newCount > 0 && notify) postNotification(newCount)
             // Counts only (rule 4): which source answered and what the pass changed.
             Timber.tag(TAG).i("RADAR_PASS items=%d new=%d yearOnlyReplaced=%d yearOnlyHidden=%d", items.size, newCount, upgrade.upserts.size, hiddenCount)
@@ -1261,6 +1270,7 @@ class ReleaseRadarWorker(
         database: MusicDatabase,
         today: LocalDate,
     ): List<ReleaseRadarItem> {
+        if (ownPagesOk) return emptyList()
         // Only YouTube artists have a browseId we can fetch.
         val artists = database.artistsBookmarkedByNameAsc().first()
             .map { it.artist }
@@ -2105,6 +2115,18 @@ class ReleaseRadarWorker(
             }
             true
         }.getOrDefault(false)
+
+        /** Row 674's one-time replacement of the old weekly table, for the first writer that comes (inside its transaction). */
+        internal suspend fun dropOldWeeklyTable(context: Context, database: MusicDatabase) {
+            val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean(CUMULATIVE_MIGRATED_KEY, false)) return
+            database.clearReleases()
+            prefs.edit().putBoolean(CUMULATIVE_MIGRATED_KEY, true).apply()
+        }
+
+        internal fun markStored(context: Context) {
+            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).edit().putBoolean(HAD_RELEASES_KEY, true).apply()
+        }
 
         fun hadReleases(context: Context): Boolean =
             context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getBoolean(HAD_RELEASES_KEY, false)
