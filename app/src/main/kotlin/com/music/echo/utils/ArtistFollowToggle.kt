@@ -86,10 +86,10 @@ private const val LANDED_AFTER_MS = 30_000L
  */
 private suspend fun checkFollowLanded(db: MusicDatabase, artistId: String) {
     try {
+        val account = AccountPush.accountTag()
         delay(LANDED_AFTER_MS)
         val ids = channelIds(artistId, null)
         if (!db.isAnyArtistFollowed(ids).first()) return
-        val account = AccountPush.accountTag()
         val answer = YouTube.channelSubscription(ArtistSyncPolicy.channelKey(artistId)).getOrNull() ?: return
         if (!answer.signedIn || answer.subscribed != false || AccountPush.accountTag() != account) return
         if (db.isAnyArtistFollowed(ids).first()) AccountPush.onArtistSubscribeLost(artistId)

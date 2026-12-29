@@ -379,12 +379,13 @@ class ReleaseRadarWorker(
             val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
             // Row 968: a row with no artist id is matched to a hidden artist by name.
             val dislikedNames = runCatching { dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
+            val dislikedRelease: (ReleaseRadarItem) -> Boolean = { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
             // Row 1215 (fifth review): an album that took an older release's row (the single's key) is news too.
             // Sixth review: so is one that took a year-only row of ANOTHER album ([ReleaseRadarRetention.YtUpgrade.changedIds]).
             val replacedIds = newerOfKey.mapTo(HashSet()) { it.id } + upgrade.changedIds
             val newCount = items.count {
                 (it.id !in existingIds || it.id in replacedIds) && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) } +
-                ownPages.news.count { !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
+                ownPages.news.count { !dislikedRelease(it) }
             if (newCount > 0 && notify) postNotification(newCount)
             // Counts only (rule 4): which source answered and what the pass changed.
             Timber.tag(TAG).i("RADAR_PASS items=%d new=%d yearOnlyReplaced=%d yearOnlyHidden=%d", items.size, newCount, upgrade.upserts.size, hiddenCount)
@@ -475,7 +476,6 @@ class ReleaseRadarWorker(
             }
             // Row 1268: with «Guardar en mi Biblioteca los estrenos de los artistas que sigo» on, the new releases go to the library. A
             // pass the user is watching ([notify] false: Novedades' refresh) does not keep its spinner on for the album pages it reads.
-            val dislikedRelease: (ReleaseRadarItem) -> Boolean = { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
             if (notify) {
                 saveFollowedReleases(database, dislikedRelease)
             } else {
