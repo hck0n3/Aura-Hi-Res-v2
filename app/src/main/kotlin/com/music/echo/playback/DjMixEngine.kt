@@ -1019,20 +1019,27 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
             var errMs = Double.NaN
             var aligned = 0
             var checks = 0
-            while (checks < DjBeatPlanning.PHASE_CHECKS && owns() && inP === player && fadingPlayer === outP && inP.isPlaying && outP.isPlaying) {
-                errMs = DjBeatPlanning.phaseErrorMs(
-                    outPosMs = outP.currentPosition.toDouble(),
-                    outAnchorMs = plan.outAnchorMs,
-                    outBeatMs = plan.outBeatMs,
-                    inPosMs = inP.currentPosition.toDouble(),
-                    inAnchorMs = plan.inAnchorMs,
-                    inBeatMediaMs = plan.inBeatMediaMs,
-                    ratio = plan.ratio,
-                )
+            fun mixing() = owns() && inP === player && fadingPlayer === outP && inP.isPlaying && outP.isPlaying
+            while (checks < DjBeatPlanning.PHASE_CHECKS && mixing()) {
+                val readings = List(DjBeatPlanning.PHASE_READINGS) { n -> // row 2345 (was a single one)
+                    if (n > 0) delay(DjBeatPlanning.PHASE_READING_GAP_MS)
+                    DjBeatPlanning.phaseErrorMs(
+                        outPosMs = outP.currentPosition.toDouble(),
+                        outAnchorMs = plan.outAnchorMs,
+                        outBeatMs = plan.outBeatMs,
+                        inPosMs = inP.currentPosition.toDouble(),
+                        inAnchorMs = plan.inAnchorMs,
+                        inBeatMediaMs = plan.inBeatMediaMs,
+                        ratio = plan.ratio,
+                    )
+                }
+                if (!mixing()) break
+                errMs = readings.sorted()[DjBeatPlanning.PHASE_READINGS / 2]
+                val okMs = if (checks == 0) DjBeatPlanning.PHASE_OK_MS else DjBeatPlanning.PHASE_STAY_MS
                 if (checks == 0 && plan.manual) djMix.cueLagMs = DjBeatPlanning.learnLag(djMix.cueLagMs, errMs)
                 if (checks == 0 && !plan.manual) djMix.startLagMs = DjBeatPlanning.learnLag(djMix.startLagMs, errMs)
-                val nudge = DjBeatPlanning.nudge(errMs, quiet = checks == 0) ?: DjBeatPlanning.nudge(errMs, quiet = true) // row 2338
-                aligned = if (nudge != null || abs(errMs) < DjBeatPlanning.PHASE_OK_MS) 1 else 0
+                val nudge = DjBeatPlanning.nudge(errMs, quiet = checks == 0, okMs) ?: DjBeatPlanning.nudge(errMs, quiet = true, okMs) // row 2338
+                aligned = if (nudge != null || abs(errMs) < okMs) 1 else 0
                 if (nudge != null) {
                     set(plan.ratio * nudge.first)
                     delay(nudge.second)

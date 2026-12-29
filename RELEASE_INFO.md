@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.80-beta26 — Voces firmes y transiciones más limpias
+# Aura Hi-Res v2.0.80-beta27 — Transiciones parejas y agudos con más brillo
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 26 — lo nuevo
+## Beta 27 — lo nuevo
+
+- 1. **Transiciones DJ al mismo volumen:** todas suenan parejas, sobre todo la del disco que se va deteniendo.
+- 2. **Disco más limpio:** el efecto del disco que frena o arranca suena más claro, como en Windows.
+- 3. **Agudos con más brillo:** Recuperar agudos ahora se nota en la música en streaming, con un realce suave que no satura.
+
+## Beta 26
 
 - 1. **Voces firmes:** los bajos ya casi no bajan la voz, y Aura suena casi igual de fuerte.
 - 2. **Transiciones DJ más limpias:** la canción nueva entra con su ritmo y su voz espera a que se vaya la anterior, para que no canten las dos a la vez.

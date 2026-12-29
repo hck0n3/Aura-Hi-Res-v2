@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback.audio
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -25,6 +26,11 @@ data class DjMixShape(
     /** Row 2343: where the voice changes hands, for [voiceDb]; null = the new song never holds its own back. */
     val voiceAt: Float? = null,
     val voiceCutDb: Float = VOICE_CUT_DB,
+    /** Row 2345: what [level] takes from the leaving song, in dB, and from where on. */
+    val levelDb: Float = 0f,
+    val levelAt: Float = 0f,
+    /** Row 2345: how much of the leaving song is gone behind its effect, for [heard]. */
+    val tailFall: Float = TAIL_FALL,
 ) {
     fun outGain(p: Float): Float = cos(HALF_PI * DjMixCurves.smoothstep((p - outHold) / (outGone - outHold))).coerceIn(0f, 1f)
 
@@ -35,7 +41,13 @@ data class DjMixShape(
     }
 
     /** How much of the leaving song may still sound behind its effect: the room the two songs need together counts this. */
-    fun heard(p: Float): Float = 1f - TAIL_FALL * DjMixCurves.smoothstep((p - cutAt) / TAIL_LENGTH)
+    fun heard(p: Float): Float = 1f - tailFall * DjMixCurves.smoothstep((p - cutAt) / TAIL_LENGTH)
+
+    /**
+     * Row 2345 (owner 2026-12-29: «quiero que todas las transiciones tengan el mismo nivel de volumen»): the leaving song's volume on
+     * top of [outGain] and of the room for both, so that every effect is heard as loud as the others. Measured on whole mixes.
+     */
+    fun level(p: Float): Float = 10f.pow(levelDb * DjMixCurves.smoothstep((p - levelAt) / 0.2f) / 20f)
 
     /**
      * Row 2326: the most both songs add up to, for the volumes [out] at [outP] and [inn] at [inP]. The one without its bass takes
@@ -85,7 +97,7 @@ data class DjMixShape(
 
         /** Row 2338: where the drums of the old song leave, as a share of the mix. [brakeEnd]: of a tape stop. */
         fun drumsGone(style: DjOutStyle, brakeEnd: Float): Float = when (style) {
-            DjOutStyle.TAPE_STOP -> brakeEnd - 0.1f
+            DjOutStyle.TAPE_STOP -> minOf(brakeEnd - 0.1f, 0.78f) // row 2345: a long brake is slow enough by then
             DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO -> 0.66f
             DjOutStyle.LOW_PASS_ECHO, DjOutStyle.BRAKE_ECHO -> 0.72f
             else -> 0.68f
@@ -143,14 +155,17 @@ data class DjMixShape(
             DjOutStyle.GATE -> DjMixShape(0.65f, 0.85f, 0.4f, 0.5f, 0.8f)
             DjOutStyle.RISER -> DjMixShape(0.58f, 0.66f, 0.35f, 0.56f, 0.64f)
             DjOutStyle.BACKSPIN -> after(BACKSPIN_AT + backspinMs(fadeMs) / fadeMs.toFloat(), 0.06f)
-            DjOutStyle.TAPE_STOP -> (fxEndMs / fadeMs).toFloat().coerceIn(0.5f, 0.95f).let { together(it - 0.2f, it, 0.62f) } // row 2318: never cut
+            DjOutStyle.TAPE_STOP -> (fxEndMs / fadeMs).toFloat().coerceIn(0.5f, 0.95f).let { // row 2318: never cut
+                // Row 2345: the long brake: its slow end is loud next to a quiet song, and what it is turned down by is room for the new one.
+                if (it > 0.9f) together(it - 0.2f, it, 0.62f, cutAt = 0.56f).copy(levelDb = -3.5f, levelAt = 0.56f, tailFall = 0.33f) else together(it - 0.2f, it, 0.62f)
+            }
             DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat(), 0.06f)
             // Row 2317.
             DjOutStyle.SPACE -> together(0.72f, 1f, 0.64f, cutAt = 0.72f)
             DjOutStyle.TAPE_ECHO -> together(0.76f, 1f, 0.6f, cutAt = 0.62f)
-            DjOutStyle.BRAKE_ECHO -> together(0.8f, 1f, 0.62f, cutAt = 0.78f)
+            DjOutStyle.BRAKE_ECHO -> together(0.8f, 1f, 0.62f, cutAt = 0.78f).copy(levelDb = -2.8f, levelAt = 0.5f) // row 2345
             // Nothing of the new song until its turntable starts: not even what the audio track held of it.
-            DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f)
+            DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f, levelDb = -1.8f, levelAt = 0.15f) // row 2345
         }
 
         /**

@@ -111,6 +111,32 @@ class DjSyncTest {
     }
 
     @Test
+    fun `row 2345 - the loud effects are held at the level of the others`() {
+        val quiet = chosen.filter { DjMixShape.of(it, 16_000L, 16_000.0 * 0.86)!!.level(1f) < 1f }
+        assertEquals(setOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS), quiet.toSet())
+        val long = DjMixShape.of(DjOutStyle.TAPE_STOP, 16_000L, 16_000.0 * 0.986)!!
+        for ((shape, db) in listOf(
+            DjMixShape.of(DjOutStyle.BRAKE_ECHO, 16_000L)!! to -2.8f,
+            DjMixShape.of(DjOutStyle.DECKS, 16_000L)!! to -1.8f,
+            long to -3.5f,
+        )) {
+            assertEquals("whole as the mix starts", 1f, shape.level(0f), 0f)
+            assertEquals(db, 20f * kotlin.math.log10(shape.level(0.8f)), 0.01f)
+            for (n in 1..400) assertTrue("no step", abs(shape.level(n / 400f) - shape.level((n - 1) / 400f)) < 0.01f)
+        }
+        for (n in 0..100) assertTrue("the room given away is really free: nothing goes past full scale", long.level(n / 100f) <= long.heard(n / 100f) + 1e-3f)
+        assertEquals("the new song does not wait for a disc that is nearly still", 0.78f, DjMixShape.drumsGone(DjOutStyle.TAPE_STOP, 0.986f), 0f)
+        val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").let { if (it.exists()) it else java.io.File("app/" + it.path) }.readText()
+        assertTrue(engine.contains("val outRamp = outClimb * (shape?.level(outP) ?: 1f)"))
+    }
+
+    @Test
+    fun `row 2345 - once both songs are heard a small error is left alone`() {
+        assertNull(DjBeatPlanning.nudge(12.0, okMs = DjBeatPlanning.PHASE_STAY_MS))
+        assertTrue(DjBeatPlanning.nudge(12.0) != null && DjBeatPlanning.nudge(20.0, okMs = DjBeatPlanning.PHASE_STAY_MS) != null)
+    }
+
+    @Test
     fun `a beat without a kick is found in the strokes`() {
         // A bass line that wanders under a steady hi-hat.
         val rate = 11_025

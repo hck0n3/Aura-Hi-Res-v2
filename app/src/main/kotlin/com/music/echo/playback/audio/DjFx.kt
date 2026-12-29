@@ -1,7 +1,10 @@
 package iad1tya.echo.music.playback.audio
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Row 1588 (reverb wash): a small Schroeder/Freeverb-style reverb — four damped feedback combs in parallel, then two
@@ -120,6 +123,7 @@ class DjVarispeed private constructor(
     private var waitFrames = 0L
     private var t = 0 // frames since the effect started
     private var phase = 0.0 // brake: read position, frames
+    private val platter = DjPlatter // row 2345: made ready here, not on the audio thread
     private var done = false
     private var skipped = false // roll only: its beat was already past (or too far): the song passes untouched
     private val slices: IntArray = if (roll) rollSlices(lengthFrames) else IntArray(0)
@@ -176,10 +180,7 @@ class DjVarispeed private constructor(
             return 0f
         }
         buf[n * channels + c] = x
-        val i = phase.toInt().coerceAtMost(n)
-        val j = (i + 1).coerceAtMost(n)
-        val f = (phase - i).toFloat()
-        val y = buf[i * channels + c] * (1f - f) + buf[j * channels + c] * f
+        val y = platter.read(buf, channels, c, phase, n)
         if (c == channels - 1) phase += 1.0 - n.toDouble() / lengthFrames
         val tailFrames = (lengthFrames * BRAKE_FADE_SHARE).toInt().coerceAtLeast(1)
         val gain = ((lengthFrames - n).toFloat() / tailFrames).coerceAtMost(1f)
@@ -235,5 +236,41 @@ class DjVarispeed private constructor(
                 sampleRate, channels, (beatMs * sampleRate / 1_000.0).toInt().coerceAtLeast(8),
                 roll = true, startMediaUs = startMediaUs, heardMediaUs = heardMediaUs,
             )
+    }
+}
+
+/**
+ * Row 2345 (owner 2026-12-29: «las transiciones DJ las hace mejor en el reproductor de Windows que en Android»): a song read at the
+ * speed of a turntable that stops or starts. Between two samples it used to draw a straight line, which left a harsh copy of its highs
+ * only 25 dB under them; now it draws the wave itself (a windowed sinc), as Aura for PC does. Never faster than 1, so nothing folds.
+ */
+internal object DjPlatter {
+    /** Samples on each side, and steps between two of them. */
+    private const val HALF = 8
+    private const val STEPS = 512
+
+    private val kernel = FloatArray(HALF * STEPS + 2) { i ->
+        val x = i.toDouble() / STEPS
+        val w = (x / HALF).coerceAtMost(1.0)
+        val window = 0.42 + 0.5 * cos(PI * w) + 0.08 * cos(2 * PI * w)
+        (if (i == 0) 1.0 else sin(PI * x) / (PI * x) * window).toFloat()
+    }
+
+    /** Channel [c] of [buf], interleaved, at frame [at]; [last]: the newest frame there is. */
+    fun read(buf: FloatArray, channels: Int, c: Int, at: Double, last: Int): Float {
+        val i = at.toInt().coerceAtMost(last)
+        val f = (at - i).toFloat()
+        // The wave needs what comes after it: until the turntable is that far behind, the straight line, and then little by little.
+        val share = ((last - i - HALF).toFloat() / HALF).coerceIn(0f, 1f)
+        val line = if (share < 1f) buf[i * channels + c] * (1f - f) + buf[(i + 1).coerceAtMost(last) * channels + c] * f else 0f
+        if (share == 0f) return line
+        var wave = 0f
+        for (k in 1 - HALF..HALF) {
+            if (i + k < 0) continue
+            val x = abs(k - f) * STEPS
+            val t = x.toInt()
+            wave += buf[(i + k) * channels + c] * (kernel[t] + (kernel[t + 1] - kernel[t]) * (x - t))
+        }
+        return line * (1f - share) + wave * share
     }
 }
