@@ -70,8 +70,7 @@ private fun LeaveGuestDialog(onDismiss: () -> Unit) {
 @Composable
 private fun EnterGuestDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val enter = { action: ActionId, remember: Boolean ->
-        ActionLog.tap(action)
+    val enter = { remember: Boolean ->
         onDismiss()
         GuestProfile.switchTo(context, guest = true, remember = remember)
     }
@@ -82,10 +81,12 @@ private fun EnterGuestDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.guest_dialog_enter_body), Modifier.padding(bottom = 6.dp))
                 GuestChoice(R.drawable.history, R.string.guest_with_memory, R.string.guest_with_memory_desc) {
-                    enter(ActionId.SETDLG_GUEST_MEMORY, true)
+                    ActionLog.tap(ActionId.SETDLG_GUEST_MEMORY)
+                    enter(true)
                 }
                 GuestChoice(R.drawable.delete_history, R.string.guest_without_memory, R.string.guest_without_memory_desc) {
-                    enter(ActionId.SETDLG_GUEST_NO_MEMORY, false)
+                    ActionLog.tap(ActionId.SETDLG_GUEST_NO_MEMORY)
+                    enter(false)
                 }
             }
         },

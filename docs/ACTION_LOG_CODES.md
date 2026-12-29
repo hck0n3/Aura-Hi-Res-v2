@@ -1400,7 +1400,9 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.SETDLG.SHARE_APP` | «Compartir Aura Hi-Res» |
 | `UI.SETDLG.ABOUT` | «Acerca de» |
 | `UI.SETDLG.GUEST_MODE` | «Modo invitado» / «Salir del modo invitado» (abre la confirmación) |
-| `UI.SETDLG.GUEST_CONFIRM` | «Entrar» / «Salir» en la confirmación del modo invitado (reinicia la app) |
+| `UI.SETDLG.GUEST_CONFIRM` | «Salir» en la confirmación para salir del modo invitado (reinicia la app) |
+| `UI.SETDLG.GUEST_MEMORY` | «Con memoria» al entrar al modo invitado (reinicia la app) |
+| `UI.SETDLG.GUEST_NO_MEMORY` | «Sin memoria» al entrar al modo invitado (reinicia la app) |
 | `UI.SETDLG.NOTICE_OPEN` | Tocar un aviso del menú de la foto (abre lo que anuncia) |
 | `UI.SETDLG.NOTICE_REMOVE` | Deslizar un aviso del menú de la foto para quitarlo |
 | `UI.SETDLG.NOTICES_CLEAR` | «Quitar todos» los avisos |

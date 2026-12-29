@@ -287,8 +287,8 @@ class GuestProfileGuardTest {
         assertTrue(switch.contains("putBoolean(KEY_REMEMBERS, guest && remember)"))
 
         val dialog = main("ui/component/GuestModeDialog.kt")
-        assertTrue(dialog.contains("enter(ActionId.SETDLG_GUEST_MEMORY, true)"))
-        assertTrue(dialog.contains("enter(ActionId.SETDLG_GUEST_NO_MEMORY, false)"))
+        assertTrue(dialog.contains("ActionLog.tap(ActionId.SETDLG_GUEST_MEMORY)\n                    enter(true)"))
+        assertTrue(dialog.contains("ActionLog.tap(ActionId.SETDLG_GUEST_NO_MEMORY)\n                    enter(false)"))
         assertTrue(dialog.contains("if (GuestProfile.remembers) R.string.guest_dialog_exit_body_memory else R.string.guest_dialog_exit_body"))
 
         // Like the other guest's, its files never go to Google's backup.
