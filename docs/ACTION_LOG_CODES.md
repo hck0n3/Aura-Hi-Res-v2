@@ -2344,6 +2344,7 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.NAV.TOPBAR_OFFLINE` | Botón «Modo sin conexión» de la cabecera (el valor nuevo sale como UI.SET.TOGGLE) |
 | `UI.NAV.TOPBAR_ACCOUNT` | Avatar de la cuenta en la cabecera |
 | `UI.NAV.TOPBAR_ACCOUNT_ICON` | Icono de la cuenta en la cabecera (sin foto) |
+| `UI.NAV.TOPBAR_GUEST` | «Invitado» de la cabecera (ofrece salir del modo invitado) |
 | `UI.NAV.HOME` | Pestaña «Inicio» de la barra de navegación |
 | `UI.NAV.NOVEDADES` | Pestaña «Novedades» de la barra de navegación |
 | `UI.NAV.RADIO` | Pestaña «Radio» de la barra de navegación |
@@ -2612,6 +2613,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.SEARCH_TAB` | Buscar de la TV: pestañas Explorar / Sugerencias / Álbum |
 | `UI.TV.TOPBAR_AVATAR` | Avatar de la barra de arriba de la TV: abre el menú de Aura |
 | `UI.TV.TOPBAR_NOW_PLAYING` | Chip «lo que suena» de la barra de arriba de la TV: abre el reproductor (o lo cierra si está abierto) |
+| `UI.TV.TOPBAR_GUEST` | «Invitado» de la barra de arriba de la TV (ofrece salir del modo invitado) |
 | `UI.TV.TOPBAR_PRO` | Píldora «Suscripción Pro» de la barra de arriba de la TV (solo en modo demo) |
 
 ## Información traducida de artistas y álbumes (dueño, 2026-12-03)

@@ -320,7 +320,7 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 > **«Con memoria»** / **«Sin memoria»** / «Cancelar» (fila 2352) → la app se reinicia como invitado. Con el invitado activo la misma fila dice **«Salir del modo
 > invitado»** — desc. «Volver a tu perfil y a tu cuenta» → confirmación («Cancelar» / «Salir»; avisa de que lo del invitado se
 > borra, o de que queda guardado si entró con memoria) → la app se reinicia en el perfil del dueño. Mientras dura: la cabecera dice **«Modo invitado»**, la barra de arriba del
-> diseño nuevo muestra la etiqueta **«Invitado»** junto al botón de cuenta, y no se ofrecen «Iniciar sesión» ni las filas de
+> diseño nuevo muestra la etiqueta **«Invitado»** junto al botón de cuenta (al tocarla ofrece salir; también en la barra de arriba de la TV, fila 2355), y no se ofrecen «Iniciar sesión» ni las filas de
 > cuenta (el invitado nunca tiene sesión). Nada se quita para el dueño: las 7 filas de «App» siguen iguales debajo de la nueva.
 > **Descargas como invitado (fila 1352):** el invitado puede descargar y quitar lo que ÉL descargó; quitar una descarga del dueño
 > (desde cualquier menú, la pantalla de Descargas o Ajustes ▸ Almacenamiento ▸ «Borrar todas las descargas», que solo borra las
