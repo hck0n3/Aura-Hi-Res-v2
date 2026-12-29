@@ -69,10 +69,10 @@ class AuraUniversalProV2GuardTest {
     @Test
     fun `the Sound settings are the owner's values, carried by the profile, and all 14 are applied`() {
         val v2 = AuraUniversalProV2
-        // Off: Volumen seguro, Compresor suave, Modo Fidelidad, 32 bits. On: Headroom automático (row 2340), Proteger el altavoz, Graves y
+        // Off: Volumen seguro, Headroom automático, Compresor suave, Modo Fidelidad, 32 bits. On: Proteger el altavoz, Graves y
         // agudos a volumen bajo (100 %), Graves para altavoces pequeños, Dither, Firma Tidal, De-esser. Ancho estéreo 100 %.
         val expected = mapOf(
-            "safeVolume" to 0f, "autoHeadroom" to 1f, "speakerProtect" to 1f, "lowVolumeLoudness" to 1f,
+            "safeVolume" to 0f, "autoHeadroom" to 0f, "speakerProtect" to 1f, "lowVolumeLoudness" to 1f,
             "lowVolumeLoudnessIntensity" to 1f, "smallSpeakerBass" to 1f, "soundStereoWidth" to 1f, "glueCompressor" to 0f,
             "fidelityMode" to 0f, "float32" to 0f, "outputDither" to 1f, "tidalSignature" to 1f, "deEsser" to 1f,
         )
@@ -219,41 +219,6 @@ class AuraUniversalProV2GuardTest {
         assertTrue(VirtualBassDefault)
         assertTrue(res("values-es/strings.xml").contains("ni en Modo Fidelidad. Activado por defecto.</string>"))
         assertTrue(res("values/strings.xml").contains("or in Fidelity mode. On by default.</string>"))
-    }
-
-    // ── Row 2340 (owner 2026-12-29): «siempre se siente el ondeo y que los bajos apagan las voces» ─────────────────────────────
-
-    @Test
-    fun `row 2340 - no saved profile brings the automatic headroom back off`() {
-        val v2 = AuraUniversalProV2
-        val old = v2.profile().copy(effects = v2.effects + ("autoHeadroom" to 0f))
-        assertEquals(v2.effects, v2.withCurrentEffects(old).effects)
-        val mine = old.copy(id = "custom_1")
-        assertSame(mine, v2.withCurrentEffects(mine))
-        val bare = mine.copy(id = "custom_2", effects = emptyMap())
-        val on = mine.copy(id = "custom_3", effects = mapOf("autoHeadroom" to 1f))
-        val changed = v2.withAutoHeadroomOn(listOf(mine, bare, on))
-        assertEquals(listOf(mine.copy(effects = mine.effects + ("autoHeadroom" to 1f))), changed)
-        val eq = main("playback/MusicService.kt").substringAfter("private fun applyEqForCurrentOutput() {").substringBefore("\n    }\n")
-        assertTrue(eq.indexOf("AuraUniversalProV2.withCurrentEffects(it)") in 0 until eq.indexOf("SoundEffectsSnapshot.apply("))
-    }
-
-    @Test
-    fun `row 2340 - it is written on once for everyone, after every writer that turns it off`() {
-        val at = app.indexOf("        migrateAutoHeadroomOn20261229(settings)\n")
-        assertTrue(at >= 0)
-        for (earlier in listOf("        migrateSoundProtectionsOff20261006(settings)\n", "        migrateUniversalProDefaults20261201(settings)\n")) {
-            assertTrue(earlier, app.indexOf(earlier) in 0 until at)
-        }
-        assertTrue(at < app.indexOf("        eqStartupDefaultsDone.complete(Unit)\n"))
-        val m = app.substringAfter("private suspend fun migrateAutoHeadroomOn20261229(").substringBefore("\n    }\n")
-        assertTrue(m.contains("AutoHeadroomOn20261229AppliedKey] == true) return"))
-        // The headphone's correction is computed again with it on, so its peak is not cut twice (row 915).
-        assertTrue(m.contains("correction.sync(applicationContext, it, bands, autoHeadroomOn = true, force = true)"))
-        // Value and flag in one edit, last: a failure before it is retried on the next start.
-        assertTrue(m.contains("it[iad1tya.echo.music.constants.AutoHeadroomEnabledKey] = true\n                it[iad1tya.echo.music.constants.AutoHeadroomOn20261229AppliedKey] = true"))
-        assertTrue(m.indexOf("correction.sync(") < m.indexOf("dataStore.edit {"))
-        assertTrue(main("ui/screens/settings/AboutScreen.kt").contains("«Headroom automático» en Ajustes ▸ Sonido (encendido por defecto)"))
     }
 
     // ── Row 1234 (owner 2026-12-14): «El perfil de aura universal pro 2 tiene que estar en los preset de audiofilos» ──────────

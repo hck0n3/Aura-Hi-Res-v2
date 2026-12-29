@@ -1447,8 +1447,7 @@ const val Float32ProcessingDefault = false
 // Stereo width (Mid/Side) of the Superpowered chain: 1.0 = untouched. Default untouched.
 val StereoWidthKey = floatPreferencesKey("mastering_stereo_width")
 
-// Auto headroom: lower the preamp by the curve's highest boost so the EQ never clips.
-// Row 2340: written ON for everyone once ([AutoHeadroomOn20261229AppliedKey]).
+// Auto headroom: lower the preamp by the curve's highest boost so the EQ never clips. Default off.
 val AutoHeadroomEnabledKey = booleanPreferencesKey("mastering_auto_headroom")
 
 /**
@@ -1458,9 +1457,6 @@ val AutoHeadroomEnabledKey = booleanPreferencesKey("mastering_auto_headroom")
  * OFF once; after that the user's own switch stands. Fresh key: never reuse an older migration flag.
  */
 val SoundProtectionsOff20261006AppliedKey = booleanPreferencesKey("sound_protections_off_20261006_applied")
-
-/** Row 2340 (owner 2026-12-29) — one-shot: «Headroom automático» ON for everyone (App.migrateAutoHeadroomOn20261229). */
-val AutoHeadroomOn20261229AppliedKey = booleanPreferencesKey("auto_headroom_on_20261229_applied")
 
 // Song shares send a song.link universal link (opens in Spotify, Apple Music, Deezer…). Default on.
 val ShareUseSongLinkKey = booleanPreferencesKey("share_use_song_link")

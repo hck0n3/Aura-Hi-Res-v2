@@ -54,18 +54,6 @@ object AuraUniversalProV2 {
      */
     fun mine(customProfiles: List<SavedEQProfile>): List<SavedEQProfile> = customProfiles.filter { it.id != ID }
 
-    /** Row 2340: a stored copy from before it still says «Headroom automático» off; it plays with today's [effects]. */
-    fun withCurrentEffects(profile: SavedEQProfile): SavedEQProfile =
-        if (profile.id == ID) profile.copy(effects = effects) else profile
-
-    /**
-     * Row 2340: the saved profiles whose snapshot turns «Headroom automático» off — it was off for everyone, not chosen — with it
-     * on, so picking one or its «EQ por dispositivo» output does not bring the ducking back. Snapshots without it stay as they are.
-     */
-    fun withAutoHeadroomOn(profiles: List<SavedEQProfile>): List<SavedEQProfile> =
-        profiles.filter { (it.effects["autoHeadroom"] ?: 1f) <= 0.5f }
-            .map { it.copy(effects = it.effects + ("autoHeadroom" to 1f)) }
-
     /** Row 1234: its preset chips show selected by the rule of the «Míos» chips — every band within 0.5 dB of [gains]. */
     fun matches(bandGains: FloatArray): Boolean {
         val g = gains
@@ -79,7 +67,7 @@ object AuraUniversalProV2 {
      */
     val effects: Map<String, Float> = mapOf(
         "safeVolume" to 0f,
-        "autoHeadroom" to 1f, // row 2340 (owner 2026-12-29): no more bass ducking the voice; was off
+        "autoHeadroom" to 0f,
         "speakerProtect" to 1f,
         "lowVolumeLoudness" to 1f,
         "lowVolumeLoudnessIntensity" to 1f,
