@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusableItem
 import iad1tya.echo.music.utils.ActionId
@@ -98,21 +98,22 @@ private fun EnterGuestDialog(onDismiss: () -> Unit) {
 @Composable
 private fun GuestChoice(@DrawableRes icon: Int, @StringRes title: Int, @StringRes desc: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
+    val skin = rememberAuraPanelSkin()
     Row(
         modifier = Modifier
             .tvFocusableItem(rememberIsTvOrCar(), shape)
             .fillMaxWidth()
             .clip(shape)
-            .background(LocalContentColor.current.copy(alpha = 0.08f))
+            .background(skin.fill)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp), tint = skin.accent)
         Column(Modifier.weight(1f)) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(desc), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(title), color = skin.ink, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(desc), color = skin.inkMuted, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
