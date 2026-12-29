@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -75,6 +76,8 @@ internal val TvMenuRowShape = RoundedCornerShape(16.dp)
  * [contentPadding]: the side padding the phone's host gave the same content (the menu's 20 dp, the page's 16 dp).
  * [initialFocus] (T9): a control of [content] to land on instead of its first one — «Pedir música», whose first control is its
  * text field (the TV keyboard would cover the panel at once). Bounded tries, only when it opens.
+ * [centred]: a solid window in the middle, [width] wide, instead of the panel on the right — the account menu (owner 2026-12-29, his
+ * pick «2. Ventana en el centro»).
  */
 @Composable
 internal fun TvMenuPanel(
@@ -83,6 +86,8 @@ internal fun TvMenuPanel(
     content: @Composable ColumnScope.() -> Unit,
     contentPadding: Dp = 20.dp,
     initialFocus: FocusRequester? = null,
+    centred: Boolean = false,
+    width: Dp = TvMenuPanelWidth,
 ) {
     // Kept for the phone overlay's 180 ms fade-out once dismissed, as the phone's sheets are kept for their exit: work the
     // content started in its own scope gets that time (a remote add to a YouTube list runs on the process scope instead).
@@ -129,8 +134,9 @@ internal fun TvMenuPanel(
                 ) {
                     Column(
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(TvMenuPanelWidth)
+                            .align(if (centred) Alignment.Center else Alignment.CenterEnd)
+                            .width(width)
+                            .then(if (centred) Modifier.background(TvGlass.Menu.copy(alpha = 1f), TvMenuShape) else Modifier)
                             .tvGlass(TvMenuShape, TvGlass.Menu)
                             // A tap on the card must not reach the dismiss detector behind it.
                             .pointerInput(Unit) { detectTapGestures { } }

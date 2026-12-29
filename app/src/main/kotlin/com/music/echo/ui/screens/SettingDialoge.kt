@@ -139,6 +139,24 @@ fun SettingDialoge(
         if (enabled && isLoggedIn) accountSettingsViewModel.syncAll()
     }
 
+    if (iad1tya.echo.music.ui.utils.rememberIsTvShell()) {
+        iad1tya.echo.music.ui.tv.TvAccountMenu(
+            isLoggedIn = isLoggedIn,
+            guest = guest,
+            accountName = accountName,
+            accountEmail = accountEmail,
+            accountImageUrl = accountImageUrl,
+            useLoginForBrowse = useLoginForBrowse,
+            onUseLoginForBrowseChange = onBrowseLoginChange,
+            ytmSync = ytmSync,
+            onYtmSyncChange = onYtmSyncChange,
+            onDismiss = onDismissRequest,
+            onNavigate = onNavigate,
+            onOpenNotice = onOpenNotice,
+        )
+        return
+    }
+
     val skin = rememberAuraPanelSkin()
     val primaryColor = skin.ink
     val mutedColor = skin.inkMuted
