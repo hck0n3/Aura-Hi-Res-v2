@@ -1,0 +1,41 @@
+name: TV crash probe (temporary, no release)
+on:
+  push:
+    branches: ["claude/project-thread-sdu0fz"]
+    paths: [".github/workflows/tv-crash-probe.yml", "scripts/tv_crash_probe/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 30]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v2.0.80 -R "$GITHUB_REPOSITORY" -p 'Aura-universal-TV.apk' -D apk
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          cores: 4
+          ram-size: 2048M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -noaudio
+          script: python3 scripts/tv_crash_probe/run.py out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-probe-${{ matrix.api }}
+          path: out
