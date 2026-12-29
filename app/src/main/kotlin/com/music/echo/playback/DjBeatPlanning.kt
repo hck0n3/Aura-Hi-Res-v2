@@ -30,6 +30,13 @@ internal object DjBeatPlanning {
     /** Under this phase error nothing is corrected (inaudible as a flam). */
     const val PHASE_OK_MS = 8.0
 
+    /** Row 2345: once both songs are heard, only over this: each correction drains the chain twice, which can tick. */
+    const val PHASE_STAY_MS = 15.0
+
+    /** Row 2345: the middle one of this many readings, as in Aura for PC: a single one is off by several ms. */
+    const val PHASE_READINGS = 5
+    const val PHASE_READING_GAP_MS = 40L
+
     /** The correction speeds the incoming up or down by at most this share for [NUDGE_MAX_MS] at most. */
     const val NUDGE_SHARE = 0.03
     const val NUDGE_MAX_MS = 2_000L
@@ -113,8 +120,8 @@ internal object DjBeatPlanning {
      * when none is needed. An incoming song ahead slows down a little, one behind speeds up: (factor − 1) · duration
      * = −error. [quiet]: the incoming song is hardly heard yet (row 2338).
      */
-    fun nudge(errorMs: Double, quiet: Boolean = false): Pair<Double, Long>? {
-        if (abs(errorMs) < PHASE_OK_MS) return null
+    fun nudge(errorMs: Double, quiet: Boolean = false, okMs: Double = PHASE_OK_MS): Pair<Double, Long>? {
+        if (abs(errorMs) < okMs) return null
         val most = if (quiet) NUDGE_QUIET_SHARE else NUDGE_SHARE
         val durationMs = (abs(errorMs) / most).coerceAtMost((if (quiet) NUDGE_QUIET_MAX_MS else NUDGE_MAX_MS).toDouble())
         val share = -errorMs / durationMs

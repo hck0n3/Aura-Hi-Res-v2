@@ -213,6 +213,7 @@ internal class DjSpinUp(
     private val hop = (sampleRate / 200).coerceAtLeast(1)
     private val levels = FloatArray(start / hop + 1)
     private val rises = FloatArray(levels.size)
+    private val platter = DjPlatter // row 2345: made ready here, not on the audio thread
     private var n = -1
     private var leftAt = -1
 
@@ -252,10 +253,7 @@ internal class DjSpinUp(
 
     private fun heard(c: Int, at: Double): Float {
         if (at < 0.0) return 0f
-        val i = at.toInt().coerceAtMost(n)
-        val j = (i + 1).coerceAtMost(n)
-        val f = (at - i).toFloat()
-        return buf[i * channels + c] * (1f - f) + buf[j * channels + c] * f
+        return platter.read(buf, channels, c, at, n)
     }
 
     /** How far behind the song it plays: whole beats, enough for it never to need what has not come yet. */

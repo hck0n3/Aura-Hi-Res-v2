@@ -42,7 +42,7 @@ object DjMixCurves {
 
     /** Row 1473: the repeats' level against the song, and how far the song itself steps back under them. */
     const val ECHO_RETURN = 0.5f
-    const val ECHO_DUCK = 0.6f
+    const val ECHO_DUCK = 0.45f // row 2345 (was 0.6)
 
     /**
      * Row 1473: the outgoing song's echo amount at its own fade progress [p]: none at first, full from 0.45. Row 2312: earlier

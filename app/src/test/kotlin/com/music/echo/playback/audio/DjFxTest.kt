@@ -47,6 +47,22 @@ class DjFxTest {
     }
 
     @Test
+    fun `row 2345 - a disc that slows keeps its highs clean`() {
+        val hz = 9_000.0
+        val v = DjVarispeed.brake(rate, 1, 4_000)
+        val n = rate * 4
+        val out = FloatArray(n) { v.process(0, sin(2.0 * PI * hz * it / rate).toFloat() * 0.5f) }
+        // What is left once the tone it should be (its pitch falls in a straight line) is taken away, half way through the brake.
+        val from = rate * 2
+        var worst = 0.0
+        for (i in from until from + rate / 2) {
+            val at = i.toDouble() - i.toDouble() * (i - 1) / 2.0 / n
+            worst = maxOf(worst, abs(out[i] - 0.5 * sin(2.0 * PI * hz * at / rate)))
+        }
+        assertTrue("$worst", worst < 0.005) // 40 dB under it; a straight line between samples left 0.08
+    }
+
+    @Test
     fun `row 2313 - the brake lasts as long at any playback speed`() {
         for (speed in listOf(0.5f, 1f, 2f)) {
             val dj = CrossfadeDjFilterAudioProcessor { true }
