@@ -374,7 +374,7 @@ internal fun TvTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value },
                 ) {
-                    // Row 2355: as on the phone, «Invitado» says whose Aura this is and offers the way out.
+                    // Row 2357: as on the phone, «Invitado» says whose Aura this is and offers the way out.
                     if (GuestProfile.active) {
                         var askLeave by remember { mutableStateOf(false) }
                         if (askLeave) TvWindowSkin { GuestModeConfirmDialog(onDismiss = { askLeave = false }) }

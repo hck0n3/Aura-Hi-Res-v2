@@ -319,7 +319,7 @@ class GuestProfileGuardTest {
         assertTrue("…in the owner's language too", es.contains("se borra todo al salir") && es.contains("se borrará"))
         val bar = main("ui/newui/AuraShell.kt").substringAfter("if (showAccount) {")
         assertTrue(bar.indexOf("if (iad1tya.echo.music.utils.GuestProfile.active) {") in 0 until bar.indexOf("text = stringResource(R.string.guest_badge),"))
-        // Row 2355: «Invitado» offers the way out, on the phone and on the TV.
+        // Row 2357: «Invitado» offers the way out, on the phone and on the TV.
         assertTrue(bar.contains("onClick = { ActionLog.tap(ActionId.NAV_TOPBAR_GUEST); askLeave = true },"))
         assertTrue(bar.contains("if (askLeave) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askLeave = false })"))
         val tvBar = main("ui/tv/TvShell.kt").substringAfter("internal fun TvTopBar(")

@@ -358,7 +358,7 @@ fun AuraGlobalActions(
       }
       if (showAccount) {
         // Guest mode (owner 2026-12-16): a small «Invitado» label next to the account button while the guest profile is in use.
-        // Row 2355: touching it offers the way out.
+        // Row 2357: touching it offers the way out.
         if (iad1tya.echo.music.utils.GuestProfile.active) {
             var askLeave by remember { mutableStateOf(false) }
             if (askLeave) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askLeave = false })
