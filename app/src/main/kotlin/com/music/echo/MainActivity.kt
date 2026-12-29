@@ -796,7 +796,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         // Owner 2026-12-17: the launch image must not hang and then vanish; it fades out over the app's first frame.
-        // remove() runs on end and on cancel (a cancel also ends). Row 2353: Android 12+ only, below it this crashed.
+        // remove() runs on end (a cancel also ends). Row 2353: Android 12+ only, below it this crashed.
         val splash = installSplashScreen()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splash.setOnExitAnimationListener { provider ->
             var removed = false
