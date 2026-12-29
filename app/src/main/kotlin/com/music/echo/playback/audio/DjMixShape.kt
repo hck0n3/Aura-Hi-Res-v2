@@ -72,6 +72,16 @@ data class DjMixShape(
      */
     fun voiceDb(p: Float): Float = voiceAt?.let { voiceCutDb * (1f - DjMixCurves.smoothstep((p - (it - VOICE_HALF)) / (2f * VOICE_HALF))) } ?: 0f
 
+    /**
+     * Row 2358: how much louder the new song is, in dB, from the moment it has its voice until the mix is nearly over: both songs
+     * turned down for the room of the two, the mix sank just as they changed, which was heard as a space between them.
+     */
+    fun liftDb(p: Float): Float = voiceAt?.let {
+        val from = it - VOICE_HALF
+        val rise = DjMixCurves.smoothstep((p - from) / (minOf(it + VOICE_HALF, LIFT_BACK) - from))
+        LIFT_DB * rise * (1f - DjMixCurves.smoothstep((p - LIFT_BACK) / (LIFT_END - LIFT_BACK)))
+    } ?: 0f
+
     /** Row 2338: the low-pass on the new song of such a pair: closed, and opening around the moment it comes in. */
     fun apartCutoffHz(p: Float): Float {
         val drop = (inFrom + inFull) / 2f
@@ -91,6 +101,11 @@ data class DjMixShape(
 
         /** Row 2343: and with no drums either ([apart]): together they would leave a hole. */
         const val VOICE_APART_CUT_DB = -9f
+
+        /** Row 2358: [liftDb], and from where to where it goes back. */
+        const val LIFT_DB = 3f
+        private const val LIFT_BACK = 0.74f
+        private const val LIFT_END = 0.94f
 
         /** Row 2343: where a song that ends in a fade-out of its own has left, at the latest. */
         const val FADED = 0.5f
@@ -123,8 +138,8 @@ data class DjMixShape(
         /** Row 2326: the share of a song's peaks that goes with its bass. */
         private const val BASS_ROOM = 0.3f
 
-        /** Row 2343: and with its voice. */
-        private const val VOICE_ROOM = 0.35f
+        /** Row 2343: and with its voice (row 2358: 0.5, as measured; was 0.35). */
+        private const val VOICE_ROOM = 0.5f
 
         private const val TAIL_FALL = 0.65f
         private const val TAIL_LENGTH = 0.2f

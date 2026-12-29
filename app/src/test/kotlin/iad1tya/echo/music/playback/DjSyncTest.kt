@@ -244,4 +244,18 @@ class DjSyncTest {
         val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue(engine.contains("djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f)"))
     }
+
+    /** Row 2358 («siento bastante espacio entre una y otra»): the new song makes up for the room of both as the songs change, and only there. */
+    @Test
+    fun `the new song is lifted as the songs change, and at its own level before the end`() {
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
+            for (apart in listOf(false, true)) for (fade in listOf(10_000L, 16_000L)) {
+                val shape = DjFadePlan(style = style, apart = apart).shape(fade, fade, 0L)!!
+                assertEquals("$style", 3f, shape.liftDb(0.74f), 1e-3f)
+                for (p in listOf(0f, 0.3f, 0.5f, 0.94f, 1f)) assertEquals("$style $p", 0f, shape.liftDb(p), 1e-3f)
+            }
+        }
+        val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+        assertTrue(engine.contains("djIn?.lift(if (outHeld) 0f else shape?.liftDb(fxInP) ?: 0f)"))
+    }
 }

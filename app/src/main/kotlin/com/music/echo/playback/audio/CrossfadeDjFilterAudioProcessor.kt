@@ -56,6 +56,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         if (filterType == FilterType.OFF) {
             bassShelfDb = 0f // row 1471: a new sweep never inherits an old bass cut
             voiceDb = 0f // row 2343
+            liftGain = 1f // row 2358
             echoAmount = 0f // row 1473: nor an old echo
             reverbAmount = 0f // row 1588: nor an old reverb or replay
             varispeed = null
@@ -83,6 +84,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     }
 
     @Volatile private var voiceDb = 0f
+
+    /** Row 2358: the filtered side [db] louder, from 0 to [DjMixShape.LIFT_DB], under the limiter. Set after [sweep], as [voice]. */
+    fun lift(db: Float) {
+        liftGain = 10f.pow(db.coerceIn(0f, DjMixShape.LIFT_DB) / 20f)
+    }
+
+    @Volatile private var liftGain = 1f
 
     /**
      * Row 1473 (echo-out): a feedback echo on the filtered side, [amount] from 0 (none) to 1 (full repeats, the song
@@ -338,6 +346,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val turntable = spinUp?.takeIf { it.matches(format.sampleRate, channels) }
         val cutTarget = if (echoOn || reverbOn) sourceCut.toDouble() else 0.0
         val cutStep = 1.0 / (CUT_SECONDS * format.sampleRate)
+        val lift = liftGain.toDouble() // row 2358
         val hold = holdFrames(format.sampleRate)
         val release = releaseCoefficient(format.sampleRate)
         var pos = start
@@ -359,6 +368,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                 }
                 if (fx != null && spin == null) w = fx.process(c, w.toFloat()).toDouble()
                 if (turntable != null) w = turntable.process(c, w.toFloat()).toDouble() // row 2317
+                w *= lift
                 dryBlock[i] = x
                 wetBlock[i] = w
                 peakDry = maxOf(peakDry, abs(x))
