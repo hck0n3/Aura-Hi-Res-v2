@@ -685,10 +685,13 @@ private object AuraHomeHeroChoices {
     private const val FILE = "aura_home_hero_photo"
     private val run = java.util.concurrent.ConcurrentHashMap<List<String>, AuraHomeHeroChoice>()
 
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences(iad1tya.echo.music.utils.GuestProfile.prefsName(FILE), android.content.Context.MODE_PRIVATE)
+
     operator fun get(key: List<String>): AuraHomeHeroChoice? = run[key]
 
     fun stored(context: android.content.Context, key: List<String>): AuraHomeHeroChoice? {
-        val prefs = context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE)
+        val prefs = prefs(context)
         if (prefs.getString("key", null) != key.joinToString("\n")) return null
         val url = prefs.getString("url", null) ?: return null
         return AuraHomeHeroChoice(url, prefs.getBoolean("small", false), prefs.getInt("side", 0)).also { run[key] = it }
@@ -696,7 +699,7 @@ private object AuraHomeHeroChoices {
 
     fun keep(context: android.content.Context, key: List<String>, choice: AuraHomeHeroChoice) {
         run[key] = choice
-        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit()
+        prefs(context).edit()
             .putString("key", key.joinToString("\n"))
             .putString("url", choice.url)
             .putBoolean("small", choice.small)
@@ -706,7 +709,7 @@ private object AuraHomeHeroChoices {
 
     fun forget(context: android.content.Context, key: List<String>) {
         run.remove(key)
-        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().clear().apply()
+        prefs(context).edit().clear().apply()
     }
 }
 

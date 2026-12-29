@@ -97,6 +97,11 @@ object GuestProfile {
         "exportingSongIds", "exportedSongIds", "exportedVideoIds", "exportedFileUris",
     )
 
+    /** [NOT_COPIED] for the keys that end in the account they belong to (`…@<tag>`). */
+    private val NOT_COPIED_PER_ACCOUNT = listOf(
+        "spotify_liked_imported_ids@", "spotify_imported_artist_ids@", "import_follows_awaiting_confirm@", "import_follows_local_only@",
+    )
+
     /**
      * The download index and its files are shared by both profiles. The ids the guest ADDED to it (absent from it before) are
      * recorded in [PREFS] (not a guest file, so [discardGuestData] keeps it) and removed from the index at the owner's next start
@@ -126,7 +131,7 @@ object GuestProfile {
     /** Pure: [owner] without [NOT_COPIED]: this phone's settings with nothing of the person who used it. */
     internal fun withoutPersonal(owner: Preferences): MutablePreferences {
         val copy = owner.toMutablePreferences()
-        owner.asMap().keys.filter { it.name in NOT_COPIED }.forEach {
+        owner.asMap().keys.filter { key -> key.name in NOT_COPIED || NOT_COPIED_PER_ACCOUNT.any(key.name::startsWith) }.forEach {
             @Suppress("UNCHECKED_CAST")
             copy.remove(it as Preferences.Key<Any>)
         }

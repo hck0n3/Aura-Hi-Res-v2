@@ -95,8 +95,11 @@ class GuestProfileGuardTest {
                 dayKey to "{\"day\":1,\"id\":\"UCowner\"}",
                 iad1tya.echo.music.constants.OwnAutoListsKey to "x",
                 iad1tya.echo.music.constants.PodcastSpeedsKey to "x",
+                iad1tya.echo.music.spotifyimport.SpotifyLikedImportLedger.keyOf("a") to setOf("x"),
+                iad1tya.echo.music.utils.ImportFollowsAccounts.awaitingKeyOf("a") to setOf("x"),
             ),
         )
+        assertEquals("only what a guest always gets", 1, guest.asMap().size)
         assertNull("the day's artist is the owner's", guest[dayKey])
         assertNull(guest[iad1tya.echo.music.constants.OwnAutoListsKey])
         assertNull(guest[iad1tya.echo.music.constants.PodcastSpeedsKey])
@@ -104,6 +107,7 @@ class GuestProfileGuardTest {
         assertTrue(main("playlistimport/MusicRequestHistory.kt").contains("GuestProfile.dir(context.applicationContext.filesDir), FILE_NAME)"))
         assertTrue(main("viewmodels/SeasonalHomeViewModel.kt").contains("File(File(iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir), \"discovery\")"))
         assertTrue(main("ui/tv/TvHomeScreen.kt").contains("GuestProfile.prefsName(\"tv_home_backdrop\")"))
+        assertTrue(hero.contains("GuestProfile.prefsName(FILE)"))
     }
 
     // ── Settings and the account ─────────────────────────────────────────────────────────────────
