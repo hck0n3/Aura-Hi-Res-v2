@@ -55,6 +55,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     fun sweep(type: FilterType, cutoff: Float) {
         if (filterType == FilterType.OFF) {
             bassShelfDb = 0f // row 1471: a new sweep never inherits an old bass cut
+            voiceDb = 0f // row 2343
             echoAmount = 0f // row 1473: nor an old echo
             reverbAmount = 0f // row 1588: nor an old reverb or replay
             varispeed = null
@@ -75,6 +76,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     }
 
     @Volatile private var bassShelfDb = 0f
+
+    /** Row 2343: the filtered side's voice band ([DjMixShape.VOICE_HZ]), [db] from 0 (transparent) down. Set after [sweep], as [bassShelf]. */
+    fun voice(db: Float) {
+        voiceDb = db.coerceIn(DjMixShape.VOICE_CUT_DB, 0f)
+    }
+
+    @Volatile private var voiceDb = 0f
 
     /**
      * Row 1473 (echo-out): a feedback echo on the filtered side, [amount] from 0 (none) to 1 (full repeats, the song
@@ -200,7 +208,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var wet = 0.0 // share of the filtered signal in the output, 0..1
     private var appliedType = FilterType.OFF
     private var appliedCutoff = -1f
-    private var state = DoubleArray(0) // per channel: s1 x1 x2 y1 y2, s2 x1 x2 y1 y2, shelf x1 x2 y1 y2
+    private var state = DoubleArray(0) // per channel: s1 x1 x2 y1 y2, s2 x1 x2 y1 y2, shelf x1 x2 y1 y2, voice x1 x2 y1 y2
     private var dryBlock = DoubleArray(0) // one block, interleaved, grown on demand (only while filtering)
     private var wetBlock = DoubleArray(0)
     private var gainBlock = DoubleArray(0) // per frame
@@ -220,6 +228,12 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var sb2 = 0.0
     private var sa1 = 0.0
     private var sa2 = 0.0
+    private var appliedVoiceDb = 0f // row 2343: the voice band after the shelf (identity at 0 dB)
+    private var vb0 = 1.0
+    private var vb1 = 0.0
+    private var vb2 = 0.0
+    private var va1 = 0.0
+    private var va2 = 0.0
     private var echoLine = FloatArray(0) // row 1473: interleaved delay line; row 1484: sized at the flush, per format
     private var echoDamp = DoubleArray(0) // per channel: the repeats' one-pole low-pass
     private var echoMix = 0.0 // the applied echo amount, 0..1
@@ -276,6 +290,11 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         if (!running || shelf != appliedShelfDb) {
             designShelf(shelf, format.sampleRate)
             appliedShelfDb = shelf
+        }
+        val voice = if (requested == FilterType.OFF) appliedVoiceDb else voiceDb
+        if (!running || voice != appliedVoiceDb) {
+            designVoice(voice, format.sampleRate)
+            appliedVoiceDb = voice
         }
         inputBuffer.order(ByteOrder.nativeOrder())
         val start = inputBuffer.position()
@@ -632,6 +651,19 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         sa2 = ((a + 1) + (a - 1) * cosW - twoSqrtAAlpha) / a0
     }
 
+    /** Row 2343: RBJ cookbook peaking EQ (a bell) at [DjMixShape.VOICE_HZ]; [db] 0 gives the identity (b = a). */
+    private fun designVoice(db: Float, sampleRate: Int) {
+        val a = 10.0.pow(db / 40.0)
+        val omega = 2.0 * PI * DjMixShape.VOICE_HZ / sampleRate
+        val alpha = sin(omega) / (2.0 * DjMixShape.VOICE_Q)
+        val a0 = 1.0 + alpha / a
+        vb0 = (1.0 + alpha * a) / a0
+        vb1 = -2.0 * cos(omega) / a0
+        vb2 = (1.0 - alpha * a) / a0
+        va1 = vb1
+        va2 = (1.0 - alpha / a) / a0
+    }
+
     /** Start in steady state for a constant [x] (the filtered side begins where a held sample would settle). */
     private fun prime(channel: Int, x: Double, type: FilterType) {
         val i = channel * STATE_PER_CHANNEL
@@ -641,6 +673,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         // Row 1471: the shelf's steady state for that constant: its DC gain is the shelf gain itself.
         val z = y * 10.0.pow(appliedShelfDb / 20.0)
         state[i + 8] = y; state[i + 9] = y; state[i + 10] = z; state[i + 11] = z
+        state[i + 12] = z; state[i + 13] = z; state[i + 14] = z; state[i + 15] = z // row 2343: a bell leaves a constant as it is
     }
 
     private fun process(channel: Int, x: Double): Double {
@@ -655,7 +688,10 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val shelved = sb0 * out + sb1 * s[i + 8] + sb2 * s[i + 9] - sa1 * s[i + 10] - sa2 * s[i + 11]
         s[i + 9] = s[i + 8]; s[i + 8] = out
         s[i + 11] = s[i + 10]; s[i + 10] = shelved
-        return shelved
+        val voiced = vb0 * shelved + vb1 * s[i + 12] + vb2 * s[i + 13] - va1 * s[i + 14] - va2 * s[i + 15]
+        s[i + 13] = s[i + 12]; s[i + 12] = shelved
+        s[i + 15] = s[i + 14]; s[i + 14] = voiced
+        return voiced
     }
 
     companion object {
@@ -665,7 +701,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         /** Row 2312: how fast the song leaves its echo or reverb alone, and how much louder the repeats are then. */
         const val CUT_SECONDS = 0.1
         const val ECHO_CUT_LIFT = 0.35
-        private const val STATE_PER_CHANNEL = 12 // two sweep stages + the row-1471 bass shelf
+        private const val STATE_PER_CHANNEL = 16 // two sweep stages + the row-1471 bass shelf + the row-2343 voice band
         private const val BUTTERWORTH_Q = 0.7071067811865476
         private const val PCM16_SCALE = 32768.0
 

@@ -22,6 +22,9 @@ data class DjMixShape(
     val cutAt: Float = 2f,
     /** Row 2338: where the new song gets to [under]. */
     val underAt: Float = inFrom,
+    /** Row 2343: where the voice changes hands, for [voiceDb]; null = the new song never holds its own back. */
+    val voiceAt: Float? = null,
+    val voiceCutDb: Float = VOICE_CUT_DB,
 ) {
     fun outGain(p: Float): Float = cos(HALF_PI * DjMixCurves.smoothstep((p - outHold) / (outGone - outHold))).coerceIn(0f, 1f)
 
@@ -49,7 +52,13 @@ data class DjMixShape(
      * Row 2338: for two songs whose beats cannot meet: the new one is heard without its drums ([NO_DRUMS_HZ]) until those of the old
      * one are leaving, at [gone] ([drumsGone]), so that they are never heard against each other.
      */
-    fun apart(gone: Float): DjMixShape = copy(inFrom = gone - 0.1f, inFull = gone + 0.12f)
+    fun apart(gone: Float): DjMixShape = copy(inFrom = gone - 0.1f, inFull = gone + 0.12f, voiceCutDb = VOICE_APART_CUT_DB)
+
+    /**
+     * Row 2343: one voice and one tune at a time: those of the new song wait for the old one to leave ([voiceAt], [voiceGone]).
+     * Until then only its beat is heard under the other. In dB at [VOICE_HZ], at the new song's progress [p].
+     */
+    fun voiceDb(p: Float): Float = voiceAt?.let { voiceCutDb * (1f - DjMixCurves.smoothstep((p - (it - VOICE_HALF)) / (2f * VOICE_HALF))) } ?: 0f
 
     /** Row 2338: the low-pass on the new song of such a pair: closed, and opening around the moment it comes in. */
     fun apartCutoffHz(p: Float): Float {
@@ -62,6 +71,18 @@ data class DjMixShape(
         /** Row 2338: how muffled a song is whose beat cannot meet the other's: it is heard, but not its drums. */
         const val NO_DRUMS_HZ = 700f
 
+        /** Row 2343: where voices and tunes are, how wide that is and how far the new song's step back. */
+        const val VOICE_HZ = 1_000f
+        const val VOICE_Q = 0.3f
+        const val VOICE_CUT_DB = -18f
+        const val VOICE_HALF = 0.1f
+
+        /** Row 2343: and with no drums either ([apart]): together they would leave a hole. */
+        const val VOICE_APART_CUT_DB = -9f
+
+        /** Row 2343: where a song that ends in a fade-out of its own has left, at the latest. */
+        const val FADED = 0.5f
+
         /** Row 2338: where the drums of the old song leave, as a share of the mix. [brakeEnd]: of a tape stop. */
         fun drumsGone(style: DjOutStyle, brakeEnd: Float): Float = when (style) {
             DjOutStyle.TAPE_STOP -> brakeEnd - 0.1f
@@ -69,6 +90,10 @@ data class DjMixShape(
             DjOutStyle.LOW_PASS_ECHO, DjOutStyle.BRAKE_ECHO -> 0.72f
             else -> 0.68f
         }
+
+        /** Row 2343: and its voice: the low-pass and the echo together take it before the drums. */
+        fun voiceGone(style: DjOutStyle, brakeEnd: Float): Float =
+            if (style == DjOutStyle.LOW_PASS_ECHO) 0.66f else drumsGone(style, brakeEnd)
 
         private const val HALF_PI = (PI / 2).toFloat()
 

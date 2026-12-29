@@ -1648,7 +1648,7 @@ internal fun MusicService.performCrossfadeSwap() {
         // Row 2312: this mix's own volumes, so its effect is heard; null keeps the crossfade's curve (also for a leaving song
         // that was already falling). Planned again when a held manual change is released.
         fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
-            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L)
+            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L, fading = fadeOutBlend)
         var djShape = djShapeNow()
 
         try {
@@ -1771,6 +1771,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     if (inApart == null) djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // row 1587
                     else djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, inApart.apartCutoffHz(fxInP))
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
+                    djIn?.voice(shape?.voiceDb(fxInP) ?: 0f) // row 2343: one voice at a time
                     if (!djSpinFired && !outHeld && shape != null && inElapsed > 0L && djFade.style == DjOutStyle.DECKS) { // row 2317
                         djSpinFired = true
                         djIn?.spinUp(
