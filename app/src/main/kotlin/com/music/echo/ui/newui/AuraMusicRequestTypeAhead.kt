@@ -42,6 +42,7 @@ import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
 import iad1tya.echo.music.releaseradar.dislikedArtistNames
 import iad1tya.echo.music.utils.UnavailableSongs
+import iad1tya.echo.music.playlistimport.MusicRequestNamed
 import iad1tya.echo.music.playlistimport.MusicRequestTypeAhead
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -105,7 +106,7 @@ internal fun AuraMusicRequestTypeAhead(
         delay(TYPE_AHEAD_WAIT_MS)
         val found = withContext(Dispatchers.IO) {
             candidates.firstNotNullOfOrNull { f ->
-                YouTube.searchSuggestions(f.text).getOrNull()?.recommendedItems.orEmpty()
+                MusicRequestNamed.suggestions(f.text, YouTube.searchSuggestions(f.text).getOrNull()?.recommendedItems.orEmpty())
                     .asSequence()
                     .filter { it is ArtistItem || it is SongItem }
                     .distinctBy { it.id }

@@ -59,7 +59,7 @@ object MusicRequestQuery {
      * Palabras de relleno de una frase hablada: no nombran nada y, sueltas, eran lo que la categoría o la lista tenían
      * que "demostrar" («algo triste para llorar» → «algo» y «llorar» como palabras obligatorias del título).
      */
-    private val FILLER_WORDS = setOf(
+    internal val FILLER_WORDS = setOf(
         "algo", "alguna", "algunas", "algun", "alguno", "algunos", "unas", "unos", "bien", "muy", "mucho", "mas", "tipo",
         "favor", "porfa", "gracias", "please", "thanks", "ahora", "hoy", "ratito", "rato", "cosas", "cosa", "que", "quiero",
         "pon", "ponme", "dame", "poner", "tengo", "ganas", "escuchar", "oir", "pero", "como", "estilo", "genero", "music",
@@ -90,7 +90,7 @@ object MusicRequestQuery {
      * de lista los lleva de forma fiable, así que NO se exigen como palabra obligatoria (la época y los clásicos los lee
      * [MusicRequestIntent]; el idioma y el país no se pueden demostrar con un título).
      */
-    private val SOFT_WORDS = setOf(
+    internal val SOFT_WORDS = setOf(
         "nueva", "nuevas", "nuevo", "nuevos", "viejita", "viejitas", "viejito", "viejitos", "vieja", "viejas", "viejo", "viejos",
         "antigua", "antiguas", "antiguo", "antiguos", "reciente", "recientes", "actual", "actuales", "estreno", "estrenos",
         "novedades", "ultimo", "ultimos", "ultima", "ultimas", "popular", "populares", "famosa", "famosas", "famoso", "famosos",
@@ -222,7 +222,7 @@ object MusicRequestQuery {
      * pero corta aparte porque este filtro corre ANTES de tener un [Parsed] con el que llamar a esa
      * clase.
      */
-    private val CONNECTOR_WORDS = setOf(
+    internal val CONNECTOR_WORDS = setOf(
         "de", "del", "en", "los", "las", "el", "la", "lo", "the", "of", "and", "y", "a", "to", "an",
         "un", "una", "para", "por", "con",
         "años", "anos", "año", "ano",
@@ -437,7 +437,7 @@ object MusicRequestQuery {
             .distinct()
 
     /** Praise words that open «los grandes éxitos de X», «puras buenas de X» and are no part of the name (folded). */
-    private val NAME_LEAD_WORDS = setOf("grandes", "puras", "puros", "pura", "puro", "exitos", "temazos", "rolas")
+    internal val NAME_LEAD_WORDS = setOf("grandes", "puras", "puros", "pura", "puro", "exitos", "temazos", "rolas")
 
     /**
      * Owner 2026-12-21: «las más famosas de Romeo Santos», «las mejores de J Balvin», «los grandes éxitos de Marco Antonio Solís» left

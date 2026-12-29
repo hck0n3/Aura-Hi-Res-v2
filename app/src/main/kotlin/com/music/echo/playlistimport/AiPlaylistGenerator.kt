@@ -214,6 +214,9 @@ object AiPlaylistGenerator {
         val lockedArtistId: String? = null,
         /** «Algo diferente»: the most played artist this request drew ([personalFromHistory]), for its later passes. */
         val discoverSeed: String? = null,
+        /** Row 2354: the first song is the very one the request names; [named]: with its singer, and nothing else was asked for. */
+        val pinned: Boolean = false,
+        val named: Boolean = false,
     )
 
     /**
@@ -369,7 +372,7 @@ object AiPlaylistGenerator {
             },
             database,
             context,
-        )
+        )?.let { p -> if (p.pinned && p.songs.firstOrNull()?.id != raced?.songs?.firstOrNull()?.id) p.copy(pinned = false) else p }
         timber.log.Timber.i(
             "MUSIC_REQUEST source=%s tracks=%d tookMs=%d",
             when {
@@ -679,7 +682,7 @@ object AiPlaylistGenerator {
         // Row 651: the artist the request named (confirmed by the search, or named by the phrase) holds whichever route
         // answers, and travels with the result so the queue that continues it stays on that artist.
         val lock = searchOutcome?.let { o -> o.lockedArtist?.let { RequestArtistTargets.Lock(it, o.lockedArtistId) } }
-            ?: soloArtist?.let { RequestArtistTargets.Lock(it, null) }
+            ?: soloArtist?.takeIf { searchOutcome?.named != true }?.let { RequestArtistTargets.Lock(it, null) }
         // The search already kept only that artist; the AI's titles are checked here.
         fun lockedAi(p: Produced?): Produced? = if (p == null || lock == null) p else p.copy(
             songs = p.songs.filter { mm -> RequestArtistTargets.admits(lock, mm.artists.map { it.name to it.id }) },
@@ -716,6 +719,8 @@ object AiPlaylistGenerator {
                 fromAi = false,
                 lockedArtist = lock?.name,
                 lockedArtistId = lock?.id,
+                pinned = searchOutcome?.pinnedSpecific == true,
+                named = searchOutcome?.named == true,
             )
         }
 
@@ -732,6 +737,8 @@ object AiPlaylistGenerator {
                 fromAi = false,
                 lockedArtist = lock?.name,
                 lockedArtistId = lock?.id,
+                pinned = searchOutcome?.pinnedSpecific == true,
+                named = searchOutcome?.named == true,
             )
         }
         // La búsqueda no dio nada: ahora sí merece la pena esperar a la IA hasta su correa.
@@ -1176,7 +1183,21 @@ object AiPlaylistGenerator {
                 ?.firstOrNull { MusicRequestArtist.sameName(it.title, name) }
                 ?.id
         }
-        if (soloArtist != null) runCatching { resolveSoloId(soloArtist) }
+        // Row 2354: the song named with its singer («Sin Pijama de Becky G»): no word of it is a style, a mood or a refusal.
+        val asked = rawPrompt.trim().take(80)
+        var askedSearch: List<SongItem>? = null
+        val refines = intent.excludedTerms.isNotEmpty() || intent.excludedStyles.isNotEmpty() || intent.likeArtist != null
+        val named = if (MusicRequestNamed.lookups(rawPrompt).isNotEmpty() &&
+            (refines || MusicRequestQuery.hasSubstance(MusicRequestQuery.residualBeyondCategory(rawPrompt)))
+        ) {
+            val found = YouTube.search(asked, YouTube.SearchFilter.FILTER_SONG).getOrNull()?.items?.filterIsInstance<SongItem>()
+            askedSearch = found
+            MusicRequestNamed.lookUp(rawPrompt, found.orEmpty())
+        } else {
+            null
+        }
+        if (named != null) effectiveSolo = null
+        if (named == null && soloArtist != null) runCatching { resolveSoloId(soloArtist) }
         // Ronda 12 (dueño: "afro gospel"): palabras que califican al género y que la categoría o la lista
         // elegida tienen que nombrar también (ver [MusicRequestQuery.residualWords]).
         var qualifiers: List<String> = emptyList()
@@ -1334,12 +1355,25 @@ object AiPlaylistGenerator {
         // la búsqueda de canciones sueltas; ahora también busca listas hechas por personas, y solo vale la que nombra
         // todas esas palabras en su título (como con cualquier otra palabra que califica).
         var themeRequest = false
-        if (residual.length >= 3 && MusicRequestQuery.hasSubstance(residual)) {
+        suspend fun pin(match: SongItem) {
+            pinned = match
+            specificMatchId = match.id
+            // Marcada como vista para que ningún peldaño la vuelva a meter en el montón.
+            seen.add(match.id)
+            seenTitles.add(dedupKey(match.title, match.artists.firstOrNull()?.name))
+            YouTube.next(WatchEndpoint(videoId = match.id, playlistId = "RDAMVM${match.id}"))
+                .getOrNull()?.items
+                ?.filter { it.id != match.id }
+                ?.let { absorb(christianOnly(it)) }
+        }
+        if (named != null) {
+            pin(named)
+        } else if (residual.length >= 3 && MusicRequestQuery.hasSubstance(residual)) {
             // Con género/momento se busca la frase entera (como antes); sin ellos, la consulta limpia
             // de muletillas — "ponme" no ayuda al buscador a encontrar una canción.
             val specificQuery = if (parsed.preferPlaylists) prompt.trim().take(80) else query
-            val candidates = YouTube.search(specificQuery, YouTube.SearchFilter.FILTER_SONG).getOrNull()
-                ?.items?.filterIsInstance<SongItem>()
+            val candidates = (askedSearch?.takeIf { specificQuery == asked }
+                ?: YouTube.search(specificQuery, YouTube.SearchFilter.FILTER_SONG).getOrNull()?.items?.filterIsInstance<SongItem>())
                 ?.also { if (specificQuery == query) songSearchCache = it }
                 .orEmpty()
             // Ronda 12 (dueño: "pedí hip hop de Eminem y solo la primera fue de Eminem; lo demás era de
@@ -1438,16 +1472,7 @@ object AiPlaylistGenerator {
                     }
                 }
             }
-            pinned?.let { match ->
-                specificMatchId = match.id
-                // Marcada como vista para que ningún peldaño la vuelva a meter en el montón.
-                seen.add(match.id)
-                seenTitles.add(dedupKey(match.title, match.artists.firstOrNull()?.name))
-                YouTube.next(WatchEndpoint(videoId = match.id, playlistId = "RDAMVM${match.id}"))
-                    .getOrNull()?.items
-                    ?.filter { it.id != match.id }
-                    ?.let { absorb(christianOnly(it)) }
-            }
+            pinned?.let { pin(it) }
         }
         // Otras versiones de la canción fijada (remix, en vivo, otra subida, a nombre de otro artista)
         // no pueden seguirla — salvo que él haya pedido justo una versión ("flipando remix").
@@ -1541,7 +1566,7 @@ object AiPlaylistGenerator {
         }
         // Peldaño P (fila 361) — "PARECIDO A X": la radio de una canción de X, con X solo una o dos veces (pidió
         // algo como X, no a X).
-        intent.likeArtist?.let { like ->
+        intent.likeArtist?.takeIf { named == null }?.let { like ->
             if (pool.size < POOL_TARGET && inBudget()) {
                 val seedSong = YouTube.search(like, YouTube.SearchFilter.FILTER_SONG).getOrNull()?.items
                     ?.filterIsInstance<SongItem>()
@@ -1588,7 +1613,7 @@ object AiPlaylistGenerator {
         // Peldaño E (fila 435) — ÁLBUMES QUE YA ESTÁN EN LOS AÑOS PEDIDOS. La búsqueda de canciones sueltas no filtra por
         // año y las listas solo prueban la década por su título; aquí se buscan ÁLBUMES (la búsqueda de álbumes sí da el
         // año), se quedan los del rango y se traen sus canciones, que además llegan con año seguro.
-        val eraRange = intent.eraRange
+        val eraRange = intent.eraRange.takeIf { named == null }
         if (eraRange != null && effectiveSolo == null && pinned == null && pool.size < POOL_TARGET && inBudget()) {
             val eraText = intent.styles.firstNotNullOfOrNull { MusicRequestIntent.styleQuery(intent, it, qualifiers) }
                 ?: "$query ${eraRange.searchWord()}"
@@ -1603,7 +1628,7 @@ object AiPlaylistGenerator {
         if (newestOnly && inBudget()) absorb(trendingSongs())
 
         dropAiBetweenSteps()
-        if ((parsed.preferPlaylists || intent.styles.isNotEmpty() || themeRequest) && effectiveSolo == null && inBudget()) {
+        if ((parsed.preferPlaylists || intent.styles.isNotEmpty() || themeRequest) && named == null && effectiveSolo == null && inBudget()) {
             // Peldaño 0 — TENDENCIAS REALES (ronda 6, dueño: "lo que suena ahora"). Mismo espíritu que
             // el peldaño 1: no se le pide a la búsqueda ni a un LLM que ADIVINE qué está de moda —
             // se piden los charts reales de YouTube Music, que es la única fuente que de verdad lo
@@ -1748,7 +1773,7 @@ object AiPlaylistGenerator {
             if (context != null && pool.isNotEmpty()) {
                 val protectedIds = buildSet {
                     specificMatchId?.let { add(it) }
-                    if (artistLocked || soloArtist != null) pool.forEach { add(it.id) }
+                    if (named != null || artistLocked || soloArtist != null) pool.forEach { add(it.id) }
                 }
                 val knowledge = MusicRequestStyleGate.learn(
                     context,
@@ -1854,7 +1879,7 @@ object AiPlaylistGenerator {
         // «Lo nuevo de X» / «lo más nuevo»: newest first. The album's year is the only date YouTube Music gives; a song whose
         // year is not known keeps its place behind the dated ones.
         val newestFirst = intent.era == MusicRequestIntent.Era.NEW && eraRange == null &&
-            (newestOnly || artistLocked || soloArtist != null)
+            named == null && (newestOnly || artistLocked || soloArtist != null)
         if (newestFirst && pool.size > 1) {
             MusicRequestEraYears.prefetch(pool.mapNotNull { it.album?.id }, ERA_LOOKUP_BUDGET_MS)
             val byYear = pool.sortedByDescending { MusicRequestEraYears.yearOf(it) ?: 0 }
@@ -1901,9 +1926,10 @@ object AiPlaylistGenerator {
         return SearchOutcome(
             songs.map { it.toMediaMetadata() },
             pinnedSpecific = head != null,
+            named = named != null,
             artistLocked = artistLocked,
-            lockedArtist = effectiveSolo.takeIf { artistLocked || soloArtist != null },
-            lockedArtistId = effectiveSoloId.takeIf { artistLocked || soloArtist != null },
+            lockedArtist = effectiveSolo.takeIf { named == null && (artistLocked || soloArtist != null) },
+            lockedArtistId = effectiveSoloId.takeIf { named == null && (artistLocked || soloArtist != null) },
         )
     }
 
@@ -1914,6 +1940,7 @@ object AiPlaylistGenerator {
     private data class SearchOutcome(
         val songs: List<MediaMetadata>,
         val pinnedSpecific: Boolean,
+        val named: Boolean = false,
         val artistLocked: Boolean = false,
         /** Row 651: the artist everything was filtered to, and their channel when it was resolved. */
         val lockedArtist: String? = null,
@@ -2126,7 +2153,7 @@ object AiPlaylistGenerator {
      * Palabras que marcan una VERSIÓN de una canción y no la canción en sí. Ronda 11 (dueño): tras la
      * canción pedida sonaba "un remix que le hicieron a la canción".
      */
-    private val VERSION_WORDS = setOf(
+    internal val VERSION_WORDS = setOf(
         "remix", "rmx", "live", "vivo", "version", "acustico", "acoustic", "cover", "karaoke",
         "instrumental", "slowed", "reverb", "sped", "mashup", "bootleg", "edit", "8d", "remaster",
         "remasterizado", "remastered", "unplugged", "demo", "tiktok", "nightcore",

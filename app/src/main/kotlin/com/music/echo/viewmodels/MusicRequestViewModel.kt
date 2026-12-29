@@ -466,7 +466,10 @@ constructor(
                     selected = MusicRequestFocusFilter.select(focus, pool, isFamiliar, isPlayed, oneArtist, familiarity)
                 }
             }
-            val firstSongs = selected.songs.take(minOf(firstBatchCount, requestedTotal))
+            // Row 2354: the song he named goes first, whatever the filter says of it.
+            val namedSong = pool.firstOrNull().takeIf { produced.pinned }
+            val firstSongs = (listOfNotNull(namedSong) + selected.songs.filter { it.id != namedSong?.id })
+                .take(minOf(firstBatchCount, requestedTotal))
             // The artist's catalogue is not marked by the search: the next filter or the second option starts after these.
             if (oneArtist) iad1tya.echo.music.playlistimport.MusicRequestRecents.markServed(firstSongs.map { it.id })
             MusicRequestHistory.record(asked)
@@ -481,7 +484,7 @@ constructor(
             // Owner audit 2026-12-17: with ONE artist locked («música de Daft Punk», «el último disco de Bad Bunny») a style word is
             // part of a name; the artist lock (row 651) keeps the queue, a style read from the name would turn the artist's songs away.
             val queueStyles = if (produced.lockedArtist != null) emptySet() else intent.styles
-            if (queueStyles.isNotEmpty() || intent.language != null || intent.eraRange != null || intent.excludedStyles.isNotEmpty() || intent.secular) {
+            if (!produced.named && (queueStyles.isNotEmpty() || intent.language != null || intent.eraRange != null || intent.excludedStyles.isNotEmpty() || intent.secular)) {
                 iad1tya.echo.music.reco.RequestStyleTargets.put(
                     contextId,
                     iad1tya.echo.music.reco.StyleContinuity.Target(

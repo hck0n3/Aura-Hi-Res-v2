@@ -485,6 +485,7 @@ private fun AuraMusicRequestSheetBody(
         onPartial = { spoken -> prompt = spoken },
         // Registry 423: a long request has natural pauses; wait for a real silence before searching.
         settleMs = MUSIC_REQUEST_DICTATION_SETTLE_MS,
+        written = iad1tya.echo.music.playlistimport.MusicRequestNamed::heard,
         onResult = { spoken ->
             prompt = spoken
             send(spoken)

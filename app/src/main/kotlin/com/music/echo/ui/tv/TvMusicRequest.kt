@@ -321,6 +321,7 @@ private fun TvMusicRequestContent(
     val voice = rememberAuraVoiceSearch(
         onPartial = { spoken -> prompt = spoken },
         settleMs = MUSIC_REQUEST_DICTATION_SETTLE_MS,
+        written = iad1tya.echo.music.playlistimport.MusicRequestNamed::heard,
         onResult = { spoken ->
             prompt = spoken
             send(spoken)

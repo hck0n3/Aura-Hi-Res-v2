@@ -1240,6 +1240,8 @@ internal fun rememberAuraVoiceSearch(
      * 0 keeps the old behaviour (a search bar wants the first final result).
      */
     settleMs: Long = 0L,
+    /** Row 2354: what a settled dictation is written as before it is handed over (the song's real name). */
+    written: suspend (String) -> String = { it },
     onResult: (String) -> Unit,
 ): AuraVoiceSearch {
     val context = LocalContext.current
@@ -1305,7 +1307,8 @@ internal fun rememberAuraVoiceSearch(
         recognizer?.cancel()
         val text = committed.toString().trim()
         committed.clear()
-        if (text.isNotEmpty()) onResult(text)
+        // Kept as the settle job: speaking again or «Cancelar» drops it.
+        if (text.isNotEmpty()) settleJob = dictationScope.launch { onResult(written(text)) }
     }
     val cancelDictation = {
         settleJob?.cancel()
