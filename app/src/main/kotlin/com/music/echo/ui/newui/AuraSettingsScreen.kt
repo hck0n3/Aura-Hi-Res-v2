@@ -8,6 +8,7 @@ import coil3.compose.AsyncImage
 import iad1tya.echo.music.viewmodels.HomeViewModel
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -122,7 +123,18 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.tv.TvScaled
+import iad1tya.echo.music.ui.tv.TvSettingsHome
+import iad1tya.echo.music.ui.tv.TvSettingsPick
+import iad1tya.echo.music.ui.tv.TvSettingsRow
+import iad1tya.echo.music.ui.tv.TvSettingsTheme
+import iad1tya.echo.music.ui.tv.TvWholeSpec
+import iad1tya.echo.music.ui.tv.tvWholeInView
+import iad1tya.echo.music.ui.tv.tvBleedUnderTopBar
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
+import iad1tya.echo.music.ui.utils.tvInitialFocus
+import kotlinx.coroutines.delay
 
 /**
  * # Ajustes — "Interfaz nueva"
@@ -188,6 +200,9 @@ internal fun AuraSettingsIndexHost(
     // «Escuchar juntos», «Estadísticas» and «Migrar listas» included. The TV and the car keep what they did.
     val tvOrCar = rememberIsTvOrCar()
     val screensInPane = twoPanes && !tvOrCar
+    // Owner 2026-12-29: on the TV `settings` is its own page (the themes and what each holds), and a page's left pane lists only its own theme.
+    val tvShell = rememberIsTvShell()
+    val tvHome = tvShell && page == null
 
     // ── Suscripción Pro ───────────────────────────────────────────────────────────────────────────
     // Identical to the classic screen: an inline sub-screen (not a route) that presents the existing,
@@ -540,6 +555,26 @@ internal fun AuraSettingsIndexHost(
         null
     }
     val header = AuraSettingsGroup(title = groupAccounts, entries = listOfNotNull(accountEntry, subscribeEntry))
+    // The TV's themes: the groups above, with «Cuentas» (the account card's page elsewhere) first in its own.
+    // «Estadísticas» and «Migrar listas» carry their route here too, so beside their screen the theme's list lights their row.
+    val tvGroups = if (!tvShell) emptyList() else groups.map { group ->
+        val entries = group.entries.map { entry ->
+            val route = when (entry.title) {
+                statsText -> "stats"
+                migrateText -> "migration"
+                else -> return@map entry
+            }
+            AuraSettingsEntry(entry.title, entry.description, route, entry.icon, entry.iconFill, entry.value) {
+                if (shownPage != route) entry.onClick()
+            }
+        }
+        AuraSettingsGroup(group.title, if (group.title == groupAccounts) listOf(accountEntry.dial(R.drawable.person, AuraDialBlue)) + entries else entries)
+    }
+    val tvSelection = shownPage?.takeIf { route -> tvGroups.any { group -> group.entries.any { it.route == route } } } ?: selection
+    val tvGroup = if (page == null || tvSelection == null) null else tvGroups.firstOrNull { group -> group.entries.any { it.route == tvSelection } }
+    // Only as the page opens, not when Back returns to it from a screen of its own.
+    var tvLanded by rememberSaveable { mutableStateOf(false) }
+    if (tvGroup != null) LaunchedEffect(Unit) { delay(TV_SETTINGS_LANDING_MS); tvLanded = true }
 
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
@@ -608,7 +643,7 @@ internal fun AuraSettingsIndexHost(
             // Back arrow and the big title on one line («C · Dial»). The back arrow is carried over as the constant control
             // the inventory records (no long press: see AuraBackButton). Row 1037: the title stays in the content and leaves
             // with the scroll; no bar with the title appears at the top.
-            Row(
+            if (!tvHome) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(start = AURA_BITCHORD_GUTTER, end = AURA_BITCHORD_GUTTER, top = 4.dp),
@@ -617,14 +652,14 @@ internal fun AuraSettingsIndexHost(
                     onClick = { ActionLog.tap(ActionId.SETIDX_BACK); navController.navigateUp() },
                 )
                 Text(
-                    text = settingsWordText,
+                    text = tvGroup?.title ?: settingsWordText,
                     style = AuraType.ScreenTitle,
                     color = AuraPalette.OnGround,
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            AuraSettingsSearchField(
+            if (!tvHome && tvGroup == null) AuraSettingsSearchField(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
                 modifier = Modifier.padding(
@@ -636,7 +671,20 @@ internal fun AuraSettingsIndexHost(
 
             Spacer(Modifier.height(12.dp))
 
-            if (searchQuery.isEmpty()) {
+            if (tvGroup != null) {
+                Column(Modifier.padding(horizontal = AURA_BITCHORD_GUTTER)) {
+                    tvGroup.entries.forEachIndexed { index, entry ->
+                        val selected = entry.route == tvSelection
+                        AuraSettingsDialRow(
+                            entry = entry,
+                            first = index == 0,
+                            last = index == tvGroup.entries.lastIndex,
+                            selected = selected,
+                            modifier = if (selected && !tvLanded && shownPage == entry.route) Modifier.tvInitialFocus() else Modifier,
+                        )
+                    }
+                }
+            } else if (searchQuery.isEmpty()) {
                 // ── «C · Dial» (row 1111) ─────────────────────────────────────────────────────────
                 AuraSettingsAccountCard(
                     title = accountTitle,
@@ -811,6 +859,83 @@ internal fun AuraSettingsIndexHost(
         }
     }
 
+    if (tvHome) {
+        // The ground reaches the top of the screen, under the bar (it stopped below it: the owner's black band).
+        TvScaled {
+            Box(Modifier.fillMaxSize().hiddenOnceLeft()) {
+                Box(Modifier.tvBleedUnderTopBar().fillMaxSize().auraScreenBackground(bloom, intensity = 0.32f))
+                AuraTvFocusScope {
+                    TvSettingsHome(
+                        title = settingsWordText,
+                        searchField = { AuraSettingsSearchField(query = searchQuery, onQueryChange = { searchQuery = it }, modifier = it) },
+                        results = if (searchQuery.isEmpty()) null else indexColumn,
+                        onLeaveSearch = { searchQuery = "" },
+                        themes = listOf(
+                            TvSettingsTheme(
+                                title = "Tu cuenta y ajustes rápidos",
+                                icon = R.drawable.person,
+                                color = AuraDialBlue,
+                                imageUrl = if (signedIn) accountImageUrl else null,
+                                rows = listOfNotNull(
+                                    TvSettingsRow(accountTitle, accountLine, R.drawable.person, AuraDialBlue) {
+                                        ActionLog.tap(ActionId.SETIDX_GROUP)
+                                        accountEntry.onClick()
+                                    },
+                                    subscribeEntry?.let { entry ->
+                                        TvSettingsRow(subscribeText, subscribeLine, R.drawable.crown, AuraDialOrange) {
+                                            ActionLog.tap(ActionId.SETIDX_GROUP)
+                                            entry.onClick()
+                                        }
+                                    },
+                                    TvSettingsRow("Sin conexión", null, R.drawable.offline, AuraDialTeal, offlineMode) { onOfflineModeChange(!offlineMode) },
+                                    TvSettingsRow("Ahorro de datos", null, R.drawable.automation_slow_connecttion, AuraDialGreen, dataSaverEnabled) {
+                                        onDataSaverEnabledChange(!dataSaverEnabled)
+                                    },
+                                    TvSettingsRow("Alto rendimiento", null, R.drawable.speed, AuraDialYellow, highPerfMode) { onHighPerfModeChange(!highPerfMode) },
+                                ),
+                            ),
+                        ) + tvGroups.map { group ->
+                            val (icon, color) = when (group.title) {
+                                groupPlayerSound -> R.drawable.graphic_eq to AuraDialRed
+                                groupContentLyrics -> R.drawable.language to AuraDialBlue
+                                groupAccounts -> R.drawable.sync to AuraDialGreen
+                                listenTogetherText -> R.drawable.group to AuraDialPink
+                                groupStorageBackup -> R.drawable.storage to AuraDialGrey
+                                groupLookPrivacy -> R.drawable.palette to AuraDialIndigo
+                                else -> R.drawable.info to AuraDialOrange
+                            }
+                            TvSettingsTheme(
+                                title = group.title,
+                                icon = icon,
+                                color = color,
+                                rows = group.entries.map { entry ->
+                                    TvSettingsRow(entry.title, entry.description ?: entry.value, entry.icon, entry.iconFill) {
+                                        ActionLog.tap(ActionId.SETIDX_GROUP)
+                                        entry.onClick()
+                                    }
+                                },
+                                picks = if (group.title != groupPlayerSound) emptyList() else listOf(
+                                    Triple(R.string.stream_quality_wifi, wifiStreamQuality, onWifiStreamQualityChange),
+                                    Triple(R.string.stream_quality_mobile, mobileStreamQuality, onMobileStreamQualityChange),
+                                ).map { (label, level, onLevel) ->
+                                    TvSettingsPick(
+                                        label = stringResource(label),
+                                        note = if (dataSaverEnabled) stringResource(R.string.stream_quality_forced_by_data_saver) else null,
+                                        first = stringResource(R.string.stream_quality_high_short),
+                                        second = stringResource(R.string.stream_quality_saver_short),
+                                        firstChosen = level == NetworkStreamQuality.Level.HIGH,
+                                        onPick = { high -> onLevel(if (high) NetworkStreamQuality.Level.HIGH else NetworkStreamQuality.Level.SAVER) },
+                                    )
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        return
+    }
+
     if (!twoPanes) {
         Box(
             Modifier
@@ -863,12 +988,16 @@ internal fun AuraSettingsIndexHost(
                 // Under «Suscripción Pro» over the window (below): still composed, out of TalkBack's reach.
                 .then(if (showSubscribe && !screensInPane) Modifier.clearAndSetSemantics {} else Modifier)
         ) {
+            // On the TV the list moves only when a row is cut: the TV's own pivot scrolled its title half off the screen.
+            val bringIntoView = LocalBringIntoViewSpec.current
+            CompositionLocalProvider(LocalBringIntoViewSpec provides if (tvShell) remember { TvWholeSpec(0f) } else bringIntoView) {
             AuraTvFocusScope {
                 indexColumn(
                     Modifier
                         .width(indexWidth)
                         .fillMaxHeight()
                 )
+            }
             }
             Box(
                 Modifier
@@ -896,6 +1025,13 @@ internal fun AuraSettingsIndexHost(
         if (showSubscribe && !screensInPane) subscribeScreen()
         }
     }
+}
+
+/** Row 1150 on the TV's Ajustes: the copy a pick leaves stops drawing under the page that replaces it. Read when drawing. */
+@Composable
+private fun Modifier.hiddenOnceLeft(): Modifier {
+    val left = LocalAuraSettingsFrameLeft.current
+    return this.drawWithContent { if (!left()) drawContent() }
 }
 
 /** Review of row 1136: is the Ajustes index (`settings`) on the back stack? */
@@ -981,6 +1117,9 @@ private fun rememberAuraSettingsIndexScroll(navController: NavController, initia
     }
     return holder.state
 }
+
+/** How long the picked row of a theme may take the remote as its page opens on the TV (`tvInitialFocus` tries for one second). */
+private const val TV_SETTINGS_LANDING_MS = 1_100L
 
 private const val INDEX_KEY_QUERY = "aura_settings_index_query"
 private const val INDEX_KEY_SCROLL = "aura_settings_index_scroll"
@@ -1122,10 +1261,12 @@ private fun AuraSettingsDialRow(
     first: Boolean,
     last: Boolean,
     selected: Boolean,
+    modifier: Modifier = Modifier,
 ) {
+    val tvShell = rememberIsTvShell()
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .auraGlassSegment(first = first, last = last, dividerInset = AuraDialDividerInset)
             .auraTvRing(AuraShapes.Highlight)
@@ -1165,7 +1306,8 @@ private fun AuraSettingsDialRow(
                     text = entry.description,
                     style = AuraType.RowSubtitle,
                     color = AuraPalette.OnGroundMuted,
-                    maxLines = 2,
+                    // Never cut on the TV.
+                    maxLines = if (tvShell) Int.MAX_VALUE else 2,
                     overflow = AuraDefaultOverflow,
                 )
             }
@@ -1498,12 +1640,14 @@ private fun AuraSettingsIndexRow(
     description: String? = null,
     onClick: () -> Unit,
 ) {
+    val tvShell = rememberIsTvShell()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp),
         modifier = Modifier
             .fillMaxWidth()
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+            .then(if (tvShell) Modifier.tvWholeInView() else Modifier)
             .auraTvRing(AuraShapes.Highlight)
             .clickable(onClickLabel = title, role = Role.Button, onClick = onClick)
             .padding(horizontal = AuraSpacing.Gutter, vertical = 11.dp),
@@ -1519,7 +1663,8 @@ private fun AuraSettingsIndexRow(
                 text = title,
                 style = AuraType.MenuLabel,
                 color = AuraPalette.OnGround,
-                maxLines = 1,
+                // Names are whole on the TV; only a result that is a whole paragraph ends in «…».
+                maxLines = if (tvShell) 3 else 1,
                 overflow = AuraDefaultOverflow,
             )
             if (description != null) {
