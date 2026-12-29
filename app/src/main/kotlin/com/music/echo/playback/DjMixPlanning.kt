@@ -221,15 +221,17 @@ internal class DjFadePlan(
      * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null
      * for the crossfade's own: also when the song has less left than the new one needs to rise ([durIn]).
      */
-    fun shape(durOut: Long, durIn: Long, positionMs: Long): DjMixShape? {
+    fun shape(durOut: Long, durIn: Long, positionMs: Long, fading: Boolean = false): DjMixShape? {
         if (durOut < DjMixShape.MIN_OVERLAP * durIn) return null
         val fxEnd = when (style) {
             DjOutStyle.TAPE_STOP -> DjMixCurves.TAPE_STOP_AT * durOut + DjFlavor.tapeStopMs(DjFlavor.fit(flavor, durOut)).toDouble()
             DjOutStyle.LOOP_ROLL -> rollStartMs - positionMs + DjMixPlanning.ROLL_SPAN_BEATS * rollBeatMs
             else -> 0.0
         }
-        val plain = DjMixShape.of(style, durOut, fxEnd)
-        return if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd = (fxEnd / durOut).toFloat())) else plain
+        val brakeEnd = (fxEnd / durOut).toFloat()
+        val latest = if (fading) DjMixShape.FADED else 1f // row 2343: one that fades away by itself leaves room sooner
+        val plain = DjMixShape.of(style, durOut, fxEnd)?.copy(voiceAt = DjMixShape.voiceGone(style, brakeEnd).coerceAtMost(latest)) // row 2343
+        return if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd).coerceAtMost(latest)) else plain
     }
 
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)

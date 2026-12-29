@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.80-beta25 — El sonido de la 2.0.77 y transiciones al ritmo
+# Aura Hi-Res v2.0.80-beta26 — Voces firmes y transiciones más limpias
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 25 — lo nuevo
+## Beta 26 — lo nuevo
+
+- 1. **Voces firmes:** los bajos ya casi no bajan la voz, y Aura suena casi igual de fuerte.
+- 2. **Transiciones DJ más limpias:** la canción nueva entra con su ritmo y su voz espera a que se vaya la anterior, para que no canten las dos a la vez.
+- 3. **Mini reproductor más fluido:** cambiar de canción deslizándolo ya no va a tirones.
+- 4. **Bluetooth más estable:** Aura deja descansar el wifi mientras escuchas por Bluetooth, para evitar cortes.
+
+## Beta 25
 
 - 1. **El sonido de la 2.0.77:** Aura ya no sube las canciones bajitas, que era lo que hacía bajar más la voz con cada bajo.
 - 2. **Transición DJ al ritmo:** las dos canciones llevan el mismo golpe al mezclarse; si sus ritmos son muy distintos, la nueva entra sin batería hasta que sale la anterior.

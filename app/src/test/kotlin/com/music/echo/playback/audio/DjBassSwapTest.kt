@@ -102,4 +102,20 @@ class DjBassSwapTest {
         dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.HIGH_PASS_END_HZ)
         assertTrue(levelDb(dj, 50.0, C.ENCODING_PCM_FLOAT) < -19.0)
     }
+
+    /** Row 2343 («mucho relajo»): both songs' voices used to sound whole against each other for half of the mix. */
+    @Test
+    fun `one voice at a time, in 16-bit and float, and nothing of the cut is left`() {
+        for (encoding in listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)) {
+            fun change(hz: Double, db: Float) = levelDb(processor(encoding, 0f).also { it.voice(db) }, hz, encoding)
+            assertTrue(change(1_000.0, DjMixShape.VOICE_CUT_DB) < -14.0)
+            for (hz in listOf(400.0, 2_500.0)) assertTrue("$hz", change(hz, DjMixShape.VOICE_CUT_DB) < -9.0)
+            assertTrue("the hats are still there", change(10_000.0, DjMixShape.VOICE_CUT_DB) > -3.5)
+            for (hz in listOf(60.0, 1_000.0, 10_000.0)) assertTrue("$hz", change(hz, 0f) > -0.5)
+        }
+        val dj = processor(C.ENCODING_PCM_FLOAT, 0f).also { it.voice(DjMixShape.VOICE_CUT_DB) }
+        dj.stop()
+        dj.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.HIGH_PASS_END_HZ)
+        assertTrue("a new sweep starts without it", levelDb(dj, 1_000.0, C.ENCODING_PCM_FLOAT) > -0.5)
+    }
 }

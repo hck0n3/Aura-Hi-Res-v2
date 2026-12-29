@@ -82,7 +82,7 @@ class DjMixWiringGuardTest {
         val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
         assertTrue(fromOff.contains("if (filterType == FilterType.OFF) {"))
         assertTrue(fromOff.contains("bassShelfDb = 0f // row 1471"))
-        assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 12"))
+        assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 16"))
     }
 
     @Test

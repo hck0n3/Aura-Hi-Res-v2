@@ -1218,6 +1218,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     if (crossfadeDjHint && !fidelityModeHint) {
         playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
         playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f)) // row 1471: its bass held back from the first sample
+        playerDjFilters[sec]?.voice(DjMixShape.VOICE_CUT_DB) // row 2343: and its voice
     }
 
     // QUEUE COPY — the secondary BECOMES the live player at the swap (performCrossfadeSwap does
@@ -1389,6 +1390,7 @@ internal fun MusicService.performCrossfadeSwap() {
     manualCrossfadeHold = false
     val manualSwap = outHeld // rows 1501-1505
     // Row 1586: an automatic fade fired by the fade-out tier stretches; read now (the swap's reschedule clears it).
+    val fadesByItself = !manualSwap && tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId // row 2343
     val fadeOutBlend = !manualSwap && tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId ||
         !manualSwap && tailEarlyStartFiredId != null && tailEarlyStartFiredId == player.currentMediaItem?.mediaId // row 1618
     // Observation-only mirror for the UI (set AFTER the null-guard so it can't strand true); does not
@@ -1648,7 +1650,7 @@ internal fun MusicService.performCrossfadeSwap() {
         // Row 2312: this mix's own volumes, so its effect is heard; null keeps the crossfade's curve (also for a leaving song
         // that was already falling). Planned again when a held manual change is released.
         fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
-            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L)
+            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L, fading = fadesByItself)
         var djShape = djShapeNow()
 
         try {
@@ -1771,6 +1773,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     if (inApart == null) djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // row 1587
                     else djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, inApart.apartCutoffHz(fxInP))
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
+                    djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f) // row 2343: one voice at a time
                     if (!djSpinFired && !outHeld && shape != null && inElapsed > 0L && djFade.style == DjOutStyle.DECKS) { // row 2317
                         djSpinFired = true
                         djIn?.spinUp(

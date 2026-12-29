@@ -106,7 +106,7 @@ class DjSyncTest {
         }
         val plain = DjFadePlan(style = DjOutStyle.LOW_PASS)
         val waits = DjFadePlan(style = DjOutStyle.LOW_PASS, apart = true)
-        assertEquals("a matched pair sounds as before", DjMixShape.of(DjOutStyle.LOW_PASS, 16_000L), plain.shape(16_000L, 16_000L, 0L))
+        assertEquals("a matched pair keeps its volumes (row 2343: with one voice at a time)", DjMixShape.of(DjOutStyle.LOW_PASS, 16_000L)!!.copy(voiceAt = 0.61f), plain.shape(16_000L, 16_000L, 0L))
         assertTrue(waits.shape(12_000L, 12_000L, 0L)!!.inFrom > plain.shape(12_000L, 12_000L, 0L)!!.inFrom)
     }
 
@@ -198,5 +198,24 @@ class DjSyncTest {
             assertTrue(gate, cue.contains(gate))
         }
         assertTrue("not a seek of the user", cue.contains("internalSeek { inP.seekTo("))
+    }
+
+    /** Row 2343 («mucho relajo»): the new song's voice waits for the old one's to leave, with any effect, and is whole at the end. */
+    @Test
+    fun `the voice of the new song waits for the old one`() {
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
+            for (apart in listOf(false, true)) for (fade in listOf(10_000L, 16_000L)) {
+                val shape = DjFadePlan(style = style, apart = apart).shape(fade, fade, 0L)!!
+                for (p in listOf(0f, 0.3f, 0.5f)) assertEquals("$style $p", if (apart) DjMixShape.VOICE_APART_CUT_DB else DjMixShape.VOICE_CUT_DB, shape.voiceDb(p), 0.5f)
+                assertEquals("$style", 0f, shape.voiceDb(0.97f), 0f)
+                val faded = DjFadePlan(style = style, apart = apart).shape(fade, fade, 0L, fading = true)!!
+                assertEquals("$style: nobody waits for a song that fades away by itself", 0f, faded.voiceDb(0.6f), 1e-3f)
+                assertTrue(!apart || faded.inFull < 0.63f)
+            }
+        }
+        assertTrue("only a real fade-out, not an early start on a phrase", java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText().contains("fading = fadesByItself)"))
+        assertEquals("not without the volumes of the effect", 0f, DjMixShape.of(DjOutStyle.LOW_PASS, 10_000L)!!.voiceDb(0f), 0f)
+        val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+        assertTrue(engine.contains("djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f)"))
     }
 }
