@@ -4,10 +4,10 @@ import android.media.AudioDeviceInfo
 import android.os.Build
 
 /**
- * Row 2340: whether playback holds a Wi-Fi lock. A held lock makes Android turn Wi-Fi power save off (CDD 7.4.2), so the
- * Wi-Fi radio never dozes; phones share the 2.4 GHz band, and often the antenna, between Wi-Fi and Bluetooth, and the
- * music going to the headphones loses its air time. From Android 14 every lock only acts with the app in front and the
- * screen on (HIGH_PERF is treated as LOW_LATENCY), so over Bluetooth it protects nothing: the network has a 200 s buffer.
+ * Row 2340: whether playback holds a Wi-Fi lock. While a lock acts Android turns Wi-Fi power save off (AOSP
+ * `WifiLockManager.setLowLatencyMode`), so the Wi-Fi radio never dozes; Wi-Fi and Bluetooth can share the 2.4 GHz band
+ * and the antenna, and the music going to the headphones may lose air time. From Android 14 every lock only acts with the
+ * app in front and the screen on (HIGH_PERF is treated as LOW_LATENCY), where music does not need it: it is buffered ahead.
  * Before Android 14 the lock still keeps the network awake with the screen off, and it stays.
  */
 internal object BluetoothRadioPolicy {

@@ -17,8 +17,8 @@ internal object AudioTrackDiagnostics {
             "offload=$offload device=${deviceTypeName(deviceType)}"
 
     /**
-     * Row 2340: the AudioTrack ran dry — the cut was made on the phone (CPU, network), not by the Bluetooth radio, which
-     * leaves no trace here. [sinceFeedMs] is how long ago Aura last gave it audio.
+     * Row 2340: Aura's AudioTrack ran dry — that cut was made on the phone (CPU, network). No line points past it (system
+     * mixer, Bluetooth encoder or radio) but does not prove it. [sinceFeedMs] is how long ago Aura last gave it audio.
      */
     fun underrunLine(bufferMs: Long, sinceFeedMs: Long, count: Int, deviceType: Int?): String =
         "AUDIO_UNDERRUN n=$count bufferMs=$bufferMs sinceFeedMs=$sinceFeedMs device=${deviceTypeName(deviceType)}"

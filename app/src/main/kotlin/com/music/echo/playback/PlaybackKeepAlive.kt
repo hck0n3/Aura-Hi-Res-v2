@@ -19,6 +19,8 @@ import timber.log.Timber
  * of playback is the standard media-app belt-and-suspenders; it does not defeat a hard
  * `ScreenOffCPUCheckKill`, but it stops the soft “radio slept” stalls on most devices.
  *
+ * Row 2340: no [WifiManager.WifiLock] over Bluetooth on Android 14+, see [setWifiLockWanted].
+ *
  * Acquire follows [setPlaying] immediately. Release is **debounced**: Android Auto / Bluetooth
  * focus blips and crossfade player swaps briefly flip `isPlaying=false`; dropping WifiLock in that
  * window is when HyperOS + battery saver cut the stream (see owner share_log POWER_SAVE_ON +
@@ -66,6 +68,7 @@ class PlaybackKeepAlive(context: Context) {
         if (wifiLockWanted == wanted) return
         wifiLockWanted = wanted
         if (!wanted) releaseWifiLock() else if (held) acquireWifiLock(reason = "output changed")
+        held = wakeLock?.isHeld == true || wifiLock?.isHeld == true
     }
 
     /** Re-assert locks after SCREEN_OFF — some OEMs drop WifiLocks when the display blanks. */

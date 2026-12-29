@@ -66,7 +66,7 @@ class BluetoothRadioPolicyTest {
         val keepAlive = source("PlaybackKeepAlive.kt")
         val setter = keepAlive.substringAfter("fun setWifiLockWanted(").substringBefore("\n    }\n")
         assertTrue(setter.contains("releaseWifiLock()"))
-        assertFalse(setter.contains("wakeLock"))
+        assertFalse("only the Wi-Fi lock is let go", setter.contains("releaseInternal") || setter.contains(".release()"))
         val acquire = keepAlive.substringAfter("private fun acquire(").substringBefore("\n    }\n")
         assertTrue(acquire.indexOf("wl.acquire(") in 0 until acquire.indexOf("if (wifiLockWanted) acquireWifiLock(reason)"))
         assertTrue(source("MusicService.kt").contains("else C.WAKE_MODE_LOCAL"))
