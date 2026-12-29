@@ -14,6 +14,7 @@
 #include "AuraDeEsser.h"
 #include "AuraLoudnessCompensation.h"
 #include "AuraVirtualBass.h"
+#include "AuraBassYield.h"
 
 #if __has_include("Superpowered.h")
 #define HAS_SUPERPOWERED 1
@@ -351,6 +352,10 @@ public:
     aura::LoudnessCompensation* loudness = nullptr;
     // Row 920: psychoacoustic bass for the phone speaker (AuraVirtualBass.h); Kotlin asks for it only on that route.
     aura::VirtualBass* virtualBass = nullptr;
+    // Row 2341: right before the limiter, the bass Aura adds gives way when it does not fit (AuraBassYield.h).
+    aura::BassYield* bassYield = nullptr;
+    // Row 2341: what the enabled EQ bands add at aura::kByProbeHz, in dB. Audio thread only.
+    double eqLowDb[aura::kByProbes] = {};
 
     Superpowered::Filter* tidalLowShelf = nullptr;
     Superpowered::Filter* tidalMidParam = nullptr;
@@ -579,6 +584,30 @@ public:
             }
             filters[i]->enabled = false; // the Superpowered filter objects no longer run the EQ bands
         }
+        for (int p = 0; p < aura::kByProbes; ++p) {
+            double sumDb = 0.0;
+            for (int i = 0; i < NUM_EQ_FILTERS; ++i) {
+                const BandParams& b = s.bands[i];
+                if (!b.enabled) continue;
+                double c[5];
+                auraRbjCoefficients((double) currentSamplerate, b.frequency, b.decibel, b.q, b.typeCode, c);
+                sumDb += aura::biquadGainDb(c, aura::kByProbeHz[p], (double) currentSamplerate);
+            }
+            eqLowDb[p] = sumDb;
+        }
+    }
+
+    /// Row 2341: how far the bass may give way, in dB: what Aura adds to it on this block (preamp, equalizer, Tidal
+    /// signature, low-volume loudness). Safe Volume is not a bass boost, so it does not count.
+    double bassYieldDb(bool eqOn) const {
+        double added = -200.0;
+        for (int p = 0; p < aura::kByProbes; ++p) {
+            const double db = (eqOn ? eqLowDb[p] : 0.0) + (activeTidalSimulationEnabled ? aura::kByTidalDb[p] : 0.0);
+            if (db > added) added = db;
+        }
+        added += 20.0 * std::log10(std::max(1e-6, (double) activePreampMultiplier));
+        if (loudness) added += 20.0 * std::log10(std::max(1e-6, loudness->currentBass() * loudness->currentTrim()));
+        return added > 0.1 ? added + aura::kByMarginDb : 0.0;
     }
 
     static float clampf(float v, float lo, float hi) {
@@ -702,6 +731,7 @@ public:
         // soft clip. Transparent below -1 dBTP (gain exactly 1), and it catches the peaks BETWEEN samples too.
         truePeakLimiter = new aura::TruePeakLimiter(samplerate);
         virtualBass = new aura::VirtualBass(samplerate);
+        bassYield = new aura::BassYield(samplerate);
 
         deEsser = new aura::DeEsser(samplerate);
         loudness = new aura::LoudnessCompensation(samplerate);
@@ -782,6 +812,7 @@ public:
         
         if (truePeakLimiter) { delete truePeakLimiter; truePeakLimiter = nullptr; }
         if (virtualBass) { delete virtualBass; virtualBass = nullptr; }
+        if (bassYield) { delete bassYield; bassYield = nullptr; }
         if (deEsser) { delete deEsser; deEsser = nullptr; }
         if (loudness) { delete loudness; loudness = nullptr; }
         if (tidalLowShelf) { delete tidalLowShelf; tidalLowShelf = nullptr; }
@@ -1203,6 +1234,7 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
         if (processor->deEsser) processor->deEsser->reset();
         if (processor->loudness) processor->loudness->clearState();
         if (processor->virtualBass) processor->virtualBass->reset();
+        if (processor->bassYield) processor->bassYield->reset();
     }
     // Row 912: with the equalizer off the bands do not run, so a band gliding to flat is stopped right away
     // (it would otherwise come back with stale coefficients when the equalizer is switched on again).
@@ -1439,6 +1471,12 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
             processor->glueCompressor->process(workBuffer, workBuffer, num_frames);
         }
 
+        // BASS YIELD (row 2341) — when the bass Aura adds does not fit, only it goes down, not the whole song.
+        if (processor->bassYield) {
+            processor->bassYield->setBoostDb(processor->bassYieldDb(runEq));
+            processor->bassYield->process(workBuffer, num_frames, channels);
+        }
+
         // TRUE-PEAK LIMITER (row 911) — runs whenever the chain runs; never in Modo Fidelidad, where the chain is off.
         // 4x reconstruction of the peaks between samples, -1 dBTP ceiling, ~1.5 ms lookahead, ~100 ms release, every
         // channel linked. It handles mono and up to 8 channels in place, so the dual-mono slicing and the ">2
@@ -1460,6 +1498,7 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
     } else if (workBuffer && processor && processor->truePeakLimiter) {
         // Row 911: chain off — the audio still goes through the limiter's delay line (a bit-exact delayed copy once the
         // chain's last frames are out), so switching the chain on or off mid-song neither drops nor skips samples.
+        if (processor->bassYield) processor->bassYield->passThrough(workBuffer, num_frames, channels);
         processor->truePeakLimiter->passThrough(workBuffer, num_frames, channels);
     }
 
