@@ -160,7 +160,7 @@ class SeasonalHomeViewModel @Inject constructor(
         return (featured + community).distinctBy { it.id }
     }
 
-    private fun cacheFile() = File(File(context.filesDir, "discovery").apply { mkdirs() }, "seasonal.json")
+    private fun cacheFile() = File(File(iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir), "discovery").apply { mkdirs() }, "seasonal.json")
 
     private fun readDaily(today: LocalDate, key: String): List<PlaylistItem>? = runCatching {
         val file = cacheFile()

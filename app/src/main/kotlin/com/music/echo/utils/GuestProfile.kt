@@ -92,7 +92,7 @@ object GuestProfile {
         "update_backup_last_size", "update_backup_anchor", "update_backup_largest_size", "update_backup_largest_name",
         // Taste and personal lists
         "taste_ai_consent_version", "dislikedItems", "artistDropRecords", "onboardingGenres", "onboardingArtistsDone", "weeklyDiscoveryHistory", "weeklyDiscoveryAttemptMs",
-        "aiRecommendedPlaylist", "pinnedPodcasts", "podcastProgress", "wrapped_home_dismissed_year", "saveFollowedReleasesSince",
+        "aiRecommendedPlaylist", "aura_home_hero_day", "own_auto_lists", "pinnedPodcasts", "podcastProgress", "podcastSpeeds", "wrapped_home_dismissed_year", "saveFollowedReleasesSince",
         "libraryPinsV1", "homeAutoPinnedV1", "savedExternalListsV1", "suppressedPlaylistIds",
         "exportingSongIds", "exportedSongIds", "exportedVideoIds", "exportedFileUris",
     )
