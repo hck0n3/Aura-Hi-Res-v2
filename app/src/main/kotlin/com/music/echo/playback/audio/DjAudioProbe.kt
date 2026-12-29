@@ -48,6 +48,9 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         /** Row 1479: the measured stream's rate and whether it reached this processor as float (a float route). */
         val sampleRate: Int = 0,
         val floatInput: Boolean = false,
+        /** Row 2338: the level of the whole song and of its highs, hop by hop like [bassDb], or null. */
+        val allDb: FloatArray? = null,
+        val highDb: FloatArray? = null,
     )
 
     // Main thread -> audio thread: a new arm takes effect at the next buffer.
@@ -70,6 +73,9 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
     private var bassLp = 0.0
     private var bassK = 0.0
     private var bassEnergy = 0.0
+    private var highLp = 0.0 // row 2338
+    private var highK = 0.0
+    private var highEnergy = 0.0
     private var leadFrames = 0L
     private var hopSize = 0
     private var hopFrames = 0
@@ -79,6 +85,7 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
     private var floatInput = false // row 1479
     private val levels = FloatArray(capacityHops)
     private val bassLevels = FloatArray(capacityHops)
+    private val highLevels = FloatArray(capacityHops) // row 2338
     private val ordered = FloatArray(capacityHops)
     private val histogram = IntArray(HISTOGRAM_BINS)
 
@@ -136,26 +143,41 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
                     }
                 }
                 if (beats) {
-                    bassLp += bassK * (m - bassLp)
-                    bassEnergy += bassLp * bassLp
+                    hopEnergy += m * m
+                    feedBands(m)
                     if (++hopFrames == hopSize) {
                         pushHop()
                         if (hops >= INTRO_BEAT_HOPS && leadMs >= 0L) {
-                            publish(leadSilenceMs = leadMs, relativeTailMs = -1L, bassDb = bassLevels.copyOf(minOf(hops, capacityHops)))
-                            mode = Mode.OFF
+                            endIntro()
                             return
                         }
                     }
                 }
             } else {
                 hopEnergy += m * m
-                if (beats) {
-                    bassLp += bassK * (m - bassLp)
-                    bassEnergy += bassLp * bassLp
-                }
+                if (beats) feedBands(m)
                 if (++hopFrames == hopSize) pushHop()
             }
         }
+    }
+
+    private fun feedBands(m: Double) {
+        bassLp += bassK * (m - bassLp)
+        bassEnergy += bassLp * bassLp
+        highLp += highK * (m - highLp)
+        highEnergy += (m - highLp) * (m - highLp)
+    }
+
+    /** Row 2338: an intro measure ends here with the beats it has: all it wants, or all that is on the phone (DjAheadMeasure.kt). */
+    fun endIntro() {
+        if (mode != Mode.INTRO) return
+        mode = Mode.OFF
+        if (leadMs < 0L) return
+        val n = minOf(hops, capacityHops)
+        publish(
+            leadSilenceMs = leadMs, relativeTailMs = -1L, bassDb = bassLevels.copyOf(n),
+            allDb = levels.copyOf(n), highDb = highLevels.copyOf(n),
+        )
     }
 
     /** Audio thread: a flush after the measure began is a seek (or a stream switch): that song stays unmeasured. */
@@ -174,18 +196,17 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         val tailHops = DjEdgeAnalysis.relativeTailHops(ordered, n, histogram)
         val hard = DjEdgeAnalysis.hardEnding(ordered, n, histogram) // row 1473
         // Row 1474: the bass levels of the last [TAIL_BEAT_HOPS], once per measured song.
-        val bass = if (beats) {
-            val b = minOf(n, TAIL_BEAT_HOPS)
-            FloatArray(b) { bassLevels[(hops - b + it) % capacityHops] }
-        } else {
-            null
-        }
+        val b = minOf(n, TAIL_BEAT_HOPS)
+        fun last(ring: FloatArray) = if (beats) FloatArray(b) { ring[(hops - b + it) % capacityHops] } else null
+        val bass = last(bassLevels)
         if (tailHops >= 0) {
             publish(
                 leadSilenceMs = -1L,
                 relativeTailMs = tailHops * HOP_MS + hopFrames * 1_000L / sampleRate,
                 hardEnding = hard,
                 bassDb = bass,
+                allDb = last(levels),
+                highDb = last(highLevels),
                 endAfterLastHopMs = hopFrames * 1_000.0 / sampleRate,
                 measuredMs = (hops.toLong() * hopSize + hopFrames) * 1_000L / sampleRate,
             )
@@ -206,6 +227,9 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         bassLp = 0.0
         bassEnergy = 0.0
         bassK = 1.0 - exp(-2.0 * PI * BEAT_BAND_HZ / rate)
+        highLp = 0.0
+        highEnergy = 0.0
+        highK = 1.0 - exp(-2.0 * PI * HIGH_BAND_HZ / rate)
         sampleRate = rate
         hopSize = (rate * HOP_SECONDS).toInt().coerceAtLeast(1)
         hopFrames = 0
@@ -221,6 +245,9 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
             val bass = bassEnergy / hopFrames
             bassLevels[hops % capacityHops] = if (bass > 1e-10) (10.0 * log10(bass)).toFloat() else DjEdgeAnalysis.FLOOR_DB
             bassEnergy = 0.0
+            val high = highEnergy / hopFrames
+            highLevels[hops % capacityHops] = if (high > 1e-10) (10.0 * log10(high)).toFloat() else DjEdgeAnalysis.FLOOR_DB
+            highEnergy = 0.0
         }
         hops++
         hopFrames = 0
@@ -235,11 +262,13 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         endAfterLastHopMs: Double = 0.0,
         measuredMs: Long = 0L,
         final: Boolean = true,
+        allDb: FloatArray? = null,
+        highDb: FloatArray? = null,
     ) {
         val hopMs = hopSize * 1_000.0 / sampleRate
         result = Result(
             seenGeneration, leadSilenceMs, relativeTailMs, hardEnding, bassDb, hopMs, endAfterLastHopMs, measuredMs, final,
-            sampleRate, floatInput,
+            sampleRate, floatInput, allDb, highDb,
         )
     }
 
@@ -266,6 +295,9 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
 
         /** Row 1474: the bass band the beat is read from (kick and bass line). */
         const val BEAT_BAND_HZ = 150.0
+
+        /** Row 2338: above this are the highs: hi-hats, shakers, the snap of a snare. */
+        const val HIGH_BAND_HZ = 2_000.0
 
         /** Row 1474: 30 s of the incoming song's start, 60 s of the outgoing song's end. */
         const val INTRO_BEAT_HOPS = 3_000

@@ -1,0 +1,202 @@
+package iad1tya.echo.music.playback
+
+import iad1tya.echo.music.playback.audio.DjAudioProbe
+import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.audio.DjFlavor
+import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjMixShape
+import iad1tya.echo.music.playback.audio.DjOutStyle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** Row 2338 (owner 2026-12-28: «siento que las transiciones no quedan sincronizadas»). */
+class DjSyncTest {
+
+    private val chosen = setOf(
+        DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO,
+        DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS,
+    )
+
+    // A 200 s song in bars of 2 s from 0.3 s on, to its end.
+    private val steady = DjTrackFactsStore.Facts(durationMs = 200_000L, bpmA = 120.01, beatA = 300L, barA = 1, bpmZ = 119.99, beatZ = 1_700L, barZ = 1)
+
+    @Test
+    fun `a change by hand lands on the beat anywhere in a steady song`() {
+        val next = DjBeatPlanning.pulse(DjTrackFactsStore.Facts(bpmA = 125.0, beatA = 200L, barA = 1), 0L, 0.0)!!
+        for (at in listOf(12_000.0, 47_130.0, 101_900.0, 190_000.0)) {
+            val out = DjBeatPlanning.pulse(steady, 200_000L, at)!!
+            val ratio = DjBeatPlanning.stretchRatio(60_000.0 / out.beatMs, 60_000.0 / next.beatMs)!!
+            val skip = DjBeatPlanning.skipToBeatMs(out, at, next, 0.0, ratio, mostMs = 5_000.0)
+            assertTrue("$at: $skip", skip in 0.0..1_920.0)
+            assertEquals(0.0, DjBeatPlanning.phaseErrorMs(at, out.anchorMs, out.beatMs, skip, next.anchorMs, next.beatMs, ratio), 1e-6)
+            val bar = DjBeatPlanning.wrap((skip - 200.0) / ratio - (at - 300.0), 2_000.0)
+            assertEquals("on the bar at $at", 0.0, bar, 1.0)
+            // With little of the new song loaded, the beat is enough.
+            assertTrue(DjBeatPlanning.skipToBeatMs(out, at, next, 0.0, ratio, mostMs = 0.0) < next.beatMs)
+        }
+    }
+
+    @Test
+    fun `a song that changes tempo is only known near its ends`() {
+        val live = steady.copy(bpmA = 117.0)
+        assertNull(DjBeatPlanning.pulse(live, 200_000L, 100_000.0))
+        assertNull("almost the same tempo, another number of beats", DjBeatPlanning.pulse(steady.copy(bpmA = 120.3), 200_000L, 100_000.0))
+        assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 20_000.0))
+        assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 150_000.0))
+        assertNull("a length nobody knows", DjBeatPlanning.pulse(live, 0L, 150_000.0))
+        assertNull("the end of another version", DjBeatPlanning.pulse(live, 230_000L, 220_000.0))
+        assertNull(DjBeatPlanning.pulse(DjTrackFactsStore.Facts(), 200_000L, 0.0))
+    }
+
+    @Test
+    fun `a new song that is hardly heard yet is pulled in from further away`() {
+        assertNull(DjBeatPlanning.nudge(200.0))
+        val (factor, ms) = DjBeatPlanning.nudge(200.0, quiet = true)!!
+        assertEquals(-200.0, (factor - 1.0) * ms, 1.0)
+        assertTrue(1.0 - factor <= DjBeatPlanning.NUDGE_QUIET_SHARE + 1e-9)
+        assertNull(DjBeatPlanning.nudge(300.0, quiet = true))
+        // A start that is always 90 ms late ends up on the beat.
+        var lag = 0.0
+        repeat(8) { lag = DjBeatPlanning.learnLag(lag, errorMs = -(90.0 - lag)) }
+        assertEquals(90.0, lag, 1.0)
+        assertEquals("a wild reading teaches nothing", lag, DjBeatPlanning.learnLag(lag, 400.0), 0.0)
+    }
+
+    @Test
+    fun `only a pair whose beats cannot meet waits`() {
+        assertFalse(DjPairFit.apart(beatMatched = true, bpmOut = 120.0, bpmIn = 121.0))
+        assertTrue(DjPairFit.apart(beatMatched = false, bpmOut = 120.0, bpmIn = 95.0))
+        assertTrue("never measured: it may well have a beat", DjPairFit.apart(beatMatched = false, bpmOut = null, bpmIn = -1.0))
+        assertFalse("measured, no beat", DjPairFit.apart(beatMatched = false, bpmOut = 120.0, bpmIn = 0.0))
+        val p = DjStylePicker(Random(3))
+        val picks = (0 until 300).map {
+            p.next(chosen, hardEnding = false, manual = false, nowMs = it * 200_000L, loopRollPossible = false, energetic = false, fadeMs = 12_000L, apart = true)
+        }
+        assertEquals("the new turntable would start over the old beat", chosen - DjOutStyle.DECKS, picks.toSet())
+    }
+
+    @Test
+    fun `beats that cannot meet take turns without a silence`() {
+        for (style in chosen - DjOutStyle.DECKS) {
+            for (fade in listOf(10_000L, 12_000L, 16_000L)) {
+                val brake = DjMixCurves.TAPE_STOP_AT * fade + DjFlavor.tapeStopMs(DjFlavor.STANDARD).toDouble()
+                val gone = DjMixShape.drumsGone(style, (brake / fade).toFloat())
+                val shape = DjMixShape.of(style, fade, brake)!!.apart(gone)
+                for (n in 0..100) {
+                    val p = n / 100f
+                    assertTrue("$style $fade $p", maxOf(shape.outGain(p), shape.inGain(p)) > 0.6f)
+                }
+                assertTrue("both are there from early on", shape.inGain(0.35f) > 0.5f)
+                assertTrue("and the new one whole with a good part to go: $style", shape.inGain(0.85f) > 0.95f)
+                assertEquals("no drums while the old ones sound", DjMixShape.NO_DRUMS_HZ, shape.apartCutoffHz(gone - 0.1f), 1f)
+                assertTrue("open at the end", shape.apartCutoffHz(gone + 0.12f) > 19_000f)
+            }
+        }
+        val plain = DjFadePlan(style = DjOutStyle.LOW_PASS)
+        val waits = DjFadePlan(style = DjOutStyle.LOW_PASS, apart = true)
+        assertEquals("a matched pair sounds as before", DjMixShape.of(DjOutStyle.LOW_PASS, 16_000L), plain.shape(16_000L, 16_000L, 0L))
+        assertTrue(waits.shape(12_000L, 12_000L, 0L)!!.inFrom > plain.shape(12_000L, 12_000L, 0L)!!.inFrom)
+    }
+
+    @Test
+    fun `a beat without a kick is found in the strokes`() {
+        // A bass line that wanders under a steady hi-hat.
+        val rate = 11_025
+        val random = Random(9)
+        val notes = DoubleArray(400) { random.nextDouble() }
+        val pcm = ByteBuffer.allocateDirect(32 * rate * 2).order(ByteOrder.nativeOrder())
+        for (i in 0 until 32 * rate) {
+            val t = i / rate.toDouble()
+            val since = (t + 0.25) % 0.5
+            val hat = sin(t * 4_000.0 * 2 * PI) * exp(-since * 60.0)
+            val at = t % 0.37
+            val begins = notes[(t / 0.37).toInt()] * 0.3
+            val bass = 0.3 + if (at > begins) exp(-(at - begins) * 9.0) else 0.0
+            pcm.putShort(((hat * 0.4 + bass * 0.4 * sin(t * 70.0 * 2 * PI)) * 32_000.0).toInt().coerceIn(-32_768, 32_767).toShort())
+        }
+        pcm.flip()
+        val probe = DjAudioProbe()
+        probe.arm(DjAudioProbe.Mode.INTRO, withBeats = true)
+        probe.feed(pcm, isFloat = false, channels = 1, rate = rate)
+        val r = probe.result!!
+        assertNull("the bass alone", DjBeatAnalysis.analyse(r.bassDb!!, hopMs = r.hopMs))
+        val beat = DjBeatAnalysis.analyse(r.bassDb!!, hopMs = r.hopMs, allDb = r.allDb, highDb = r.highDb)!!
+        assertEquals(120.0, beat.bpm, 0.3)
+        assertTrue("${beat.firstBeatMs}", abs(DjBeatPlanning.wrap(beat.firstBeatMs - 250.0, 500.0)) < 20.0)
+    }
+
+    @Test
+    fun `an intro that stops where the phone has no more of it is still measured`() {
+        val rate = 11_025
+        val pcm = ByteBuffer.allocateDirect(20 * rate * 2).order(ByteOrder.nativeOrder())
+        for (i in 0 until 20 * rate) {
+            val t = i / rate.toDouble()
+            pcm.putShort((sin(t * 60.0 * 2 * PI) * exp(-(t % 0.5) * 14.0) * 28_000.0).toInt().toShort())
+        }
+        pcm.flip()
+        val probe = DjAudioProbe()
+        probe.arm(DjAudioProbe.Mode.INTRO, withBeats = true)
+        probe.feed(pcm, isFloat = false, channels = 1, rate = rate)
+        assertFalse(probe.result!!.final)
+        probe.endIntro()
+        val r = probe.result!!
+        assertTrue(r.final && r.bassDb!!.size in DjBeatAnalysis.MIN_HOPS until DjAudioProbe.INTRO_BEAT_HOPS)
+        assertEquals(120.0, DjBeatAnalysis.analyse(r.bassDb!!, hopMs = r.hopMs)!!.bpm, 0.3)
+    }
+
+    private fun main(path: String): String {
+        val candidates = listOf(File("src/main/kotlin/com/music/echo/playback/$path"), File("app/src/main/kotlin/com/music/echo/playback/$path"))
+        return candidates.first { it.isFile }.readText()
+    }
+
+    private fun fn(src: String, start: String) = src.substringAfter(start).substringBefore("\n}\n")
+
+    @Test
+    fun `both ends of a pair are measured before the mix, from the phone only, once and with the gates of every measure`() {
+        val dj = main("DjMixEngine.kt")
+        assertTrue(fn(dj, "internal fun MusicService.djMixOnSchedule(").contains("djMixMeasureAhead(currentId, triggerDelayMs) // row 2338"))
+        val ahead = fn(dj, "private fun MusicService.djMixMeasureAhead(")
+        assertTrue(ahead.contains("if (currentId == null || !djMixActive() || _videoMode.value) return"))
+        assertTrue(ahead.contains("if (djMix.factsLoaded && djAnalysisAllowed()) {"))
+        assertTrue("the mix is planned again with it", ahead.contains("scheduleCrossfade()"))
+        assertTrue(fn(dj, "private suspend fun MusicService.djMixMeasureHead(").let {
+            it.contains("djMix.aheadHeads[id] = bytes") && it.contains("if (reading != null && learnt) {")
+        })
+        assertTrue("where the music ends is used at once", main("CrossfadeEngine.kt").contains("?: targetMediaId?.let { djMixMeasuredTailMs(it) } // row 2338"))
+        assertTrue(fn(dj, "private suspend fun MusicService.djMixMeasureTail(").contains("djMix.aheadTails += id"))
+        val measure = main("DjAheadMeasure.kt")
+        assertTrue(measure.contains("Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)"))
+        assertFalse("never the network", measure.contains("http", ignoreCase = true) || measure.contains("OkHttp"))
+        assertTrue(measure.contains("WaveSeekDecoder.CacheMediaDataSource(")) // a cache-only source (null upstream)
+        assertTrue(main("waveseek/WaveSeekDecoder.kt").contains("CacheDataSource(cache, /* upstream = */ null, /* flags = */ 0)"))
+    }
+
+    @Test
+    fun `a change by hand is cued once, when the new song sounds, and only moved while nobody hears it`() {
+        val engine = main("CrossfadeEngine.kt")
+        val release = engine.substringAfter("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")
+        assertTrue(release.indexOf("djMixManualCue(djOn)") in 0 until release.indexOf("djFade = djMixManualFadePlan("))
+        assertEquals(1, Regex("djMixManualCue\\(").findAll(engine).count())
+        val cue = fn(main("DjMixEngine.kt"), "internal fun MusicService.djMixManualCue(djOn: Boolean): Boolean {")
+        for (gate in listOf(
+            "if (!djOn || inListenRoom || _videoMode.value || !inP.isPlaying || !outP.isPlaying) return false",
+            "if (outP.playbackParameters != PlaybackParameters.DEFAULT || inP.playbackParameters != PlaybackParameters.DEFAULT) return false",
+            "if (!DjMixPlanning.stretchAllowedFormat(inFacts.hiResA, float32ProcessingOn) || !djAnalysisAllowed()) return false",
+        )) {
+            assertTrue(gate, cue.contains(gate))
+        }
+        assertTrue("not a seek of the user", cue.contains("internalSeek { inP.seekTo("))
+    }
+}

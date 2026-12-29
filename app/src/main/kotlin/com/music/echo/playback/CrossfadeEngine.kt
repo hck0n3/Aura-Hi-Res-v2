@@ -468,7 +468,9 @@ internal fun MusicService.scheduleCrossfade() {
         // Row 1260: only on the duration it was learnt on (another version of the same id must not be cut by it).
         rawHintMs = targetMediaId?.takeIf {
             TailSilenceHintStore.durationMatches(tailSilenceHintDurationMs[it], player.duration)
-        }?.let { tailSilenceHintMs[it] } ?: 0L,
+        }?.let { tailSilenceHintMs[it] }
+            ?: targetMediaId?.let { djMixMeasuredTailMs(it) } // row 2338: measured before it sounds
+            ?: 0L,
         durationMs = player.duration,
         crossfadeDurationMs = crossfadeDuration.toLong()
     )
@@ -1708,7 +1710,8 @@ internal fun MusicService.performCrossfadeSwap() {
                     durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, leftNow)
                     durIn = durInNow() // row 2317
                     // Row 1502: the mix of the two songs really in it, an echo only if the fade reaches the old song's end.
-                    djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured))
+                    val matched = !outDone && djMixManualCue(djOn) // row 2338
+                    djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured), matched = matched)
                     djShape = djShapeNow() // row 2312
                     traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inElapsed > 0L) 1 else 0} durOutMs=$durOut leftMs=${leftNow ?: -1}")
                 }
@@ -1763,8 +1766,10 @@ internal fun MusicService.performCrossfadeSwap() {
                         djOut?.roll((djFade.rollStartMs * 1_000.0).toLong(), djFade.rollBeatMs, (fp?.currentPosition ?: 0L) * 1_000L)
                     }
                 }
+                val inApart = shape?.takeIf { djFade.apart && !outHeld } // row 2338: its drums wait for the old ones to leave
                 if (!djInReleased) {
-                    djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // row 1587
+                    if (inApart == null) djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // row 1587
+                    else djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, inApart.apartCutoffHz(fxInP))
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
                     if (!djSpinFired && !outHeld && shape != null && inElapsed > 0L && djFade.style == DjOutStyle.DECKS) { // row 2317
                         djSpinFired = true

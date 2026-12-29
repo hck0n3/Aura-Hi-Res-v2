@@ -214,6 +214,8 @@ internal class DjFadePlan(
     /** Row 2317: between the repeats of a tape echo, and the new song's beat in its own time (0 = unknown). */
     val tapeMs: Double = 375.0,
     val inBeatMs: Double = 0.0,
+    /** Row 2338: the two beats cannot meet: the new song's waits for the old one's to leave ([DjMixShape.apart]). */
+    val apart: Boolean = false,
 ) {
     /**
      * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null
@@ -226,7 +228,8 @@ internal class DjFadePlan(
             DjOutStyle.LOOP_ROLL -> rollStartMs - positionMs + DjMixPlanning.ROLL_SPAN_BEATS * rollBeatMs
             else -> 0.0
         }
-        return DjMixShape.of(style, durOut, fxEnd)
+        val plain = DjMixShape.of(style, durOut, fxEnd)
+        return if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd = (fxEnd / durOut).toFloat())) else plain
     }
 
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)

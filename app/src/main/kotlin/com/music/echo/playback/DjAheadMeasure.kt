@@ -1,0 +1,192 @@
+package iad1tya.echo.music.playback
+
+import android.content.Context
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaDataSource
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.Process
+import android.os.SystemClock
+import androidx.media3.common.C
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.ContentMetadata
+import iad1tya.echo.music.playback.audio.DjAudioProbe
+import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.waveseek.WaveSeekDecoder
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.Executors
+
+/**
+ * Row 2338 (owner 2026-12-28: «siento que las transiciones no quedan sincronizadas»): the two ends of a song measured before they
+ * sound. The probe of rows 1470 and 1474 hears a song only while it plays, so its start was known when the mix that needed it
+ * was already under way and its end when it was over: the first time two songs met, their beats could not be matched.
+ *
+ * Decodes from what is already on the phone only (the caches playback fills, or a local file): never the network. Blocking: the
+ * caller runs it off the main thread, one song at a time, and once per song. It feeds the same [DjAudioProbe] as playback does.
+ */
+internal object DjAheadMeasure {
+
+    /** [startMs]: where in the song the measure starts. [beat]: from it, null when it has none. */
+    class Reading(val result: DjAudioProbe.Result, val beat: DjBeatAnalysis.Beat?, val startMs: Double)
+
+    /** Where a song's bytes are: [key] in [cache], or a file at [uri]. */
+    class Source(val cache: Cache?, val key: String, val uri: Uri?)
+
+    /** Of the start of a song this much has to be there: under it nobody trusts a tempo ([DjBeatAnalysis.MIN_HOPS]). */
+    private const val MIN_HEAD_BYTES = 150_000L
+
+    /** Read before the last minute: the seek lands on a sync point, and the decoder takes a moment. */
+    private const val TAIL_MS = 62_000L
+    private const val DEADLINE_MS = 30_000L
+    private const val TIMEOUT_US = 10_000L
+
+    /** One thread, at the lowest priority, as [WaveSeekDecoder]. */
+    val dispatcher: CoroutineDispatcher by lazy {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)
+                runnable.run()
+            }, "AuraDjAhead").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+    }
+
+    /** Where the bytes of [mediaId] can be, a download first, keyed as playback keys them. */
+    fun sources(mediaId: String, uri: Uri?, downloadCache: Cache, playerCache: Cache): List<Source> {
+        if (uri?.scheme == "content" || uri?.scheme == "file") return listOf(Source(null, mediaId, uri))
+        return listOf(Source(downloadCache, mediaId, null)) +
+            WaveSeekDecoder.cacheKeyCandidates(mediaId, runCatching { playerCache.keys }.getOrDefault(emptySet()))
+                .map { Source(playerCache, it, null) }
+    }
+
+    /** How much of the start of the song is there, in bytes; 0 when it is too little to try. */
+    fun headBytes(s: Source): Long =
+        if (s.uri != null) Long.MAX_VALUE else cachedFrom(s, 0L).let { if (it >= MIN_HEAD_BYTES || it > 0L && it == length(s)) it else 0L }
+
+    /** Whether the last [TAIL_MS] of a song of [durationMs] are there, and its first bytes, which say how to read it. */
+    fun hasTail(s: Source, durationMs: Long): Boolean {
+        if (s.uri != null) return true
+        val length = length(s)
+        if (length <= 0L || durationMs <= 0L || cachedFrom(s, 0L) <= 0L) return false
+        val from = tailByte(length, durationMs)
+        return cachedFrom(s, from) >= length - from
+    }
+
+    /** The byte a song's last [TAIL_MS] start at, about: a fifth more, for a bit rate that is not the same all along. */
+    internal fun tailByte(length: Long, durationMs: Long): Long =
+        (length - (length.toDouble() * TAIL_MS * 1.2 / durationMs).toLong()).coerceAtLeast(0L)
+
+    fun head(context: Context, s: Source): Reading? = decode(context, s, DjAudioProbe.Mode.INTRO, durationMs = 0L)
+
+    fun tail(context: Context, s: Source, durationMs: Long): Reading? =
+        decode(context, s, DjAudioProbe.Mode.TAIL, durationMs)
+
+    private fun length(s: Source): Long = s.cache?.let { ContentMetadata.getContentLength(it.getContentMetadata(s.key)) } ?: -1L
+
+    /** How many bytes are there in a row from [position]. */
+    private fun cachedFrom(s: Source, position: Long): Long =
+        s.cache?.getCachedLength(s.key, position, Long.MAX_VALUE - position)?.coerceAtLeast(0L) ?: 0L
+
+    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long): Reading? {
+        val fromMs = if (mode == DjAudioProbe.Mode.TAIL) (durationMs - TAIL_MS).coerceAtLeast(0L) else 0L
+        val bytes = s.cache?.let { CachedBytes(it, s.key, length(s)) }
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            if (bytes != null) extractor.setDataSource(bytes) else extractor.setDataSource(context, s.uri ?: return null, null)
+            val track = (0 until extractor.trackCount).firstOrNull { i ->
+                extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: return null
+            extractor.selectTrack(track)
+            val format = extractor.getTrackFormat(track)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: return null
+            // A seek inside an MP3 is a guess at its bit rate: the time it lands on is not to be trusted. It is read from its start.
+            if (fromMs > 0L && mime != MediaFormat.MIMETYPE_AUDIO_MPEG) {
+                extractor.seekTo(fromMs * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            }
+            // As playback asks for it: a decoder that has float gives float, and the song is on the float route (row 1479).
+            format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
+            val decoder = MediaCodec.createDecoderByType(mime)
+            codec = decoder
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+            var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            var encoding = AudioFormat.ENCODING_PCM_16BIT
+            val probe = DjAudioProbe().apply { arm(mode, withBeats = true) }
+            var startUs = -1L // the first sample the probe hears; from there on its samples are counted, as playback does
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            val deadline = SystemClock.elapsedRealtime() + DEADLINE_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (!inputDone) {
+                    val inIndex = decoder.dequeueInputBuffer(TIMEOUT_US)
+                    if (inIndex >= 0) {
+                        val input = decoder.getInputBuffer(inIndex) ?: return null
+                        val size = extractor.readSampleData(input, 0)
+                        if (size < 0) {
+                            decoder.queueInputBuffer(inIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            decoder.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outIndex = decoder.dequeueOutputBuffer(info, TIMEOUT_US)
+                if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val out = decoder.outputFormat
+                    sampleRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    encoding = if (out.containsKey(MediaFormat.KEY_PCM_ENCODING)) out.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                    else AudioFormat.ENCODING_PCM_16BIT
+                    if (encoding != AudioFormat.ENCODING_PCM_16BIT && encoding != AudioFormat.ENCODING_PCM_FLOAT) return null
+                }
+                if (outIndex < 0) continue
+                val output = decoder.getOutputBuffer(outIndex)
+                if (output != null && info.size > 0 && info.presentationTimeUs >= fromMs * 1_000L) {
+                    if (startUs < 0L) startUs = info.presentationTimeUs
+                    val block = output.duplicate().order(java.nio.ByteOrder.nativeOrder())
+                    block.position(info.offset)
+                    block.limit(info.offset + info.size)
+                    probe.feed(block, encoding == AudioFormat.ENCODING_PCM_FLOAT, channels, sampleRate)
+                }
+                decoder.releaseOutputBuffer(outIndex, false)
+                val ended = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                if (ended && mode == DjAudioProbe.Mode.TAIL) probe.onEndOfStream()
+                if (ended && mode == DjAudioProbe.Mode.INTRO) probe.endIntro()
+                if (ended || startUs >= 0L && !probe.wants()) break
+            }
+            val r = probe.result?.takeIf { it.final } ?: return null
+            // A last minute that stopped short (bytes that went missing meanwhile) is not the song's end.
+            if (mode == DjAudioProbe.Mode.TAIL && r.measuredMs < minOf(TAIL_MS, durationMs) - 5_000L) return null
+            val bass = r.bassDb ?: return null
+            if (bass.size < DjBeatAnalysis.MIN_HOPS) return null
+            val beat = DjBeatAnalysis.analyse(bass, hopMs = r.hopMs, allDb = r.allDb, highDb = r.highDb)
+            return Reading(r, beat, startMs = startUs / 1_000.0)
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+            runCatching { bytes?.close() }
+        }
+    }
+
+    /** What the cache holds of a song, with an end where it stops: a song still being downloaded is read as far as it goes. */
+    private class CachedBytes(private val cache: Cache, private val key: String, private val length: Long) : MediaDataSource() {
+        private val inner = WaveSeekDecoder.CacheMediaDataSource(cache, key, if (length > 0L) length else Long.MAX_VALUE)
+
+        override fun getSize(): Long = if (length > 0L) length else -1L
+
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (size <= 0) return 0
+            val there = cache.getCachedLength(key, position, size.toLong())
+            if (there <= 0L) return -1
+            return inner.readAt(position, buffer, offset, minOf(size.toLong(), there).toInt())
+        }
+
+        override fun close() = inner.close()
+    }
+}

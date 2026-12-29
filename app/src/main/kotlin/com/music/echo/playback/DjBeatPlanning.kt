@@ -12,14 +12,20 @@ import kotlin.math.floor
  * ms of it pass per real ms. The pitch is never changed (media3's Sonic keeps it).
  */
 internal object DjBeatPlanning {
-    /** The incoming song is stretched by at most this share (owner's list: ±8 %). */
-    const val MAX_STRETCH = 0.08
+    /** The incoming song is stretched by at most this share (row 2338: ±10 %, was 8). */
+    const val MAX_STRETCH = 0.10
 
     /** Closer than this to 1.0 is played at 1.0: no stretch to hear, nothing to ease back. */
     const val MIN_STRETCH = 0.002
 
-    /** The phase check runs this long after the incoming song starts (both players settled). */
-    const val PHASE_CHECK_MS = 1_500L
+    /**
+     * The first phase check runs this long after the incoming song starts (both players settled), while it is still quiet; row
+     * 2338 (was one check at 1.5 s): then again, [PHASE_CHECKS] in all, each [PHASE_AGAIN_MS] after the last correction is over
+     * (it is heard, and read, once the audio track has played what it held).
+     */
+    const val PHASE_CHECK_MS = 1_000L
+    const val PHASE_CHECKS = 4
+    const val PHASE_AGAIN_MS = 1_200L
 
     /** Under this phase error nothing is corrected (inaudible as a flam). */
     const val PHASE_OK_MS = 8.0
@@ -27,6 +33,10 @@ internal object DjBeatPlanning {
     /** The correction speeds the incoming up or down by at most this share for [NUDGE_MAX_MS] at most. */
     const val NUDGE_SHARE = 0.03
     const val NUDGE_MAX_MS = 2_000L
+
+    /** Row 2338: and by this one at the first check, when the incoming song is hardly heard yet: up to 240 ms are pulled in. */
+    const val NUDGE_QUIET_SHARE = 0.06
+    const val NUDGE_QUIET_MAX_MS = 4_000L
 
     /**
      * After the blend the tempo goes back to 1.0 in steps of at most this share, one every [EASE_STEP_MS]. Row 1483:
@@ -101,13 +111,14 @@ internal object DjBeatPlanning {
     /**
      * The correction for a phase error [errorMs]: the speed factor on top of the stretch and how long it lasts, or null
      * when none is needed. An incoming song ahead slows down a little, one behind speeds up: (factor − 1) · duration
-     * = −error.
+     * = −error. [quiet]: the incoming song is hardly heard yet (row 2338).
      */
-    fun nudge(errorMs: Double): Pair<Double, Long>? {
+    fun nudge(errorMs: Double, quiet: Boolean = false): Pair<Double, Long>? {
         if (abs(errorMs) < PHASE_OK_MS) return null
-        val durationMs = (abs(errorMs) / NUDGE_SHARE).coerceAtMost(NUDGE_MAX_MS.toDouble())
+        val most = if (quiet) NUDGE_QUIET_SHARE else NUDGE_SHARE
+        val durationMs = (abs(errorMs) / most).coerceAtMost((if (quiet) NUDGE_QUIET_MAX_MS else NUDGE_MAX_MS).toDouble())
         val share = -errorMs / durationMs
-        if (abs(share) > NUDGE_SHARE + 1e-9) return null // too far off to pull in during the blend
+        if (abs(share) > most + 1e-9) return null // too far off to pull in during the blend
         return Pair(1.0 + share, durationMs.toLong())
     }
 
@@ -185,6 +196,54 @@ internal object DjBeatPlanning {
         return if (p < 0.0) -1.0 else p
     }
 
+    /** Row 2338: the beats around some place of a song, in its own ms; the anchor is the first of a bar when [bar]. */
+    class Pulse(val anchorMs: Double, val beatMs: Double, val bar: Boolean)
+
+    /** How far from the ends of a song the beats measured there are trusted, when the two do not say it keeps one tempo all along. */
+    const val NEAR_START_MS = 35_000.0
+    const val NEAR_END_MS = 65_000.0
+
+    /**
+     * Row 2338: the beats of a song at [atMs], anywhere in it, from what was measured at its two ends ([durationMs] 0 = unknown),
+     * or null. A song whose ends agree on the tempo, with a whole number of beats between them, has the same beat in between.
+     */
+    fun pulse(f: DjTrackFactsStore.Facts, durationMs: Long, atMs: Double): Pulse? {
+        val a = if (f.bpmA > 0.0 && f.beatA >= 0L) Pulse(f.beatA.toDouble(), 60_000.0 / f.bpmA, f.barA == 1) else null
+        val z = if (durationMs > 0L && f.bpmZ > 0.0 && f.beatZ >= 0L && TailSilenceHintStore.durationMatches(f.durationMs, durationMs)) {
+            Pulse((durationMs - f.beatZ).toDouble(), 60_000.0 / f.bpmZ, f.barZ == 1)
+        } else {
+            null
+        }
+        if (a != null && z != null) {
+            // Each end counts them on its own: a song that wanders in between seldom says so twice.
+            val whole = kotlin.math.round((z.anchorMs - a.anchorMs) / a.beatMs)
+            fun agrees(beatMs: Double) = abs((z.anchorMs - a.anchorMs) / beatMs - whole) < 0.25
+            if (whole >= 1.0 && agrees(a.beatMs) && agrees(z.beatMs)) {
+                return Pulse(a.anchorMs, (z.anchorMs - a.anchorMs) / whole, a.bar && z.bar && whole % 4.0 == 0.0)
+            }
+        }
+        return a?.takeIf { atMs <= NEAR_START_MS } ?: z?.takeIf { atMs >= durationMs - NEAR_END_MS }
+    }
+
+    /**
+     * Row 2338: a change by hand put on the beat. The old song is at [outAtMs] and the new one, stretched by [ratio], at
+     * [inAtMs]: how much further on (its own ms, from 0 to a bar, or a beat when a bar is not known on both sides or is more than
+     * [mostMs]) it has to be for their beats to fall together.
+     */
+    fun skipToBeatMs(out: Pulse, outAtMs: Double, inc: Pulse, inAtMs: Double, ratio: Double, mostMs: Double): Double {
+        val sameOctave = abs(inc.beatMs / (out.beatMs * ratio) - 1.0) < 0.01
+        val onBeat = inc.anchorMs + (outAtMs - out.anchorMs) * ratio
+        val bar = 4 * inc.beatMs
+        val byBar = if (sameOctave && out.bar && inc.bar) mod(onBeat - inAtMs, bar) else Double.MAX_VALUE
+        return if (byBar <= mostMs) byBar else mod(onBeat - inAtMs, inc.beatMs)
+    }
+
+    /** Row 2338: what is known of how late a player starts to sound, [known], after one that was [errorMs] off the beat. */
+    fun learnLag(known: Double, errorMs: Double): Double =
+        if (abs(errorMs) > LAG_MAX_MS) known else (known - errorMs / 2).coerceIn(-LAG_MAX_MS, LAG_MAX_MS)
+
+    const val LAG_MAX_MS = 200.0
+
     /** [x] into (−[period]/2, [period]/2]. */
     fun wrap(x: Double, period: Double): Double {
         var y = mod(x, period)
@@ -215,4 +274,6 @@ internal class BeatPlan(
     val shiftMs: Long,
     /** Owner 2026-12-21: how much earlier than [shiftMs] alone it starts, to land on an outgoing phrase (0 = on the bar only). */
     val phraseEarlyMs: Long = 0L,
+    /** Row 2338: a change by hand, put on the beat when the new song sounded. */
+    val manual: Boolean = false,
 )

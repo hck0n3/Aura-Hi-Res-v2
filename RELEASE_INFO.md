@@ -1,10 +1,11 @@
-# Aura Hi-Res v2.0.80-beta25 — El sonido de la 2.0.77
+# Aura Hi-Res v2.0.80-beta25 — El sonido de la 2.0.77 y transiciones al ritmo
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
 ## Beta 25 — lo nuevo
 
 - 1. **El sonido de la 2.0.77:** Aura ya no sube las canciones bajitas, que era lo que hacía bajar más la voz con cada bajo.
+- 2. **Transición DJ al ritmo:** las dos canciones llevan el mismo golpe al mezclarse; si sus ritmos son muy distintos, la nueva entra sin batería hasta que sale la anterior.
 
 ## Beta 24
 

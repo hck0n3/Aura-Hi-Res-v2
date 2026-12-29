@@ -123,6 +123,12 @@ internal enum class DjPairFit(val log: String) {
             (bpmOut ?: -1.0) > 0.0 && (bpmIn ?: -1.0) > 0.0 -> CLASH
             else -> UNKNOWN
         }
+
+        /**
+         * Row 2338: whether the new song's beat has to wait for the old one's to leave: they are not matched, and neither song is
+         * known to have no beat (0). One never measured (null or -1) may well have it.
+         */
+        fun apart(beatMatched: Boolean, bpmOut: Double?, bpmIn: Double?): Boolean = !beatMatched && bpmOut != 0.0 && bpmIn != 0.0
     }
 }
 
@@ -204,12 +210,14 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         energetic: Boolean = false,
         pair: DjPairFit = DjPairFit.UNKNOWN,
         fadeMs: Long = Long.MAX_VALUE,
+        apart: Boolean = false,
     ): DjOutStyle {
         val rapid = manual && lastManualAtMs != Long.MIN_VALUE && nowMs - lastManualAtMs in 0 until RAPID_MANUAL_MS
         if (manual) lastManualAtMs = nowMs
         val n = count++
         val candidates = eligible.filter { s ->
-            (s != DjOutStyle.LOOP_ROLL || loopRollPossible) &&
+            (s != DjOutStyle.DECKS || !apart) && // row 2338: its turntable starts over the old beat
+                (s != DjOutStyle.LOOP_ROLL || loopRollPossible) &&
                 (s != DjOutStyle.TAPE_STOP || n - (lastAt[s] ?: -1_000) >= TAPE_STOP_GAP) &&
                 (s != DjOutStyle.BACKSPIN && s != DjOutStyle.BRAKE_ECHO && s != DjOutStyle.DECKS || n - (lastAt[s] ?: -1_000) >= TAPE_STOP_GAP) &&
                 (s !in iad1tya.echo.music.playback.audio.DjTail.STYLES || fadeMs >= iad1tya.echo.music.playback.audio.DjMixShape.SHOW_MIN_MS) &&

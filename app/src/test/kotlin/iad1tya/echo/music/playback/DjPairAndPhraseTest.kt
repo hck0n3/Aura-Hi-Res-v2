@@ -147,7 +147,7 @@ class DjPairAndPhraseTest {
         assertTrue("matched only on time, read before djMixStartTempo clears it", auto.contains("djMix.swapVia == \"preloaded\""))
         assertTrue(auto.indexOf("val pair = DjPairFit.of(") < auto.indexOf("djMixStartTempo(outId, inId)"))
         assertTrue("matched only with the incoming at the planned tempo", auto.contains("(plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)"))
-        assertTrue("a manual change is never matched", fn(dj, "internal fun MusicService.djMixManualFadePlan(").contains("DjPairFit.of(beatMatched = false,"))
+        assertTrue("a manual change is matched only when it was cued (row 2338)", fn(dj, "internal fun MusicService.djMixManualFadePlan(").contains("DjPairFit.of(beatMatched = matched,"))
     }
 
     @Test

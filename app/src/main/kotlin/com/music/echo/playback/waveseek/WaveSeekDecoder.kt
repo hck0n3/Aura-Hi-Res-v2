@@ -156,7 +156,7 @@ object WaveSeekDecoder {
      * MediaExtractor reads through this from the cache only (null upstream), by the cache key playback wrote it under
      * (the URI is a placeholder, as in RingtoneHelper). Reopens when the extractor jumps.
      */
-    private class CacheMediaDataSource(
+    internal class CacheMediaDataSource(
         private val cache: Cache,
         private val key: String,
         private val length: Long,

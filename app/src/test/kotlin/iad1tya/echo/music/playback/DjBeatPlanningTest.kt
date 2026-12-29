@@ -13,12 +13,13 @@ import kotlin.math.abs
 class DjBeatPlanningTest {
 
     @Test
-    fun `the stretch is the tempo ratio within 8 percent, half or double included, else none`() {
+    fun `the stretch is the tempo ratio within 10 percent (row 2338), half or double included, else none`() {
         assertEquals(120.0 / 123.0, DjBeatPlanning.stretchRatio(120.0, 123.0)!!, 1e-9)
         assertEquals("a grid read at half tempo", 1.0, DjBeatPlanning.stretchRatio(120.0, 60.0)!!, 1e-9)
         assertEquals(172.0 / (88.0 * 2), DjBeatPlanning.stretchRatio(172.0, 88.0)!!, 1e-9)
         assertEquals("inaudible: none", 1.0, DjBeatPlanning.stretchRatio(120.0, 120.1)!!, 0.0)
-        assertNull("9 % apart", DjBeatPlanning.stretchRatio(128.0, 140.0))
+        assertEquals("9 % apart", 128.0 / 140.0, DjBeatPlanning.stretchRatio(128.0, 140.0)!!, 1e-9)
+        assertNull("11 % apart", DjBeatPlanning.stretchRatio(128.0, 144.0))
         assertNull("unknown", DjBeatPlanning.stretchRatio(0.0, 120.0))
         assertNull("analysed, no beat", DjBeatPlanning.stretchRatio(120.0, 0.0))
     }
