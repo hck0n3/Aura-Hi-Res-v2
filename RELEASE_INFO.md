@@ -15,7 +15,7 @@ Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y
 - 6. **Mejor sonido:** voces más firmes con los bajos, agudos recuperados también en streaming y menos cortes por Bluetooth.
 - 7. **Transiciones DJ:** más largas, al ritmo, al mismo volumen, con efectos nuevos y sin dos voces a la vez.
 - 8. **Videos y portadas:** pasar de canción a video ya no corta la música, los videos no se detienen a la mitad y las portadas se ven nítidas.
-- 9. **Buscar y Pedir música:** encuentran mejor lo que quieres, y de una canción reconocida puedes ir a su artista y su álbum.
+- 9. **Buscar y Pedir música:** si pides una canción con su cantante, suena la oficial, y de una canción reconocida puedes ir a su artista y su álbum.
 
 ## TV y más equipos
 
