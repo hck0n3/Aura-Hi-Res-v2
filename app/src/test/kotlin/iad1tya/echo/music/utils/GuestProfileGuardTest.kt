@@ -84,6 +84,32 @@ class GuestProfileGuardTest {
         assertTrue(main("cloud/RcloneConfigStore.kt").contains("File(context.noBackupFilesDir, DIR).let(iad1tya.echo.music.utils.GuestProfile::dir)"))
     }
 
+    /** Row 2351: «Tu sonido de hoy» came with the owner's artist into every guest, so each one opened on the same page. */
+    @Test
+    fun `every guest starts from zero, with nothing of the owner's Inicio or of the last guest`() {
+        val hero = main("ui/newui/AuraHomeHero.kt")
+        val day = Regex("""AuraHomeHeroDayKey = stringPreferencesKey\("([^"]+)"\)""").find(hero)!!.groupValues[1]
+        val dayKey = androidx.datastore.preferences.core.stringPreferencesKey(day)
+        val guest = GuestProfile.guestCopyOf(
+            preferencesOf(
+                dayKey to "{\"day\":1,\"id\":\"UCowner\"}",
+                iad1tya.echo.music.constants.OwnAutoListsKey to "x",
+                iad1tya.echo.music.constants.PodcastSpeedsKey to "x",
+                iad1tya.echo.music.spotifyimport.SpotifyLikedImportLedger.keyOf("a") to setOf("x"),
+                iad1tya.echo.music.utils.ImportFollowsAccounts.awaitingKeyOf("a") to setOf("x"),
+            ),
+        )
+        assertEquals("only what a guest always gets", 1, guest.asMap().size)
+        assertNull("the day's artist is the owner's", guest[dayKey])
+        assertNull(guest[iad1tya.echo.music.constants.OwnAutoListsKey])
+        assertNull(guest[iad1tya.echo.music.constants.PodcastSpeedsKey])
+        // What discardGuestData deletes: the guest's folder and the guest's preferences.
+        assertTrue(main("playlistimport/MusicRequestHistory.kt").contains("GuestProfile.dir(context.applicationContext.filesDir), FILE_NAME)"))
+        assertTrue(main("viewmodels/SeasonalHomeViewModel.kt").contains("File(File(iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir), \"discovery\")"))
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("GuestProfile.prefsName(\"tv_home_backdrop\")"))
+        assertTrue(hero.contains("GuestProfile.prefsName(FILE)"))
+    }
+
     // ── Settings and the account ─────────────────────────────────────────────────────────────────
 
     @Test

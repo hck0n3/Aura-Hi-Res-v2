@@ -83,7 +83,7 @@ object MusicRequestHistory {
      */
     fun attach(context: android.content.Context) {
         if (file != null) return
-        val f = java.io.File(context.applicationContext.filesDir, FILE_NAME)
+        val f = java.io.File(iad1tya.echo.music.utils.GuestProfile.dir(context.applicationContext.filesDir), FILE_NAME)
         synchronized(this) {
             if (file != null) return
             val saved = runCatching { if (f.isFile) f.readLines() else emptyList() }.getOrDefault(emptyList())

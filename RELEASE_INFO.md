@@ -1,8 +1,17 @@
-# Aura Hi-Res v2.0.80-beta27 — Transiciones parejas y agudos con más brillo
+# Aura Hi-Res v2.0.80-beta28 — Sonido más equilibrado y Aura en la TV
 
 Sobre la 2.0.79. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 27 — lo nuevo
+## Beta 28 — lo nuevo
+
+- 1. **Agudos más suaves:** Recuperar agudos sigue siempre activo, con la mitad de brillo.
+- 2. **Canciones con pocos bajos, equilibradas:** ya no suenan tan agudas, y el bajo no retumba.
+- 3. **Modo invitado limpio:** cada vez que entras empieza en cero; mientras sigas en él, conserva todo.
+- 4. **Aviso de actualización en la TV:** ya no es transparente.
+- 5. **Menú de tu cuenta en la TV:** ahora es una ventana en el centro.
+- 6. **Ajustes en la TV:** los temas a la izquierda y su contenido a la derecha, sin la franja negra de arriba.
+
+## Beta 27
 
 - 1. **Transiciones DJ al mismo volumen:** todas suenan parejas, sobre todo la del disco que se va deteniendo.
 - 2. **Disco más limpio:** el efecto del disco que frena o arranca suena más claro, como en Windows.

@@ -964,7 +964,10 @@ private object TvHomeArt {
     fun saved(context: Context): TvBackdropArt? =
         prefs(context).getString("url", null)?.let { TvBackdropArt(it, prefs(context).getBoolean("listArt", false)) }
 
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tv_home_backdrop", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(
+        iad1tya.echo.music.utils.GuestProfile.prefsName("tv_home_backdrop"),
+        Context.MODE_PRIVATE,
+    )
 }
 
 /** Artworks of the feed kept at hand for a backdrop whose own card has none. */
