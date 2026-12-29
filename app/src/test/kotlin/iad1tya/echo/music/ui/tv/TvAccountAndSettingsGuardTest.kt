@@ -35,7 +35,7 @@ class TvAccountAndSettingsGuardTest {
         val phone = codes.findAll(sheet).map { it.groupValues[1] }.toSet() - setOf("SETDLG_CLOSE", "SETDLG_SYNC_EXPAND", "SETDLG_SYNC_ROW")
         assertEquals(phone, codes.findAll(menu).map { it.groupValues[1] }.toSet())
         assertTrue(menu.contains("AuraNoticesSection("))
-        assertTrue(menu.contains("checked = useLoginForBrowse,") && menu.contains("checked = ytmSync,"))
+        assertTrue(menu.contains("checked = useLoginForBrowse)") && menu.contains("checked = ytmSync)"))
         assertTrue("the share window is under this one", menu.contains("onDismiss(); AuraShareApp.open()"))
     }
 
