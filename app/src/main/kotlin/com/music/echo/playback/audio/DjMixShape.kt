@@ -43,7 +43,7 @@ data class DjMixShape(
      */
     fun sum(out: Float, outP: Float, inn: Float, inP: Float): Float =
         out * heard(outP) * (1f - BASS_ROOM * DjMixCurves.bassSwapShare(bassProgress(outP))) +
-            inn * (1f - BASS_ROOM * (1f - DjMixCurves.bassSwapShare(bassProgress(inP))))
+            inn * (1f - BASS_ROOM * (1f - DjMixCurves.bassSwapShare(bassProgress(inP))) - VOICE_ROOM * voiceDb(inP) / VOICE_CUT_DB)
 
     /** The bass changes hands as the new song comes in: [p] as [DjMixCurves.bassSwapShare] takes it, with its middle there. */
     fun bassProgress(p: Float): Float = p - ((inFrom + inFull) / 2f - DjMixCurves.BASS_SWAP_CENTER)
@@ -91,9 +91,11 @@ data class DjMixShape(
             else -> 0.68f
         }
 
-        /** Row 2343: and its voice: the low-pass and the echo together take it before the drums. */
-        fun voiceGone(style: DjOutStyle, brakeEnd: Float): Float =
-            if (style == DjOutStyle.LOW_PASS_ECHO) 0.66f else drumsGone(style, brakeEnd)
+        /** Row 2343: and its voice: the low-pass and the room take it before the drums. */
+        fun voiceGone(style: DjOutStyle, brakeEnd: Float): Float = when (style) {
+            DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO -> 0.61f
+            else -> drumsGone(style, brakeEnd)
+        }
 
         private const val HALF_PI = (PI / 2).toFloat()
 
@@ -108,6 +110,9 @@ data class DjMixShape(
 
         /** Row 2326: the share of a song's peaks that goes with its bass. */
         private const val BASS_ROOM = 0.3f
+
+        /** Row 2343: and with its voice. */
+        private const val VOICE_ROOM = 0.35f
 
         private const val TAIL_FALL = 0.65f
         private const val TAIL_LENGTH = 0.2f

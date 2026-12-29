@@ -17,6 +17,7 @@ import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor
 import iad1tya.echo.music.playback.audio.CrossfadeDjSweep
 import iad1tya.echo.music.playback.audio.DjMixCurves
+import iad1tya.echo.music.playback.audio.DjMixShape
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -165,6 +166,7 @@ private fun MusicService.buildManualIncomingPlayer(out: ExoPlayer): ExoPlayer {
     if (crossfadeDjHint && !fidelityModeHint) {
         playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
         playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f)) // row 1471
+        playerDjFilters[sec]?.voice(DjMixShape.VOICE_CUT_DB) // row 2343
     }
     val liveTimeline = out.currentTimeline
     val copyWindow = Timeline.Window()
