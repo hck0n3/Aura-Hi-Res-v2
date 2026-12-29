@@ -3,11 +3,9 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -1185,9 +1183,6 @@ fun AuraMiniPlayer(
     var dragStartTime by remember { mutableLongStateOf(0L) }
     var totalDrag by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    val settleSpec = remember {
-        spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-    }
     // The classic logistic sensitivity curve (MiniPlayer.kt) — same constants, same feel.
     val autoSwipeThreshold = remember(swipeSensitivity) {
         (600 / (1f + exp(-(-11.44748 * swipeSensitivity + 9.04945)))).roundToInt()
@@ -1255,16 +1250,18 @@ fun AuraMiniPlayer(
                             val velocity = kotlin.math.abs(totalDrag) / elapsed * 1000f
                             val committed = kotlin.math.abs(offsetX.value) > swipeThreshold ||
                                 velocity > swipeThreshold * 4
-                            if (committed) {
-                                if (offsetX.value > 0) {
-                                    ActionLog.tap(ActionId.MINI_SWIPE_PREV)
-                                    if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
-                                } else {
-                                    ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
-                                    if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
+                            val toPrevious = offsetX.value > 0
+                            if (committed) ActionLog.tap(if (toPrevious) ActionId.MINI_SWIPE_PREV else ActionId.MINI_SWIPE_NEXT)
+                            // Row 2340: the mini gets home first, then the song changes.
+                            scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                returnMiniThenChangeSong(offsetX) {
+                                    if (committed && toPrevious) {
+                                        if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
+                                    } else if (committed) {
+                                        if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.service.seekToNextSongManually() }
+                                    }
                                 }
                             }
-                            scope.launch { offsetX.animateTo(0f, settleSpec) }
                         },
                     )
                 } else Modifier,
