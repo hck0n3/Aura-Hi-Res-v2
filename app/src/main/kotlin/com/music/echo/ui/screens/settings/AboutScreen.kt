@@ -72,7 +72,7 @@ private val SOUND_FEATURES = listOf(
     Feature(R.drawable.graphic_eq, "Ecualizador de 10 bandas", "Ecualizador gráfico de 10 bandas ISO (de 31,5 Hz a 16 kHz, ±18 dB) con bypass real: la banda que dejas en 0 dB no crea ningún filtro, así que literalmente no toca la señal. Lo que dejes en pantalla se guarda al salir aunque no crees un preset"),
     Feature(R.drawable.tune, "Modo paramétrico (PEQ) interactivo", "Cambia a paramétrico y da forma al sonido arrastrando puntos sobre la curva de respuesta: de 5 a 8 bandas totalmente tuyas, con frecuencia, Q y ganancia exactas para quien quiera hilar fino"),
     Feature(R.drawable.discover_tune, "Auto-EQ por modelo de auricular", "Catálogo con más de 8.000 perfiles de corrección medidos (AutoEq) que abre al instante: elige tu modelo y la corrección se aplica en cascada con tu ecualización manual — primero corrige el auricular, después va tu gusto, sin que uno pise al otro"),
-    Feature(R.drawable.volume_up, "Limitador y margen automático opcional", "Un limitador evita la distorsión cuando subes bandas. Si además activas «Headroom automático» en Ajustes ▸ Sonido (apagado por defecto), el preamplificador baja tanto como el mayor realce de tu ecualización para que los realces nunca saturen"),
+    Feature(R.drawable.volume_up, "Limitador y margen automático opcional", "Un limitador evita la distorsión cuando subes bandas. Con «Headroom automático» en Ajustes ▸ Sonido (encendido por defecto), el preamplificador baja tanto como el mayor realce de tu ecualización para que los realces nunca saturen"),
 )
 
 private val DISCOVERY_FEATURES = listOf(

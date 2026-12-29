@@ -123,8 +123,8 @@ fun SoundSettings(
         // Exception to the blanket "todos los toggles activados por default" (2026-09-14): the owner
         // reported (2026-09-22) that moving an EQ band perceptibly changes the overall volume — this
         // toggle trimming the preamp by the loudest band's boost on every recompute is exactly that
-        // mechanism. Defaults OFF now; still a real, discoverable switch for anyone who wants the
-        // clipping protection back.
+        // mechanism. Row 2340 (owner 2026-12-29): App writes it ON once for everyone, because without it
+        // the bass boosts make the limiter duck the voice; the read default only covers the time before that.
         val (autoHeadroom, onAutoHeadroomChange) = rememberPreference(
             iad1tya.echo.music.constants.AutoHeadroomEnabledKey, defaultValue = false
         )

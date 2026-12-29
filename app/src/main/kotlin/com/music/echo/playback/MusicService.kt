@@ -3264,6 +3264,7 @@ class MusicService :
             }
             val profileId = store.assignedProfileId(this@MusicService, key)
             val profile = profileId?.let { id -> eqProfileRepository.getAllProfiles().firstOrNull { it.id == id } }
+                ?.let { iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2.withCurrentEffects(it) }
             val assignmentChanged = (key to profile?.id) != lastOutputProfileAssignment
             lastOutputProfileAssignment = key to profile?.id
             // Row 915: the headphone's automatic AutoEq correction, on top of whatever profile the output has.

@@ -897,6 +897,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // SEPARATE (PackageManager component toggling; only acts when the removed Legacy Icon was enabled).
         // Owner 2026-12-01: «Aura Universal Pro» + his Sound settings for everyone, once, after every older audio migration.
         migrateUniversalProDefaults20261201(settings)
+        // Row 2340 (owner 2026-12-29): «Headroom automático» ON once, after every older writer that turns it off.
+        migrateAutoHeadroomOn20261229(settings)
         // Row 1228 (owner 2026-12-14): «Aura Universal Pro v2» + his Sound settings for everyone, once. MUST run after
         // migrateUniversalProDefaults20261201 and every older EQ/Sound writer so none of them can undo it.
         migrateUniversalProV2Defaults20261214(settings)
@@ -1878,6 +1880,37 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             true
         }.onFailure { reportException(it) }.getOrDefault(false)
         if (!applied) Timber.w("UNIVERSAL_PRO_DEFAULTS not applied; retrying next start")
+    }
+
+    /**
+     * Row 2340 — owner 2026-12-29: the bass must not duck the voice, playing somewhat quieter instead. «Headroom automático» ON
+     * once for every install, in the saved profiles' snapshots too; afterwards the switch is the user's again. A headphone's
+     * automatic correction holds a preamp computed with it off, so it is computed again or the peak would be cut twice (row 915).
+     */
+    private suspend fun migrateAutoHeadroomOn20261229(settings: androidx.datastore.preferences.core.Preferences) {
+        if (settings[iad1tya.echo.music.constants.AutoHeadroomOn20261229AppliedKey] == true) return
+        runCatching {
+            val eqRepo = eqProfileRepository.get()
+            iad1tya.echo.music.ui.screens.equalizer.axion.AuraUniversalProV2
+                .withAutoHeadroomOn(eqRepo.getAllProfiles()).forEach { eqRepo.saveProfile(it) }
+            if (settings[iad1tya.echo.music.constants.AutoHeadroomEnabledKey] != true) {
+                val eqPrefs = applicationContext.getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE)
+                val correction = iad1tya.echo.music.eq.autoeq.AutoEqDeviceCorrection
+                val base = eqRepo.unsavedProfile.value ?: eqRepo.activeProfile.value
+                val bands = base?.bands.orEmpty()
+                val stage = correction.readState(eqPrefs).owner
+                    ?.takeIf { correction.correctionFor(applicationContext, it, bands, true) != null }
+                    ?.let { correction.sync(applicationContext, it, bands, autoHeadroomOn = true, force = true) }
+                if (stage != null && base != null && eqPrefs.getBoolean("enabled", false)) {
+                    eqRepo.setUnsavedProfile(base.copy(autoBands = stage.autoBands, preamp = stage.preampDb.toDouble()))
+                }
+            }
+            dataStore.edit {
+                it[iad1tya.echo.music.constants.AutoHeadroomEnabledKey] = true
+                it[iad1tya.echo.music.constants.AutoHeadroomOn20261229AppliedKey] = true
+            }
+            Timber.i("AUTO_HEADROOM_ON applied")
+        }.onFailure { reportException(it) }
     }
 
     /**
