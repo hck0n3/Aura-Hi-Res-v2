@@ -84,7 +84,7 @@ class GuestProfileGuardTest {
         assertTrue(main("cloud/RcloneConfigStore.kt").contains("File(context.noBackupFilesDir, DIR).let(iad1tya.echo.music.utils.GuestProfile::dir)"))
     }
 
-    /** Row 2346: «Tu sonido de hoy» came with the owner's artist into every guest, so each one opened on the same page. */
+    /** Row 2351: «Tu sonido de hoy» came with the owner's artist into every guest, so each one opened on the same page. */
     @Test
     fun `every guest starts from zero, with nothing of the owner's Inicio or of the last guest`() {
         val hero = main("ui/newui/AuraHomeHero.kt")
