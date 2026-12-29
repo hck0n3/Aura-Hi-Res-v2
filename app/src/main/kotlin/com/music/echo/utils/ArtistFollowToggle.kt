@@ -5,9 +5,11 @@ import iad1tya.echo.music.db.entities.ArtistEntity
 import com.music.innertube.YouTube
 import iad1tya.echo.music.devicesync.FollowTaps
 import iad1tya.echo.music.devicesync.LibrarySyncCore
+import iad1tya.echo.music.releaseradar.OwnPages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -70,7 +72,32 @@ suspend fun MusicDatabase.toggleArtistFollow(
         return false
     }
     if (toggled) CoroutineScope(Dispatchers.IO).launch { tellDevices(db, artistId, fallback) }
+    if (toggled) OwnPages.onFollowed(artistId)
+    if (toggled && !localOnly) CoroutineScope(Dispatchers.IO).launch { checkFollowLanded(db, artistId) }
     return toggled
+}
+
+/** Row 2356: long enough for YouTube to show on the artist's page what the button just did. */
+private const val LANDED_AFTER_MS = 30_000L
+
+/**
+ * Row 2356: YouTube answering a follow is not the follow being there. A while after the tap the account is asked about the artist; when
+ * it says «not subscribed» and the user still follows him, the follow goes to the retry queue (row 2102), which sends it again.
+ */
+private suspend fun checkFollowLanded(db: MusicDatabase, artistId: String) {
+    try {
+        delay(LANDED_AFTER_MS)
+        val ids = channelIds(artistId, null)
+        if (!db.isAnyArtistFollowed(ids).first()) return
+        val account = AccountPush.accountTag()
+        val answer = YouTube.channelSubscription(ArtistSyncPolicy.channelKey(artistId)).getOrNull() ?: return
+        if (!answer.signedIn || answer.subscribed != false || AccountPush.accountTag() != account) return
+        if (db.isAnyArtistFollowed(ids).first()) AccountPush.onArtistSubscribeLost(artistId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.w("ARTIST_FOLLOW_TAP not checked: %s", e.javaClass.simpleName)
+    }
 }
 
 private val telling = Mutex()

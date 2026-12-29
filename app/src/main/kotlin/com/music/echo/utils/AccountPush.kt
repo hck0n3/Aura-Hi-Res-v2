@@ -375,7 +375,7 @@ object AccountPush {
      * The live follow finished. Row 2102: one that did not land is retried from here like a like is. It used to be left to the
      * library upload, which is off unless the user turns it on, so the artist read «Suscrito» on this phone only.
      */
-    fun onLiveArtistSubscribe(confirmed: Boolean, artistId: String) {
+    fun onLiveArtistSubscribe(confirmed: Boolean, artistId: String, quiet: Boolean = false) {
         val op = AccountPushPolicy.Op.ARTIST_SUBSCRIBE
         val id = ArtistSyncPolicy.channelKey(artistId)
         val key = keyOf(op, id)
@@ -401,7 +401,13 @@ object AccountPush {
         }
         Timber.i("SYNC_PUSH kind=%s status=queued", op.logKind)
         scheduleWorker()
-        toastFailure(gaveUp = false)
+        if (!quiet) toastFailure(gaveUp = false)
+    }
+
+    /** Row 2356: the account took this follow and does not have it: sent again, unless it is waiting for its retry already. */
+    fun onArtistSubscribeLost(artistId: String) {
+        val key = keyOf(AccountPushPolicy.Op.ARTIST_SUBSCRIBE, ArtistSyncPolicy.channelKey(artistId))
+        if (synchronized(lock) { ensureLoaded(); entries[key] } == null) onLiveArtistSubscribe(confirmed = false, artistId = artistId, quiet = true)
     }
 
     /**
