@@ -1628,7 +1628,7 @@ object AiPlaylistGenerator {
         if (newestOnly && inBudget()) absorb(trendingSongs())
 
         dropAiBetweenSteps()
-        if ((parsed.preferPlaylists || intent.styles.isNotEmpty() || themeRequest) && named == null && effectiveSolo == null && inBudget()) {
+        if ((parsed.preferPlaylists || intent.styles.isNotEmpty() || themeRequest) && effectiveSolo == null && named == null && inBudget()) {
             // Peldaño 0 — TENDENCIAS REALES (ronda 6, dueño: "lo que suena ahora"). Mismo espíritu que
             // el peldaño 1: no se le pide a la búsqueda ni a un LLM que ADIVINE qué está de moda —
             // se piden los charts reales de YouTube Music, que es la única fuente que de verdad lo
@@ -1928,8 +1928,8 @@ object AiPlaylistGenerator {
             pinnedSpecific = head != null,
             named = named != null,
             artistLocked = artistLocked,
-            lockedArtist = effectiveSolo.takeIf { named == null && (artistLocked || soloArtist != null) },
-            lockedArtistId = effectiveSoloId.takeIf { named == null && (artistLocked || soloArtist != null) },
+            lockedArtist = effectiveSolo.takeIf { artistLocked || soloArtist != null },
+            lockedArtistId = effectiveSoloId.takeIf { artistLocked || soloArtist != null },
         )
     }
 
