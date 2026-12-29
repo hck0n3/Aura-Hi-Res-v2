@@ -33,6 +33,8 @@ class PlaybackKeepAlive(context: Context) {
     @Volatile private var held = false
     /** Android Auto / car projection — longer release debounce; short focus blips are common. */
     @Volatile private var androidAutoConnected = false
+    /** Row 2340: false while the music plays over Bluetooth on Android 14+ (`BluetoothRadioPolicy`). */
+    private var wifiLockWanted = true
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingRelease: Runnable? = null
 
@@ -56,6 +58,14 @@ class PlaybackKeepAlive(context: Context) {
         if (connected && held) {
             Timber.tag(TAG).i("keep-alive Auto latch on")
         }
+    }
+
+    /** Row 2340: takes or drops only the Wi-Fi lock; the CPU wake lock is not touched. */
+    @Synchronized
+    fun setWifiLockWanted(wanted: Boolean) {
+        if (wifiLockWanted == wanted) return
+        wifiLockWanted = wanted
+        if (!wanted) releaseWifiLock() else if (held) acquireWifiLock(reason = "output changed")
     }
 
     /** Re-assert locks after SCREEN_OFF — some OEMs drop WifiLocks when the display blanks. */
@@ -106,6 +116,14 @@ class PlaybackKeepAlive(context: Context) {
         }.onFailure {
             Timber.tag(TAG).w(it, "WakeLock acquire failed ($reason)")
         }
+        if (wifiLockWanted) acquireWifiLock(reason)
+        held = wakeLock?.isHeld == true || wifiLock?.isHeld == true
+        if (held) {
+            Timber.tag(TAG).i("keep-alive on ($reason)")
+        }
+    }
+
+    private fun acquireWifiLock(reason: String) {
         runCatching {
             val wm = app.getSystemService<WifiManager>() ?: return@runCatching
             @Suppress("DEPRECATION")
@@ -122,10 +140,6 @@ class PlaybackKeepAlive(context: Context) {
         }.onFailure {
             Timber.tag(TAG).w(it, "WifiLock acquire failed ($reason)")
         }
-        held = wakeLock?.isHeld == true || wifiLock?.isHeld == true
-        if (held) {
-            Timber.tag(TAG).i("keep-alive on ($reason)")
-        }
     }
 
     private fun releaseNow(reason: String) {
@@ -138,10 +152,14 @@ class PlaybackKeepAlive(context: Context) {
         runCatching {
             wakeLock?.takeIf { it.isHeld }?.release()
         }.onFailure { Timber.tag(TAG).w(it, "WakeLock release failed") }
+        releaseWifiLock()
+        held = false
+    }
+
+    private fun releaseWifiLock() {
         runCatching {
             wifiLock?.takeIf { it.isHeld }?.release()
         }.onFailure { Timber.tag(TAG).w(it, "WifiLock release failed") }
-        held = false
     }
 
     private companion object {

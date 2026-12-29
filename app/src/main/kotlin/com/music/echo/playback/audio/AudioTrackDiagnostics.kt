@@ -16,6 +16,13 @@ internal object AudioTrackDiagnostics {
         "AUDIO_TRACK enc=${encodingName(encoding)} rate=$sampleRate ch=${Integer.bitCount(channelConfig)} " +
             "offload=$offload device=${deviceTypeName(deviceType)}"
 
+    /**
+     * Row 2340: the AudioTrack ran dry — the cut was made on the phone (CPU, network), not by the Bluetooth radio, which
+     * leaves no trace here. [sinceFeedMs] is how long ago Aura last gave it audio.
+     */
+    fun underrunLine(bufferMs: Long, sinceFeedMs: Long, count: Int, deviceType: Int?): String =
+        "AUDIO_UNDERRUN n=$count bufferMs=$bufferMs sinceFeedMs=$sinceFeedMs device=${deviceTypeName(deviceType)}"
+
     /** Same shape as the AUDIO_PATH line's names (`PCM_16BIT(2)`), plus the compressed encodings offload uses. */
     fun encodingName(encoding: Int): String {
         val name = when (encoding) {
