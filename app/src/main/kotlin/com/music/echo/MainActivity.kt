@@ -795,10 +795,8 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Owner 2026-12-17: the launch image must not hang and then vanish; it fades out over the app's first frame,
-        // so the app comes in while the image goes. remove() runs on end and on cancel (a cancel also ends).
-        // Row 2353: Android 12+ only. Below it the listener makes the library inflate its own launch view, which needs a
-        // Theme.SplashScreen attribute this theme does not have: the app crashed on every start on Android 8 to 11.
+        // Owner 2026-12-17: the launch image must not hang and then vanish; it fades out over the app's first frame.
+        // remove() runs on end and on cancel (a cancel also ends). Row 2353: Android 12+ only, below it this crashed.
         val splash = installSplashScreen()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splash.setOnExitAnimationListener { provider ->
             var removed = false
