@@ -61,6 +61,15 @@ class ColdStartIntroGuardTest {
     }
 
     @Test
+    fun `the launch image fade is asked for on Android 12 and later only`() {
+        // Row 2353 (owner 2026-12-29, Amazon TV): below Android 12 the listener inflates the library's launch view, whose size is a
+        // Theme.SplashScreen attribute Theme.echomusic does not define, and the app crashed on every start.
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splash.setOnExitAnimationListener {"))
+        assertTrue(activity.split("setOnExitAnimationListener").size == 2)
+    }
+
+    @Test
     fun intro_is_only_the_double_pulse() {
         // Row 1530 (owner 2026-12-16): only the logo's two beats, then the app — a short clip and a short cap.
         val clip = File(root, "app/src/main/res/raw/aura_intro.mp4")
