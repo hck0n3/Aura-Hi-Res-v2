@@ -17,7 +17,7 @@ import kotlin.math.sqrt
  * How thin a song is: its 40 to 120 Hz against its 250 Hz to 4 kHz, in windows of [WINDOW_SECONDS]. The fullest window of the
  * song decides, so the arrangement does not: a breakdown never engages it and one full passage settles the song as full.
  * Windows without bass (an intro, a voice alone) say nothing, and nothing is done before [WINDOWS_TO_DECIDE] have bass. It
- * comes and goes over [GLIDE_SECONDS] (about 0.1 dB a second), and a new song lets go of it in [RELEASE_SECONDS].
+ * comes and goes over [GLIDE_SECONDS] (under 0.1 dB a second), and a new song lets go of it in [RELEASE_SECONDS].
  * From [FULL_DB] up nothing is done; from [THIN_DB] down the whole tilt, fading out towards [NO_BASS_DB].
  *
  * Audio thread only. Works in place on interleaved frames.
@@ -123,7 +123,7 @@ internal class BassBalance(sampleRate: Int, private val channels: Int) {
 
     companion object {
         /** Fullest window measured (row 2347): «Flex» +6.8 dB, left alone; «Coqueta» +0.5 dB. */
-        const val TILT_MAX_DB = 2.5
+        const val TILT_MAX_DB = 1.25
         const val SHELF_HZ = 170.0
         const val FULL_DB = 4.0
         const val THIN_DB = 0.0
