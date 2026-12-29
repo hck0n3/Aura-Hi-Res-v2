@@ -31,7 +31,10 @@ object CloudArtStore {
         return digest.take(12).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
-    fun file(context: Context, key: String): File = File(File(context.filesDir, DIR), "$key.jpg")
+    /** The profile's own, like the index [prune] goes by. */
+    private fun dir(context: Context): File = File(iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir), DIR)
+
+    fun file(context: Context, key: String): File = File(dir(context), "$key.jpg")
 
     fun exists(context: Context, key: String): Boolean = file(context, key).isFile
 
@@ -47,7 +50,7 @@ object CloudArtStore {
      * after a run that listed every cloud completely, with the keys of the whole index, so a cover still in use never goes.
      */
     fun prune(context: Context, keep: Set<String>) {
-        val files = File(context.filesDir, DIR).listFiles() ?: return
+        val files = dir(context).listFiles() ?: return
         for (f in files) {
             val name = f.name
             val stale = name.endsWith(".tmp") || (name.endsWith(".jpg") && name.removeSuffix(".jpg") !in keep)

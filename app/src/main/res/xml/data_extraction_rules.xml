@@ -20,6 +20,9 @@
             path="song_graph.xml" />
         <exclude
             domain="sharedpref"
+            path="song_graph__guest_memory.xml" />
+        <exclude
+            domain="sharedpref"
             path="artist_genres.xml" />
         <exclude
             domain="file"
@@ -129,6 +132,9 @@
         <exclude
             domain="sharedpref"
             path="song_graph.xml" />
+        <exclude
+            domain="sharedpref"
+            path="song_graph__guest_memory.xml" />
         <exclude
             domain="sharedpref"
             path="artist_genres.xml" />

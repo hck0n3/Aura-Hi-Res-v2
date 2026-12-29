@@ -273,7 +273,17 @@ class GuestProfileGuardTest {
         assertFalse(discard.contains("MEMORY_"))
         assertFalse("artist_genres__guest_memory.xml".endsWith("${GuestProfile.GUEST_PREFS_SUFFIX}.xml"))
         val switch = profile.substringAfter("fun switchTo(context: Context, guest: Boolean, remember: Boolean = false) {")
-        assertTrue("its settings are not copied over again", switch.contains("if (!remember || !app.preferencesDataStoreFile(MEMORY_SETTINGS).exists()) {"))
+        val done = androidx.datastore.preferences.core.booleanPreferencesKey("a_one_time_change_done")
+        val back = GuestProfile.guestCopyOf(
+            preferencesOf(done to true, DarkModeKey to "ON", AccountEmailKey to "owner@example.com"),
+            own = preferencesOf(DarkModeKey to "OFF", VisitorDataKey to "guest"),
+        )
+        assertEquals("theirs stay", "OFF", back[DarkModeKey])
+        assertEquals("guest", back[VisitorDataKey])
+        assertEquals("not run again over the EQ files both profiles use", true, back[done])
+        assertNull(back[AccountEmailKey])
+        assertTrue(main("utils/DataStore.kt").contains("GuestProfile.guestCopyOf(owner, if (remember) it else null)"))
+        assertTrue(main("cloud/CloudArtStore.kt").contains("File(iad1tya.echo.music.utils.GuestProfile.dir(context.filesDir), DIR)"))
         assertTrue(switch.contains("putBoolean(KEY_REMEMBERS, guest && remember)"))
 
         val dialog = main("ui/component/GuestModeDialog.kt")
@@ -284,7 +294,7 @@ class GuestProfileGuardTest {
         // Like the other guest's, its files never go to Google's backup.
         for (xml in listOf("backup_rules.xml" to 1, "data_extraction_rules.xml" to 2)) {
             val rules = File(root, "app/src/main/res/xml/${xml.first}").readText()
-            for (path in listOf("datastore/settings_guest_memory.preferences_pb", "./guest_memory", "song_guest_memory.db")) {
+            for (path in listOf("datastore/settings_guest_memory.preferences_pb", "./guest_memory", "song_guest_memory.db", "song_graph__guest_memory.xml")) {
                 assertEquals("${xml.first} $path", xml.second, Regex.fromLiteral("path=\"$path\"").findAll(rules).count())
             }
         }

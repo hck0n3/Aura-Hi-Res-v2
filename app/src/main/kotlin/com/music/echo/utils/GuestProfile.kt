@@ -164,11 +164,15 @@ object GuestProfile {
         return copy
     }
 
-    /** Pure: the guest's first settings, [withoutPersonal] and with auto-download on like off. */
-    internal fun guestCopyOf(owner: Preferences): Preferences {
+    /**
+     * Pure: the guest's first settings, [withoutPersonal] and with auto-download on like off. For a guest who comes back, what [own]
+     * has wins.
+     */
+    internal fun guestCopyOf(owner: Preferences, own: Preferences? = null): Preferences {
         val copy = withoutPersonal(owner)
         // Its default is on: the guest starts with it off, so a like does not fill the shared download cache.
         copy[iad1tya.echo.music.constants.AutoDownloadOnLikeKey] = false
+        if (own != null) copy += own
         return copy.toPreferences()
     }
 
@@ -206,11 +210,8 @@ object GuestProfile {
             runCatching { app.stopService(Intent(app, MusicService::class.java)) }
             if (guest) {
                 discardGuestData(app)
-                // The guest with memory gets the owner's settings only the first time.
-                if (!remember || !app.preferencesDataStoreFile(MEMORY_SETTINGS).exists()) {
-                    runCatching { app.seedGuestSettings(remember) }
-                        .onFailure { Timber.tag(TAG).w("GUEST_MODE settings copy failed: %s", it.javaClass.simpleName) }
-                }
+                runCatching { app.seedGuestSettings(remember) }
+                    .onFailure { Timber.tag(TAG).w("GUEST_MODE settings copy failed: %s", it.javaClass.simpleName) }
             }
             app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_REMEMBERS, guest && remember).putBoolean(KEY_ACTIVE, guest).commit()

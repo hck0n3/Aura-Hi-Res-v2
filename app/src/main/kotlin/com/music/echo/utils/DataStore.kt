@@ -57,11 +57,15 @@ val Context.dataStore: DataStore<Preferences>
         )
     }
 
-/** Guest mode: the guest's settings start as the owner's minus [GuestProfile.NOT_COPIED] (stored values copied as they are). */
+/**
+ * Guest mode: the guest's settings start as the owner's minus [GuestProfile.NOT_COPIED] (stored values copied as they are). The guest
+ * with memory keeps their own and gets only what they lack: the marks of the one-time changes the owner has had since. Without them
+ * those changes would run again as the guest, and the EQ ones write files both profiles use.
+ */
 internal suspend fun Context.seedGuestSettings(remember: Boolean) {
     val owner = applicationContext.rawSettingsDataStore.data.first()
     val guest = if (remember) applicationContext.rawMemoryGuestSettingsDataStore else applicationContext.rawGuestSettingsDataStore
-    guest.updateData { GuestProfile.guestCopyOf(owner) }
+    guest.updateData { GuestProfile.guestCopyOf(owner, if (remember) it else null) }
 }
 
 /**
