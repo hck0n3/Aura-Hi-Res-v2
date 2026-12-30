@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.81-beta1 — Todos tus estrenos y transiciones más llenas
+# Aura Hi-Res v2.0.81-beta2 — Transiciones DJ nuevas
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 1 — lo nuevo
+## Beta 2 — lo nuevo
+
+- 1. **Transiciones DJ nuevas:** Telón y Ola de mar se suman a Filtro de graves y Espacio, y se quitan los ecos y los frenos.
+- 2. **Más variedad:** al cambiar rápido de canción ya no se repite siempre el mismo efecto.
+
+## Beta 1
 
 - 1. **Novedades completas:** Aura revisa la página de cada artista al que estás suscrito, para que no falte ningún estreno.
 - 2. **Suscripciones que se quedan:** al suscribirte a un artista ya no se pierde, y sus estrenos salen en Novedades.
