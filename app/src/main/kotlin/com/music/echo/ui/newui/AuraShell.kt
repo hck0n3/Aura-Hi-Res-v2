@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -357,18 +358,33 @@ fun AuraGlobalActions(
       }
       if (showAccount) {
         // Guest mode (owner 2026-12-16): a small «Invitado» label next to the account button while the guest profile is in use.
+        // Row 2357: touching it offers the way out.
         if (iad1tya.echo.music.utils.GuestProfile.active) {
-            Text(
-                text = stringResource(R.string.guest_badge),
-                style = AuraType.RowSubtitle,
-                color = AuraPalette.Teal,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
+            var askLeave by remember { mutableStateOf(false) }
+            if (askLeave) iad1tya.echo.music.ui.component.GuestModeConfirmDialog(onDismiss = { askLeave = false })
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .heightIn(min = AuraSpacing.MinTouchTarget)
                     .clip(AuraShapes.Pill)
-                    .background(AuraPalette.SurfaceFill)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
+                    .clickable(
+                        onClickLabel = stringResource(R.string.guest_mode_exit),
+                        role = Role.Button,
+                        onClick = { ActionLog.tap(ActionId.NAV_TOPBAR_GUEST); askLeave = true },
+                    ),
+            ) {
+                Text(
+                    text = stringResource(R.string.guest_badge),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.Teal,
+                    maxLines = 1,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier
+                        .clip(AuraShapes.Pill)
+                        .background(AuraPalette.SurfaceFill)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
         }
         // Cuenta / ajustes. With a signed-in avatar it is the avatar, exactly as today; otherwise the
         // render's cog. Drawn small, touched at 48 dp.

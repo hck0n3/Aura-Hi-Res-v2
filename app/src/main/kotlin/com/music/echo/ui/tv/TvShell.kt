@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +33,7 @@ import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.license.LicenseManager
 import iad1tya.echo.music.license.SubscriptionEntryScreen
 import iad1tya.echo.music.ui.component.BottomSheetState
+import iad1tya.echo.music.ui.component.GuestModeConfirmDialog
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 import timber.log.Timber
 import androidx.compose.foundation.background
@@ -93,6 +95,7 @@ import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.GuestProfile
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -371,8 +374,14 @@ internal fun TvTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.graphicsLayer { alpha = chromeAlpha.value },
                 ) {
+                    // Row 2357: as on the phone, «Invitado» says whose Aura this is and offers the way out.
+                    if (GuestProfile.active) {
+                        var askLeave by remember { mutableStateOf(false) }
+                        if (askLeave) TvWindowSkin { GuestModeConfirmDialog(onDismiss = { askLeave = false }) }
+                        TvBarPill(R.string.guest_badge, onClick = { ActionLog.tap(ActionId.TV_TOPBAR_GUEST); askLeave = true })
+                    }
                     if (showPro) {
-                        TvProPill(onClick = { ActionLog.tap(ActionId.TV_TOPBAR_PRO); onProClick() })
+                        TvBarPill(R.string.tv_subscription_pro, onClick = { ActionLog.tap(ActionId.TV_TOPBAR_PRO); onProClick() })
                     }
                     TvAvatar(
                         imageUrl = accountImageUrl,
@@ -583,7 +592,7 @@ private val TV_LEVEL_BAR_WIDTH = 3.dp
 private val TV_LEVEL_BAR_GAP = 2.dp
 
 @Composable
-private fun TvProPill(onClick: () -> Unit) {
+private fun TvBarPill(@StringRes label: Int, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Box(
@@ -596,7 +605,7 @@ private fun TvProPill(onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(
-            text = stringResource(R.string.tv_subscription_pro),
+            text = stringResource(label),
             style = TvType.Label,
             color = if (focused) TvColors.OnFocus else AuraPalette.OnAccent,
             maxLines = 1,
