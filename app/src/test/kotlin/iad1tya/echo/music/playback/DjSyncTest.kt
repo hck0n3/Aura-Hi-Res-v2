@@ -116,8 +116,8 @@ class DjSyncTest {
         assertEquals(setOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS), quiet.toSet())
         val long = DjMixShape.of(DjOutStyle.TAPE_STOP, 16_000L, 16_000.0 * 0.986)!!
         for ((shape, db) in listOf(
-            DjMixShape.of(DjOutStyle.BRAKE_ECHO, 16_000L)!! to -2.8f,
-            DjMixShape.of(DjOutStyle.DECKS, 16_000L)!! to -1.8f,
+            DjMixShape.of(DjOutStyle.BRAKE_ECHO, 16_000L)!! to -1.8f,
+            DjMixShape.of(DjOutStyle.DECKS, 16_000L)!! to -1f,
             long to -3.5f,
         )) {
             assertEquals("whole as the mix starts", 1f, shape.level(0f), 0f)
@@ -243,5 +243,22 @@ class DjSyncTest {
         assertEquals("not without the volumes of the effect", 0f, DjMixShape.of(DjOutStyle.LOW_PASS, 10_000L)!!.voiceDb(0f), 0f)
         val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue(engine.contains("djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f)"))
+    }
+
+    /** Row 2358 («siento bastante espacio entre una y otra»): the new song makes up for the room of both as the songs change, and only there. */
+    @Test
+    fun `the new song is lifted as the songs change, and at its own level before the end`() {
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
+            for (apart in listOf(false, true)) for (fade in listOf(10_000L, 16_000L)) {
+                val shape = DjFadePlan(style = style, apart = apart).shape(fade, fade, 0L)!!
+                assertEquals("$style", DjMixShape.LIFT, (0..100).maxOf { shape.lift(it / 100f) }, 0.02f)
+                for (p in listOf(0f, 0.3f, 0.5f, 0.94f, 1f)) assertEquals("$style $p", 1f, shape.lift(p), 1e-3f)
+                // What is lifted takes its whole room: together the two never pass full scale.
+                val top = (0..100).map { it / 100f }.maxByOrNull { shape.lift(it) }!!
+                assertTrue("$style $top", shape.sum(0f, top, 1f, top) > shape.copy(voiceAt = null, voiceCutDb = 0f).sum(0f, top, 1f, top) * 0.8f)
+            }
+        }
+        val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+        assertTrue(engine.contains("djIn?.lift(if (outHeld) 1f else shape?.lift(fxInP) ?: 1f)"))
     }
 }

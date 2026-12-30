@@ -55,7 +55,7 @@ data class DjMixShape(
      */
     fun sum(out: Float, outP: Float, inn: Float, inP: Float): Float =
         out * heard(outP) * (1f - BASS_ROOM * DjMixCurves.bassSwapShare(bassProgress(outP))) +
-            inn * (1f - BASS_ROOM * (1f - DjMixCurves.bassSwapShare(bassProgress(inP))) - VOICE_ROOM * voiceDb(inP) / VOICE_CUT_DB)
+            inn * minOf(1f, lift(inP) * (1f - BASS_ROOM * (1f - DjMixCurves.bassSwapShare(bassProgress(inP))) - VOICE_ROOM * voiceDb(inP) / VOICE_CUT_DB))
 
     /** The bass changes hands as the new song comes in: [p] as [DjMixCurves.bassSwapShare] takes it, with its middle there. */
     fun bassProgress(p: Float): Float = p - ((inFrom + inFull) / 2f - DjMixCurves.BASS_SWAP_CENTER)
@@ -71,6 +71,17 @@ data class DjMixShape(
      * Until then only its beat is heard under the other. In dB at [VOICE_HZ], at the new song's progress [p].
      */
     fun voiceDb(p: Float): Float = voiceAt?.let { voiceCutDb * (1f - DjMixCurves.smoothstep((p - (it - VOICE_HALF)) / (2f * VOICE_HALF))) } ?: 0f
+
+    /**
+     * Row 2358: how much louder the new song is, as a gain, from the moment it has its voice until the mix is nearly over: both songs
+     * turned down for the room of the two, the mix sank just as they changed, which was heard as a space between them.
+     */
+    fun lift(p: Float): Float = voiceAt?.let {
+        val from = it - VOICE_HALF
+        val back = maxOf(minOf(LIFT_BACK, outGone - 0.12f), from + 0.08f)
+        val rise = DjMixCurves.smoothstep((p - from) / (minOf(it + VOICE_HALF, back) - from))
+        1f + (LIFT - 1f) * rise * (1f - DjMixCurves.smoothstep((p - back) / 0.2f))
+    } ?: 1f
 
     /** Row 2338: the low-pass on the new song of such a pair: closed, and opening around the moment it comes in. */
     fun apartCutoffHz(p: Float): Float {
@@ -91,6 +102,10 @@ data class DjMixShape(
 
         /** Row 2343: and with no drums either ([apart]): together they would leave a hole. */
         const val VOICE_APART_CUT_DB = -9f
+
+        /** Row 2358: the most of [lift], 3 dB, and from where on it goes back, at the latest. */
+        const val LIFT = 1.4125375f
+        private const val LIFT_BACK = 0.74f
 
         /** Row 2343: where a song that ends in a fade-out of its own has left, at the latest. */
         const val FADED = 0.5f
@@ -123,8 +138,8 @@ data class DjMixShape(
         /** Row 2326: the share of a song's peaks that goes with its bass. */
         private const val BASS_ROOM = 0.3f
 
-        /** Row 2343: and with its voice. */
-        private const val VOICE_ROOM = 0.35f
+        /** Row 2343: and with its voice (row 2358: 0.5, as measured; was 0.35). */
+        private const val VOICE_ROOM = 0.5f
 
         private const val TAIL_FALL = 0.65f
         private const val TAIL_LENGTH = 0.2f
@@ -146,11 +161,12 @@ data class DjMixShape(
          */
         fun of(style: DjOutStyle, fadeMs: Long, fxEndMs: Double = 0.0): DjMixShape? = when (style) {
             DjOutStyle.CLEAN -> null
-            DjOutStyle.LOW_PASS -> together(0.62f, 1f, 0.66f)
+            DjOutStyle.LOW_PASS -> together(0.62f, 1f, 0.66f, cutAt = 0.62f) // row 2358: the low-pass takes its peaks
             DjOutStyle.HIGH_PASS -> DjMixShape(0.6f, 0.95f, 0.45f, 0.4f, 0.8f)
             DjOutStyle.RADIO -> DjMixShape(0.55f, 0.95f, 0.45f, 0.4f, 0.8f)
             DjOutStyle.JET, DjOutStyle.PAN -> DjMixShape(0.6f, 1f, 0.45f, 0.4f, 0.85f)
-            DjOutStyle.ECHO, DjOutStyle.LOW_PASS_ECHO -> together(0.75f, 1f, 0.62f, cutAt = ECHO_CUT)
+            DjOutStyle.ECHO -> together(0.75f, 1f, 0.62f, cutAt = ECHO_CUT)
+            DjOutStyle.LOW_PASS_ECHO -> together(0.75f, 1f, 0.62f, cutAt = 0.66f) // row 2358
             DjOutStyle.REVERB -> DjMixShape(0.7f, 1f, 0.4f, 0.5f, 0.78f, cutAt = REVERB_CUT)
             DjOutStyle.GATE -> DjMixShape(0.65f, 0.85f, 0.4f, 0.5f, 0.8f)
             DjOutStyle.RISER -> DjMixShape(0.58f, 0.66f, 0.35f, 0.56f, 0.64f)
@@ -163,9 +179,9 @@ data class DjMixShape(
             // Row 2317.
             DjOutStyle.SPACE -> together(0.72f, 1f, 0.64f, cutAt = 0.72f)
             DjOutStyle.TAPE_ECHO -> together(0.76f, 1f, 0.6f, cutAt = 0.62f)
-            DjOutStyle.BRAKE_ECHO -> together(0.8f, 1f, 0.62f, cutAt = 0.78f).copy(levelDb = -2.8f, levelAt = 0.5f) // row 2345
+            DjOutStyle.BRAKE_ECHO -> together(0.8f, 1f, 0.62f, cutAt = 0.78f).copy(levelDb = -1.8f, levelAt = 0.5f) // row 2345 (row 2359: was -2.8, its slow end is shorter)
             // Nothing of the new song until its turntable starts: not even what the audio track held of it.
-            DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f, levelDb = -1.8f, levelAt = 0.15f) // row 2345
+            DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f, levelDb = -1f, levelAt = 0.15f) // rows 2345 and 2359 (was -1.8)
         }
 
         /**

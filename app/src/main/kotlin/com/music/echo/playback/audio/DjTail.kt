@@ -49,7 +49,7 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
                 dry = fall(p, TAPE_AT + beat / 2f, 0.24f)
             }
             DjOutStyle.BRAKE_ECHO -> send = rise(p, LONG_BRAKE_AT, 0.15f)
-            else -> send = rise(p, 0.52f, 0.16f)
+            else -> send = rise(p, DECK_BRAKE_AT, 0.16f)
         }
     }
 
@@ -77,10 +77,10 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
         val STYLES = setOf(DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)
 
         /** In shares of the mix: where each brake starts and how long it takes. */
-        const val LONG_BRAKE_AT = 0.46f
-        const val LONG_BRAKE_LENGTH = 0.42f
-        const val DECK_BRAKE_AT = 0.46f
-        const val DECK_BRAKE_LENGTH = 0.4f
+        const val LONG_BRAKE_AT = 0.62f // row 2359: later and shorter (were 0.46 and 0.42; the turntables, 0.46 and 0.4)
+        const val LONG_BRAKE_LENGTH = 0.22f
+        const val DECK_BRAKE_AT = 0.6f
+        const val DECK_BRAKE_LENGTH = 0.24f
 
         /** Where the tape takes its beat of the song. */
         const val TAPE_AT = 0.5f

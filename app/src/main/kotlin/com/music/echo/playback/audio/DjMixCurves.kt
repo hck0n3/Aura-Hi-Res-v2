@@ -62,8 +62,8 @@ object DjMixCurves {
     const val REVERB_DUCK = 0.7f
 
     /** Row 1588 (tape stop): it starts at this outgoing progress and lasts [TAPE_STOP_MS]. Row 2313 (owner: «el freno de disco lo quiero
-     * más largo»): twice as long (was 1.2 s). Row 2326: once both songs have sounded together. */
-    const val TAPE_STOP_AT = 0.5f
+     * más largo»): twice as long (was 1.2 s). Row 2326: once both songs have sounded together. Row 2359 (owner: «está demasiado larga»): later (was 0.5), so shorter too. */
+    const val TAPE_STOP_AT = 0.62f
     const val TAPE_STOP_MS = 2_400
 
     /** Row 1588 (loop roll): it starts on the first beat past this outgoing progress. */
