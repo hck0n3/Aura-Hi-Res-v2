@@ -67,8 +67,8 @@ class DjTailTest {
     }
 
     @Test
-    fun `the brakes are long and leave something behind`() {
-        assertEquals("almost half of the mix", 3_360f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
+    fun `the brakes are not too long and leave something behind`() {
+        assertEquals("row 2359: less than a quarter of the mix", 1_760f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
         for (style in listOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
             val out = heard(style, volume = false)[0]
             val end = if (style == DjOutStyle.BRAKE_ECHO) DjTail.LONG_BRAKE_AT + DjTail.LONG_BRAKE_LENGTH else DjTail.DECK_BRAKE_AT + DjTail.DECK_BRAKE_LENGTH

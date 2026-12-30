@@ -116,8 +116,8 @@ class DjSyncTest {
         assertEquals(setOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS), quiet.toSet())
         val long = DjMixShape.of(DjOutStyle.TAPE_STOP, 16_000L, 16_000.0 * 0.986)!!
         for ((shape, db) in listOf(
-            DjMixShape.of(DjOutStyle.BRAKE_ECHO, 16_000L)!! to -2.8f,
-            DjMixShape.of(DjOutStyle.DECKS, 16_000L)!! to -1.8f,
+            DjMixShape.of(DjOutStyle.BRAKE_ECHO, 16_000L)!! to -1.8f,
+            DjMixShape.of(DjOutStyle.DECKS, 16_000L)!! to -1f,
             long to -3.5f,
         )) {
             assertEquals("whole as the mix starts", 1f, shape.level(0f), 0f)

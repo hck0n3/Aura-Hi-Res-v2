@@ -50,18 +50,18 @@ class DjFlavorTest {
 
     @Test
     fun `every brake fits what is left of the fade`() {
-        assertEquals(3_888, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 8_000L))) // 4 s left: the whole long brake (row 2318)
-        assertEquals(1_500, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 4_000L)))
-        assertEquals("row 2318: a long mix, a longer brake", listOf(4_320, 5_760, 7_776), DjFlavor.ALL.map { DjFlavor.tapeStopMs(DjFlavor.fit(it, 16_000L)) })
+        assertEquals(3_040, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 8_000L))) // all that is left
+        assertEquals(1_140, DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 4_000L)))
+        assertEquals("rows 2318 and 2359: a longer brake in a long mix, never the 8 s it was", listOf(2_400, 3_200, 4_320), DjFlavor.ALL.map { DjFlavor.tapeStopMs(DjFlavor.fit(it, 16_000L)) })
         // Review: where the rest of the fade leaves no more than the standard brake, the long one would sound just like it, so it
         // plays the short brake instead (still a different sound from the standard one).
         for (fade in listOf(1_000L, 2_000L, 4_000L)) {
             assertEquals("$fade", DjFlavor.fit(DjFlavor.TIGHT, fade).tapeStopScale, DjFlavor.fit(DjFlavor.WIDE, fade).tapeStopScale, 0f)
             for (f in DjFlavor.ALL) assertTrue("$fade", DjFlavor.tapeStopMs(DjFlavor.fit(f, fade)) <= (1f - DjMixCurves.TAPE_STOP_AT) * fade + 1f)
         }
-        assertTrue(DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 5_200L)) > DjMixCurves.TAPE_STOP_MS)
-        assertEquals(DjFlavor.TIGHT, DjFlavor.fit(DjFlavor.TIGHT, 5_000L))
-        assertEquals(DjFlavor.STANDARD, DjFlavor.fit(DjFlavor.STANDARD, 5_000L))
+        assertTrue(DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.WIDE, 7_000L)) > DjMixCurves.TAPE_STOP_MS)
+        assertEquals(DjFlavor.TIGHT, DjFlavor.fit(DjFlavor.TIGHT, 7_000L))
+        assertEquals(DjFlavor.STANDARD, DjFlavor.fit(DjFlavor.STANDARD, 7_000L))
     }
 
     @Test
