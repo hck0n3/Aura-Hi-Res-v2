@@ -26,6 +26,7 @@ import iad1tya.echo.music.playlistimport.MusicRequestRanking
 import iad1tya.echo.music.reco.AffinityEngine
 import iad1tya.echo.music.reco.TasteProfile
 import iad1tya.echo.music.releaseradar.AppleReleases
+import iad1tya.echo.music.releaseradar.OwnPages
 import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
@@ -151,6 +152,8 @@ constructor(
         val first = !entered
         entered = true
         if (ReleaseRadarWorker.isStale(context)) refreshRadar(automatic = true) else if (first) refresh()
+        // Row 2355: between two passes, only the subscriptions not read yet (followed since, here or on another device).
+        if (!refreshRunsRadar) viewModelScope.launch { OwnPages.readNew(context) }
         // Row 1215: a «No disponible aún» card whose album its artist's page already lists leaves now, not at the next 6 h pass
         // (a radar refresh under way asks once its pass ended).
         if (!refreshRunsRadar) viewModelScope.launch { ReleaseRadarWorker.checkDueUpcoming(context) }

@@ -1973,11 +1973,15 @@ class SyncUtils @Inject constructor(
                 readStartedAt = now,
             )
             val missingBefore = prefs.getStringSet(LIVE_ARTISTS_MISSING, null).orEmpty()
+            val followedToday = loadExistingArtists(missing).filterValues { it.followedByUserAt?.isAfter(now.minusDays(1)) == true }.keys
             val answers = askAccount(missing)
             if (AccountPush.accountTag() != account) return
-            prefs.edit().putStringSet(LIVE_ARTISTS_MISSING, missing.toHashSet()).apply()
-            if (missing.isNotEmpty()) {
-                val gone = answers.filter { (id, subscribed) -> subscribed == false || (subscribed == null && id in missingBefore) }.keys.toList()
+            if (missing.isEmpty()) prefs.edit().putStringSet(LIVE_ARTISTS_MISSING, emptySet()).apply() else {
+                val gone = answers.filter { (id, subscribed) -> subscribed == false || (subscribed == null && id in missingBefore) }.keys
+                    // Row 2356: one followed today is dropped only when the read before this one missed it too.
+                    .filterNot { it !in missingBefore && it in followedToday }
+                // Without the ones dropped now: followed again, they start anew.
+                prefs.edit().putStringSet(LIVE_ARTISTS_MISSING, (missing - gone.toSet()).toHashSet()).apply()
                 gone.chunked(SQL_IN_CHUNK).forEach { database.clearFollowsGoneFromAccount(it) }
                 Timber.i("ARTIST_FOLLOWS_GONE_FROM_ACCOUNT missing=%d count=%d", missing.size, gone.size)
             }
