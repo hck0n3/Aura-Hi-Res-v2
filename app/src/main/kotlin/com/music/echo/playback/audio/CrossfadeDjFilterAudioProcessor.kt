@@ -43,7 +43,7 @@ import kotlin.math.sqrt
 @UnstableApi
 class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAudioProcessor() {
 
-    enum class FilterType { OFF, LOW_PASS, HIGH_PASS }
+    enum class FilterType { OFF, LOW_PASS, HIGH_PASS, SOFT_LOW_PASS } // SOFT_LOW_PASS, row 2360: without the resonance
 
     @Volatile private var filterType = FilterType.OFF
     @Volatile private var cutoffHz = CrossfadeDjSweep.LOW_PASS_START_HZ
@@ -370,7 +370,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                     val wet = rv.process(c, (w * (1.0 - cutMix)).toFloat()).toDouble()
                     w = w * (1.0 - DjMixCurves.REVERB_DUCK * reverbMix) * (1.0 - cutMix) + wet * DjMixCurves.REVERB_RETURN * reverbMix
                 }
-                if (fx != null && spin == null) w = fx.process(c, w.toFloat()).toDouble()
+                if (fx != null && spin == null) w = fx.process(c, w.toFloat(), x.toFloat()).toDouble()
                 if (turntable != null) w = turntable.process(c, w.toFloat()).toDouble() // row 2317
                 w *= liftMix
                 dryBlock[i] = x
@@ -681,7 +681,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     /** Start in steady state for a constant [x] (the filtered side begins where a held sample would settle). */
     private fun prime(channel: Int, x: Double, type: FilterType) {
         val i = channel * STATE_PER_CHANNEL
-        val y = if (type == FilterType.LOW_PASS) x else 0.0
+        val y = if (type != FilterType.HIGH_PASS) x else 0.0
         state[i] = x; state[i + 1] = x; state[i + 2] = y; state[i + 3] = y
         state[i + 4] = y; state[i + 5] = y; state[i + 6] = y; state[i + 7] = y
         // Row 1471: the shelf's steady state for that constant: its DC gain is the shelf gain itself.

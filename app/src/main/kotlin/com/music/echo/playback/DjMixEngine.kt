@@ -690,7 +690,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
 private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = crossfadeDurationOf(fadingPlayer)): Set<DjOutStyle> {
     val filter = fadingPlayer?.let { playerDjFilters[it] }
     val out = mutableSetOf<DjOutStyle>()
-    if (filter?.stereo != true) out += DjOutStyle.PAN
+    if (filter?.stereo != true) out += setOf(DjOutStyle.PAN, DjOutStyle.CURTAIN, DjOutStyle.WAVE) // row 2360: they work with the sides
     if (filter?.knowsStreamTime != true) out += DjOutStyle.LOOP_ROLL
     // Row 2317: their volumes need the leaving song nearly whole ([DjFadePlan.shape]).
     val left = fadingPlayer?.let { p -> p.duration.takeIf { it != C.TIME_UNSET }?.let { it - p.currentPosition } }
@@ -735,7 +735,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = tailReached && outFacts != null && outFacts.hard == 1 &&
         TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
-    // Rows 1587/1588: the same picker as a natural crossfade (rapid skipping keeps to the filter sweeps; no loop roll, a
+    // Rows 1587/1588: the same picker as a natural crossfade (rapid skipping plays no turntable stop; no loop roll, a
     // manual change is rarely on the outgoing grid's last beats); the echo of an abrupt ending only when the fade reaches it.
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)

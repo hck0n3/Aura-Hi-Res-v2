@@ -75,7 +75,8 @@ class CrossfadeDjTransitionWiringGuardTest {
         // Row 2326: with the mix's own volumes the sweep waits until both songs have sounded together.
         assertTrue(engine.contains("val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, fxOutP) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP)"))
         val inSweep = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
-        assertTrue(inSweep.contains("djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP))"))
+        assertTrue(inSweep.contains("djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), DjOutStyles.incomingCutoffHz(djFade.style, fxInP))"))
+        assertEquals(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingFilter(DjOutStyle.LOW_PASS))
         assertEquals(CrossfadeDjSweep.lowPassCutoffHz(0.3f), DjOutStyles.outgoingCutoffHz(DjOutStyle.LOW_PASS, 0.3f), 0f)
         assertEquals(CrossfadeDjSweep.highPassCutoffHz(0.3f), DjOutStyles.incomingCutoffHz(DjOutStyle.LOW_PASS, 0.3f), 0f)
         assertTrue(!inSweep.contains("djOut"))

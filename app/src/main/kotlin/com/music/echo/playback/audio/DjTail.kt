@@ -5,7 +5,9 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -32,6 +34,9 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
         else -> null
     }
     private val hall = DjHall(sampleRate, channels)
+    private val curtain = if (style == DjOutStyle.CURTAIN) DjCurtain(sampleRate) else null // row 2360
+    private val wave = if (style == DjOutStyle.WAVE) DjWave(sampleRate, channels) else null
+    private var back = 1f
     private var send = 0f
     private var dry = 1f
     private var braking = false
@@ -49,12 +54,31 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
                 dry = fall(p, TAPE_AT + beat / 2f, 0.24f)
             }
             DjOutStyle.BRAKE_ECHO -> send = rise(p, LONG_BRAKE_AT, 0.15f)
+            DjOutStyle.CURTAIN -> {
+                send = rise(p, 0.32f, 0.2f)
+                curtain!!.middle = fall(p, 0.32f, 0.26f)
+                curtain.sides = 1f + send
+            }
+            DjOutStyle.WAVE -> {
+                send = rise(p, 0.35f, 0.15f)
+                back = 1f - rise(p, 0.6f, 0.3f)
+                dry = fall(p, 0.5f, 0.26f)
+                wave!!.frame(p)
+            }
             else -> send = rise(p, DECK_BRAKE_AT, 0.16f)
         }
     }
 
-    /** One sample of channel [c], channels in frame order. */
-    fun process(c: Int, x: Float): Float {
+    /** One sample of channel [c], channels in frame order; [raw]: the same one before any filter. */
+    fun process(c: Int, x: Float, raw: Float = x): Float {
+        if (curtain != null) {
+            val open = curtain.process(c, x, send)
+            return open + curtain.cloud + CURTAIN_HALL * hall.process(c, curtain.cloud)
+        }
+        if (wave != null) {
+            val under = wave.under(c, x)
+            return under * dry + WAVE_HALL * back * hall.process(c, under * send) + wave.sea(c, raw)
+        }
         val song = if (braking && brake != null) brake.process(c, x) else x
         val sent = song * send
         val left = when (style) {
@@ -74,7 +98,7 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
     private fun fall(p: Float, from: Float, length: Float) = if (p <= from) 1f else cos((PI / 2).toFloat() * rise(p, from, length)).coerceAtLeast(0f)
 
     companion object {
-        val STYLES = setOf(DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)
+        val STYLES = setOf(DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, DjOutStyle.WAVE)
 
         /** In shares of the mix: where each brake starts and how long it takes. */
         const val LONG_BRAKE_AT = 0.62f // row 2359: later and shorter (were 0.46 and 0.42; the turntables, 0.46 and 0.4)
@@ -93,6 +117,197 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
         private const val BRAKE_TAPE = 0.7f
         private const val BRAKE_HALL = 0.8f
         private const val DECK_HALL = 0.8f
+        private const val CURTAIN_HALL = 0.45f
+        private const val WAVE_HALL = 0.5f
+    }
+}
+
+/**
+ * Row 2360 ([DjOutStyle.CURTAIN], two channels): the middle of the song goes away ([middle]), what is only at the sides grows
+ * ([sides]) and the middle comes back from there ([cloud]): sixty clicks in 45 ms, turned over in the right ear, without its bass.
+ * The left ear needs what the right one gets, so it is all one frame late.
+ */
+internal class DjCurtain(sampleRate: Int) {
+    var middle = 1f
+    var sides = 1f
+
+    /** What comes back from the sides, for the channel of the last [process]. */
+    var cloud = 0f
+        private set
+
+    private val times = IntArray(CLICKS)
+    private val gains = FloatArray(CLICKS)
+    private val line = FloatArray((LENGTH_SECONDS * sampleRate).toInt() + 1)
+    private val thin = pole(THIN_HZ, sampleRate)
+    private var at = 0
+    private var started = false
+    private var first = false
+    private var left = 0f
+    private var held = 0f
+    private var right = 0f
+    private var made = 0f
+    private var last = 0f
+    private var high = 0f
+
+    init {
+        // The same cloud as in Aura for PC (`curtain` in `graph.rs`).
+        var seed = 1
+        fun next(): Double {
+            seed = seed * 1_664_525 + 1_013_904_223
+            return (seed ushr 16) / 65_536.0
+        }
+        val whole = DoubleArray(line.size)
+        for (k in 0 until CLICKS) {
+            val time = 0.004 + 0.041 * next()
+            val sign = if (next() < 0.5) -1.0 else 1.0
+            times[k] = (time * sampleRate).toInt()
+            whole[times[k]] += sign * exp(-time / 0.02)
+            gains[k] = (sign * exp(-time / 0.02)).toFloat()
+        }
+        val loud = sqrt(whole.sumOf { it * it }).toFloat()
+        for (k in 0 until CLICKS) gains[k] = GAIN * gains[k] / loud
+    }
+
+    fun process(c: Int, x: Float, send: Float): Float {
+        if (c == 0) {
+            first = !started // nothing from before yet: the song as it is, without a click
+            started = true
+            left = if (first) x else held
+            held = x
+            line[at] = (left + right) / 2f * send
+            var sum = 0f
+            for (k in 0 until CLICKS) {
+                val i = at - times[k]
+                sum += gains[k] * line[if (i < 0) i + line.size else i]
+            }
+            if (++at >= line.size) at = 0
+            high = settle(thin * high + (1f + thin) / 2f * (sum - last))
+            last = sum
+            made = (left + right) / 2f * middle
+        }
+        val side = (left - right) / 2f * sides
+        cloud = if (c == 0) high else -high
+        val out = if (c == 0) made + side else made - side
+        if (c == 1) right = x
+        return if (first) x else out
+    }
+
+    private companion object {
+        const val CLICKS = 60
+        const val LENGTH_SECONDS = 0.045
+        const val GAIN = 0.95f
+        const val THIN_HZ = 250.0
+    }
+}
+
+/**
+ * Row 2360 ([DjOutStyle.WAVE]): the song goes under water ([under]: it darkens and sways) while the sea ([sea]) swells and brightens
+ * until it covers it, goes back, and moves from side to side. As loud as the song is: it follows its level.
+ */
+internal class DjWave(private val sampleRate: Int, private val channels: Int) {
+    private val depth = DjLowPass(channels, 2)
+    private val surf = DjLowPass(channels, 1)
+    private val line = FloatArray((0.017 * sampleRate).toInt() + 2).let { one -> Array(channels) { one.copyOf() } }
+    private val low = FloatArray(channels)
+    private val dark = 1f - pole(500.0, sampleRate)
+    private val follow = 1f - pole(0.3, sampleRate)
+    private val loud = SEA_LEVEL * sqrt(sampleRate / 44_100f) // white noise is spread over the whole band
+    private var at = 0
+    private var frames = 0L
+    private var sway = 0f
+    private var tap = 0f
+    private var volume = 0f
+    private var leftGain = 0f
+    private var rightGain = 0f
+    private var before = 0f
+    private var level = 0f
+    private var noise = 0x1234_5678_9ABC_DEFL
+
+    fun frame(p: Float) {
+        if (++at >= line[0].size) at = 0
+        if (frames++ % STEP != 0L) return
+        val down = DjMixCurves.smoothstep((p - 0.32f) / 0.38f)
+        depth.set(18_000.0 * (900.0 / 18_000.0).pow(down.toDouble()), 0.8, sampleRate)
+        sway = DjMixCurves.smoothstep((p - 0.32f) / 0.18f)
+        tap = ((12.0 + 5.0 * sin(PI * frames / sampleRate)) * sampleRate / 1_000.0).toFloat()
+        val rising = p < TOP
+        val t = (if (rising) (p - FROM) / (TOP - FROM) else (TO - p) / (TO - TOP)).coerceIn(0f, 1f)
+        surf.set(250.0 + 7_500.0 * t.pow(if (rising) 2.04f else 1.8f), 0.7071, sampleRate)
+        volume = loud * t.pow(if (rising) 1.7f else 1.5f)
+        val place = PI / 2 * (0.5 + 0.28 * sin(2 * PI * 2.1 * (p - 0.1)))
+        leftGain = cos(place).toFloat()
+        rightGain = sin(place).toFloat()
+    }
+
+    fun under(c: Int, x: Float): Float {
+        if (frames == 1L) depth.prime(c, x)
+        val y = depth.process(c, x)
+        val mine = line[c]
+        mine[at] = y
+        val i = tap.toInt()
+        val f = tap - i
+        fun back(n: Int) = mine[if (at - n < 0) at - n + mine.size else at - n]
+        return y * (1f - 0.4f * sway) + 0.6f * sway * (back(i) * (1f - f) + back(i + 1) * f)
+    }
+
+    /** [raw]: the song before anything was done to it. */
+    fun sea(c: Int, raw: Float): Float {
+        if (c == 0) before = raw
+        if (c == channels - 1) level = settle(level + follow * (abs(if (c == 0) raw else (before + raw) / 2f) - level))
+        val white = white()
+        low[c] = settle(low[c] + dark * (white - low[c]))
+        val water = surf.process(c, 6f * low[c] + 0.35f * white)
+        return level * volume * (if (c % 2 == 0) leftGain else rightGain) * water
+    }
+
+    private fun white(): Float {
+        noise = noise xor (noise shl 13)
+        noise = noise xor (noise ushr 7)
+        noise = noise xor (noise shl 17)
+        return noise.toFloat() / Long.MAX_VALUE
+    }
+
+    companion object {
+        /** From where, over where and to where the wave goes, in shares of the mix. */
+        const val FROM = 0.24f
+        const val TOP = 0.66f
+        const val TO = 0.98f
+        private const val SEA_LEVEL = 1.8f
+        private const val STEP = 32L
+    }
+}
+
+/** Row 2360: [stages] equal low-passes, one after the other. */
+internal class DjLowPass(channels: Int, private val stages: Int) {
+    private val mem = DoubleArray(channels * stages * 4)
+    private var b = 0.0
+    private var a1 = 0.0
+    private var a2 = 0.0
+
+    fun set(hz: Double, q: Double, sampleRate: Int) {
+        val w = 2.0 * PI * minOf(hz, sampleRate * 0.45) / sampleRate
+        val a = sin(w) / (2.0 * q)
+        b = (1.0 - cos(w)) / 2.0 / (1.0 + a)
+        a1 = -2.0 * cos(w) / (1.0 + a)
+        a2 = (1.0 - a) / (1.0 + a)
+    }
+
+    /** As if it had always held [x]: it starts without a click. */
+    fun prime(c: Int, x: Float) = mem.fill(x.toDouble(), c * stages * 4, (c + 1) * stages * 4)
+
+    fun process(c: Int, x: Float): Float {
+        var v = x.toDouble()
+        for (s in 0 until stages) {
+            val m = (c * stages + s) * 4
+            var y = b * (v + 2.0 * mem[m] + mem[m + 1]) - a1 * mem[m + 2] - a2 * mem[m + 3]
+            if (abs(y) < 1e-15) y = 0.0
+            mem[m + 1] = mem[m]
+            mem[m] = v
+            mem[m + 3] = mem[m + 2]
+            mem[m + 2] = y
+            v = y
+        }
+        return v.toFloat()
     }
 }
 

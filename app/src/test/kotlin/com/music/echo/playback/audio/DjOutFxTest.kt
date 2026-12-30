@@ -48,7 +48,7 @@ class DjOutFxTest {
         for (style in DjOutFx.STYLES) {
             val out = render(style, 440.0)
             for (i in 0 until frames / 25) {
-                assertEquals("$style at $i", 0.5f * tone(440.0, i), out[0][i], if (style == DjOutStyle.RISER) 0.01f else 1e-6f)
+                assertEquals("$style at $i", 0.5f * tone(440.0, i), out[0][i], when (style) { DjOutStyle.RISER -> 0.01f; DjOutStyle.CURTAIN, DjOutStyle.WAVE -> 0.05f; else -> 1e-6f }) // row 2360: a frame late, open at 18 kHz
             }
         }
     }
@@ -174,7 +174,7 @@ class DjOutFxTest {
                     // What the new song loses to make room for the old one: once it is in, about what the crossfade costs (3 dB).
                     val room = CrossfadeMath.overlapHeadroom(shape.sum(o, p, i, p), 0f, 1f)
                     if (p >= shape.inFull) assertTrue("$style holds the new song down at $p: ${db(room)}", db(room) > -4.7f)
-                    if (p <= shape.inFrom) assertTrue("$style is covered at $p", db(o / i.coerceAtLeast(1e-6f)) > 1f)
+                    if (p <= shape.inFrom) assertTrue("$style is covered at $p", db(o / i.coerceAtLeast(1e-6f)) > if (style == DjOutStyle.CURTAIN) 0.5f else 1f) // row 2360: it goes to the sides
                     lastIn = i
                     lastOut = o
                 }

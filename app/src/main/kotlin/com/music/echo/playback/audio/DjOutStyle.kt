@@ -65,6 +65,14 @@ enum class DjOutStyle(val log: String, val echo: Boolean, val incomingHighPass: 
 
     /** «Cambio de platos»: its turntable is stopped while the new song's is started ([DjSpinUp]). */
     DECKS("decks", echo = false, incomingHighPass = false),
+
+    // Row 2360: [DjTail].
+
+    /** «Telón»: the leaving song's middle empties and it opens to both sides, with the new one between them. */
+    CURTAIN("curtain", echo = false, incomingHighPass = false),
+
+    /** «Ola de mar»: a wave of the sea covers it, and leaves the new one when it goes back. */
+    WAVE("wave", echo = false, incomingHighPass = false),
 }
 
 /** Row 1587: the outgoing and incoming filter settings of each [DjOutStyle] at a fade progress (pure, unit-tested). */
@@ -116,7 +124,19 @@ object DjOutStyles {
         return CrossfadeDjSweep.exponentialInterpolate(CrossfadeDjSweep.HIGH_PASS_END_HZ, HIGH_PASS_OUT_END_HZ, t * t)
     }
 
-    /** The incoming high-pass cutoff at its progress [inP]: the row-1180 opening, or open (20 Hz) for a full-band entry. */
+    /** Row 2360: the new song comes out from under the water of [DjOutStyle.WAVE]; with any other style it has its high-pass. */
+    fun incomingFilter(style: DjOutStyle): CrossfadeDjFilterAudioProcessor.FilterType =
+        if (style == DjOutStyle.WAVE) CrossfadeDjFilterAudioProcessor.FilterType.SOFT_LOW_PASS
+        else CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS
+
+    /** Row 2360: how muffled the new song is under the wave, and where it comes out. In Aura for PC 500 Hz, with one stage, not two. */
+    private const val UNDER_WATER_HZ = 900f
+
+    /**
+     * The incoming cutoff at its progress [inP], for [incomingFilter]: the row-1180 opening, or open (20 Hz) for a full-band
+     * entry; row 2360: a low-pass that opens as the wave goes back.
+     */
     fun incomingCutoffHz(style: DjOutStyle, inP: Float): Float =
-        if (style.incomingHighPass) CrossfadeDjSweep.highPassCutoffHz(inP) else CrossfadeDjSweep.HIGH_PASS_END_HZ
+        if (style == DjOutStyle.WAVE) UNDER_WATER_HZ + (CrossfadeDjSweep.LOW_PASS_START_HZ - UNDER_WATER_HZ) * DjMixCurves.smoothstep((inP - 0.6f) / 0.2f)
+        else if (style.incomingHighPass) CrossfadeDjSweep.highPassCutoffHz(inP) else CrossfadeDjSweep.HIGH_PASS_END_HZ
 }

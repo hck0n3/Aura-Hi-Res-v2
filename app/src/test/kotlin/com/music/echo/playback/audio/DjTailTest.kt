@@ -47,6 +47,63 @@ class DjTailTest {
         20f * log10(sqrt(sum / part).toFloat().coerceAtLeast(1e-4f))
     }
 
+    /** Row 2360: two channels, [l] and [r], through [style] alone; the level of each tenth of the mix in the left ear, the right one and the middle. */
+    private fun sides(style: DjOutStyle, l: (Int) -> Float, r: (Int) -> Float, r8: Int = rate): List<List<Double>> {
+        val fx = DjOutFx(style, r8, 2, fadeMs, leadMs = 0L, beatMs = 500.0)
+        val part = (fadeMs * r8 / 10_000L).toInt()
+        return List(10) { k ->
+            val sum = DoubleArray(3)
+            for (i in k * part until (k + 1) * part) {
+                val a = fx.process(0, l(i)).toDouble()
+                val b = fx.process(1, r(i)).toDouble()
+                sum[0] += a * a; sum[1] += b * b; sum[2] += (a + b) * (a + b) / 4
+            }
+            sum.map { 10 * log10((it / part).coerceAtLeast(1e-9)) }
+        }
+    }
+
+    @Test
+    fun `row 2360 - the curtain opens to both sides, leaves the middle to the new song and is as loud`() {
+        val noise = kotlin.random.Random(5)
+        var now = 0f
+        val out = sides(DjOutStyle.CURTAIN, { (noise.nextFloat() - 0.5f).also { v -> now = v } }, { now })
+        assertEquals("the song itself at first", out[1][0], out[1][2], 0.01)
+        for (k in 6..9) {
+            assertTrue("the middle is free at $k: ${out[k]}", out[k][2] < out[1][2] - 8) // only of its hall
+            for (ear in 0..1) assertEquals("as loud in each ear at $k", out[1][ear], out[k][ear], 2.5)
+        }
+        // What was only at the sides grows by 6 dB.
+        val apart = sides(DjOutStyle.CURTAIN, { tone(1_000.0, it) }, { -tone(1_000.0, it) })
+        assertEquals(20 * log10(2.0), apart[8][0] - apart[1][0], 0.1)
+    }
+
+    @Test
+    fun `row 2360 - neither clicks when it starts on a loud song that is already filtered`() {
+        for (style in listOf(DjOutStyle.CURTAIN, DjOutStyle.WAVE)) for (r8 in listOf(44_100, 192_000)) {
+            val fx = DjOutFx(style, r8, 2, fadeMs, leadMs = 0L, beatMs = 500.0)
+            for (i in 0 until r8 / 10) {
+                assertEquals("$style left at $i", 0.5f, fx.process(0, 0.5f), 0.01f)
+                assertEquals("$style right at $i", -0.3f, fx.process(1, -0.3f), 0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun `row 2360 - the wave follows the level of the song, moves from side to side and goes back`() {
+        fun wave(gain: Float, r8: Int = rate): List<List<Double>> {
+            val a = kotlin.random.Random(5)
+            val b = kotlin.random.Random(6)
+            return sides(DjOutStyle.WAVE, { gain * (a.nextFloat() - 0.5f) }, { gain * (b.nextFloat() - 0.5f) }, r8)
+        }
+        val loud = wave(0.8f)
+        val soft = wave(0.08f)
+        for (k in 1..8) assertEquals("at $k", 20.0, loud[k][0] - soft[k][0], 0.5)
+        assertTrue("at its top it is as loud as the song: $loud", maxOf(loud[6][0], loud[6][1]) in loud[1][0] - 8..loud[1][0] + 3)
+        assertTrue("it goes back: $loud", loud[9].max() < loud[6].max() - 12)
+        assertTrue("it moves: $loud", (3..8).map { loud[it][0] - loud[it][1] }.let { it.max() > 1 && it.min() < -1 })
+        assertEquals("nothing of it for a silent song", -90.0, wave(0f)[6][0], 0.1)
+    }
+
     @Test
     fun `none of them is cut and none clicks`() {
         for (style in DjTail.STYLES) for (speed in listOf(1f, 1.06f)) {
@@ -58,10 +115,10 @@ class DjTailTest {
                 // The last thing heard is far under the song, not the song itself.
                 val last = db.indexOfLast { it > -50f }
                 assertTrue("$style stops at $last while at ${db[last]}", db[last] < start - 18f)
-                for (k in 1..last) assertTrue("$style falls ${db[k - 1]} to ${db[k]} at $k", db[k - 1] < start - 24f || db[k] > db[k - 1] - 14f)
+                if (style != DjOutStyle.WAVE) for (k in 1..last) assertTrue("$style falls ${db[k - 1]} to ${db[k]} at $k", db[k - 1] < start - 24f || db[k] > db[k - 1] - 14f)
                 var step = 0f
                 for (i in 1 until out[c].size) step = maxOf(step, abs(out[c][i] - out[c][i - 1]))
-                assertTrue("$style clicks: $step", step < 0.04f) // the tone itself moves 0.016
+                if (style != DjOutStyle.WAVE) assertTrue("$style clicks: $step", step < 0.04f) // the sea is noise; the tone itself moves 0.016
             }
         }
     }

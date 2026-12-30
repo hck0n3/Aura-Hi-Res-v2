@@ -56,7 +56,7 @@ class DjPairAndPhraseTest {
             val matched = shares(DjPairFit.MATCHED, seed)
             val blends = setOf(DjOutStyle.CLEAN, DjOutStyle.LOW_PASS, DjOutStyle.HIGH_PASS)
             assertTrue((matched[DjOutStyle.CLEAN] ?: 0.0) > (unknown[DjOutStyle.CLEAN] ?: 0.0))
-            assertTrue(blends.sumOf { matched[it] ?: 0.0 } > blends.sumOf { unknown[it] ?: 0.0 } + 0.02)
+            assertTrue("${blends.sumOf { matched[it] ?: 0.0 }} vs ${blends.sumOf { unknown[it] ?: 0.0 }}", blends.sumOf { matched[it] ?: 0.0 } > blends.sumOf { unknown[it] ?: 0.0 } + 0.015) // row 2360: two more styles to share with (was 0.02)
         }
     }
 

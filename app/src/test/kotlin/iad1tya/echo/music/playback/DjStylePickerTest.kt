@@ -49,11 +49,8 @@ class DjStylePickerTest {
     }
 
     @Test
-    fun `rows 2313 to 2317 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
-        val chosen = setOf(
-            DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP,
-            DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS,
-        )
+    fun `rows 2313 to 2360 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
+        val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
         for (out in GenreClass.values()) for (inc in GenreClass.values()) {
             assertEquals("$out+$inc", chosen, DjGenreTable.withEffect(DjGenreTable.eligible(out, inc)))
         }
@@ -61,26 +58,28 @@ class DjStylePickerTest {
             val picks = run(DjStylePicker(Random(seed)), 1_200, chosen, energetic = true)
             for (style in chosen) {
                 val share = picks.count { it == style } / 1_200.0
-                assertTrue("$style $share (seed $seed)", share in 0.08..0.22)
+                assertTrue("$style $share (seed $seed)", share in 0.17..0.33)
             }
             for (i in 1 until picks.size) assertNotEquals("seed $seed at $i", picks[i - 1], picks[i])
         }
-        // Skipping fast: the plain sweep as often as it can, and still never the same twice in a row.
+        // Row 2360 («solo escucho dos transiciones»): skipping fast goes through all of them too.
         val p = DjStylePicker(Random(4))
         val quick = (0 until 40).map { p.next(chosen, hardEnding = false, manual = true, nowMs = it * 1_000L, loopRollPossible = false) }
-        for (i in 1 until quick.size) assertTrue("$i", quick[i] != quick[i - 1] && DjOutStyle.LOW_PASS in quick.subList(i - 1, i + 1))
+        for (i in 1 until quick.size) assertNotEquals("$i", quick[i - 1], quick[i])
+        for (i in 2 until quick.size) assertEquals("at $i: $quick", 3, quick.subList(i - 2, i + 1).toSet().size)
+        for (i in 0..quick.size - 12) assertEquals("at $i: $quick", chosen, quick.subList(i, i + 12).toSet())
         assertTrue("no turntable stop while skipping: $quick", quick.drop(1).none { DjStylePicker.tierOf(it) == Tier.SHOW })
     }
 
     @Test
-    fun `no grid no loop roll, rapid skipping stays plain and an abrupt ending prefers an echo`() {
+    fun `no grid no loop roll, rapid skipping plays no turntable stop and an abrupt ending prefers an echo`() {
         val all = every
         assertTrue(run(DjStylePicker(Random(3)), 200, all, roll = false).none { it == DjOutStyle.LOOP_ROLL })
         val p = DjStylePicker(Random(9))
         p.next(all, hardEnding = false, manual = true, nowMs = 0L, loopRollPossible = false)
         for (i in 1..50) {
             val s = p.next(all, hardEnding = false, manual = true, nowMs = i * 5_000L, loopRollPossible = false)
-            assertEquals("skip $i", Tier.BASE, DjStylePicker.tierOf(s))
+            assertNotEquals("skip $i", Tier.SHOW, DjStylePicker.tierOf(s))
         }
         // Row 1619 (owner 2026-12-17, «Eco solo más probable»; was «always an echo», row 1473): an abrupt ending weighs the
         // echo styles x3. First transition of 1000 fresh pickers, with the styles of row 2317: about 29 % echo with an abrupt

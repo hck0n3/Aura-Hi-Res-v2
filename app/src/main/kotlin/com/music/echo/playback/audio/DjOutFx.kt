@@ -56,7 +56,7 @@ class DjOutFx(
     private var spinAt = -1
 
     private val gateBeat = beatFrames(beatMs)
-    private val tail = if (style in DjTail.STYLES) { // row 2317
+    private val tail = if (style in DjTail.STYLES || style == DjOutStyle.CURTAIN) { // rows 2317, 2360
         DjTail(style, sampleRate, channels, fadeFrames, gateBeat, (tapeMs * sampleRate / 1_000.0).toInt().coerceAtLeast(1))
     } else null
     private var gateFrom = (DjMixShape.GATE_AT * fadeFrames).toLong()
@@ -86,10 +86,10 @@ class DjOutFx(
 
     fun matches(rate: Int, channelCount: Int): Boolean = rate == sampleRate && channelCount == channels
 
-    /** One sample [x] of channel [c], channels in frame order (audio thread). */
-    fun process(c: Int, x: Float): Float {
+    /** One sample [x] of channel [c], channels in frame order (audio thread); [song]: the same one before any filter. */
+    fun process(c: Int, x: Float, song: Float = x): Float {
         if (c == 0) frame()
-        if (tail != null) return tail.process(c, x)
+        if (tail != null) return tail.process(c, x, song)
         return when (style) {
             DjOutStyle.RADIO -> {
                 var y = x.toDouble()
@@ -234,7 +234,7 @@ class DjOutFx(
         /** The styles this class plays. */
         val STYLES = setOf(
             DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN, DjOutStyle.GATE, DjOutStyle.RISER, DjOutStyle.BACKSPIN,
-        ) + DjTail.STYLES
+        ) + DjTail.STYLES + DjOutStyle.CURTAIN
         /** How far the chain's clock may be from what the player reports (as [DjVarispeed]). */
         private const val CLOCK_AHEAD_MS = 5_000.0
         private const val CLOCK_BEHIND_MS = 200.0

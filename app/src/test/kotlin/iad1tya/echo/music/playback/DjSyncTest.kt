@@ -26,7 +26,7 @@ class DjSyncTest {
 
     private val chosen = setOf(
         DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO,
-        DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS,
+        DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, DjOutStyle.CURTAIN, DjOutStyle.WAVE,
     )
 
     // A 200 s song in bars of 2 s from 0.3 s on, to its end.
@@ -113,7 +113,7 @@ class DjSyncTest {
     @Test
     fun `row 2345 - the loud effects are held at the level of the others`() {
         val quiet = chosen.filter { DjMixShape.of(it, 16_000L, 16_000.0 * 0.86)!!.level(1f) < 1f }
-        assertEquals(setOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS), quiet.toSet())
+        assertEquals(setOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, DjOutStyle.CURTAIN), quiet.toSet())
         val long = DjMixShape.of(DjOutStyle.TAPE_STOP, 16_000L, 16_000.0 * 0.986)!!
         for ((shape, db) in listOf(
             DjMixShape.of(DjOutStyle.BRAKE_ECHO, 16_000L)!! to -1.8f,
@@ -229,7 +229,7 @@ class DjSyncTest {
     /** Row 2343 («mucho relajo»): the new song's voice waits for the old one's to leave, with any effect, and is whole at the end. */
     @Test
     fun `the voice of the new song waits for the old one`() {
-        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
             for (apart in listOf(false, true)) for (fade in listOf(10_000L, 16_000L)) {
                 val shape = DjFadePlan(style = style, apart = apart).shape(fade, fade, 0L)!!
                 for (p in listOf(0f, 0.3f, 0.5f)) assertEquals("$style $p", if (apart) DjMixShape.VOICE_APART_CUT_DB else DjMixShape.VOICE_CUT_DB, shape.voiceDb(p), 0.5f)
@@ -248,7 +248,7 @@ class DjSyncTest {
     /** Row 2358 («siento bastante espacio entre una y otra»): the new song makes up for the room of both as the songs change, and only there. */
     @Test
     fun `the new song is lifted as the songs change, and at its own level before the end`() {
-        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
             for (apart in listOf(false, true)) for (fade in listOf(10_000L, 16_000L)) {
                 val shape = DjFadePlan(style = style, apart = apart).shape(fade, fade, 0L)!!
                 assertEquals("$style", DjMixShape.LIFT, (0..100).maxOf { shape.lift(it / 100f) }, 0.02f)

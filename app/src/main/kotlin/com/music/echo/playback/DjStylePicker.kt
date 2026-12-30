@@ -28,11 +28,10 @@ internal object DjGenreTable {
      * Row 2313 (owner 2026-12-27, after hearing the thirteen effects one by one: «1, 4, 6 …, 11, estos fueron los que me
      * gustaron»): the only effects a DJ transition plays, for any music. The other ones stay in the code, never chosen. Row 2314
      * (owner, the same day, after hearing it with his music: «los cortes al ritmo … no me gustó … eliminarla de todos»): no gate.
+     * Row 2360 (owner 2026-12-30, after hearing the seven of row 2317 with their names): no echoes, no brakes and no turntables;
+     * the curtain and the wave, from a third sample.
      */
-    val CHOSEN = setOf(
-        DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP,
-        DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, // row 2317: chosen from a second sample
-    )
+    val CHOSEN = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
 
     val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = GenreClass.values().associateWith { CHOSEN }
 
@@ -143,7 +142,8 @@ internal enum class DjPairFit(val log: String) {
  *    [HISTORY] [RECENT_FAR_FACTOR].
  *  - Cooldowns in transitions: tape stop [TAPE_STOP_GAP] apart, loop roll [LOOP_ROLL_GAP], each other turntable stop [TAPE_STOP_GAP], any SHOW [SHOW_GAP] after
  *    another; after [MAX_NON_BASE_RUN] non-BASE in a row a BASE one is forced.
- *  - A manual change within [RAPID_MANUAL_MS] of the one before (rapid skipping): BASE only — effects there are noise.
+ *  - A manual change within [RAPID_MANUAL_MS] of the one before (rapid skipping): no SHOW. Row 2360 (owner: «solo escucho dos
+ *    transiciones»): no longer BASE only, which with one plain style was the same one every other time.
  *  - An abrupt ending prefers an echo (row 1473): the echo styles the genres allow weigh [HARD_ENDING_ECHO_FACTOR]. Row
  *    1619 (owner 2026-12-17, «Eco solo más probable»): a preference, no longer the only choice — a ballad that ends
  *    abruptly had the plain echo alone and sounded the same every time.
@@ -228,12 +228,12 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         val nonBaseRun = history.size >= MAX_NON_BASE_RUN && history.takeLast(MAX_NON_BASE_RUN).none { tierOf(it) == Tier.BASE }
         val base = candidates.filter { tierOf(it) == Tier.BASE }
         val pool = when {
-            rapid || nonBaseRun -> base
+            nonBaseRun -> base
             else -> candidates
         }.ifEmpty { base }.ifEmpty { listOf(DjOutStyle.LOW_PASS) }
         val prev = history.lastOrNull()
         // Row 2231 review: a base tier of one style (soft music without the clean mix) never repeats it; another allowed style plays.
-        val rest = history.takeLast(if (rapid) 1 else (eligible.size / 2).coerceIn(1, NO_REPEAT)) // rows 2312, 2314: half of them
+        val rest = history.takeLast((eligible.size / 2).coerceIn(1, NO_REPEAT)) // rows 2312, 2314: half of them
         val choices = pool.filter { it !in rest }.ifEmpty { candidates.filter { it !in rest } }.ifEmpty { pool.filter { it != prev } }
             .ifEmpty { candidates.filter { it != prev } }.ifEmpty { pool }
         val recent = history.toList()
@@ -372,7 +372,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         fun tierOf(s: DjOutStyle): Tier = when (s) {
             DjOutStyle.LOW_PASS, DjOutStyle.CLEAN, DjOutStyle.HIGH_PASS, DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN -> Tier.BASE
             DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.GATE,
-            DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO -> Tier.ACCENT
+            DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.CURTAIN, DjOutStyle.WAVE -> Tier.ACCENT
             DjOutStyle.LOOP_ROLL, DjOutStyle.TAPE_STOP, DjOutStyle.RISER, DjOutStyle.BACKSPIN,
             DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS -> Tier.SHOW
         }

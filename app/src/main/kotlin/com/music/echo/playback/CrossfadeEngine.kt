@@ -1772,7 +1772,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 }
                 val inApart = shape?.takeIf { djFade.apart && !outHeld } // row 2338: its drums wait for the old ones to leave
                 if (!djInReleased) {
-                    if (inApart == null) djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // row 1587
+                    if (inApart == null) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // rows 1587, 2360
+                    else if (djFade.style == DjOutStyle.WAVE) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), minOf(inApart.apartCutoffHz(fxInP), DjOutStyles.incomingCutoffHz(djFade.style, fxInP)))
                     else djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, inApart.apartCutoffHz(fxInP))
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
                     djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f) // row 2343: one voice at a time
