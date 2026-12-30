@@ -19,7 +19,7 @@ object OwnPageReleases {
     const val SOURCE = "ytm"
 
     /** Albums of one shelf whose day was not known and turned out older than the window, in a row, before the rest wait for the next pass. */
-    const val OLDER_IN_A_ROW = 4
+    const val OLDER_IN_A_ROW = 10
 
     /** One subscription, one page: the rows of one channel stored under two ids are read once. */
     fun toRead(followed: List<ArtistEntity>): List<ArtistEntity> = followed
@@ -53,10 +53,13 @@ object OwnPageReleases {
     fun List<AlbumItem>.inYears(windowStart: LocalDate): List<AlbumItem> =
         filter { (it.year ?: 0) >= windowStart.year && it.playlistId.isNotBlank() }.distinctBy { it.browseId }
 
-    /** The full lists worth asking: a shelf the page cut short whose every release is recent enough hides more of them. */
+    /**
+     * The full lists worth asking: those of a shelf the page cut short with a recent enough release. The page shows ten and not always
+     * the newest ones (YouTube serves several versions of it), so a remix of this week can be only in the full list.
+     */
     fun fullLists(sections: List<ArtistSection>, windowStart: LocalDate): List<BrowseEndpoint> = sections.mapNotNull { section ->
         val albums = section.items.filterIsInstance<AlbumItem>()
-        section.moreEndpoint?.takeIf { albums.isNotEmpty() && albums.all { (it.year ?: 0) >= windowStart.year } }
+        section.moreEndpoint?.takeIf { albums.any { (it.year ?: 0) >= windowStart.year } }
     }
 
     data class Published(val day: LocalDate, val songs: Int)

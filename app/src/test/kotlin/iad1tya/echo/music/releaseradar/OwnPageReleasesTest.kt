@@ -68,8 +68,8 @@ class OwnPageReleasesTest {
     fun `only the years of the window are asked, and a shelf cut short is read whole`() {
         val old = section(album("a", year = 2026), album("b", year = 2024), album("c", year = null), more = true)
         assertEquals(listOf(listOf("a")), OwnPageReleases.candidates(listOf(old), windowStart).map { s -> s.map { it.browseId } })
-        assertTrue(OwnPageReleases.fullLists(listOf(old), windowStart).isEmpty())
-        assertEquals(1, OwnPageReleases.fullLists(listOf(section(album("a"), more = true), section(album("b"))), windowStart).size)
+        assertEquals(1, OwnPageReleases.fullLists(listOf(old, section(album("d"))), windowStart).size)
+        assertTrue(OwnPageReleases.fullLists(listOf(section(album("b", year = 2024), more = true)), windowStart).isEmpty())
     }
 
     @Test
