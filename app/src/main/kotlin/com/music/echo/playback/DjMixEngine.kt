@@ -15,6 +15,7 @@ import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import iad1tya.echo.music.playback.audio.DjEdgeAnalysis
+import iad1tya.echo.music.playback.audio.DjLiveKind
 import iad1tya.echo.music.reco.ArtistStyleMemory
 import iad1tya.echo.music.reco.ArtistTagStyles
 import iad1tya.echo.music.reco.GenreCache
@@ -771,10 +772,11 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDurationOf(fadingPlayer).toLong()) // row 2100
     djMixSaveStyles()
+    val kind = DjLiveKind.ofTurn(djMix.styles.turn) // row 2394
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
-        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} apart=${if (apart) 1 else 0} " +
+        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} apart=${if (apart) 1 else 0} kind=${kind.log} " +
             "flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
@@ -795,11 +797,14 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         live = pro?.let { plan -> // row 2391
             // On its beat; or, when the mix could not start in time, together with the new song.
             val late = (fadingPlayer?.currentPosition ?: 0L) - plan.startMs
-            DjProMix(plan.live.copy(apart = apart), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, plan.inStartMs)
+            DjProMix(plan.live.copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, plan.inStartMs)
         },
         flavor = flavor,
     )
 }
+
+/** Row 2394: whether one of the two songs is soft music, as far as is known. */
+private fun djMixGentle(vararg classes: DjGenreTable.GenreClass): Boolean = classes.any { it == DjGenreTable.GenreClass.SOFT || it == DjGenreTable.GenreClass.UNKNOWN }
 
 /**
  * Row 2312: [styles] without those the outgoing song cannot play now: the spin needs two channels, the loop roll the stream's
@@ -877,11 +882,12 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = manualCrossfadeMs.toLong()) // row 2100
     djMixSaveStyles()
+    val kind = DjLiveKind.ofTurn(djMix.styles.turn) // row 2394
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
         "manual-dj-mix",
         "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +
-            "style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} apart=${if (apart) 1 else 0} flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
+            "style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} apart=${if (apart) 1 else 0} kind=${kind.log} flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
     return DjFadePlan(
@@ -891,7 +897,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         inBeatMs = djMixIntroBeatMs(inId),
         apart = apart,
         live = if (inId != null && djMix.manualPro == inId) DjProMix( // rows 2371, 2391
-            DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart),
+            DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)),
             (fadingPlayer?.currentPosition ?: 0L).toDouble(), player.currentPosition.toDouble(),
         ) else null,
         style = style, flavor = flavor)

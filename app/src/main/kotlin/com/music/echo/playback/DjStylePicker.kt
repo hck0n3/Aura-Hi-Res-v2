@@ -160,6 +160,10 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
     private var count = 0
     private var lastManualAtMs = Long.MIN_VALUE
 
+    /** Row 2394: whose turn it is among the effects of «DJ Pro», kept across restarts. */
+    var turn = -1
+        private set
+
     val last: DjOutStyle? get() = history.lastOrNull()
 
     /** Row 2100: the flavour each style had the last time it played (kept with the styles by [encode]). */
@@ -215,6 +219,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         val rapid = manual && lastManualAtMs != Long.MIN_VALUE && nowMs - lastManualAtMs in 0 until RAPID_MANUAL_MS
         if (manual) lastManualAtMs = nowMs
         val n = count++
+        turn = (turn + 1) % TURNS
         val candidates = eligible.filter { s ->
             (s != DjOutStyle.DECKS || !apart) && // row 2338: its turntable starts over the old beat
                 (s != DjOutStyle.LOOP_ROLL || loopRollPossible) &&
@@ -271,7 +276,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         val show = (count - lastShowAt).coerceAtMost(MEMORY_AGO_CAP)
         val flav = lastFlavor.entries.joinToString(",") { "${it.key.log}:${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(it.value)}" } // row 2100
         val snd = lastSoundMs.entries.joinToString(",") { "${it.key.log}:${it.value}" }
-        return "v=1\thist=$hist\tago=$ago\tshow=$show\tflav=$flav\tsnd=$snd"
+        return "v=1\thist=$hist\tago=$ago\tshow=$show\tflav=$flav\tsnd=$snd\tturn=$turn"
     }
 
     /**
@@ -302,6 +307,10 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
                     lastShowAt = -it
                     taken = true
                 }
+                "turn" -> value.toIntOrNull()?.takeIf { it in 0 until TURNS }?.let {
+                    turn = it
+                    taken = true
+                }
                 "flav" -> value.split(',').forEach { part -> // row 2100
                     val style = byLog[part.substringBefore(':')]
                     val flavor = part.substringAfter(':', "").toIntOrNull()?.let { iad1tya.echo.music.playback.audio.DjFlavor.ALL.getOrNull(it) }
@@ -325,6 +334,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
 
     companion object {
         val TIER_WEIGHT = mapOf(Tier.BASE to 1.0, Tier.ACCENT to 1.0, Tier.SHOW to 1.0) // row 2317 (showy 0.6 before): all evenly
+        private val TURNS = iad1tya.echo.music.playback.audio.DjLiveKind.entries.size
         const val NO_REPEAT = 3 // row 2312
         const val HISTORY = 6
 
