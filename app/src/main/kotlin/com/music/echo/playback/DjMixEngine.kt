@@ -120,10 +120,17 @@ internal class DjMixState {
     /** Row 2371: the song «DJ Pro» let in already under way, and where (ms), until it is sought or left ([djMixHeardMs]). */
     var cameIn: Pair<String, Long>? = null
 
-    /** Row 2370: the electronic songs among those of [genreClass]; what was tried already of each end ([djMixMeasureHead]). */
-    val electronic = HashSet<String>()
+    /** Row 2370: what was tried already of each end ([djMixMeasurePro]). */
     val proHeads = HashMap<String, Long>()
     val proTails = HashSet<String>()
+
+    /** Row 2391: the last starts and ends measured, until both of a song are known ([djMixMeasurePro]). */
+    val proHeadBands = lastFew()
+    val proTailBands = lastFew()
+
+    private fun lastFew() = object : LinkedHashMap<String, iad1tya.echo.music.playback.audio.DjSections.Bands>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, iad1tya.echo.music.playback.audio.DjSections.Bands>?): Boolean = size > 4
+    }
 
     /** Row 2363: what the coming mix gives up of the soft start of [inId], by [djMixPlanSoftStart]; one per prepared player. */
     class SoftStart(val outId: String, val inId: String, val ms: Long)
@@ -523,8 +530,6 @@ private fun MusicService.djMixLearnGenres(p: Player) {
     scope.launch {
         val found = withContext(Dispatchers.IO) {
             runCatching { genreStylesOf(this@djMixLearnGenres, wanted) }.getOrNull()
-        }?.also { styles ->
-            styles.forEach { (id, it) -> if (it.second == MusicStyle.FAMILY_ELECTRONIC) djMix.electronic += id } // row 2370
         }?.mapValues { (_, it) -> DjGenreTable.classOf(it.first, it.second) }
         wanted.forEach { djMix.genrePending -= it.first }
         // An unknown reading is not kept: the artist's genre may be learnt minutes later, and the next schedule reads again.
@@ -766,7 +771,11 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         apart = apart,
-        pro = pro,
+        live = pro?.let { plan -> // row 2391
+            // On its beat; or, when the mix could not start in time, together with the new song.
+            val late = (fadingPlayer?.currentPosition ?: 0L) - plan.startMs
+            DjProMix(plan.live.copy(apart = apart), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, plan.inStartMs)
+        },
         flavor = flavor,
     )
 }
@@ -810,7 +819,7 @@ private fun MusicService.djMixBeatMediaMs(f: DjTrackFactsStore.Facts?): Double {
  * the fade reaches the old song's end ([tailReached]); a song left mid-song just fades. Punto 4 (row 2338): [matched] when
  * [djMixManualCue] put the new song on the old one's beat right before this.
  */
-internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean, matched: Boolean = false): DjFadePlan {
+internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean, matched: Boolean = false, fadeMs: Long = manualCrossfadeMs.toLong()): DjFadePlan {
     if (!djOn) return DjFadePlan()
     val outId = fadingPlayer?.currentMediaItem?.mediaId
     val inId = player.currentMediaItem?.mediaId
@@ -860,7 +869,10 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         apart = apart,
-        pro = if (inId != null && djMix.manualPro == inId) DjProPlanning.MANUAL else null, // row 2371
+        live = if (inId != null && djMix.manualPro == inId) DjProMix( // rows 2371, 2391
+            DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart),
+            (fadingPlayer?.currentPosition ?: 0L).toDouble(), player.currentPosition.toDouble(),
+        ) else null,
         style = style, flavor = flavor)
 }
 
@@ -1153,7 +1165,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                     eased = true
                     break
                 }
-                if (plan.pro) delay(DjProPlanning.easeStepMs(plan.ratio)) else delay(DjBeatPlanning.EASE_STEP_MS) // row 2370
+                if (plan.pro) delay(DjProPlanning.easeStepMs(plan.ratio, plan.alignPeriodMs)) else delay(DjBeatPlanning.EASE_STEP_MS) // row 2370
             }
             if (inP !== player && inP !== fadingPlayer && djMix.tempoOwned == inP.playbackParameters) djMix.tempoOwned = null
             // Row 1477: the schedule for the NEXT transition was made while this song was still stretched, when

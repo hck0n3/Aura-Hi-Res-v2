@@ -1,24 +1,30 @@
 package iad1tya.echo.music.playback.audio
 
+import java.nio.ByteBuffer
+import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.floor
+import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Row 2370 («DJ Pro»): where a song changes: the strong part a new one is brought in on, and the end of the phrase the old one
- * leaves at. From the level, the bass and the highs of every hop ([DjAudioProbe]). The same numbers as in Aura for PC
+ * leaves at. Row 2391: first its beats are counted as a listener does, from the one of every bar. From the level, the bass and the
+ * highs of every hop ([DjAudioProbe]) and the notes of every beat ([DjMono]). The same numbers as in Aura for PC
  * (`crates/player/src/dj/sections.rs`).
  */
 object DjSections {
     private const val BEATS = 4
 
-    /** In beats: a change is told from what is this long on each side of it. */
-    private const val AROUND = 2 * BEATS
-    private const val PHRASE = 4 * BEATS
+    /** A phrase, in bars. */
+    private const val PHRASE = 4
+
+    /** Faster than this, a song is counted at half its beat. */
+    const val FASTEST = 140.0
 
     /** Where a new song may take off, in seconds of it, and where it is best. */
     private const val TAKEOFF_FROM = 36.0
@@ -36,9 +42,12 @@ object DjSections {
     private val ENTER_SPANS = listOf(15 to 90, 30 to 75, 45 to 85, 20 to 60)
     private val EXIT_SPANS = listOf(0 to 90, 30 to 90, 45 to 85, 30 to 70)
 
-    /** The levels of the three bands (dBFS), hop by hop, all as long. */
-    class Bands(val all: FloatArray, val bass: FloatArray, val high: FloatArray, val hopMs: Double) {
+    /** The levels of the three bands (dBFS), hop by hop, all as long. [mono]: the same stretch as sound, which starts [monoMs] before them. */
+    class Bands(val all: FloatArray, val bass: FloatArray, val high: FloatArray, val hopMs: Double, val mono: DjMono? = null, val monoMs: Double = 0.0) {
         internal val list = listOf(all, bass, high)
+
+        /** Without the sound. */
+        fun levels() = Bands(all, bass, high, hopMs)
     }
 
     /** [ms]: where the strong part begins. [bpm]: 0 = no steady beat. */
@@ -47,9 +56,10 @@ object DjSections {
     /** [solidMs]: until where the music is whole. [phraseMs]: where its last phrase ends, with a beat of [bpm] (0 = none). */
     class Exit(val solidMs: Double, val bpm: Double, val phraseMs: Double)
 
-    fun enterBeat(b: Bands): DjBeatAnalysis.Beat? = beat(b, ENTER_SPANS)
+    /** The beats of an end of a song, counted from the first of a bar. */
+    fun enterBeat(b: Bands): DjBeatAnalysis.Beat? = beat(b, ENTER_SPANS)?.let { count(b, it) }
 
-    fun exitBeat(b: Bands): DjBeatAnalysis.Beat? = beat(b, EXIT_SPANS)
+    fun exitBeat(b: Bands): DjBeatAnalysis.Beat? = beat(b, EXIT_SPANS)?.let { count(b, it) }
 
     private fun beat(b: Bands, spans: List<Pair<Int, Int>>): DjBeatAnalysis.Beat? = spans.firstNotNullOfOrNull { (fromSecs, toSecs) ->
         fun hop(secs: Int) = min((secs * 1_000.0 / b.hopMs).toInt(), b.all.size)
@@ -60,20 +70,116 @@ object DjSections {
             ?.let { DjBeatAnalysis.Beat(it.bpm, it.firstBeatMs + from * b.hopMs, it.bar, it.confidence) }
     }
 
+    /** The beats counted from the first of a bar, at a speed between 70 and 140 of them a minute. */
+    internal fun count(b: Bands, beat: DjBeatAnalysis.Beat): DjBeatAnalysis.Beat {
+        var step = 60_000.0 / beat.bpm
+        val first = beat.firstBeatMs.mod(step)
+        val firsts = mutableListOf(first)
+        if (beat.bpm > FASTEST) {
+            // Counted at half its beat, from either of the first two.
+            firsts += first + step
+            step *= 2.0
+        }
+        val (at, _) = firsts.map { f -> one(b, step, f).let { (one, score) -> f + one * step to score } }.maxBy { it.second }
+        return DjBeatAnalysis.Beat(60_000.0 / step, at, true, beat.confidence)
+    }
+
+    /**
+     * Which of the first four beats is the first of a bar. The bass falls on it, the snare or the clap on the second and the fourth
+     * (or on the third, in a song that is felt at half its beat) and the chords change on it. With how clearly it stands out.
+     */
+    private fun one(b: Bands, step: Double, first: Double): Pair<Int, Double> {
+        val count = max(0.0, (b.all.size * b.hopMs - first) / step - 1.0).toInt()
+        if (count < 8 * BEATS) return 0 to 0.0
+        fun at(k: Int) = first + k * step
+        fun hop(ms: Double) = max(0.0, (ms / b.hopMs)).roundToInt().coerceAtMost(b.all.size)
+        fun hit(levels: FloatArray, ms: Double): Double {
+            var top = -100.0
+            for (i in hop(ms - 30.0) until hop(ms + 80.0)) top = max(top, levels[i].toDouble())
+            return top
+        }
+        val levels = DoubleArray(count) { meanDb(b.all, hop(at(it)), hop(at(it + 1))) }
+        val body = common(levels)
+        // Where the drums play: a quiet part has no beat to be told by.
+        val full = BooleanArray(count) { k ->
+            val near = max(0, k - BEATS)..min(count - 1, k + BEATS)
+            near.count { levels[it] > body - WHOLE_DB } * 5 > (near.last - near.first + 1) * 3
+        }
+        if (full.count { it } < 8 * BEATS) full.fill(true)
+        fun each(everywhere: Boolean = false, value: (Int) -> Double?) = DoubleArray(BEATS) { beat ->
+            var sum = 0.0
+            var n = 0
+            for (k in beat until count step BEATS) if (everywhere || full[k]) value(k)?.let { sum += it; n++ }
+            sum / max(1, n)
+        }
+        val bass = each(everywhere = true) { hit(b.bass, at(it)) }
+        // The bass that comes in on the beat, and not the one that was already there.
+        val added = each {
+            val from = hop(at(it) - 100.0)
+            val to = hop(at(it) - 30.0)
+            var before = 0.0
+            for (i in from until to) before += b.bass[i]
+            max(0.0, 10.0.pow(hit(b.bass, at(it)) / 10.0) - 10.0.pow(before / max(1, to - from) / 10.0))
+        }.map { 10.0 * log10(it + 1e-9) }
+        val snare = each { hit(b.high, at(it)) }
+        val chord = b.mono?.let { mono ->
+            val notes = Array(count) { mono.notes(at(it) + b.monoMs) }
+            each { if (it in 2 until count - 1) 1.0 - likeness(notes[it - 2], notes[it - 1], notes[it], notes[it + 1]) else null }
+        } ?: DoubleArray(BEATS) { 1.0 }
+        val most = added.max()
+        fun score(beat: Int): Double {
+            fun after(n: Int) = snare[(beat + n) % BEATS]
+            val back = (after(1) + after(3) - after(0) - after(2)) / 2.0
+            val half = after(2) - maxOf(after(0), after(1), after(3))
+            return 0.5 * (bass[beat] - bass.average()) + 0.5 * max(-8.0, added[beat] - most) + max(back, half).coerceIn(0.0, 4.0) +
+                (6.0 * (chord[beat] / max(1e-6, chord.average()) - 1.0)).coerceIn(-3.0, 3.0)
+        }
+        return (0 until BEATS).map { it to score(it) }.maxBy { it.second }
+    }
+
+    /** How alike the notes of two beats and of the two after them are. */
+    private fun likeness(a: DoubleArray, b: DoubleArray, c: DoubleArray, d: DoubleArray): Double {
+        var both = 0.0
+        var before = 0.0
+        var after = 0.0
+        for (i in a.indices) {
+            val x = a[i] + b[i]
+            val y = c[i] + d[i]
+            both += x * y
+            before += x * x
+            after += y * y
+        }
+        return both / (sqrt(before * after) + 1e-9)
+    }
+
+    /**
+     * Which end of a song, the start or the end, only keeps the tempo of the other: one without a clear beat ([bpmA], [bpmZ]: 0), or
+     * the less clear of two that cannot both be right. [head] and [tail]: null = not at hand.
+     */
+    fun agree(head: Bands?, bpmA: Double, tail: Bands?, bpmZ: Double): Pair<Boolean, Boolean> {
+        fun strength(b: Bands?, bpm: Double) = b?.let { DjBeatAnalysis.strength(it.all, it.bass, it.high, it.hopMs, bpm) } ?: 0.0
+        fun keeps(b: Bands?, bpm: Double) = strength(b, bpm) >= DjBeatAnalysis.KEEPS_LEAST
+        if (bpmA > 0.0 && bpmZ > 0.0) {
+            if (head == null || tail == null || !DjBeatAnalysis.clash(bpmA, bpmZ)) return false to false
+            return if (strength(head, bpmA) >= strength(tail, bpmZ)) false to keeps(tail, bpmA) else keeps(head, bpmZ) to false
+        }
+        return (bpmA <= 0.0 && bpmZ > 0.0 && keeps(head, bpmZ)) to (bpmZ <= 0.0 && bpmA > 0.0 && keeps(tail, bpmA))
+    }
+
+    /** [beat] as [enterBeat] gives it. */
     fun takeoff(b: Bands, beat: DjBeatAnalysis.Beat?): Takeoff? {
         val steps = Steps(b, beat)
-        val phrase = steps.phrase()
-        val body = steps.body()
-        val every = if (beat != null) BEATS else 1
+        val phrase = steps.phrase(start = true)
+        val body = steps.body
         var best = -1
         var top = Double.NEGATIVE_INFINITY
-        for (s in steps.inside()) {
+        for (s in steps.around..(steps.size - steps.around)) {
             val secs = steps.ms(s) / 1_000.0
-            if (s % every != phrase % every || secs !in TAKEOFF_FROM..TAKEOFF_TO) continue
+            if (steps.bars && s % PHRASE != phrase || secs !in TAKEOFF_FROM..TAKEOFF_TO) continue
             val rise = steps.change(s).sum() / 3.0
-            val weak = max(0.0, body - steps.mean(s, s + 2 * AROUND)[0])
-            val onPhrase = beat != null && s % PHRASE == phrase
-            val score = rise + (if (onPhrase) 2.0 else 0.0) - 1.5 * weak - 0.2 * abs(secs - TAKEOFF_BEST)
+            val weak = max(0.0, body - steps.mean(s, s + steps.around)[0])
+            val back = if (steps.bars) steps.back(s) / 2.0 else 0.0
+            val score = rise + back - 1.5 * weak - 0.2 * abs(secs - TAKEOFF_BEST)
             if (score >= top) {
                 top = score
                 best = s
@@ -82,27 +188,27 @@ object DjSections {
         return if (best < 0) null else Takeoff(steps.ms(best), beat?.bpm ?: 0.0)
     }
 
+    /** [beat] as [exitBeat] gives it. */
     fun exit(b: Bands, beat: DjBeatAnalysis.Beat?): Exit? {
         val steps = Steps(b, beat)
-        val body = steps.body()
-        val solid = (steps.size downTo BEATS).firstOrNull { steps.mean(it - BEATS, it)[0] >= body - WHOLE_DB } ?: return null
+        val solid = steps.solid ?: return null
         if (beat == null) return Exit(steps.ms(solid), 0.0, 0.0)
-        val first = steps.phrase()
+        val first = steps.phrase(start = false)
         return Exit(steps.ms(solid), beat.bpm, steps.ms(first + (max(solid, first) - first) / PHRASE * PHRASE))
     }
 
-    /** The levels of the three bands in every beat of a song. */
+    /** The levels of the three bands in every bar of a song, or in every step of one without a beat. */
     private class Steps(b: Bands, beat: DjBeatAnalysis.Beat?) {
-        private val stepMs = if (beat != null) 60_000.0 / beat.bpm else STEP_MS
-        private val bar = beat?.bar == true // the first step is the first of a bar
-        private val firstMs: Double
+        val bars = beat != null
+        private val stepMs = if (beat != null) 60_000.0 / beat.bpm * BEATS else STEP_MS
+        private val firstMs = beat?.firstBeatMs?.mod(stepMs) ?: 0.0
+
+        /** What is seen on each side of a change. */
+        val around = if (bars) PHRASE else 2 * PHRASE
         private val db = ArrayList<DoubleArray>()
         val size: Int get() = db.size
 
         init {
-            val whole = if (bar) stepMs * BEATS else stepMs
-            val first = beat?.firstBeatMs ?: 0.0
-            firstMs = first - floor(first / whole) * whole
             fun at(step: Int) = ((firstMs + step * stepMs) / b.hopMs).roundToInt()
             while (at(size + 1) <= b.all.size) {
                 val from = at(size)
@@ -110,6 +216,12 @@ object DjSections {
                 db += DoubleArray(3) { meanDb(b.list[it], from, to) }
             }
         }
+
+        /** What the song holds most of the time. */
+        val body: Double = common(DoubleArray(size) { db[it][0] })
+
+        /** Until where the music is whole. */
+        val solid: Int? = (if (bars) 1 else BEATS).let { last -> (size downTo last).firstOrNull { mean(it - last, it)[0] >= body - WHOLE_DB } }
 
         fun ms(step: Int): Double = firstMs + step * stepMs
 
@@ -122,35 +234,114 @@ object DjSections {
             }
         }
 
-        /** How much every band changes at a step, against the way it was just before. */
+        /** How much every band changes at a step, against the way it was before. */
         fun change(step: Int): DoubleArray {
-            val a = mean(step - AROUND, step)
-            val b = mean(step, step + AROUND)
+            val a = mean(max(0, step - around), step)
+            val b = mean(step, step + around)
             return DoubleArray(3) { (b[it] - a[it]).coerceIn(-15.0, 15.0) }
         }
 
-        fun inside(): IntRange = AROUND..(size - AROUND)
-
-        /** Which of the sixteen beats of a phrase of four bars its parts begin on. */
-        fun phrase(): Int {
-            val sums = DoubleArray(PHRASE)
-            for (s in inside()) sums[s % PHRASE] += change(s).sumOf { it * it }
-            // First which of the four beats is the one of a bar, from everything that changes on it.
-            fun bars(beat: Int) = (0 until 4).sumOf { sums[beat + it * BEATS] }
-            var beat = 0
-            if (!bar) for (b in 1 until BEATS) if (bars(b) > bars(beat)) beat = b
-            var top = beat
-            for (n in 1 until 4) if (sums[beat + n * BEATS] > sums[top]) top = beat + n * BEATS
-            return top
+        /** How much the bass comes back, in dB, after the bar without it that often ends a phrase. */
+        fun back(step: Int): Double {
+            if (step < 5 || step >= size) return 0.0
+            val before = DoubleArray(4) { db[step - 5 + it][1] }.apply { sort() }
+            val back = min((before[1] + before[2]) / 2.0, mean(step, step + 2)[1]) - db[step - 1][1]
+            return if (back > 2.5) min(back, 8.0) else 0.0
         }
 
-        /** What the song holds most of the time. */
-        fun body(): Double = db.map { it[0] }.sorted().getOrElse(size * 7 / 10) { -100.0 }
+        /** On which of every four bars its parts begin. [start]: the first bars of the song, and most songs are counted from there. */
+        fun phrase(start: Boolean): Int {
+            val sizes = DoubleArray(size + 1) { step ->
+                if (step >= PHRASE && step + PHRASE <= (solid ?: 0)) sqrt(change(step).sumOf { it * it }) else 0.0
+            }
+            val sums = DoubleArray(PHRASE)
+            for (step in 1 until size) {
+                val top = sizes[step] >= sizes[step - 1] && sizes[step] >= sizes[step + 1]
+                sums[step % PHRASE] += (if (top) sizes[step] else 0.0) + back(step)
+            }
+            if (start) sums[max(0, db.indexOfFirst { it[0] > body - 30.0 }) % PHRASE] += FROM_START
+            return sums.indices.maxBy { sums[it] }
+        }
     }
+
+    /** What counting from the first bar of a song is worth, against the parts that are heard to begin somewhere else. */
+    private const val FROM_START = 8.0
+
+    private fun common(levels: DoubleArray): Double = levels.sorted().getOrElse(levels.size * 7 / 10) { -100.0 }
 
     private fun meanDb(levels: FloatArray, from: Int, to: Int): Double {
         var power = 0.0
         for (i in from until to) power += 10.0.pow(levels[i] / 10.0)
         return 10.0 * log10(max(power / max(1, to - from), 1e-10))
+    }
+}
+
+/** Row 2391: one end of a song in one channel, at about 11 kHz, for the notes of its beats. */
+class DjMono {
+    private var samples = ShortArray(0)
+    private var size = 0
+    private var rate = 0.0
+    private var step = 0
+    private var sum = 0.0
+    private var held = 0
+    private var shape = DoubleArray(0)
+
+    fun feed(buffer: ByteBuffer, isFloat: Boolean, channels: Int, sampleRate: Int) {
+        if (step == 0) {
+            step = (sampleRate / RATE).roundToInt().coerceAtLeast(1)
+            rate = sampleRate.toDouble() / step
+            samples = ShortArray((MOST_SECS * rate).toInt())
+            val length = (NOTE_SECS * rate).toInt()
+            shape = DoubleArray(length) { 0.5 - 0.5 * cos(2.0 * PI * it / length) }
+        }
+        val bytes = if (isFloat) 4 else 2
+        var pos = buffer.position()
+        val end = buffer.limit()
+        while (pos + bytes * channels <= end && size < samples.size) {
+            var frame = 0.0
+            for (c in 0 until channels) {
+                val x = if (isFloat) buffer.getFloat(pos).let { if (it.isFinite()) it.toDouble() else 0.0 } else buffer.getShort(pos) / 32_768.0
+                frame += x
+                pos += bytes
+            }
+            sum += frame / channels
+            if (++held == step) {
+                samples[size++] = (sum / step * 32_767.0).toInt().coerceIn(-32_768, 32_767).toShort()
+                sum = 0.0
+                held = 0
+            }
+        }
+    }
+
+    /** How strong each of the twelve notes is within the beat at [ms]. */
+    fun notes(ms: Double): DoubleArray {
+        val from = max(0.0, (ms + 40.0) / 1_000.0 * rate).toInt().coerceAtMost(size)
+        val part = DoubleArray(min(shape.size, size - from)) { samples[from + it] / 32_768.0 * shape[it] }
+        val notes = DoubleArray(12)
+        for (note in 0 until 48) {
+            val k = 2.0 * cos(2.0 * PI * LOWEST_HZ * 2.0.pow(note / 12.0) / rate)
+            var a = 0.0
+            var b = 0.0
+            for (s in part) {
+                val next = s + k * a - b
+                b = a
+                a = next
+            }
+            notes[note % 12] += sqrt(sqrt(max(0.0, a * a + b * b - k * a * b)))
+        }
+        val mean = notes.average()
+        for (i in notes.indices) notes[i] -= mean
+        val whole = sqrt(notes.sumOf { it * it }) + 1e-9
+        for (i in notes.indices) notes[i] /= whole
+        return notes
+    }
+
+    private companion object {
+        const val RATE = 11_025.0
+        const val MOST_SECS = 100.0
+        const val NOTE_SECS = 0.37
+
+        /** The C under the middle one, and four octaves from it. */
+        const val LOWEST_HZ = 130.813
     }
 }

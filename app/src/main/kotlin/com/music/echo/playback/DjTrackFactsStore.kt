@@ -25,7 +25,8 @@ object DjTrackFactsStore {
      * [loudA] (row 2363): where a long soft start gives way to the full song, 0 = it has none, -1 = not measured.
      * Row 2370 («DJ Pro»), from 90 s of each end, -1 = not measured, -2 = there is none: [takeA] where a strong part begins, with
      * [takeBpmA] its tempo (0 = no steady beat); [solidZ] and [exitZ] where the music stops being whole and where its last phrase
-     * ends, in ms before the end, with [exitBpmZ] the tempo there.
+     * ends, in ms before the end, with [exitBpmZ] the tempo there. Row 2391: [keptA]/[keptZ] 1 = that end has no clear
+     * beat of its own but keeps the tempo of the other one.
      * Row 2366, heard before the song's turn ([MatchOrder]): the key of its start and of its end ([iad1tya.echo.music.playback.audio.DjKey];
      * -1 = not measured, 0 = no notes) and their tempos (0 = no steady beat), which only order the queue.
      */
@@ -47,6 +48,8 @@ object DjTrackFactsStore {
         val solidZ: Long = -1L,
         val exitZ: Long = 0L,
         val exitBpmZ: Double = 0.0,
+        val keptA: Int = 0,
+        val keptZ: Int = 0,
         val keyA: Int = -1,
         val keyZ: Int = -1,
         val paceA: Double = 0.0,
@@ -59,6 +62,9 @@ object DjTrackFactsStore {
      * ([oldReadingsClash]), is measured again once by the new one.
      */
     const val BEAT_VERSION = 3 // row 2338: the highs too
+
+    /** Row 2391: the same for what «DJ Pro» measures (`pv=`): an older reading is measured again once. */
+    const val PRO_VERSION = 2
 
     /**
      * Row 2101 review: two tempos of the older analysis that are neither the same (within 4 %) nor one double the other — the
@@ -81,7 +87,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -93,6 +99,7 @@ object DjTrackFactsStore {
             if (parts.size < 2 || id.isBlank() || '=' in id) continue
             var f = Facts()
             var beatVersion = 1
+            var proVersion = 1
             for (field in parts.drop(1)) {
                 val key = field.substringBefore('=', "")
                 val value = field.substringAfter('=', "").trim()
@@ -114,6 +121,9 @@ object DjTrackFactsStore {
                     "solidZ" -> value.toLongOrNull()?.let { f = f.copy(solidZ = it.coerceAtLeast(-2L)) }
                     "exitZ" -> value.toLongOrNull()?.let { f = f.copy(exitZ = it.coerceAtLeast(0L)) }
                     "exitBpmZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(exitBpmZ = it.coerceIn(0.0, 400.0)) }
+                    "keptA" -> value.toIntOrNull()?.let { f = f.copy(keptA = it.coerceIn(0, 1)) }
+                    "keptZ" -> value.toIntOrNull()?.let { f = f.copy(keptZ = it.coerceIn(0, 1)) }
+                    "pv" -> value.toIntOrNull()?.let { proVersion = it }
                     "keyA" -> value.toIntOrNull()?.let { f = f.copy(keyA = it.coerceIn(-1, 24)) }
                     "keyZ" -> value.toIntOrNull()?.let { f = f.copy(keyZ = it.coerceIn(-1, 24)) }
                     "paceA" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(paceA = it.coerceIn(0.0, 400.0)) }
@@ -125,6 +135,9 @@ object DjTrackFactsStore {
                 if (oldReadingsClash(f.bpmA, f.bpmZ)) f = f.copy(bpmA = -1.0, beatA = -1L, barA = 0, bpmZ = -1.0, beatZ = -1L, barZ = 0)
                 if (f.bpmA == 0.0) f = f.copy(bpmA = -1.0)
                 if (f.bpmZ == 0.0) f = f.copy(bpmZ = -1.0)
+            }
+            if (proVersion < PRO_VERSION) { // row 2391
+                f = f.copy(takeA = -1L, takeBpmA = 0.0, solidZ = -1L, exitZ = 0L, exitBpmZ = 0.0, keptA = 0, keptZ = 0)
             }
             out[id] = f
         }

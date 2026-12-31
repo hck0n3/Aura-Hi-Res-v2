@@ -228,6 +228,6 @@ class DjOutFxTest {
         assertTrue("the length is planned before it is read", schedule.indexOf("djMixPlanLength()") in 0 until schedule.indexOf("crossfadeDuration"))
         assertTrue("a late mix rises in what is left", engine.contains("maxOf(if (outDurMs != null) earlyLeftMs else durOut, crossfadeSettingMs.toLong()).coerceAtMost(configured)"))
         assertFalse(engine.contains("djIn?.outFx(") || engine.contains("djIn?.cutSource("))
-        assertTrue(engine.contains("val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)"))
+        assertTrue(engine.contains("?: (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)"))
     }
 }

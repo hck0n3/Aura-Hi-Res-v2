@@ -6,16 +6,6 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Row 2370: how «DJ Pro» hands one song over to the other, in shares of the mix: the old one ends its phrase and the new one takes
- * off at [at]; a bar is [bar] long. [blend]: two tracks without singing, the new one is heard more before it takes over. [apart]:
- * their beats cannot meet, and the new one waits without its drums ([DjMixShape.apart]) instead of coming in by its highs.
- */
-data class DjHandover(val at: Float, val bar: Float, val blend: Boolean, val apart: Boolean = false) {
-    /** How much later than in a usual mix the effect plays, to prepare that moment. */
-    val late: Float get() = at - 0.6f
-}
-
-/**
  * Row 2312 (owner 2026-12-27: «solo escucho el mismo efecto de transición DJ … como si fuera un DJ de verdad»): how loud each
  * song is while an effect plays. Every style used to share the plain crossfade's volumes, so the tape stop, the echo or the
  * roll came in when the leaving song was already 7 to 27 dB under the new one: all of them were heard as the same fade. A DJ
@@ -41,34 +31,7 @@ data class DjMixShape(
     val levelAt: Float = 0f,
     /** Row 2345: how much of the leaving song is gone behind its effect, for [heard]. */
     val tailFall: Float = TAIL_FALL,
-    /** Row 2370: set by [pro]. */
-    val pro: DjHandover? = null,
 ) {
-    /** Row 2370: the same effect as «DJ Pro» plays it: the new song comes in from its highs, and is whole as the other one leaves. */
-    fun pro(style: DjOutStyle, h: DjHandover): DjMixShape = copy(
-        outHold = 0.5f * h.at, // row 2390: these and [voiceDb], so that the new song is noticed as it comes in
-        outGone = 1f,
-        under = 0.72f,
-        underAt = minOf(0.45f * h.at, h.at - h.bar),
-        inFrom = h.at - h.bar,
-        inFull = h.at + h.bar / 2f,
-        cutAt = cutAt + h.late,
-        voiceCutDb = if (h.apart) -2f else if (h.blend) -0.5f else -3.5f,
-        levelDb = if (style == DjOutStyle.CURTAIN) -1f else levelDb,
-        levelAt = if (style == DjOutStyle.CURTAIN) 0.32f + h.late else levelAt,
-        pro = h,
-    )
-
-    /** Row 2370: where the progress [p] of the mix is in that of the effect. */
-    fun fx(p: Float): Float = p - (pro?.late ?: 0f)
-
-    /** The same for the filter of the new song. Row 2390: it comes out from under a wave little by little, from early on. */
-    fun inFx(style: DjOutStyle, p: Float): Float =
-        pro?.takeIf { style == DjOutStyle.WAVE }?.let { 0.5f + (p - 0.2f * it.at) / (3f * it.at) } ?: fx(p)
-
-    /** Row 2370: what the highs of the old song step back by, in dB, for those of the new one. */
-    fun roomDb(p: Float): Float = pro?.takeIf { !it.apart }?.let { ROOM_DB * DjMixCurves.smoothstep((p - 0.1f * it.at) / (0.45f * it.at)) } ?: 0f
-
     fun outGain(p: Float): Float = cos(HALF_PI * DjMixCurves.smoothstep((p - outHold) / (outGone - outHold))).coerceIn(0f, 1f)
 
     fun inGain(p: Float): Float {
@@ -91,21 +54,15 @@ data class DjMixShape(
      * less room: counted whole, a mix would sink by 5 dB while both sound.
      */
     fun sum(out: Float, outP: Float, inn: Float, inP: Float): Float =
-        out * heard(outP) * (1f - BASS_ROOM * DjMixCurves.bassSwapShare(bassProgress(outP, leaves = true))) +
+        out * heard(outP) * (1f - BASS_ROOM * DjMixCurves.bassSwapShare(bassProgress(outP))) +
             inn * minOf(1f, lift(inP) * (1f - BASS_ROOM * (1f - DjMixCurves.bassSwapShare(bassProgress(inP))) - VOICE_ROOM * voiceCutDb * voiceHeld(inP) / VOICE_CUT_DB))
 
     /** The bass changes hands as the new song comes in: [p] as [DjMixCurves.bassSwapShare] takes it, with its middle there. */
-    fun bassProgress(p: Float, leaves: Boolean = false): Float {
-        val h = pro ?: return p - ((inFrom + inFull) / 2f - DjMixCurves.BASS_SWAP_CENTER)
-        // Row 2370: on the first beat of the new phrase, never two at once.
-        val from = if (leaves) h.at - 1.5f * h.bar else h.at - 0.35f * h.bar
-        val to = if (leaves) h.at - 0.1f * h.bar else h.at + 0.3f * h.bar
-        return DjMixCurves.BASS_SWAP_CENTER + ((p - from) / (to - from) * 2f - 1f) * DjMixCurves.BASS_SWAP_HALF_WIDTH
-    }
+    fun bassProgress(p: Float): Float = p - ((inFrom + inFull) / 2f - DjMixCurves.BASS_SWAP_CENTER)
 
     /** Row 2343: from where to where the new song gets its voice. */
     private fun voiceRange(): Pair<Float, Float>? =
-        pro?.let { (it.at - it.bar) to (it.at + 0.6f * it.bar) } ?: voiceAt?.let { (it - VOICE_HALF) to (it + VOICE_HALF) }
+        voiceAt?.let { (it - VOICE_HALF) to (it + VOICE_HALF) }
 
     /** How much of its voice it still holds back, 1 to 0. */
     private fun voiceHeld(p: Float): Float =
@@ -119,13 +76,9 @@ data class DjMixShape(
 
     /**
      * Row 2343: one voice and one tune at a time: those of the new song wait for the old one to leave ([voiceAt], [voiceGone]).
-     * Until then only its beat is heard under the other (row 2390: in «DJ Pro» all of it but the bass, further down). In dB at [VOICE_HZ], at the new song's progress [p].
+     * Until then only its beat is heard under the other. In dB at [VOICE_HZ], at the new song's progress [p].
      */
-    fun voiceDb(p: Float): Float {
-        // Row 2370: its highs before its middle.
-        val cut = pro?.takeIf { !it.apart }?.let { PRO_ONLY_HIGHS_DB + (voiceCutDb - PRO_ONLY_HIGHS_DB) * DjMixCurves.smoothstep((p - 0.1f * it.at) / (0.4f * it.at)) } ?: voiceCutDb
-        return cut * voiceHeld(p)
-    }
+    fun voiceDb(p: Float): Float = voiceCutDb * voiceHeld(p)
 
     /**
      * Row 2358: how much louder the new song is, as a gain, from the moment it has its voice until the mix is nearly over: both songs
@@ -143,24 +96,20 @@ data class DjMixShape(
      * Not counted in [sum], which took back half of it: on real songs at full scale both together went past it in 9 samples of 20 mixes.
      */
     fun outLift(p: Float): Float {
-        val back = pro?.let { it.at - 0.1f } ?: minOf(voiceAt ?: 1f, 0.6f)
-        return 1f + (LIFT - 1f) * (if (pro != null) DjMixCurves.smoothstep((p - 0.03f) / 0.22f) else DjMixCurves.smoothstep((p - 0.1f) / 0.35f)) * (1f - DjMixCurves.smoothstep((p - back) / 0.15f))
+        val back = minOf(voiceAt ?: 1f, 0.6f)
+        return 1f + (LIFT - 1f) * DjMixCurves.smoothstep((p - 0.1f) / 0.35f) * (1f - DjMixCurves.smoothstep((p - back) / 0.15f))
     }
 
     /** Row 2338: the low-pass on the new song of such a pair: closed, and opening around the moment it comes in. */
     fun apartCutoffHz(p: Float): Float {
         val drop = (inFrom + inFull) / 2f
         val open = DjMixCurves.smoothstep((p - (drop - 0.08f)) / 0.16f)
-        return CrossfadeDjSweep.exponentialInterpolate(if (pro != null) PRO_NO_DRUMS_HZ else NO_DRUMS_HZ, CrossfadeDjSweep.LOW_PASS_START_HZ, open)
+        return CrossfadeDjSweep.exponentialInterpolate(NO_DRUMS_HZ, CrossfadeDjSweep.LOW_PASS_START_HZ, open)
     }
 
     companion object {
         /** Row 2338: how muffled a song is whose beat cannot meet the other's: it is heard, but not its drums. */
         const val NO_DRUMS_HZ = 700f
-
-        /** Row 2390: in «DJ Pro» only the brightest of its drums are left out, and its middle is held back less to begin with. */
-        const val PRO_NO_DRUMS_HZ = 1_600f
-        const val PRO_ONLY_HIGHS_DB = -8f
 
         /** Row 2343: where voices and tunes are, how wide that is and how far the new song's step back. */
         const val VOICE_HZ = 1_000f
@@ -209,10 +158,6 @@ data class DjMixShape(
 
         /** Row 2343: and with its voice (row 2358: 0.5, as measured; was 0.35). */
         private const val VOICE_ROOM = 0.5f
-
-        /** Row 2370: see [roomDb], and above which frequency. */
-        const val ROOM_DB = -5f
-        const val ROOM_HZ = 4_000f
 
         private const val TAIL_FALL = 0.65f
         private const val TAIL_LENGTH = 0.2f

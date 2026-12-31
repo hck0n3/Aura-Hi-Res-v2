@@ -68,9 +68,9 @@ class CrossfadeHeadroomTest {
     fun `the fade loop applies it to both players`() {
         val xf = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue(xf.contains("val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f"))
-        val loop = xf.substringAfter("val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597")
+        val loop = xf.substringAfter("?: shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597")
         // Row 2326: with a DJ mix's own volumes the sum counts the bass only one of the two songs has; a crossfade counts both whole.
-        assertTrue(loop.trimStart().startsWith("val xfHeadroom = shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326"))
+        assertTrue(loop.trimStart().startsWith("val xfHeadroom = live?.let { CrossfadeMath.overlapHeadroom(if (djInReleased) fadeIn + fadeOut else it.sum(djFade.style, maxOf(outP, inP), outGone = outDone), 0f, xfPeak) } ?: shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326"))
         assertTrue(loop.contains("?: CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)"))
         assertTrue(xf.contains("player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain"))
         assertTrue(xf.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain"))

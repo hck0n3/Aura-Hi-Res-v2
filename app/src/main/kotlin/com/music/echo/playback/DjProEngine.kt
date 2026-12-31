@@ -6,7 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
-import iad1tya.echo.music.playback.audio.DjHandover
+import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import iad1tya.echo.music.playback.audio.DjSections
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -14,8 +14,8 @@ import kotlin.math.roundToLong
 
 /*
  * Row 2370 («DJ Pro», owner 2026-12-31: «que sea como los DJ de verdad y mezcle como ellos»): the automatic mix of «Transición DJ» made
- * as a live DJ does. The song that ends leaves when a phrase of it ends; the next one comes in already under way, by its highs
- * first and its bass last, so that its strong part lands right there. A mode of its own, off by default. Row 2371: never at once
+ * as a live DJ does. The song that ends leaves when a phrase of it ends; the next one comes in already under way, so that its strong part
+ * lands right there; how the two are mixed is in [iad1tya.echo.music.playback.audio.DjLive] (row 2391). A mode of its own, off by default. Row 2371: never at once
  * with «Transición DJ», and it acts without its measures, after a jump near the end and on a change by hand too; only a song too
  * short, or a jump to the very last seconds, is mixed as «Transición DJ» does.
  * Main thread only, but for the measures. The same numbers as in Aura for PC.
@@ -80,7 +80,6 @@ private fun MusicService.djMixProNow(): DjProPlan? {
         nextMs = (seconds ?: 0).coerceAtLeast(0) * 1_000.0,
         out = out,
         inc = inc,
-        club = outId in djMix.electronic && next.mediaId in djMix.electronic,
         // Row 1479, and rule 7: a stretch costs a little of the processor.
         matchable = DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn) && djAnalysisAllowed(),
     )
@@ -146,18 +145,18 @@ internal fun MusicService.djMixProDelayMs(plan: DjProPlan): Long {
     return (plan.startMs - djMix.startLagMs - player.currentPosition).roundToLong().coerceAtLeast(0L)
 }
 
-/** From [djMixOnFadeStart]: how this pair hands over, or null when the mix did not start where it was planned. */
-internal fun MusicService.djMixProHandover(outId: String?, inId: String?): DjHandover? {
+/** From [djMixOnFadeStart]: the plan of this pair, or null when the mix did not start where it was planned. */
+internal fun MusicService.djMixProHandover(outId: String?, inId: String?): DjProPlan? {
     val plan = djMixProOf(outId)?.takeIf { it.inId == inId } ?: return null
     if (djMix.preparedPro === plan) djMix.cameIn = plan.inId to plan.inStartMs.roundToLong()
     val offMs = (fadingPlayer?.currentPosition ?: return null) - plan.startMs
     val ok = djMix.preparedPro === plan && abs(offMs) <= (if (plan.ratio != null) DjProPlanning.LATE_MS else DjProPlanning.LATE_APART_MS)
     traceCrossfade(
         "dj-pro",
-        "in=$inId ok=${if (ok) 1 else 0} offMs=${offMs.roundToLong()} fadeMs=${plan.fadeMs.roundToLong()} matched=${if (plan.ratio != null) 1 else 0} blend=${if (plan.handover.blend) 1 else 0}",
+        "in=$inId ok=${if (ok) 1 else 0} offMs=${offMs.roundToLong()} fadeMs=${plan.fadeMs.roundToLong()} matched=${if (plan.ratio != null) 1 else 0} bars=${plan.live.before}+${plan.live.after}",
         id = plan.outId,
     )
-    return plan.handover.takeIf { ok }
+    return plan.takeIf { ok }
 }
 
 /**
@@ -167,7 +166,28 @@ internal fun MusicService.djMixProHandover(outId: String?, inId: String?): DjHan
 internal suspend fun MusicService.djMixMeasurePro(id: String, uri: Uri?, durationMs: Long, next: MediaItem?): Boolean {
     if (!djMixProOn()) return false
     val head = next?.let { djMixMeasureProHead(it) } == true
-    return djMixMeasureProTail(id, uri, durationMs) || head
+    val tail = djMixMeasureProTail(id, uri, durationMs)
+    val kept = listOfNotNull(id, next?.mediaId).count { djMixMeasureProKept(it) } > 0
+    return tail || head || kept
+}
+
+/**
+ * Row 2391: what the two ends of a song say of each other ([DjSections.agree]). They are measured at different moments: each is
+ * remembered until the other is known.
+ */
+private suspend fun MusicService.djMixMeasureProKept(id: String): Boolean {
+    val f = djMix.facts[id] ?: return false
+    if (f.takeA < 0L || f.solidZ < 0L) return false // one is still to come
+    val head = djMix.proHeadBands.remove(id)
+    val tail = djMix.proTailBands.remove(id)
+    if (head == null && tail == null) return false
+    val (keptA, keptZ) = withContext(DjAheadMeasure.dispatcher) {
+        runCatching { DjSections.agree(head, f.takeBpmA, tail, f.exitBpmZ) }.getOrDefault(false to false)
+    }
+    if (!keptA && !keptZ) return false
+    val now = djMix.facts[id] ?: return false
+    djMixPut(id, if (keptZ) now.copy(exitBpmZ = 0.0, keptZ = 1) else now.copy(takeBpmA = 0.0, keptA = 1))
+    return true
 }
 
 private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
@@ -177,6 +197,7 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
     val uri = item.localConfiguration?.uri
     val tried = djMix.proHeads[id] ?: 0L
     var bytes = 0L
+    var levels: DjSections.Bands? = null
     val found: DjSections.Takeoff? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
             val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).maxByOrNull { DjAheadMeasure.headBytes(it) }
@@ -186,12 +207,14 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
             bytes = there
             val side = DjAheadMeasure.proSide(this@djMixMeasureProHead, best) ?: return@runCatching null
             val at = DjSections.takeoff(side.bands, DjSections.enterBeat(side.bands))
+            levels = side.bands.levels()
             DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0)
         }.getOrNull()
     }
     if (bytes == 0L) return false
     djMix.proHeads[id] = bytes
-    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm))
+    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, keptA = 0))
+    levels?.let { djMix.proHeadBands[id] = it }
     traceCrossfade("dj-pro-A", "takeMs=${found?.ms?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0}", id = id)
     return found != null
 }
@@ -201,6 +224,7 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
     fun known() = djMix.facts[id]?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, durationMs) }
     if ((known()?.solidZ ?: -1L) != -1L) return false
     var tried = false
+    var levels: DjSections.Bands? = null
     val found: DjSections.Exit? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
             val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache)
@@ -208,6 +232,7 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
             tried = true
             val side = DjAheadMeasure.proSide(this@djMixMeasureProTail, best, durationMs) ?: return@runCatching null
             val at = DjSections.exit(side.bands, DjSections.exitBeat(side.bands))
+            levels = side.bands.levels()
             fun beforeEnd(ms: Double) = (durationMs - side.fromMs - ms).coerceAtLeast(0.0)
             if (at == null) DjSections.Exit(-2.0, 0.0, 0.0)
             else DjSections.Exit(beforeEnd(at.solidMs), at.bpm, if (at.bpm > 0.0) beforeEnd(at.phraseMs) else 0.0)
@@ -220,8 +245,9 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
         val old = known() ?: djMix.facts[id]?.takeIf { it.durationMs == 0L } ?: DjTrackFactsStore.Facts()
         djMixPut(
             id,
-            old.copy(durationMs = durationMs, solidZ = found.solidMs.roundToLong(), exitZ = found.phraseMs.roundToLong(), exitBpmZ = found.bpm),
+            old.copy(durationMs = durationMs, solidZ = found.solidMs.roundToLong(), exitZ = found.phraseMs.roundToLong(), exitBpmZ = found.bpm, keptZ = 0),
         )
+        levels?.let { djMix.proTailBands[id] = it }
     }
     traceCrossfade("dj-pro-Z", "solidMs=${found?.solidMs?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0}", id = id)
     return found != null

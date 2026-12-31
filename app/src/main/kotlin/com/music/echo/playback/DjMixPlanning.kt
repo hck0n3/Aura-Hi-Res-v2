@@ -2,7 +2,7 @@ package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjFlavor
-import iad1tya.echo.music.playback.audio.DjHandover
+import iad1tya.echo.music.playback.audio.DjLive
 import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.DjMixShape
 import iad1tya.echo.music.playback.audio.DjOutStyle
@@ -208,6 +208,9 @@ internal object DjMixPlanning {
     const val ROLL_SPAN_BEATS = 3.5
 }
 
+/** Row 2391: how «DJ Pro» mixes two songs, and where in each (its own media ms) the mix starts. Its bars last what the fade really does. */
+internal class DjProMix(val live: DjLive, val outStartMs: Double, val inStartMs: Double)
+
 /** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). Row 1587: [style]. */
 internal class DjFadePlan(
     val incomingTrimDb: Float = 0f,
@@ -226,8 +229,8 @@ internal class DjFadePlan(
     val inBeatMs: Double = 0.0,
     /** Row 2338: the two beats cannot meet: the new song's waits for the old one's to leave ([DjMixShape.apart]). */
     val apart: Boolean = false,
-    /** Row 2370: this mix is one of «DJ Pro». */
-    val pro: DjHandover? = null,
+    /** Row 2391: this mix is one of «DJ Pro». */
+    val live: DjProMix? = null,
 ) {
     /**
      * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null
@@ -243,8 +246,7 @@ internal class DjFadePlan(
         val brakeEnd = (fxEnd / durOut).toFloat()
         val latest = if (fading) DjMixShape.FADED else 1f // row 2343: one that fades away by itself leaves room sooner
         val plain = DjMixShape.of(style, durOut, fxEnd)?.copy(voiceAt = DjMixShape.voiceGone(style, brakeEnd).coerceAtMost(latest)) // row 2343
-        return (if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd).coerceAtMost(latest)) else plain)
-            .let { if (pro != null) it?.pro(style, pro.copy(apart = apart)) else it } // row 2370
+        return if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd).coerceAtMost(latest)) else plain
     }
 
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)

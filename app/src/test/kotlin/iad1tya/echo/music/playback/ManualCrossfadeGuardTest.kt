@@ -130,9 +130,9 @@ class ManualCrossfadeGuardTest {
         val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("var djFade = if (outHeld) DjFadePlan() else djMixOnFadeStart(djOn)"))
         val release = swap.substringAfter("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")
-        assertTrue(release.contains("djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured), matched = matched)"))
+        assertTrue(release.contains("djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured), matched = matched, fadeMs = durOut)")) // row 2391: its own length
         val plan = main("playback/DjMixEngine.kt")
-            .substringAfter("internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean, matched: Boolean = false): DjFadePlan {")
+            .substringAfter("internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean, matched: Boolean = false, fadeMs: Long = manualCrossfadeMs.toLong()): DjFadePlan {")
             .substringBefore("\n}\n")
         assertTrue(plan.contains("levelled = safeVolumeEnabledHint,"))
         assertTrue(plan.contains("val hard = tailReached && outFacts != null && outFacts.hard == 1 &&"))

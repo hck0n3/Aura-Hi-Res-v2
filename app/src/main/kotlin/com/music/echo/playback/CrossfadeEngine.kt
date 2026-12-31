@@ -1670,6 +1670,12 @@ internal fun MusicService.performCrossfadeSwap() {
         fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
             else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L, fading = fadesByItself)
         var djShape = djShapeNow()
+        // Row 2391: a mix of «DJ Pro» has its own laws, for both songs from the start to the end.
+        fun djLiveNow() = djFade.live?.takeIf { djOn && !outHeld && outDurMs == null && durOut >= DjMixShape.MIN_OVERLAP * durIn }
+        var djLive = djLiveNow()
+        if (djLive != null) durIn = durOut // the two change hands at one moment, also in a mix cut short
+        var djLiveOut = false
+        var djLiveIn = false
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1731,8 +1737,10 @@ internal fun MusicService.performCrossfadeSwap() {
                     durIn = durInNow() // row 2317
                     // Row 1502: the mix of the two songs really in it, an echo only if the fade reaches the old song's end.
                     val matched = !outDone && djMixManualCue(djOn) // row 2338
-                    djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured), matched = matched)
+                    djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured), matched = matched, fadeMs = durOut)
                     djShape = djShapeNow() // row 2312
+                    djLive = djLiveNow() // row 2391
+                    if (djLive != null) durIn = durOut
                     traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inElapsed > 0L) 1 else 0} durOutMs=$durOut leftMs=${leftNow ?: -1}")
                 }
                 val outP = if (outDone) 1f else (outElapsed / durOut.toFloat()).coerceAtMost(1f)
@@ -1740,11 +1748,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 // Row 2312: what the DJ filters change now is heard once the audio track has played what it holds.
                 val fxOutP = if (outHeld || outDone) outP else ((outElapsed + ManualDjTransition.SINK_LATENCY_MS) / durOut.toFloat()).coerceAtMost(1f)
                 val fxInP = if (inElapsed == 0L) 0f else ((inElapsed + ManualDjTransition.SINK_LATENCY_MS) / durIn.toFloat()).coerceAtMost(1f)
-                val shape = djShape
-                val fadeIn = (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
+                val live = djLive?.live // row 2391
+                val shape = djShape.takeIf { live == null }
+                val fadeIn = live?.gain(djFade.style, inP, leaves = false) ?: (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
                     .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2317: sought: it does not wait
-                val fadeOut = shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
-                val xfHeadroom = shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326
+                val fadeOut = live?.gain(djFade.style, outP, leaves = true) ?: shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
+                val xfHeadroom = live?.let { CrossfadeMath.overlapHeadroom(if (djInReleased) fadeIn + fadeOut else it.sum(djFade.style, maxOf(outP, inP), outGone = outDone), 0f, xfPeak) } ?: shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326
                     ?: CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
                 try {
@@ -1760,12 +1769,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (djOn && djFade.style == iad1tya.echo.music.playback.audio.DjOutStyle.TAPE_STOP) {
                     djMix.styles.heardBrake(DjFlavor.tapeStopMs(DjFlavor.fit(djFade.flavor, durOut))) // row 2100 review: the brake as heard
                 }
-                val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, shape.fx(fxOutP)) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP) // row 2326
+                if (live != null) djFxFired = true // row 2391: its own filter does the effect
+                val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, fxOutP) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP) // row 2326
                 if (djOn) djOut?.flavor(DjFlavor.fit(djFade.flavor, durOut)) // row 2100: before the effects read it
                 if (djOn) {
                     djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, sweepP)) // row 1587
-                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP, leaves = true) ?: fxOutP)) // row 1471: bass swap
-                    djOut?.room(shape?.roomDb(fxOutP) ?: 0f) // row 2370
+                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap
                     djOut?.lift(if (outHeld) 1f else shape?.outLift(fxOutP) ?: 1f) // row 2362
                     if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP, shaped = shape != null), djFade.echoDelayMs) // row 1473: echo-out
                     // Row 1588: the styles that do more than filter (each set after the sweep, which clears them from OFF).
@@ -1775,7 +1784,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) { // row 2312: it follows the mix by itself
                         djFxFired = true
                         djOut?.outFx(
-                            djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS - ((shape?.pro?.late ?: 0f) * durOut).toLong(),
+                            djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS,
                             latencyMs = ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.beatMs, beatMediaMs = djFade.beatMediaMs,
                             heardMediaMs = fp?.currentPosition ?: 0L, speed = djMixOutSpeed(),
                             tapeMs = djFade.tapeMs,
@@ -1792,8 +1801,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 }
                 val inApart = shape?.takeIf { djFade.apart && !outHeld } // row 2338: its drums wait for the old ones to leave
                 if (!djInReleased) {
-                    if (inApart == null) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), DjOutStyles.incomingCutoffHz(djFade.style, shape?.inFx(djFade.style, fxInP) ?: fxInP)) // rows 1587, 2360
-                    else if (djFade.style == DjOutStyle.WAVE) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), minOf(inApart.apartCutoffHz(fxInP), DjOutStyles.incomingCutoffHz(djFade.style, shape?.inFx(djFade.style, fxInP) ?: fxInP)))
+                    if (inApart == null) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // rows 1587, 2360
+                    else if (djFade.style == DjOutStyle.WAVE) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), minOf(inApart.apartCutoffHz(fxInP), DjOutStyles.incomingCutoffHz(djFade.style, fxInP)))
                     else djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, inApart.apartCutoffHz(fxInP))
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
                     djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f) // row 2343: one voice at a time
@@ -1804,6 +1813,18 @@ internal fun MusicService.performCrossfadeSwap() {
                             fadeMs = durIn, atMs = inElapsed + ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.inBeatMs,
                             speed = djMixInSpeed(),
                         )
+                    }
+                }
+
+                djLive?.let { mix -> // row 2391: one filter each, that follows its song by itself; what is set above is not heard
+                    val bar = durOut / mix.live.bars
+                    if (!djLiveOut) {
+                        djLiveOut = true
+                        djOut?.live(mix.live, djFade.style, leaves = true, mix.outStartMs, bar * djMixOutSpeed(), fp?.currentPosition ?: 0L, ManualDjTransition.SINK_LATENCY_MS.toDouble() * djMixOutSpeed())
+                    }
+                    if (!djLiveIn && !djInReleased && inElapsed > 0L) {
+                        djLiveIn = true
+                        djIn?.live(mix.live, djFade.style, leaves = false, mix.inStartMs, bar * djMixInSpeed(), player.currentPosition, ManualDjTransition.SINK_LATENCY_MS.toDouble() * djMixInSpeed())
                     }
                 }
 

@@ -60,6 +60,28 @@ object DjBeatAnalysis {
         return find(DoubleArray(n) { bass[it] + all[it] + high[it] }, bassDb, n, hopMs)
     }
 
+    /** Row 2391: how far the strokes of a stretch that fall every [bpm], wherever that is, stand out from the rest; 0 = too short. */
+    fun strength(allDb: FloatArray, bassDb: FloatArray, highDb: FloatArray, hopMs: Double, bpm: Double): Double {
+        val n = minOf(allDb.size, bassDb.size, highDb.size)
+        if (n < MIN_HOPS || bpm <= 0.0 || hopMs <= 0.0) return 0.0
+        val all = onsets(allDb, n)
+        val bass = onsets(bassDb, n)
+        val high = onsets(highDb, n)
+        val period = 60_000.0 / bpm / hopMs
+        return refine(DoubleArray(n) { all[it] + bass[it] + high[it] }, 0, n, period * (1.0 - STRENGTH_NEAR), period * (1.0 + STRENGTH_NEAR))?.peakRatio ?: 0.0
+    }
+
+    private const val STRENGTH_NEAR = 0.004
+
+    /** Row 2391: from this [strength] on, a stretch without a clear beat of its own still keeps that of another part of the song. */
+    const val KEEPS_LEAST = 1.4
+
+    /** Row 2391: two beats of one song that cannot both be right: one was read at two thirds or three quarters. */
+    fun clash(a: Double, b: Double): Boolean {
+        val ratio = max(a, b) / minOf(a, b)
+        return listOf(1.5, 4.0 / 3.0).any { abs(ratio / it - 1.0) < 0.01 }
+    }
+
     /** How much a level rises from one hop to the next: kicks, bass notes and strokes. */
     private fun onsets(db: FloatArray, n: Int): DoubleArray {
         val raw = DoubleArray(n)
