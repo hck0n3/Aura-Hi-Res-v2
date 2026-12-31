@@ -807,6 +807,10 @@ object AuraPalette {
     val FloatingWindowPlate: Color
         // Row 1046: every window takes the player menu's plate, its tint included.
         get() = WindowGlassTint.copy(alpha = if (roleOverrides.surface != null) 0.92f else FLOATING_WINDOW_PLATE_ALPHA)
+            .let { if (solidWindows) it.copy(alpha = 1f) else it }
+
+    /** Owner 2026-12-31: the TV's windows are solid. It has no blur, and a see-through one cannot be read from the sofa. */
+    var solidWindows by mutableStateOf(false)
 
     /** [WindowGlassTint] while a cover is resolved; null otherwise (kept for callers that asked "is there a cover tint?"). */
     val CoverWindowTint: Color?

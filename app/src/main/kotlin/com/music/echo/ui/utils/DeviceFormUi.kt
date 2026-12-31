@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import iad1tya.echo.music.constants.DeviceFormChoiceKey
+import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraWindowInfo
 import iad1tya.echo.music.utils.DeviceForm
 import iad1tya.echo.music.utils.DeviceFormChoice
@@ -46,6 +47,9 @@ fun ProvideDeviceForm(content: @Composable () -> Unit) {
         val detected = DeviceFormResolution.detect(isTelevision, isCar, hasHinge, wideWindow)
         DeviceFormState(choice, detected, DeviceFormResolution.effective(choice, detected))
     }
+    // Plain idempotent write during composition, as AuraFixedGlass.on: the first window already reads it.
+    val solid = DeviceFormResolution.usesTvShell(state.form)
+    if (AuraPalette.solidWindows != solid) AuraPalette.solidWindows = solid
     CompositionLocalProvider(LocalDeviceForm provides state, content = content)
 }
 
