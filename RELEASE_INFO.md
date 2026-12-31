@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.81-beta3 — Toda la discografía en «Ver todos»
+# Aura Hi-Res v2.0.81-beta4 — Transiciones DJ más parejas
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 3 — lo nuevo
+## Beta 4 — lo nuevo
+
+- 1. **Transición DJ más pareja:** el volumen baja menos al pasar de una canción a otra.
+- 2. **Ola de mar más discreta:** el sonido del mar se oye mucho más bajo.
+
+## Beta 3
 
 - 1. **Ver todos, completo:** ahora muestra toda la discografía, también lo que ya se ve en la página del artista.
 
