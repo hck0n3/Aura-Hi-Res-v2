@@ -7,9 +7,10 @@ import kotlin.math.sin
 
 /**
  * Row 2370: how «DJ Pro» hands one song over to the other, in shares of the mix: the old one ends its phrase and the new one takes
- * off at [at]; a bar is [bar] long. [blend]: two tracks without singing, the new one is heard more before it takes over.
+ * off at [at]; a bar is [bar] long. [blend]: two tracks without singing, the new one is heard more before it takes over. [apart]:
+ * their beats cannot meet, and the new one waits without its drums ([DjMixShape.apart]) instead of coming in by its highs.
  */
-data class DjHandover(val at: Float, val bar: Float, val blend: Boolean) {
+data class DjHandover(val at: Float, val bar: Float, val blend: Boolean, val apart: Boolean = false) {
     /** How much later than in a usual mix the effect plays, to prepare that moment. */
     val late: Float get() = at - 0.6f
 }
@@ -52,7 +53,7 @@ data class DjMixShape(
         inFrom = h.at - h.bar,
         inFull = h.at + h.bar / 2f,
         cutAt = cutAt + h.late,
-        voiceCutDb = if (h.blend) -3f else -11f,
+        voiceCutDb = if (h.apart) VOICE_APART_CUT_DB else if (h.blend) -3f else -11f,
         levelDb = if (style == DjOutStyle.CURTAIN) -1f else levelDb,
         levelAt = if (style == DjOutStyle.CURTAIN) 0.32f + h.late else levelAt,
         pro = h,
@@ -62,7 +63,7 @@ data class DjMixShape(
     fun fx(p: Float): Float = p - (pro?.late ?: 0f)
 
     /** Row 2370: what the highs of the old song step back by, in dB, for those of the new one. */
-    fun roomDb(p: Float): Float = pro?.let { ROOM_DB * DjMixCurves.smoothstep((p - 0.1f * it.at) / (0.45f * it.at)) } ?: 0f
+    fun roomDb(p: Float): Float = pro?.takeIf { !it.apart }?.let { ROOM_DB * DjMixCurves.smoothstep((p - 0.1f * it.at) / (0.45f * it.at)) } ?: 0f
 
     fun outGain(p: Float): Float = cos(HALF_PI * DjMixCurves.smoothstep((p - outHold) / (outGone - outHold))).coerceIn(0f, 1f)
 
@@ -118,7 +119,7 @@ data class DjMixShape(
      */
     fun voiceDb(p: Float): Float {
         // Row 2370: nothing but its highs to begin with.
-        val cut = pro?.let { VOICE_CUT_DB + (voiceCutDb - VOICE_CUT_DB) * DjMixCurves.smoothstep((p - 0.35f * it.at) / (0.45f * it.at)) } ?: voiceCutDb
+        val cut = pro?.takeIf { !it.apart }?.let { VOICE_CUT_DB + (voiceCutDb - VOICE_CUT_DB) * DjMixCurves.smoothstep((p - 0.35f * it.at) / (0.45f * it.at)) } ?: voiceCutDb
         return cut * voiceHeld(p)
     }
 

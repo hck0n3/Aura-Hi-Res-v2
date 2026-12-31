@@ -139,6 +139,17 @@ class DjProTest {
     }
 
     @Test
+    fun `a song whose beat cannot meet waits without its drums, and is heard`() {
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
+            val s = DjFadePlan(style = style, pro = handover, apart = true).shape(12_000L, 12_000L, 0L)!!
+            assertEquals(DjMixShape.NO_DRUMS_HZ, s.apartCutoffHz(0.4f), 1f)
+            assertEquals("not its middle as well", DjMixShape.VOICE_APART_CUT_DB, s.voiceDb(0.1f), 0.01f)
+            assertEquals("no room for highs that are not there", 0f, s.roomDb(0.5f), 0f)
+            assertEquals(0f, s.voiceDb(handover.at + handover.bar), 0.001f)
+        }
+    }
+
+    @Test
     fun `a usual mix is what it was`() {
         val s = DjFadePlan(style = DjOutStyle.LOW_PASS).shape(16_000L, 16_000L, 0L)!!
         assertNull(s.pro)
@@ -218,6 +229,12 @@ class DjProTest {
         val schedule = engine.substringAfter("internal fun MusicService.scheduleCrossfade() {").substringBefore("\n}\n")
         assertEquals(2, Regex("djMixPlanPro\\(\\)").findAll(schedule).count())
         assertTrue(schedule.indexOf("djMixPlanPro()") < schedule.indexOf("crossfadeDuration"))
+        // The speed, a room or a song on repeat changed since: the usual mix, in its time. And the old song waits whole.
+        val start = engine.substringAfter("internal fun MusicService.startCrossfade() {").substringBefore("\n}\n")
+        assertTrue(start.indexOf("djMixProStale(") in 0 until start.indexOf("prepareSecondaryPlayer("))
+        val early = engine.substringAfter("internal fun MusicService.startEarlyOutgoingFade(").substringBefore("\n}\n")
+        assertTrue(early.indexOf("pos < holdUntilMs") in 0 until early.indexOf("earlyOutProgress +="))
+        assertTrue(service.contains("playbackParameters != PlaybackParameters.DEFAULT && djMixProOf(player.currentMediaItem?.mediaId) != null) scheduleCrossfade()"))
         // An incoming player far into its song is only for the mix it was prepared for.
         assertTrue(dj.contains("(djMix.preparedPro != null && djMix.preparedPro !== djMix.pro)"))
         val settings = main("kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt")

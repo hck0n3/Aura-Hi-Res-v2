@@ -849,6 +849,10 @@ internal fun MusicService.startCrossfade() {
         player.nextMediaItemIndex
     )
     if (targetIndex == C.INDEX_UNSET) return
+    if (djMixProStale(runCatching { player.getMediaItemAt(targetIndex).mediaId }.getOrNull())) { // row 2370: the usual mix, in its time
+        scheduleCrossfade()
+        return
+    }
     // Owner 2026-12-17 (review): never blend INTO a song by an artist in «No recomendar» — it would be heard starting. The
     // outgoing falls to silence instead; media3's own advance lands on it, it is skipped at once and the next one fades in.
     if (isNotRecommendedArtistItem(runCatching { player.getMediaItemAt(targetIndex) }.getOrNull())) {
@@ -941,7 +945,7 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
     // Row 1586: the same blend length the swap will run (stretched when the fade-out tier fired this fade).
     earlyOutDurMs = CrossfadePlanning.outgoingFadeDurationMs(
         CrossfadePlanning.automaticBlendMs(
-            crossfadeDuration.toLong(),
+            (if (djMixProOf(targetMediaId) != null) crossfadeDjDurationOf(player) else crossfadeDuration).toLong(),
             earlyLeft,
             fadeOutTier = tailFadeOutFiredId != null && tailFadeOutFiredId == player.currentMediaItem?.mediaId ||
                 tailEarlyStartFiredId != null && tailEarlyStartFiredId == player.currentMediaItem?.mediaId, // row 1618
@@ -950,6 +954,7 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
         earlyLeft,
     )
     val outPlayer = player
+    val holdUntilMs = djMixProHoldMs() // row 2370
     earlyOutJob = scope.launch {
         val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
         val startVolume = if (playerVolumeInitialized) { if (isMuted.value) 0f else playerVolume.value } else outPlayer.volume
@@ -984,6 +989,10 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
                 }
                 pausedMs = 0L
                 if (!earlyOutToSilence && crossfadeReadyJob?.isActive != true && crossfadeTriggerJob?.isActive != true) break
+                if (earlyOutProgress == 0f && pos < holdUntilMs) { // row 2370: still whole
+                    delay(40)
+                    continue
+                }
                 // Review 2: progress, not elapsed time — what is left of the ramp always fits in what is left of the song
                 // (a seek forward, a SponsorBlock jump), so it reaches silence before the end without a jump in level.
                 val dur = outPlayer.duration
@@ -1028,7 +1037,8 @@ internal fun MusicService.beginCrossfadeSwap(
     secPlayer.playWhenReady = true
 
     // Owner 2026-12-17: an outgoing already falling since the fade was due keeps that same ramp through the swap.
-    earlyOutHandover = earlyOutJob?.isActive == true && earlyOutMediaId == player.currentMediaItem?.mediaId
+    earlyOutHandover = earlyOutJob?.isActive == true && earlyOutMediaId == player.currentMediaItem?.mediaId &&
+        (earlyOutProgress > 0f || djMixProOf(earlyOutMediaId) == null) // row 2370: still whole, nothing to go on from
     djMix.swapVia = via // row 1481: a beat match holds only for an incoming player that was ready on time
     performCrossfadeSwap()
     earlyOutHandover = false

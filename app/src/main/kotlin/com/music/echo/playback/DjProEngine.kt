@@ -41,6 +41,22 @@ internal fun MusicService.djMixPlanPro() {
     djMix.pro = prepared?.takeIf { plan != null && it.outId == plan.outId && it.inId == plan.inId && player.currentPosition <= it.startMs + 50.0 }
 }
 
+/** What the plan was made for no longer holds, with nothing that planned it again: the speed, a room, a song on repeat. */
+internal fun MusicService.djMixProStale(targetId: String?): Boolean = djMixProOf(player.currentMediaItem?.mediaId)?.let {
+    it.inId != targetId || !djMixProOn() || inListenRoom || player.playbackParameters != PlaybackParameters.DEFAULT
+} == true
+
+/**
+ * How long a song whose «DJ Pro» mix waits for the next one stays whole, in its own ms: that mix starts well before the end, and
+ * falling from there it would be silent long before it. It leaves as late as in a usual mix instead. 0 = it was not to be mixed so.
+ */
+internal fun MusicService.djMixProHoldMs(): Long {
+    val p = player
+    val id = p.currentMediaItem?.mediaId
+    if (djMixProOf(id) == null || p.duration == C.TIME_UNSET) return 0L
+    return p.duration - (djMix.facts[id]?.relTailMs ?: 0L).coerceAtLeast(0L) - crossfadeDjDurationOf(p).toLong()
+}
+
 private fun MusicService.djMixProNow(): DjProPlan? {
     val p = player
     if (!djMixProOn() || inListenRoom || _videoMode.value || p.playbackParameters != PlaybackParameters.DEFAULT) return null
@@ -50,7 +66,7 @@ private fun MusicService.djMixProNow(): DjProPlan? {
     val index = CrossfadePlanning.crossfadeTargetIndex(p.repeatMode == Player.REPEAT_MODE_ONE, p.currentMediaItemIndex, p.nextMediaItemIndex)
     if (index == C.INDEX_UNSET || index >= p.mediaItemCount) return null
     val next = p.getMediaItemAt(index)
-    if (next.mediaId == outId) return null
+    if (next.mediaId == outId || isNotRecommendedArtistItem(next)) return null // the second one is never mixed into
     val out = djMix.facts[outId]?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, durationMs) } ?: return null
     val inc = djMix.facts[next.mediaId] ?: return null
     val seconds = next.metadata?.duration

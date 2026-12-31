@@ -255,7 +255,7 @@ internal class DjFadePlan(
         val latest = if (fading) DjMixShape.FADED else 1f // row 2343: one that fades away by itself leaves room sooner
         val plain = DjMixShape.of(style, durOut, fxEnd)?.copy(voiceAt = DjMixShape.voiceGone(style, brakeEnd).coerceAtMost(latest)) // row 2343
         return (if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd).coerceAtMost(latest)) else plain)
-            .let { if (pro != null) it?.pro(style, pro) else it } // row 2370
+            .let { if (pro != null) it?.pro(style, pro.copy(apart = apart)) else it } // row 2370
     }
 
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)

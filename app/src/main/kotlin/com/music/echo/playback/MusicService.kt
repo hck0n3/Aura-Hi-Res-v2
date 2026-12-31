@@ -356,7 +356,7 @@ class MusicService :
         else -> djMixProOf(leaving?.currentMediaItem?.mediaId)?.fadeMs?.toFloat() ?: crossfadeDjDurationOf(leaving) // row 2370
     }
 
-    private fun crossfadeDjDurationOf(leaving: Player?): Float = maxOf(
+    internal fun crossfadeDjDurationOf(leaving: Player?): Float = maxOf(
         crossfadeSettingMs,
         leaving?.currentMediaItem?.mediaId?.let { djMix.lengths[it] }
             ?: DjMixPlanning.mixMs(crossfadeSettingMs, leaving?.duration ?: C.TIME_UNSET),
@@ -13448,6 +13448,8 @@ class MusicService :
             player.setOffloadEnabled(true)
             secondaryPlayer?.setOffloadEnabled(true)
         }
+        // Row 2370: a «DJ Pro» mix is only for 1.0×, and its trigger counted on it.
+        if (!isCrossfading && playbackParameters != PlaybackParameters.DEFAULT && djMixProOf(player.currentMediaItem?.mediaId) != null) scheduleCrossfade()
         if (playbackParameters.speed != lastPlaybackSpeed) {
             lastPlaybackSpeed = playbackParameters.speed
             discordUpdateJob?.cancel()
