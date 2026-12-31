@@ -28,7 +28,8 @@ object DjTrackFactsStore {
      * ends, in ms before the end, with [exitBpmZ] the tempo there. Row 2391: [keptA]/[keptZ] 1 = that end has no clear
      * beat of its own but keeps the tempo of the other one.
      * [fallsZ]: row 2392, how long before the end the music was last whole when it only goes down from there ([iad1tya.echo.music.playback.audio.DjEdgeAnalysis.fallsHop]);
-     * -1 = not measured, 0 = it does not.
+     * -1 = not measured, 0 = it does not. Row 2393: [bentA], [bentZ] and [takeBent] 1 = that beat speeds up and slows down, and is only
+     * known around where it was measured.
      * Row 2366, heard before the song's turn ([MatchOrder]): the key of its start and of its end ([iad1tya.echo.music.playback.audio.DjKey];
      * -1 = not measured, 0 = no notes) and their tempos (0 = no steady beat), which only order the queue.
      */
@@ -41,13 +42,16 @@ object DjTrackFactsStore {
         val bpmA: Double = -1.0,
         val beatA: Long = -1L,
         val barA: Int = 0,
+        val bentA: Int = 0,
         val bpmZ: Double = -1.0,
         val beatZ: Long = -1L,
         val barZ: Int = 0,
+        val bentZ: Int = 0,
         val hiResA: Int = -1,
         val loudA: Long = -1L,
         val takeA: Long = -1L,
         val takeBpmA: Double = 0.0,
+        val takeBent: Int = 0,
         val solidZ: Long = -1L,
         val exitZ: Long = 0L,
         val exitBpmZ: Double = 0.0,
@@ -90,7 +94,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}\tfallsZ=${f.fallsZ}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tbentA=${f.bentA}\tbentZ=${f.bentZ}\ttakeBent=${f.takeBent}\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -115,6 +119,9 @@ object DjTrackFactsStore {
                     "bpmA" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmA = it.coerceIn(-1.0, 400.0)) }
                     "beatA" -> value.toLongOrNull()?.let { f = f.copy(beatA = it.coerceAtLeast(-1L)) }
                     "barA" -> value.toIntOrNull()?.let { f = f.copy(barA = it.coerceIn(0, 1)) }
+                    "bentA" -> f = f.copy(bentA = if (value == "1") 1 else 0)
+                    "bentZ" -> f = f.copy(bentZ = if (value == "1") 1 else 0)
+                    "takeBent" -> f = f.copy(takeBent = if (value == "1") 1 else 0)
                     "bpmZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmZ = it.coerceIn(-1.0, 400.0)) }
                     "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
                     "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }

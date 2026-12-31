@@ -108,6 +108,7 @@ object DjEdgeAnalysis {
     private const val FALLS_BLOCK_SECS = 3
     private const val FALLS_BACK_DB = 1.5
     private const val FALLS_DEPTH_DB = 12f
+    private const val FALLS_HALF_WAY_DB = 3.0
 
     /**
      * Row 2392: the hop at which the music was last whole, when it goes down from there to its end and for long enough to be
@@ -124,13 +125,15 @@ object DjEdgeAnalysis {
         val whole = seconds.indexOfLast { it >= body - HARD_LOUD_BELOW_BODY_DB } + 1
         val end = seconds.indexOfLast { it > body - TAIL_BELOW_BODY_DB } + 1
         if (whole == 0 || end < whole + FALLS_LEAST_SECS) return -1
+        val blocks = DoubleArray((end - whole) / FALLS_BLOCK_SECS) { db((whole + it * FALLS_BLOCK_SECS) * SECOND_HOPS, FALLS_BLOCK_SECS * SECOND_HOPS) }
         var lowest = Double.MAX_VALUE
-        for (block in 0 until (end - whole) / FALLS_BLOCK_SECS) {
-            val level = db((whole + block * FALLS_BLOCK_SECS) * SECOND_HOPS, FALLS_BLOCK_SECS * SECOND_HOPS)
+        for (level in blocks) {
             if (level > lowest + FALLS_BACK_DB) return -1
             lowest = minOf(lowest, level)
         }
-        return if (lowest <= body - FALLS_DEPTH_DB) whole * SECOND_HOPS else -1
+        // All along, and not only as the last chord of a quiet farewell dies away.
+        val onItsWay = blocks.size == 1 || blocks[blocks.size / 2] <= blocks[0] - FALLS_HALF_WAY_DB
+        return if (onItsWay && lowest <= body - FALLS_DEPTH_DB) whole * SECOND_HOPS else -1
     }
 
     private const val LOUD_BLOCK = 50 // half a second

@@ -59,8 +59,8 @@ internal object DjMixPlanning {
         return (triggerMs - early).coerceIn(0L, FALLS_MOST_MS).coerceAtMost((triggerMs - CrossfadePlanning.MIN_PREFADE_PLAY_MS).coerceAtLeast(0L))
     }
 
-    private const val FALLS_AT = 0.65
-    private const val FALLS_MOST_MS = 25_000L
+    const val FALLS_AT = 0.65
+    const val FALLS_MOST_MS = 25_000L
 
     /**
      * The tail the crossfade anchors to: the exact silent tail, or the measured music end when that is longer. Row 1476:

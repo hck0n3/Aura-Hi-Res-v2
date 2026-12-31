@@ -1,9 +1,11 @@
 package iad1tya.echo.music.playback.audio
 
+import iad1tya.echo.music.playback.DjMixPlanning
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 
 /**
@@ -42,9 +44,9 @@ object DjBeatAnalysis {
 
     /**
      * [bpm] the tempo; [firstBeatMs] the first beat at or after the stretch's start (ms from it), a downbeat when [bar];
-     * [confidence] the comb's peak ratio.
+     * [confidence] the comb's peak ratio. [bent] (row 2393): the song speeds up and slows down, and this is its beat only around there.
      */
-    class Beat(val bpm: Double, val firstBeatMs: Double, val bar: Boolean, val confidence: Double)
+    class Beat(val bpm: Double, val firstBeatMs: Double, val bar: Boolean, val confidence: Double, val bent: Boolean = false)
 
     /**
      * Row 2338: the bass alone says it best; where it is busy or missing (no steady beat in it), all the drums together do:
@@ -98,22 +100,29 @@ object DjBeatAnalysis {
 
     /**
      * Row 2393: [analyse], for a song that may be played by hand: its tempo and its beats are then those of the end where it is mixed,
-     * the first ones or, with [tail], those before the end of its music ([Beat.firstBeatMs] is the last of them).
+     * the first ones or, with [tail], those before the end of its music ([Beat.firstBeatMs] is the last of them), or before, when it
+     * goes down by itself and is left sooner (row 2392).
      */
     fun atEdge(bassDb: FloatArray, hopMs: Double, allDb: FloatArray?, highDb: FloatArray?, tail: Boolean): Beat? {
         if (allDb == null || highDb == null || allDb.size < bassDb.size || highDb.size < bassDb.size) return analyse(bassDb, hopMs = hopMs)
         val pulse = pulse(allDb, bassDb, highDb, hopMs) ?: return null
         val beat = pulse.beat
         val bend = pulse.bend ?: return beat
-        if (!tail) return Beat(bend.bpm(beat.bpm, beat.firstBeatMs, beat.firstBeatMs + 2.0 * HALF_MIX_MS), bend.real(beat.firstBeatMs), beat.bar, beat.confidence)
-        val until = (bassDb.size - DjEdgeAnalysis.relativeTailHops(allDb, bassDb.size)) * hopMs
+        if (!tail) return Beat(bend.bpm(beat.bpm, beat.firstBeatMs, beat.firstBeatMs + 2.0 * HALF_MIX_MS), bend.real(beat.firstBeatMs), beat.bar, beat.confidence, bent = true)
+        val music = (bassDb.size - DjEdgeAnalysis.relativeTailHops(allDb, bassDb.size)) * hopMs
+        val falls = DjEdgeAnalysis.fallsHop(allDb, bassDb.size)
+        val left = if (falls < 0) music else falls * hopMs + LEFT_AFTER_MS
+        val until = min(max(left, music - DjMixPlanning.FALLS_MOST_MS), music)
         val step = 60_000.0 / beat.bpm * (if (beat.bar) 4 else 1)
         val last = beat.firstBeatMs + floor((until - beat.firstBeatMs) / step) * step
-        return Beat(bend.bpm(beat.bpm, until - 2.0 * HALF_MIX_MS, until), bend.real(last), beat.bar, beat.confidence)
+        return Beat(bend.bpm(beat.bpm, until - 2.0 * HALF_MIX_MS, until), bend.real(last), beat.bar, beat.confidence, bent = true)
     }
 
     /** Row 2393: half of a mix, about: the tempo of a song played by hand is that of where it is mixed. */
     const val HALF_MIX_MS = 8_000.0
+
+    /** Row 2392: how long after a song starts to go down by itself its mix is over, about. */
+    private const val LEFT_AFTER_MS = (1.0 - DjMixPlanning.FALLS_AT) * 2.0 * HALF_MIX_MS
 
     /** Row 2391: how far the strokes of a stretch that fall every [bpm], wherever that is, stand out from the rest; 0 = too short. */
     fun strength(allDb: FloatArray, bassDb: FloatArray, highDb: FloatArray, hopMs: Double, bpm: Double): Double {

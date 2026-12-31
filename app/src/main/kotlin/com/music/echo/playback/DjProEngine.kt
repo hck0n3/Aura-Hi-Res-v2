@@ -209,12 +209,12 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
             val bands = DjSections.entering(side.bands)
             val at = DjSections.takeoff(bands)
             levels = bands.levels()
-            DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0)
+            DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0, at?.bent == true)
         }.getOrNull()
     }
     if (bytes == 0L) return false
     djMix.proHeads[id] = bytes
-    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, keptA = 0))
+    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, takeBent = if (found.bent) 1 else 0, keptA = 0))
     levels?.let { djMix.proHeadBands[id] = it }
     traceCrossfade("dj-pro-A", "takeMs=${found?.ms?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0}", id = id)
     return found != null

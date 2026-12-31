@@ -210,6 +210,9 @@ internal object DjBeatPlanning {
     const val NEAR_START_MS = 35_000.0
     const val NEAR_END_MS = 65_000.0
 
+    /** Row 2393: the same for a song that speeds up and slows down. */
+    const val NEAR_BENT_MS = 16_000.0
+
     /**
      * Row 2338: the beats of a song at [atMs], anywhere in it, from what was measured at its two ends ([durationMs] 0 = unknown),
      * or null. A song whose ends agree on the tempo, with a whole number of beats between them, has the same beat in between.
@@ -221,7 +224,7 @@ internal object DjBeatPlanning {
         } else {
             null
         }
-        if (a != null && z != null) {
+        if (a != null && z != null && f.bentA == 0 && f.bentZ == 0) {
             // Each end counts them on its own: a song that wanders in between seldom says so twice.
             val whole = kotlin.math.round((z.anchorMs - a.anchorMs) / a.beatMs)
             fun agrees(beatMs: Double) = abs((z.anchorMs - a.anchorMs) / beatMs - whole) < 0.25
@@ -231,8 +234,9 @@ internal object DjBeatPlanning {
         }
         // Row 2371: or around the strong part «DJ Pro» found.
         val strong = if (f.takeA >= 0L && f.takeBpmA > 0.0) Pulse(f.takeA.toDouble(), 60_000.0 / f.takeBpmA, true) else null
-        return a?.takeIf { atMs <= NEAR_START_MS } ?: z?.takeIf { atMs >= durationMs - NEAR_END_MS }
-            ?: strong?.takeIf { abs(atMs - it.anchorMs) <= NEAR_START_MS }
+        fun Pulse.close(bent: Int) = bent == 0 || abs(atMs - anchorMs) <= NEAR_BENT_MS
+        return a?.takeIf { atMs <= NEAR_START_MS && it.close(f.bentA) } ?: z?.takeIf { atMs >= durationMs - NEAR_END_MS && it.close(f.bentZ) }
+            ?: strong?.takeIf { abs(atMs - it.anchorMs) <= NEAR_START_MS && it.close(f.takeBent) }
     }
 
     /**

@@ -48,6 +48,11 @@ class DjSyncTest {
         val last = DjBeatAnalysis.atEdge(bass, 10.0, all, high, tail = true)!!
         assertEquals(0.0, beat(last.firstBeatMs / 1_000.0).let { it - Math.round(it) }, 0.08)
         assertEquals(60.0 * (beat(90.0) - beat(74.0)) / 16.0, last.bpm, 1.0)
+        // One that goes down by itself from second 45 on is left sooner: the beats of there.
+        fun fading(levels: FloatArray) = FloatArray(levels.size) { (levels[it] - maxOf(0.0, it / 100.0 - 45.0) * 0.8).toFloat() }
+        val sooner = DjBeatAnalysis.atEdge(fading(bass), 10.0, fading(all), fading(high), tail = true)!!
+        assertTrue("${sooner.firstBeatMs}", sooner.bent && sooner.firstBeatMs in 55_000.0..70_000.0)
+        assertEquals(0.0, beat(sooner.firstBeatMs / 1_000.0).let { it - Math.round(it) }, 0.08)
         val (steadyAll, steadyBass, steadyHigh) = strokes { it * 100.0 / 60.0 }
         assertNull("one that never moves is left as it is", DjBeatAnalysis.pulse(steadyAll, steadyBass, steadyHigh, 10.0)!!.bend)
     }
@@ -70,6 +75,7 @@ class DjSyncTest {
         assertEquals("steady to the end", -1, falls { 0.0 })
         assertEquals("it just stops", -1, falls { t -> if (t < 52.0) 0.0 else -80.0 })
         assertEquals("a farewell that holds its level", -1, falls { t -> if (t < 40.0) 0.0 else -9.0 })
+        assertEquals("one whose last chord dies away", -1, falls { t -> if (t < 35.0) 0.0 else -9.0 - maxOf(0.0, t - 52.0) * 6.0 })
         assertEquals("one the music comes back in", -1, falls { t -> if (t < 40.0) 0.0 else if (t > 50.0) -10.0 else -20.0 })
 
         fun earlier(fallsMs: Long) = DjMixPlanning.fallsEarlierMs(181_500L, 200_000L, fallsMs, 16_000L)
@@ -142,6 +148,10 @@ class DjSyncTest {
         assertNull("almost the same tempo, another number of beats", DjBeatPlanning.pulse(steady.copy(bpmA = 120.3), 200_000L, 100_000.0))
         assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 20_000.0))
         assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 150_000.0))
+        val byHand = steady.copy(bentA = 1, bentZ = 1)
+        for (at in listOf(10_000.0, 190_000.0)) assertNotNull("$at", DjBeatPlanning.pulse(byHand, 200_000L, at))
+        for (at in listOf(30_000.0, 100_000.0, 150_000.0)) assertNull("$at", DjBeatPlanning.pulse(byHand, 200_000L, at))
+        assertEquals(byHand, DjTrackFactsStore.decode(DjTrackFactsStore.encode(mapOf("a" to byHand)))["a"])
         assertNull("a length nobody knows", DjBeatPlanning.pulse(live, 0L, 150_000.0))
         assertNull("the end of another version", DjBeatPlanning.pulse(live, 230_000L, 220_000.0))
         assertNull(DjBeatPlanning.pulse(DjTrackFactsStore.Facts(), 200_000L, 0.0))

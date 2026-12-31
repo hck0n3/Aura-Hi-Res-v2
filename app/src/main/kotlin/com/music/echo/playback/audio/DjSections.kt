@@ -62,7 +62,7 @@ object DjSections {
     }
 
     /** [ms]: where the strong part begins. [bpm]: 0 = no steady beat. */
-    class Takeoff(val ms: Double, val bpm: Double)
+    class Takeoff(val ms: Double, val bpm: Double, val bent: Boolean = false)
 
     /** [solidMs]: until where the music is whole. [phraseMs]: where its last phrase ends, with a beat of [bpm] (0 = none). */
     class Exit(val solidMs: Double, val bpm: Double, val phraseMs: Double)
@@ -202,7 +202,7 @@ object DjSections {
                 best = s
             }
         }
-        return if (best < 0) null else Takeoff(b.real(steps.ms(best)), if (beat == null) 0.0 else b.bpmAt(beat.bpm, steps.ms(best)))
+        return if (best < 0) null else Takeoff(b.real(steps.ms(best)), if (beat == null) 0.0 else b.bpmAt(beat.bpm, steps.ms(best)), bent = b.bend != null)
     }
 
     /** [b] as [leaving] gives it. */

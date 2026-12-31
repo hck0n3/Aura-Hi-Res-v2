@@ -284,15 +284,17 @@ private fun MusicService.djMixAnalyseBeats(armed: DjMixState.Armed, bass: FloatA
         }
         val old = djMix.facts[armed.id] ?: DjTrackFactsStore.Facts()
         val bar = if (beat?.bar == true) 1 else 0
+        val bent = if (beat?.bent == true) 1 else 0 // row 2393
         val f = when {
             armed.mode == DjAudioProbe.Mode.INTRO && beat == null -> old.copy(bpmA = 0.0)
             armed.mode == DjAudioProbe.Mode.INTRO && beat != null ->
-                old.copy(bpmA = beat.bpm, beatA = armed.startMs + beat.firstBeatMs.roundToLong(), barA = bar)
+                old.copy(bpmA = beat.bpm, beatA = armed.startMs + beat.firstBeatMs.roundToLong(), barA = bar, bentA = bent)
             beat == null -> old.copy(bpmZ = 0.0)
             else -> old.copy(
                 bpmZ = beat.bpm,
                 beatZ = DjBeatPlanning.lastBeatBeforeEndMs(beat, bass.size, r.hopMs, r.endAfterLastHopMs).roundToLong(),
                 barZ = bar,
+                bentZ = bent,
             )
         }
         djMixPut(armed.id, f)
@@ -396,7 +398,9 @@ private const val FALLS_HEARD_MS = 45_000L
 internal fun MusicService.djMixFallsEarlierMs(id: String?, triggerMs: Long): Long {
     val f = id?.let { djMix.facts[it] } ?: return 0L
     if (!djMixActive() || djMix.pro != null || !TailSilenceHintStore.durationMatches(f.durationMs, player.duration)) return 0L
-    return DjMixPlanning.fallsEarlierMs(triggerMs, player.duration, f.fallsZ, crossfadeDuration.toLong())
+    // One that jumps or is learnt this late still leaves time to load the next song; with it loaded, there is nothing to wait for.
+    val roomMs = if (secondaryPlayer != null) Long.MAX_VALUE else triggerMs - player.currentPosition - MusicService.CROSSFADE_PRELOAD_LEAD_MS
+    return DjMixPlanning.fallsEarlierMs(triggerMs, player.duration, f.fallsZ, crossfadeDuration.toLong()).coerceAtMost(roomMs.coerceAtLeast(0L))
 }
 
 /** Row 2338: true when something new is known of how [item] starts. */
@@ -436,6 +440,7 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
                 bpmA = reading.beat?.bpm ?: 0.0,
                 beatA = reading.beat?.let { (reading.startMs + it.firstBeatMs).roundToLong() } ?: -1L,
                 barA = if (reading.beat?.bar == true) 1 else 0,
+                bentA = if (reading.beat?.bent == true) 1 else 0,
                 hiResA = if (old.hiResA >= 0) old.hiResA else if (r.floatInput || r.sampleRate > 48_000) 1 else 0,
             ),
         )
@@ -490,6 +495,7 @@ private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.U
                 beatZ = if (reading.beat == null || bass == null) -1L
                 else (beforeEnd + DjBeatPlanning.lastBeatBeforeEndMs(reading.beat, bass.size, r.hopMs, r.endAfterLastHopMs)).roundToLong().coerceAtLeast(0L),
                 barZ = if (reading.beat?.bar == true) 1 else 0,
+                bentZ = if (reading.beat?.bent == true) 1 else 0,
             ),
         )
     }
