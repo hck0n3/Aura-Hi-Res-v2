@@ -46,7 +46,7 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
         braking = braking || brake != null && p >= brakeAt
         when (style) {
             DjOutStyle.SPACE -> {
-                send = rise(p, 0.4f, 0.25f) * (1f - rise(p, 0.74f, 0.18f)) // row 2326: once both songs have sounded together
+                send = rise(p, 0.4f, 0.25f) * (1f - rise(p, 0.78f, 0.2f)) // row 2326: once both songs have sounded together
                 dry = fall(p, 0.52f, 0.33f)
             }
             DjOutStyle.TAPE_ECHO -> {
@@ -61,8 +61,8 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
             }
             DjOutStyle.WAVE -> {
                 send = rise(p, 0.35f, 0.15f)
-                back = 1f - rise(p, 0.6f, 0.3f)
-                dry = fall(p, 0.5f, 0.26f)
+                back = 1f - rise(p, 0.66f, 0.34f) // row 2365 (were 0.6, 0.3 and 0.26: the song went from under the sea at once)
+                dry = fall(p, 0.5f, 0.44f)
                 wave!!.frame(p)
             }
             else -> send = rise(p, DECK_BRAKE_AT, 0.16f)
