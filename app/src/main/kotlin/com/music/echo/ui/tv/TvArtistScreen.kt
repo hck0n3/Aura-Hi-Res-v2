@@ -476,7 +476,10 @@ internal fun TvArtistScreen(
                                     items(sectionItems, key = { it.id }) { yt ->
                                         TvCard(
                                             // Registry 979: the shelf decides a list's cover, as on the phone.
-                                            tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),
+                                            tile = yt.toTvTile(kinds).copy(
+                                                generated = auraArtistShelfCover(yt, coverShelf),
+                                                ownFrame = ArtistMusicVideos.isVideosShelf(section.title, section.items),
+                                            ),
                                             memory = memory,
                                             active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
                                             onClick = {

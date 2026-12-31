@@ -68,7 +68,7 @@ class CoverOnceGuardTest {
         val palette = main("ui/newui/AuraPalette.kt")
         assertTrue(palette.contains("val thumbnailUrl = focus?.url ?: nowPlaying?.thumbnailUrl?.listCoverUrl()"))
         assertTrue(palette.contains("val url = upcoming.thumbnailUrl?.listCoverUrl()"))
-        assertTrue(main("ui/tv/TvDesign.kt").contains("rememberTvTint(metadata?.id, metadata?.thumbnailUrl?.listCoverUrl())"))
+        assertTrue(main("ui/tv/TvDesign.kt").contains("rememberTvTint(metadata?.id, PlayingSongCover.of(metadata)?.listCoverUrl())"))
         assertTrue(main("MainActivity.kt").contains(".data(song.thumbnailUrl.listCoverUrl())"))
         assertTrue(main("playback/MusicService.kt").contains("artworkUri = song?.thumbnailUrl?.listCoverUrl(),"))
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("url = mediaMetadata?.thumbnailUrl?.listCoverUrl(),"))

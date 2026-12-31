@@ -31,18 +31,18 @@ class TvPlayerBackdropGuardTest {
     fun `the player's ground is the artist's photo, else the cover, crossfaded and never blurred`() {
         val player = main("ui/tv/TvNowPlaying.kt")
         assertTrue(player.contains("val artistPhoto = rememberTvArtistPhoto(mediaMetadata?.artists?.firstOrNull()?.id)"))
-        assertTrue(player.contains("val backdropUrl = artistPhoto ?: mediaMetadata?.thumbnailUrl"))
+        assertTrue(player.contains("val backdropUrl = artistPhoto ?: PlayingSongCover.of(mediaMetadata)"))
         assertTrue(player.contains("if (!showVideo) TvPlayerBackdrop(url = backdropUrl)"))
         val backdrop = player.substringAfter("private fun TvPlayerBackdrop(").substringBefore("internal const val TV_PLAYER_BACKDROP_WIDTH_PX")
         assertTrue(backdrop.contains("animationSpec = tween(TV_BACKDROP_FADE_MS),"))
-        assertTrue(backdrop.contains(".data(shown.resize(TV_PLAYER_BACKDROP_WIDTH_PX, TV_PLAYER_BACKDROP_HEIGHT_PX))"))
+        assertTrue(backdrop.contains(".data(tvScreenPicture(shown))"))
         assertFalse(backdrop.contains("blur"))
         // The stored photo first (Room's first answer, not the initial null); the network once per artist per run when it answers
         // (row 1036: a failure is asked again after 3 min, never at once), ONE request shared with «Información» (review
         // 2026-12-03: the photo asked before Room answered, and the panel asked the same page again with its own cache).
         val photo = main("ui/tv/TvArtistPhoto.kt")
-        assertTrue(photo.contains("return stored ?: fetched"))
-        assertTrue(photo.contains("if (database.artist(id).first()?.artist?.thumbnailUrl?.isNotBlank() == true) return@LaunchedEffect"))
+        assertTrue(photo.contains("return large ?: fetched ?: stored"))
+        assertTrue(photo.contains("if (database.artist(id).first()?.artist?.thumbnailUrl?.let(::isSizableCover) == true) return@LaunchedEffect"))
         assertTrue(photo.contains("requests.computeIfAbsent(artistId) { id ->"))
         assertTrue(photo.contains("private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)"))
         assertEquals("one place asks YouTube Music for the artist", 1, Regex("""YouTube\.artist\(""").findAll(photo).count())

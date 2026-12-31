@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.ui.player.PlayingSongCover
 import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
 import iad1tya.echo.music.constants.DataSaverEnabledKey
@@ -894,8 +895,9 @@ internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
 @Composable
 private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, strength: Float = 1f, dayPlan: AuraHomeHeroPlan? = null) {
     val context = LocalContext.current
-    val focused = rememberTvDebounced(focus.value)?.backdropArt()
-    val playing = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value?.thumbnailUrl
+    // Row 2380: nothing until a song's cover is found, so the picture before stays instead of a stretched frame.
+    val focused = rememberTvSongTile(rememberTvDebounced(focus.value))?.backdropArt()
+    val playing = PlayingSongCover.of(LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value)
     var painted by remember { mutableStateOf(TvHomeArt.painted) }
     // The one of the visit before is drawn at once, but only counts once it has loaded again (it may have left the cache).
     var verified by remember { mutableStateOf(false) }
@@ -910,7 +912,7 @@ private fun TvHomeBackdrop(focus: State<TvTile?>, fallbacks: List<TvTile>, stren
     // The spare ones only count while nothing has loaded: a feed growing afterwards never restarts the focused card's load.
     LaunchedEffect(focused, attempt, if (verified) null else spare) {
         val last = if (painted == null) withContext(Dispatchers.IO) { TvHomeArt.saved(context) } else null
-        for (art in tvBackdropCandidates(focused, painted.takeIf { verified }, listOfNotNull(painted) + spare + listOfNotNull(last))) {
+        for (art in tvBackdropCandidates(focused, painted.takeIf { verified }, listOfNotNull(painted) + spare + listOfNotNull(last)).flatMap(::tvBackdropSteps)) {
             if (verified && art == painted) break
             if (tvBackdropLoads(context, art)) {
                 if (broken && art == painted) redraw++

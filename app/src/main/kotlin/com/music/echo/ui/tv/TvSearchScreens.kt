@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.YouTube
+import iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.filterExplicit
 import com.music.innertube.models.filterVideoSongs
@@ -609,7 +610,7 @@ internal fun TvSearchResultScreen(
                         TvShelf(title = section.title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, index == firstShown)) {
                             itemsIndexed(section.items, key = { position, item -> "${section.title}/${item.id}/$position" }) { _, yt ->
                                 TvCard(
-                                    tile = yt.toTvTile(kinds),
+                                    tile = yt.toTvTile(kinds).copy(ownFrame = ArtistMusicVideos.isVideosShelf(section.title, section.items)),
                                     memory = memory,
                                     active = yt.id == mediaMetadata?.id,
                                     onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); learn(yt); actions.openYt(yt) },
@@ -672,7 +673,7 @@ internal fun TvSearchResultScreen(
                 ) {
                     items(itemsPage?.items.orEmpty().distinctBy { it.id }, key = { it.id }) { yt ->
                         TvCard(
-                            tile = yt.toTvTile(kinds),
+                            tile = yt.toTvTile(kinds).copy(ownFrame = searchFilter == YouTube.SearchFilter.FILTER_VIDEO),
                             modifier = Modifier.tvTop(memory, yt.id == firstGridId),
                             memory = memory,
                             active = yt.id == mediaMetadata?.id,

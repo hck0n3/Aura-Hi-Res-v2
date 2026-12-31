@@ -122,7 +122,7 @@ class TvHomeBackdropGuardTest {
         assertTrue(backdrop.contains("endY = size.height * heightFraction"))
         // One extraction per artwork, outside the shared cache (browsing must not push the playing song's colours out).
         val wash = components.substringAfter("private fun TvCoverWash(")
-        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
+        assertTrue(wash.contains("extractAuraBloom(context, tvBackdropPicture(art, listArt), listArt = listArt, onStoredPicture = { standIn = true })"))
         assertFalse(components.contains("AuraBloomCache"))
         // Painted once into a small bitmap per size, drawn as one image; nothing on the ambient clock.
         assertTrue(wash.contains("val raster = tvWashRaster(shown, size)"))
