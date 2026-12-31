@@ -23,7 +23,16 @@ object LicenseLogic {
         val lastVerifiedAt: Long = 0L,
         val demoStartedAt: Long = 0L,
         val lastSeenAt: Long = 0L,
+        /** A master key: once activated it asks for no connection again (`Stored::permanent` in Aura PC). */
+        val permanent: Boolean = false,
     )
+
+    /** What only the server says of a key. */
+    val REFUSED = setOf(AppState.SUBSCRIPTION_EXPIRED, AppState.DEVICE_BLOCKED)
+
+    /** A refused master key stays so until the server accepts it: forgetting it offline would leave it [State.permanent] again. */
+    fun keepRefusal(master: Boolean, last: AppState?, outcome: VerifyOutcome, resolved: AppState): AppState =
+        if (master && outcome == VerifyOutcome.UNVERIFIED && last != null && last in REFUSED) last else resolved
 
     /** Simplified result of an already-performed online verification. */
     enum class VerifyOutcome { ACTIVE, ENDED, DEVICE_MISMATCH, UNVERIFIED }
@@ -75,7 +84,7 @@ object LicenseLogic {
                 VerifyOutcome.ENDED -> AppState.SUBSCRIPTION_EXPIRED
                 VerifyOutcome.DEVICE_MISMATCH -> AppState.DEVICE_BLOCKED
                 VerifyOutcome.UNVERIFIED ->
-                    if (withinGrace(state, now)) AppState.SUBSCRIPTION_ACTIVE
+                    if (state.permanent || withinGrace(state, now)) AppState.SUBSCRIPTION_ACTIVE
                     else AppState.NEEDS_CONNECTION
             }
         }
