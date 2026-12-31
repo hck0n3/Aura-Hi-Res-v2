@@ -98,6 +98,7 @@ internal class DjMixState {
     var matchJob: Job? = null
     var matchFor: String? = null
     val matched = HashSet<String>()
+    val matchTried = HashSet<String>() // heard whole and it said nothing: not again in this session
     var matchedGeneration = -1
 
     /** Row 2338: how late the new song starts to sound after a natural trigger and after a manual cue (ms), learnt from each mix. */

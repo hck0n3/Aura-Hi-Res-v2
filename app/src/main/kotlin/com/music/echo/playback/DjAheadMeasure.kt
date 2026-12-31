@@ -44,12 +44,18 @@ internal object DjAheadMeasure {
         val key = DjKey()
         val mode = if (durationMs > 0L) DjAudioProbe.Mode.TAIL else DjAudioProbe.Mode.INTRO
         val r = decode(context, s, mode, durationMs, key = key) ?: return null
+        // A start cut short (bytes that are missing) does not say what the song is, and this is kept for good.
+        if (mode == DjAudioProbe.Mode.INTRO && (r.result.bassDb?.size ?: 0) < DjAudioProbe.INTRO_BEAT_HOPS) return null
         return Ends(key.key(), r.beat?.bpm ?: 0.0)
     }
 
     /** Row 2366: [length] bytes read piece by piece as they are asked for, kept in memory only. [fetch]: null when it failed. */
     class RemoteBytes(private val length: Long, private val fetch: (Long, Long) -> ByteArray?) : MediaDataSource() {
         private val pieces = HashMap<Long, ByteArray>()
+
+        /** A piece could not be read: what was heard is not the whole of it. */
+        @Volatile var failed = false
+            private set
 
         override fun getSize(): Long = length
 
@@ -59,7 +65,12 @@ internal object DjAheadMeasure {
             if (position < 0L || position >= length) return -1
             val piece = position / PIECE
             val from = piece * PIECE
-            val bytes = pieces[piece] ?: fetch(from, minOf(PIECE, length - from))?.also { pieces[piece] = it } ?: return -1
+            if (failed) return -1
+            val bytes = pieces[piece] ?: fetch(from, minOf(PIECE, length - from))?.also { pieces[piece] = it }
+            if (bytes == null) {
+                failed = true
+                return -1
+            }
             val at = (position - from).toInt()
             val n = minOf(size, bytes.size - at)
             if (n <= 0) return -1

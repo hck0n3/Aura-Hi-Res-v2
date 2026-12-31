@@ -25,6 +25,11 @@ class MatchOrderTest {
     }
 
     @Test
+    fun `two orders just as good give the same one in every app`() {
+        assertEquals(listOf(2, 0, 1, 3), arrange(listOf(song(5, 0.0, "a"), song(17, 0.0, "b"), song(3, 0.0, "c"), song(7, 0.0, "d")), song(12, 0.0, "z")))
+    }
+
+    @Test
     fun `nothing is lost and what goes well already stays`() {
         val good = listOf(song(8, 100.0, "a"), song(9, 100.0, "b"), song(10, 100.0, "c"))
         assertEquals(listOf(0, 1, 2), arrange(good, song(8, 100.0, "z")))
@@ -107,6 +112,10 @@ class MatchOrderTest {
         assertTrue(match.contains("djMixActive() && !_videoMode.value && djMix.factsLoaded && djAnalysisAllowed()"))
         assertTrue("never on mobile data", match.contains("!runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)"))
         assertTrue("a mix under way keeps its queue", match.contains("if (missing && !last || secondaryPlayer != null || isCrossfading) return false"))
+        val once = match.substringAfter("private suspend fun MusicService.djMatchOnce(").substringBefore("\n}\n")
+        assertTrue("places read again after the last wait", once.indexOf("val songs = djMatchGroup()") > once.lastIndexOf("djMatchHear(item)"))
+        assertTrue("a skip stops the download", match.contains("runBlocking(job)"))
+        assertTrue("a song that says nothing is not downloaded again", match.contains("item.mediaId in djMix.matchTried"))
         assertFalse("titles and artists are never logged", Regex("""Timber[^\n]*(title|artist|metadata)""").containsMatchIn(match))
         assertTrue(main("playback/DjMixEngine.kt").contains("djMatchAhead(currentId) // row 2366"))
     }

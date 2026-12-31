@@ -6,7 +6,9 @@ import androidx.media3.common.MediaItem
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.utils.isLocalMediaId
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -45,7 +47,7 @@ private fun MusicService.djMatchNetwork(): Boolean = !dataSaverEnabled && !Playb
 /** The songs whose links the preload resolves too, so they can be heard: none when they would not be. Player thread. */
 internal fun MusicService.djMatchLinksWanted(): List<String> =
     if (!djMatchOn() || !djMatchNetwork()) emptyList()
-    else djMatchGroup().orEmpty().map { it.second.mediaId }.filter { (djMix.facts[it]?.keyZ ?: -1) < 0 && !it.isLocalMediaId() }
+    else djMatchGroup().orEmpty().map { it.second.mediaId }.filter { !djMatchKnown(it) && it !in djMix.matchTried && !it.isLocalMediaId() }
 
 /** The live link of [id], with its length and how long it lasts, or null. */
 internal fun MusicService.djMatchLink(id: String): Uri? =
@@ -75,16 +77,19 @@ internal fun MusicService.djMatchAhead(currentId: String?) {
 private suspend fun MusicService.djMatchOnce(currentId: String, last: Boolean): Boolean {
     // A mix about to start, or under way, has the queue as it is.
     if (secondaryPlayer != null || isCrossfading) return false
-    val songs = djMatchGroup() ?: return false
-    val ids = songs.map { it.second.mediaId }
+    val found = djMatchGroup() ?: return false
+    val ids = found.map { it.second.mediaId }
     fun same() = player.currentMediaItem?.mediaId == currentId && djMatchGroup()?.map { it.second.mediaId } == ids
     var missing = false
-    for ((_, item) in songs) {
-        if (djMatchKnown(item.mediaId)) continue
+    for ((_, item) in found) {
+        if (djMatchKnown(item.mediaId) || item.mediaId in djMix.matchTried) continue
         if (!djMatchHear(item)) missing = true
         if (!same() || !djMatchOn()) return false // what was heard stays known
     }
     if (missing && !last || secondaryPlayer != null || isCrossfading) return false
+    // Their places as they are now: a song that already played may have left the queue meanwhile. Nothing waits from here on.
+    val songs = djMatchGroup() ?: return false
+    if (songs.map { it.second.mediaId } != ids) return false
     val at = songs[1].first
     fun artist(mi: MediaItem) = mi.metadata?.artists?.firstOrNull()?.name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
     fun ends(mi: MediaItem) = djMix.facts[mi.mediaId].let { f ->
@@ -108,7 +113,7 @@ private suspend fun MusicService.djMatchOnce(currentId: String, last: Boolean): 
 
 private fun MusicService.djMatchKnown(id: String): Boolean = djMix.facts[id]?.let { it.keyA >= 0 && it.keyZ >= 0 } == true
 
-/** Hears both ends of [item] and keeps what they are; false when its bytes cannot be reached now. */
+/** Hears both ends of [item] and keeps what they are; false when its bytes cannot be reached now, so it is worth another try. */
 private suspend fun MusicService.djMatchHear(item: MediaItem): Boolean {
     val id = item.mediaId
     val link = djMatchLink(id)?.takeIf { djMatchNetwork() }
@@ -117,19 +122,32 @@ private suspend fun MusicService.djMatchHear(item: MediaItem): Boolean {
         ?: item.metadata?.duration?.times(1_000L) ?: 0L
     if (durationMs !in MATCH_MIN_MS..MATCH_MAX_MS) return durationMs > 0L // a jingle or a mix: it keeps its place
     val uri = item.localConfiguration?.uri
+    val job = currentCoroutineContext().job // a skip stops the reading too, which others wait for (row 2338)
+    val remote = link?.let {
+        DjAheadMeasure.RemoteBytes(it.getQueryParameter("clen")!!.toLong()) { from, size ->
+            runCatching { runBlocking(job) { runCatching { streamPiece(it, from, size) }.getOrNull() } }.getOrNull()?.takeIf { b -> b.size.toLong() == size }
+        }
+    }
+    var tried = false
     val heard = withContext(DjAheadMeasure.dispatcher) {
-        runCatching {
-            val here = DjAheadMeasure.sources(id, uri, downloadCache, playerCache)
-                .firstOrNull { DjAheadMeasure.headBytes(it) > 0L && DjAheadMeasure.hasTail(it, durationMs) }
-            val source = here ?: link?.let {
-                DjAheadMeasure.Source(null, id, null, DjAheadMeasure.RemoteBytes(it.getQueryParameter("clen")!!.toLong()) { from, size ->
-                    runCatching { runBlocking { streamPiece(it, from, size) } }.getOrNull()?.takeIf { b -> b.size.toLong() == size }
-                })
-            } ?: return@runCatching null
-            val head = DjAheadMeasure.ends(this@djMatchHear, source) ?: return@runCatching null
-            DjAheadMeasure.ends(this@djMatchHear, source, durationMs)?.let { head to it }
+        val here = runCatching {
+            DjAheadMeasure.sources(id, uri, downloadCache, playerCache).firstOrNull { DjAheadMeasure.headBytes(it) > 0L && DjAheadMeasure.hasTail(it, durationMs) }
         }.getOrNull()
-    } ?: return false
+        listOfNotNull(here, remote?.let { DjAheadMeasure.Source(null, id, null, it) }).firstNotNullOfOrNull { source ->
+            if (!job.isActive) return@firstNotNullOfOrNull null
+            tried = true
+            runCatching {
+                DjAheadMeasure.ends(this@djMatchHear, source)?.let { head ->
+                    if (!job.isActive) null else DjAheadMeasure.ends(this@djMatchHear, source, durationMs)?.let { head to it }
+                }
+            }.getOrNull()
+        }
+    }
+    if (heard == null || remote?.failed == true) {
+        if (!tried || remote?.failed == true) return false
+        djMix.matchTried += id
+        return true
+    }
     val (head, tail) = heard
     val old = djMix.facts[id] ?: DjTrackFactsStore.Facts()
     djMixPut(id, old.copy(keyA = head.key, keyZ = tail.key, paceA = head.bpm, paceZ = tail.bpm))
