@@ -173,6 +173,7 @@ internal fun TvCollectionLayout(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .tvDownTo(memory.music)
             .tvGround(),
     ) {
         TvBackdrop(url = rememberSongCover(backdropUrl, searching = null), widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar(), listArt = listArt)
@@ -183,6 +184,7 @@ internal fun TvCollectionLayout(
                 modifier = Modifier
                     .fillMaxWidth(TV_PAGE_LEFT_FRACTION)
                     .fillMaxHeight()
+                    .tvBesideMusic(memory)
                     .padding(start = TvSpacing.Edge, end = 20.dp, bottom = 24.dp),
             ) {
                 // The cover takes the height the text and the actions leave, never more than Spotify's 146 dp: everything of the
@@ -233,6 +235,7 @@ internal fun TvCollectionLayout(
                 modifier = Modifier
                     .fillMaxSize()
                     .tvListScrollbar(listState)
+                    .tvMusic(memory.music)
                     .focusRestorer(),
                 content = content,
             )
@@ -482,6 +485,7 @@ internal fun TvAlbumScreen(
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
                     // The Aura album's Play: pause / resume this album, or start it in disc order.
@@ -705,6 +709,7 @@ internal fun TvOnlinePlaylistScreen(
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
                     if (playingThis) playerConnection.togglePlayPause() else if (allSongs.isNotEmpty()) playFrom(0)
@@ -902,6 +907,7 @@ internal fun TvLocalPlaylistScreen(
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
                     when {
@@ -1048,6 +1054,7 @@ private fun TvSongListPage(
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
                     when {

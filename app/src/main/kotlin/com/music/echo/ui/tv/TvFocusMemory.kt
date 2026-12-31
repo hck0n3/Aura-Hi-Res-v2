@@ -26,6 +26,12 @@ internal class TvFocusMemory(initialKey: String?) {
     val requester = FocusRequester()
     val fallback = FocusRequester()
 
+    /** The page's songs, videos or cards ([tvDownTo]). */
+    val music = TvMusicTarget()
+
+    /** The page's big play ([tvBesideMusic]). */
+    val play = TvMusicTarget()
+
     /** The screen's first row ([tvTop]): where pressing the screen's tab again lands the remote ([ScrollToTopOnReselect]). */
     val top = FocusRequester()
 

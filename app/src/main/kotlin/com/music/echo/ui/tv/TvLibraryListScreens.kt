@@ -95,6 +95,7 @@ internal fun TvArtistSongsScreen(
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
                     if (songs.isNotEmpty()) playFrom(0)

@@ -209,6 +209,7 @@ import iad1tya.echo.music.ui.tv.TvShellChrome
 import iad1tya.echo.music.ui.tv.TvShellFocus
 import iad1tya.echo.music.ui.tv.TvNavMotion
 import iad1tya.echo.music.ui.tv.tvScreensFocusGate
+import iad1tya.echo.music.ui.tv.tvScreensReturn
 import iad1tya.echo.music.ui.tv.tvTabTransitionOrder
 import iad1tya.echo.music.ui.component.BottomSheetMenu
 import iad1tya.echo.music.ui.component.BottomSheetPage
@@ -3309,6 +3310,7 @@ class MainActivity : ComponentActivity() {
                                                 Modifier
                                             }
                                         )
+                                        .then(if (tvTopBar) Modifier.tvScreensReturn(tvShellFocus) else Modifier)
                                         .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                                         // Row 1027: every page's scroll reaches the glass bar's fold (BitChord's `nestedScroll(navBarScroll)`
                                         // on its pages). Only the pages: the player sheet is not inside this container.

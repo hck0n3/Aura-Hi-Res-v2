@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.tv
 
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.activity.compose.BackHandler
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.resizePlayerCover
@@ -161,6 +163,7 @@ internal fun TvPlayerHost(
     navController: NavController,
     playerFocus: FocusRequester,
     topBarFocus: FocusRequester,
+    onClosed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -202,6 +205,9 @@ internal fun TvPlayerHost(
     }
 
     val open by remember(state) { derivedStateOf { !state.isCollapsed && !state.isDismissed } }
+    // Closed, the remote goes back to the page's songs or cards, never to the first control of the page.
+    val currentOnClosed by rememberUpdatedState(onClosed)
+    LaunchedEffect(state) { snapshotFlow { open }.drop(1).collect { if (!it) currentOnClosed() } }
     if (open) {
         BackHandler { state.collapseSoft() }
         TvNowPlaying(
