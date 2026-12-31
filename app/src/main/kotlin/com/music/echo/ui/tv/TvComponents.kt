@@ -787,6 +787,7 @@ internal fun TvAboutCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     footnote: String? = null,
+    foldedLines: Int = TV_ABOUT_FOLDED_LINES,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -806,7 +807,7 @@ internal fun TvAboutCard(
             text = text,
             style = TvType.Body,
             color = TvColors.OnGroundMuted,
-            maxLines = if (expanded) Int.MAX_VALUE else TV_ABOUT_FOLDED_LINES,
+            maxLines = if (expanded) Int.MAX_VALUE else foldedLines,
             overflow = TextOverflow.Ellipsis,
         )
         if (footnote != null) {
