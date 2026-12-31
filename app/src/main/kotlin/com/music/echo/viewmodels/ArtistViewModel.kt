@@ -1675,6 +1675,18 @@ class ArtistViewModel @Inject constructor(
         .map { name -> name?.let { iad1tya.echo.music.cloud.CloudStreamingLink.artistId(it) } }
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
+    /** Row 2383: the page of [fullArtistId], only for the «Acerca de» of an artist of the user's own files; its music is never drawn there. */
+    val ownAboutPage: StateFlow<ArtistPage?> = fullArtistId
+        .map { id -> id?.let { ownAboutPageOf(it) } }
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    private suspend fun ownAboutPageOf(id: String): ArtistPage? {
+        // Nothing is asked for while the description is hidden.
+        context.dataStore.data.first { it[iad1tya.echo.music.constants.ShowArtistDescriptionKey] ?: true }
+        return pageCache[id] ?: ArtistPageCache.load(context, id)
+            ?: withContext(Dispatchers.IO) { YouTube.artist(id) }.getOrNull()?.also { ArtistPageCache.save(context, id, it) }
+    }
+
     // The ONE answer to "is this artist subscribed?" for both artist screens. It reads the deliberate-
     // follow column (`followedByUserAt`, registry #154) of EVERY spelling of this channel id, not only
     // the id the page was opened under: the library sync stores the account's artists under the id

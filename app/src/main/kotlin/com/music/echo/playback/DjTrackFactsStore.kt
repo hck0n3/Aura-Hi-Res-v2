@@ -26,6 +26,8 @@ object DjTrackFactsStore {
      * Row 2370 («DJ Pro»), from 90 s of each end, -1 = not measured, -2 = there is none: [takeA] where a strong part begins, with
      * [takeBpmA] its tempo (0 = no steady beat); [solidZ] and [exitZ] where the music stops being whole and where its last phrase
      * ends, in ms before the end, with [exitBpmZ] the tempo there.
+     * Row 2366, heard before the song's turn ([MatchOrder]): the key of its start and of its end ([iad1tya.echo.music.playback.audio.DjKey];
+     * -1 = not measured, 0 = no notes) and their tempos (0 = no steady beat), which only order the queue.
      */
     data class Facts(
         val durationMs: Long = 0L,
@@ -45,6 +47,10 @@ object DjTrackFactsStore {
         val solidZ: Long = -1L,
         val exitZ: Long = 0L,
         val exitBpmZ: Double = 0.0,
+        val keyA: Int = -1,
+        val keyZ: Int = -1,
+        val paceA: Double = 0.0,
+        val paceZ: Double = 0.0,
     )
 
     /**
@@ -75,7 +81,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tbv=$BEAT_VERSION"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -108,6 +114,10 @@ object DjTrackFactsStore {
                     "solidZ" -> value.toLongOrNull()?.let { f = f.copy(solidZ = it.coerceAtLeast(-2L)) }
                     "exitZ" -> value.toLongOrNull()?.let { f = f.copy(exitZ = it.coerceAtLeast(0L)) }
                     "exitBpmZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(exitBpmZ = it.coerceIn(0.0, 400.0)) }
+                    "keyA" -> value.toIntOrNull()?.let { f = f.copy(keyA = it.coerceIn(-1, 24)) }
+                    "keyZ" -> value.toIntOrNull()?.let { f = f.copy(keyZ = it.coerceIn(-1, 24)) }
+                    "paceA" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(paceA = it.coerceIn(0.0, 400.0)) }
+                    "paceZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(paceZ = it.coerceIn(0.0, 400.0)) }
                     "bv" -> value.toIntOrNull()?.let { beatVersion = it }
                 }
             }

@@ -94,6 +94,13 @@ internal class DjMixState {
     val aheadHeads = HashMap<String, Long>() // the bytes there were of its start
     val aheadTails = HashSet<String>()
 
+    /** Row 2366: the job that puts the next songs in order, the song it is for, and those already put in order ([djMatchAhead]). */
+    var matchJob: Job? = null
+    var matchFor: String? = null
+    val matched = HashSet<String>()
+    val matchTried = HashSet<String>() // heard whole and it said nothing: not again in this session
+    var matchedGeneration = -1
+
     /** Row 2338: how late the new song starts to sound after a natural trigger and after a manual cue (ms), learnt from each mix. */
     var startLagMs = 0.0
     var cueLagMs = 0.0
@@ -300,6 +307,7 @@ internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Lo
     djMixCollect(p)
     if (djMixActive()) djMixLearnGenres(p) // row 1588
     djMixMeasureAhead(currentId, triggerDelayMs) // row 2338
+    djMatchAhead(currentId) // row 2366
     if (currentId == null || !djMixActive() || !djMix.factsLoaded) return
     val known = djMix.facts[currentId]
     val beatsKnown = (known?.bpmZ ?: -1.0) >= 0.0 // row 1474

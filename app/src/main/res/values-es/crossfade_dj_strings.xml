@@ -8,4 +8,9 @@
     <string name="crossfade_dj_pro_desc">Mezcla como un DJ en vivo. La canción que termina sale al acabar una frase y la siguiente entra ya empezada, primero con sus agudos y al final con sus bajos, para que su parte fuerte llegue justo cuando la otra se va. Se salta el comienzo de cada canción, unos 30 segundos, también al cambiarla a mano (Anterior la pone desde el principio). Al encenderlo se apaga la Transición DJ.</string>
     <!-- Dueño 2026-12-18: globo de una sola vez bajo el altavoz del reproductor. -->
     <string name="crossfade_dj_speaker_hint">Aquí activas o desactivas la Transición DJ o DJ Pro</string>
+    <!-- Fila 2376: la ventana de DJ del reproductor de la TV. -->
+    <string name="tv_dj_title">Cómo se mezclan las canciones</string>
+    <string name="tv_dj_transition_line">Une el final de una canción con el comienzo de la siguiente.</string>
+    <string name="tv_dj_pro_line">Las canciones entran ya empezadas, como en un mix en vivo.</string>
+    <string name="tv_dj_one">Solo una a la vez. Se oye al cambiar de canción.</string>
 </resources>

@@ -537,6 +537,20 @@ object AuraIcons {
         }
     }
 
+    /** A record under its arm — «Transición DJ» and «DJ Pro» on the TV player, as the PC's button. */
+    val Turntable: ImageVector by lazy {
+        stroked("Turntable") {
+            moveTo(5f, 3.5f); horizontalLineToRelative(14f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, 2f); verticalLineToRelative(13f)
+            arcToRelative(2f, 2f, 0f, false, true, -2f, 2f); horizontalLineToRelative(-14f)
+            arcToRelative(2f, 2f, 0f, false, true, -2f, -2f); verticalLineToRelative(-13f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, -2f); close()
+            circle(10.5f, 12f, 5f)
+            circle(10.5f, 12f, 0.8f)
+            moveTo(18f, 7f); verticalLineToRelative(6.5f); lineToRelative(-2.4f, 3f)
+        }
+    }
+
     /** `#i-radio` — "Iniciar radio" / the infinite radio marker. */
     val Radio: ImageVector by lazy {
         ImageVector.Builder(

@@ -700,6 +700,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Guardar copia en la nube de Aura", "Copias de seguridad", "settings/backup_restore"),
             Triple("Restaurar desde la nube", "Copias de seguridad", "settings/backup_restore"),
             Triple("Restaurar la última copia de la nube", "Copias de seguridad", "settings/backup_restore"),
+            Triple("¿Qué quieres guardar?", "Copias de seguridad", "settings/backup_restore"),
+            Triple("Restaurar una copia", "Copias de seguridad", "settings/backup_restore"),
             Triple("Importar desde Spotify", "Copias de seguridad", "settings/backup_restore"),
             Triple("Importar desde archivo local", "Copias de seguridad", "settings/backup_restore"),
             Triple("Importar lista 'm3u'", "Copias de seguridad", "settings/backup_restore"),
