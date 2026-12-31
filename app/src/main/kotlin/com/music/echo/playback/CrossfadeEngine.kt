@@ -501,7 +501,7 @@ internal fun MusicService.scheduleCrossfade() {
     // Owner 2026-12-21 («Pareja + frases»): the room to start a beat-matched blend earlier, on a phrase, and still stretch it to the end.
     djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs, blendRoomMs(crossfadeDuration))
     val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474
-    djMixPlanSoftStart(earlyStartMs) // row 2363
+    djMixPlanSoftStart() // row 2363
     val phraseStretch = (djMix.beatPlan?.takeIf { it.outId == targetMediaId }?.phraseEarlyMs ?: 0L) > 0L
     if (tailHint > 0) {
         traceCrossfade("hint-anchor", "learnedTail=${tailHint}ms — fade covers the last music, not the silence")

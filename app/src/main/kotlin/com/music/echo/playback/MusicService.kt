@@ -366,9 +366,8 @@ class MusicService :
     internal val manualCrossfadeMs: Float
         get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS) else crossfadeSettingMs
 
-    /** Row 2318: how much longer than [ms] a blend may stretch to the end of the file; a DJ mix is long already. */
-    internal fun blendRoomMs(ms: Float): Long =
-        CrossfadePlanning.stretchRoomMs(ms.toLong()).let { if (djMixActive()) minOf(it, DjMixPlanning.MAX_STRETCH_MS) else it }
+    /** Row 2318: how much longer than [ms] a blend may stretch to the end of the file; DJ mixes all last the same (row 2364). */
+    internal fun blendRoomMs(ms: Float): Long = if (djMixActive()) 0L else CrossfadePlanning.stretchRoomMs(ms.toLong())
     internal var crossfadeGapless = true
     internal var crossfadeTriggerJob: Job? = null
     // Builds + buffers the incoming player a few seconds BEFORE the fade so the transition has no gap.
