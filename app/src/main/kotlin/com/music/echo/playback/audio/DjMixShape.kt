@@ -46,14 +46,14 @@ data class DjMixShape(
 ) {
     /** Row 2370: the same effect as «DJ Pro» plays it: the new song comes in from its highs, and is whole as the other one leaves. */
     fun pro(style: DjOutStyle, h: DjHandover): DjMixShape = copy(
-        outHold = h.at,
+        outHold = 0.5f * h.at, // row 2390: these and [voiceDb], so that the new song is noticed as it comes in
         outGone = 1f,
-        under = 0.59f,
-        underAt = 0.55f * h.at,
+        under = 0.72f,
+        underAt = 0.45f * h.at,
         inFrom = h.at - h.bar,
         inFull = h.at + h.bar / 2f,
         cutAt = cutAt + h.late,
-        voiceCutDb = if (h.apart) VOICE_APART_CUT_DB else if (h.blend) -3f else -11f,
+        voiceCutDb = if (h.apart) -2f else if (h.blend) -0.5f else -1.5f,
         levelDb = if (style == DjOutStyle.CURTAIN) -1f else levelDb,
         levelAt = if (style == DjOutStyle.CURTAIN) 0.32f + h.late else levelAt,
         pro = h,
@@ -61,6 +61,10 @@ data class DjMixShape(
 
     /** Row 2370: where the progress [p] of the mix is in that of the effect. */
     fun fx(p: Float): Float = p - (pro?.late ?: 0f)
+
+    /** The same for the filter of the new song. Row 2390: it comes out from under a wave little by little, from early on. */
+    fun inFx(style: DjOutStyle, p: Float): Float =
+        pro?.takeIf { style == DjOutStyle.WAVE }?.let { 0.5f + (p - 0.2f * it.at) / (3f * it.at) } ?: fx(p)
 
     /** Row 2370: what the highs of the old song step back by, in dB, for those of the new one. */
     fun roomDb(p: Float): Float = pro?.takeIf { !it.apart }?.let { ROOM_DB * DjMixCurves.smoothstep((p - 0.1f * it.at) / (0.45f * it.at)) } ?: 0f
@@ -119,7 +123,7 @@ data class DjMixShape(
      */
     fun voiceDb(p: Float): Float {
         // Row 2370: nothing but its highs to begin with.
-        val cut = pro?.takeIf { !it.apart }?.let { VOICE_CUT_DB + (voiceCutDb - VOICE_CUT_DB) * DjMixCurves.smoothstep((p - 0.35f * it.at) / (0.45f * it.at)) } ?: voiceCutDb
+        val cut = pro?.takeIf { !it.apart }?.let { PRO_ONLY_HIGHS_DB + (voiceCutDb - PRO_ONLY_HIGHS_DB) * DjMixCurves.smoothstep((p - 0.1f * it.at) / (0.4f * it.at)) } ?: voiceCutDb
         return cut * voiceHeld(p)
     }
 
@@ -140,19 +144,23 @@ data class DjMixShape(
      */
     fun outLift(p: Float): Float {
         val back = pro?.let { it.at - 0.1f } ?: minOf(voiceAt ?: 1f, 0.6f)
-        return 1f + (LIFT - 1f) * DjMixCurves.smoothstep((p - 0.1f) / 0.35f) * (1f - DjMixCurves.smoothstep((p - back) / 0.15f))
+        return 1f + (LIFT - 1f) * (if (pro != null) DjMixCurves.smoothstep((p - 0.03f) / 0.22f) else DjMixCurves.smoothstep((p - 0.1f) / 0.35f)) * (1f - DjMixCurves.smoothstep((p - back) / 0.15f))
     }
 
     /** Row 2338: the low-pass on the new song of such a pair: closed, and opening around the moment it comes in. */
     fun apartCutoffHz(p: Float): Float {
         val drop = (inFrom + inFull) / 2f
         val open = DjMixCurves.smoothstep((p - (drop - 0.08f)) / 0.16f)
-        return CrossfadeDjSweep.exponentialInterpolate(NO_DRUMS_HZ, CrossfadeDjSweep.LOW_PASS_START_HZ, open)
+        return CrossfadeDjSweep.exponentialInterpolate(if (pro != null) PRO_NO_DRUMS_HZ else NO_DRUMS_HZ, CrossfadeDjSweep.LOW_PASS_START_HZ, open)
     }
 
     companion object {
         /** Row 2338: how muffled a song is whose beat cannot meet the other's: it is heard, but not its drums. */
         const val NO_DRUMS_HZ = 700f
+
+        /** Row 2390: in «DJ Pro» only the brightest of its drums are left out, and its middle is held back less to begin with. */
+        const val PRO_NO_DRUMS_HZ = 1_600f
+        const val PRO_ONLY_HIGHS_DB = -8f
 
         /** Row 2343: where voices and tunes are, how wide that is and how far the new song's step back. */
         const val VOICE_HZ = 1_000f
