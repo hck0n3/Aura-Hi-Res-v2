@@ -102,6 +102,9 @@ object LicenseManager {
             lastVerifiedAt = p.getLong(KEY_LAST_VERIFIED, 0L),
             demoStartedAt = p.getLong(KEY_DEMO_STARTED, 0L),
             lastSeenAt = p.getLong(KEY_LAST_SEEN, 0L),
+            // Going offline does not revive one the server refused.
+            permanent = p.getBoolean(KEY_MASTER, false) &&
+                p.getString(KEY_LAST_STATE, null) !in listOf(LicenseLogic.AppState.SUBSCRIPTION_EXPIRED.name, LicenseLogic.AppState.DEVICE_BLOCKED.name),
         )
     }
 

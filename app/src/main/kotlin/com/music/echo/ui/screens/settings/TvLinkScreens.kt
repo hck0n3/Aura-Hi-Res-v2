@@ -296,7 +296,9 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
 fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
     val context = LocalContext.current
     var done by rememberSaveable {
-        mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context))
+        // A TV with a license stored was set up already: LicenseGate asks the server about it and says what is wrong, if anything.
+        // Without this, 3 days without a check or a TV that starts with its clock wrong asked for the QR again.
+        mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context) || LicenseManager.storedKey(context) != null)
     }
     val form = iad1tya.echo.music.ui.utils.LocalDeviceForm.current?.form
     val foldableHardware = remember(context) { hasHingeSensor(context) }

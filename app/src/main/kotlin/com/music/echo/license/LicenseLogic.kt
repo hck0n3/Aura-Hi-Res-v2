@@ -23,6 +23,8 @@ object LicenseLogic {
         val lastVerifiedAt: Long = 0L,
         val demoStartedAt: Long = 0L,
         val lastSeenAt: Long = 0L,
+        /** A master key: once activated it asks for no connection again (`Stored::permanent` in Aura PC). */
+        val permanent: Boolean = false,
     )
 
     /** Simplified result of an already-performed online verification. */
@@ -75,7 +77,7 @@ object LicenseLogic {
                 VerifyOutcome.ENDED -> AppState.SUBSCRIPTION_EXPIRED
                 VerifyOutcome.DEVICE_MISMATCH -> AppState.DEVICE_BLOCKED
                 VerifyOutcome.UNVERIFIED ->
-                    if (withinGrace(state, now)) AppState.SUBSCRIPTION_ACTIVE
+                    if (state.permanent || withinGrace(state, now)) AppState.SUBSCRIPTION_ACTIVE
                     else AppState.NEEDS_CONNECTION
             }
         }

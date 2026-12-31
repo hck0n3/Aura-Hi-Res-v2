@@ -42,8 +42,10 @@ import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.isLoggedCookie
 import iad1tya.echo.music.utils.localeAwareContext
 import iad1tya.echo.music.utils.migrateEncryptedSecrets
+import iad1tya.echo.music.utils.reopenEncryptedSecrets
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.utils.shouldRecoverLibrarySyncOnStart
+import iad1tya.echo.music.utils.isSameSession
 import iad1tya.echo.music.utils.shouldSyncOnCookieChange
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -343,6 +346,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         applicationScope.launch(Dispatchers.IO) {
             runCatching { applicationContext.migrateEncryptedSecrets() }
         }
+        applicationScope.launch(Dispatchers.IO) { runCatching { applicationContext.reopenEncryptedSecrets() } }
 
         // Cold-start freeze fix: force the two @PlayerCache/@DownloadCache SimpleCache singletons (via DownloadUtil,
         // which depends on both) OFF the main thread here, BEFORE the Activity's @Inject DownloadUtil forces them
@@ -2657,6 +2661,15 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     firstEmission = false
                     previousCookie = cookie
                 }
+        }
+
+        // What Google renews of the session is stored, or the next start would sign in with what it already retired.
+        applicationScope.launch(Dispatchers.IO) {
+            YouTube.renewedCookie.filterNotNull().collect { renewed ->
+                runCatching {
+                    dataStore.edit { if (isSameSession(it[InnerTubeCookieKey], renewed)) it[InnerTubeCookieKey] = renewed }
+                }.onFailure { Timber.w("SESSION_RENEWED not stored: %s", it.javaClass.simpleName) }
+            }
         }
 
 

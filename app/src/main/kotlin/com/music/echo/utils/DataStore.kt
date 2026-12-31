@@ -103,13 +103,13 @@ internal suspend fun Context.ownerHasGoogleAccount(): Boolean =
 
 /**
  * [googleAccountMissing] with the two cases the decrypted [cookie] cannot tell: a session that is stored but that the Keystore
- * could not open this time (it reads as empty) is still an account, and a guest needs the owner's.
+ * could not open this time (it reads as empty) is still an account, also when it opens again meanwhile, and a guest needs the owner's.
  */
 internal suspend fun Context.confirmGoogleAccountMissing(cookie: String?): Boolean = when {
     GuestProfile.active -> !ownerHasGoogleAccount()
     isLoggedCookie(cookie) -> false
     else -> applicationContext.rawSettingsDataStore.data.first()[InnerTubeCookieKey]
-        .let { it.isNullOrEmpty() || SecretCrypto.decryptOrNull(it) != null }
+        .let { it.isNullOrEmpty() || SecretCrypto.decryptOrNull(it)?.let { opened -> !isLoggedCookie(opened) } == true }
 }
 
 // HALLAZGO-060 (diferido de la fila 178) + auditoría de latencia de entrada: snapshot de proceso
