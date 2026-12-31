@@ -28,7 +28,7 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
 
 /**
- * Row 2372 (owner 2026-12-31): how songs are mixed, from the TV player's own button: «Transición DJ» or «DJ Pro», never both (row
+ * Row 2376 (owner 2026-12-31): how songs are mixed, from the TV player's own button: «Transición DJ» or «DJ Pro», never both (row
  * 2371), the same two preferences as Ajustes ▸ Reproductor. A solid window in the middle; the remote lands on its first switch.
  */
 @Composable

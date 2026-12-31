@@ -327,7 +327,7 @@ private fun TvNowPlaying(
     var queueOpen by remember { mutableStateOf(false) }
     // «Información»: the artist panel of Spotify on TV ([TvArtistInfoPanel]), over the player until Back.
     var infoOpen by rememberSaveable { mutableStateOf(false) }
-    var djOpen by remember { mutableStateOf(false) } // row 2372
+    var djOpen by remember { mutableStateOf(false) } // row 2376
     val djTransition by rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, false)
     val djPro by rememberPreference(iad1tya.echo.music.constants.CrossfadeDjProKey, false)
     val showVideo = videoMode && !videoUrl.isNullOrEmpty()
@@ -644,7 +644,7 @@ private fun TvNowPlaying(
                     },
                 )
                 Spacer(Modifier.weight(1f))
-                TvDjButton(transition = djTransition, pro = djPro, onClick = { ActionLog.tap(ActionId.TV_PLR_DJ); djOpen = true }) // row 2372
+                TvDjButton(transition = djTransition, pro = djPro, onClick = { ActionLog.tap(ActionId.TV_PLR_DJ); djOpen = true }) // row 2376
                 TvPillButton(
                     text = stringResource(R.string.lyrics),
                     icon = AuraIcons.Lyrics,

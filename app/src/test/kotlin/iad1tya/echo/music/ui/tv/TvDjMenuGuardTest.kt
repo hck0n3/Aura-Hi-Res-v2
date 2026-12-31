@@ -4,7 +4,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Row 2372: «Transición DJ» or «DJ Pro», one press away on the TV player, and never both. */
+/** Row 2376: «Transición DJ» or «DJ Pro», one press away on the TV player, and never both. */
 class TvDjMenuGuardTest {
     private val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "app/src/main").isDirectory }
 

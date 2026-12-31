@@ -2673,7 +2673,7 @@ class HomeViewModel @Inject constructor(
                 .map { it[InnerTubeCookieKey] }
                 // Audit phase 2 (2026-12-17): every DataStore write (volume, shuffle, any setting) re-emitted the same
                 // cookie and fired an account request; only a changed cookie needs one.
-                .distinctUntilChanged()
+                .distinctUntilChanged { old, new -> iad1tya.echo.music.utils.isSameSession(old, new) }
                 // Owner 2026-12-17 (stable 2.0.76: «me dejó a todos como invitados… solo dice Guest, pero en Cuentas sale
                 // logueado»): with one request per cookie, a first request that failed (no network yet at launch) left
                 // «Guest» for good. The stored name shows at once, the request is retried, and a new cookie cancels it.

@@ -10,6 +10,7 @@ import com.music.innertube.models.response.NextResponse
 import com.music.innertube.pages.BLOCKED_IN_QUEUE_FIELDS
 import com.music.innertube.pages.HOW_THIS_WAS_MADE_FIELDS
 import com.music.innertube.utils.parseCookieString
+import com.music.innertube.utils.renewCookie
 import com.music.innertube.utils.sha1
 import com.music.innertube.models.IpVersion
 import okhttp3.Dns
@@ -36,6 +37,7 @@ import kotlinx.serialization.json.Json
 import java.net.Proxy
 import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import timber.log.Timber
 import java.util.*
 import kotlin.io.encoding.Base64
@@ -91,11 +93,26 @@ class InnerTube {
     var visitorData: String? = null
     var dataSyncId: String? = null
     var cookie: String? = null
-        set(value) {
+        // The same lock as [renewSession]: a renewal never puts back a session that was just left.
+        @Synchronized set(value) {
             field = value
             cookieMap = if (value == null) emptyMap() else parseCookieString(value)
         }
     private var cookieMap = emptyMap<String, String>()
+
+    /** The session in use after Google renewed part of it, for the app to store. */
+    val renewedCookie = MutableStateFlow<String?>(null)
+
+    /** [sent] is the session the answer is for: another account's, or one left meanwhile, changes nothing. */
+    @Synchronized
+    private fun renewSession(sent: String, setCookies: List<String>) {
+        val current = cookie ?: return
+        val account = cookieMap["SAPISID"] ?: return
+        if (parseCookieString(sent)["SAPISID"] != account) return
+        val renewed = renewCookie(current, setCookies) ?: return
+        cookie = renewed
+        renewedCookie.value = renewed
+    }
 
     var proxy: Proxy? = null
         set(value) {
@@ -167,6 +184,14 @@ class InnerTube {
                     )
                 )
                 
+                // On the network, so an answer kept in the cache never brings an old session back.
+                addNetworkInterceptor { chain ->
+                    chain.proceed(chain.request()).also { response ->
+                        val sent = response.request.header("cookie")
+                        if (sent != null && response.isSuccessful) renewSession(sent, response.headers("Set-Cookie"))
+                    }
+                }
+
                 // Apply IP version filtering
                 dns(object : Dns {
                     override fun lookup(hostname: String): List<InetAddress> {

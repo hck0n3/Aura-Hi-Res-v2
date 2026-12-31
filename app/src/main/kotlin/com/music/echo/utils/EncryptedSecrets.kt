@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import iad1tya.echo.music.constants.AccountChannelHandleKey
 import iad1tya.echo.music.constants.AccountEmailKey
 import iad1tya.echo.music.constants.AccountNameKey
@@ -69,14 +70,24 @@ object SecretCrypto {
 
     private val keyLookupCount = AtomicInteger(0)
 
-    private val keystoreReady: Boolean by lazy {
-        try {
+    /** A Keystore that failed is asked again after this long: one still starting is not one that is missing. */
+    private const val KEYSTORE_RETRY_NS = 5_000_000_000L
+
+    @Volatile
+    private var failedAtNs: Long? = null
+
+    private val keystoreReady: Boolean get() {
+        if (cachedKey != null) return true
+        failedAtNs?.let { if (System.nanoTime() - it < KEYSTORE_RETRY_NS) return false }
+        return try {
             getOrCreateSecretKey()
             true
         } catch (t: Throwable) {
+            val first = failedAtNs == null
+            failedAtNs = System.nanoTime()
             // Sin Keystore (tests JVM, emulador sin soporte, dispositivo dañado): modo plano.
             // Solo el nombre de la excepción — nada del usuario llega a este log.
-            timber.log.Timber.tag("EncryptedSecrets").w(
+            if (first) timber.log.Timber.tag("EncryptedSecrets").w(
                 "Keystore unavailable, secrets stay plaintext: ${t.javaClass.simpleName}"
             )
             false
@@ -128,13 +139,16 @@ object SecretCrypto {
         }
     }
 
+    @Synchronized
     private fun getOrCreateSecretKey(): SecretKey {
         cachedKey?.let { return it }
         keyLookupCount.incrementAndGet()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let {
-            cachedKey = it.secretKey
-            return it.secretKey
+        // getKey, never getEntry: getEntry also answers null when the Keystore FAILED, and the new key made below would replace the
+        // one that opens the stored session, for good. getKey throws then, and is null only when there is no key.
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let {
+            cachedKey = it
+            return it
         }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
@@ -253,6 +267,21 @@ class EncryptedSecretsDataStore(
     }
 
     /**
+     * A session the Keystore could not open reads as signed out until the settings are written again. While one is locked it is tried
+     * a few more times, and once it opens the settings are emitted again with it.
+     */
+    suspend fun reopenSecrets() {
+        for (wait in REOPEN_AFTER_MS) {
+            val stored = delegate.data.first()
+            val locked = SENSITIVE_KEYS.filter { it.name in decryptedViewFor(stored).locked }
+            if (locked.isEmpty()) return
+            kotlinx.coroutines.delay(wait)
+            if (locked.none { key -> SecretCrypto.decryptOrNull(stored[key].orEmpty()) != null }) continue
+            delegate.updateData { it.toMutablePreferences().apply { this[ReopenedKey] = (this[ReopenedKey] ?: 0) + 1 }.toPreferences() }
+        }
+    }
+
+    /**
      * Vista descifrada para los consumidores. Un valor cifrado que NO se puede descifrar
      * (Keystore reiniciado, datos movidos sin su clave) se presenta vacío — el usuario ve "sin
      * sesión" y puede volver a iniciarla — pero el ciphertext se conserva: [reencrypted] nunca lo
@@ -302,6 +331,14 @@ class EncryptedSecretsDataStore(
 
     /** Solo tests: cuántas veces se computó la vista descifrada (una por emisión, no por colector). */
     internal fun viewComputationCountForTest(): Int = viewComputationCount.get()
+}
+
+private val REOPEN_AFTER_MS = longArrayOf(500, 5_500, 10_000, 30_000, 120_000)
+
+private val ReopenedKey = intPreferencesKey("secrets_reopened")
+
+suspend fun Context.reopenEncryptedSecrets() {
+    (dataStore as? EncryptedSecretsDataStore)?.reopenSecrets()
 }
 
 /** Punto de entrada de la migración para App.onCreate (best-effort, nunca lanza). */
