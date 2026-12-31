@@ -229,7 +229,10 @@ internal object DjBeatPlanning {
                 return Pulse(a.anchorMs, (z.anchorMs - a.anchorMs) / whole, a.bar && z.bar && whole % 4.0 == 0.0)
             }
         }
+        // Row 2371: or around the strong part «DJ Pro» found.
+        val strong = if (f.takeA >= 0L && f.takeBpmA > 0.0) Pulse(f.takeA.toDouble(), 60_000.0 / f.takeBpmA, true) else null
         return a?.takeIf { atMs <= NEAR_START_MS } ?: z?.takeIf { atMs >= durationMs - NEAR_END_MS }
+            ?: strong?.takeIf { abs(atMs - it.anchorMs) <= NEAR_START_MS }
     }
 
     /**

@@ -107,6 +107,9 @@ internal class DjMixState {
     /** Row 2370: the one the incoming player was prepared for, or null: it starts far into its song only for that mix. */
     var preparedPro: DjProPlan? = null
 
+    /** Row 2371: the song of the last change by hand, when «DJ Pro» let it in already under way ([djMixProEnter]). */
+    var manualPro: String? = null
+
     /** Row 2370: the electronic songs among those of [genreClass]; what was tried already of each end ([djMixMeasureHead]). */
     val electronic = HashSet<String>()
     val proHeads = HashMap<String, Long>()
@@ -846,6 +849,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         apart = apart,
+        pro = if (inId != null && djMix.manualPro == inId) DjProPlanning.MANUAL else null, // row 2371
         style = style, flavor = flavor)
 }
 

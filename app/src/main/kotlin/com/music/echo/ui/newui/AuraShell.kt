@@ -919,7 +919,7 @@ private fun AuraMiniOutputButton(interactive: Boolean) {
             modifier = Modifier.size(21.dp),
         )
     }
-    if (show) AudioDeviceBottomSheet(onDismiss = { show = false })
+    if (show) AudioDeviceBottomSheet(onDismiss = { show = false }, extras = { AuraDjSlab() }) // row 2371
 }
 
 /**

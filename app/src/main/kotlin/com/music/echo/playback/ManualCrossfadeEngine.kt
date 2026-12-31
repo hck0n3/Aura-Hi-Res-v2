@@ -131,7 +131,9 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
     manualCrossfadeHold = false
     // Row 1501: while a new list loads, the new player only holds a copy of the old queue, shown but never played.
     if (newQueue) incoming.addListener(manualCopyGuard(hold))
+    val back = incoming.previousMediaItemIndex.takeIf { it != incoming.nextMediaItemIndex }
     runCatching { action() }.onFailure { Timber.tag(TAG).e(it, "Manual crossfade: song change failed") }
+    if (!newQueue && player === incoming) djMixProEnter(incoming, fromId, wentBack = incoming.currentMediaItemIndex == back) // row 2371
     // A new list prepares itself (playQueue); a skip only moved the copy, which now loads the song it landed on.
     if (!newQueue && player === incoming && incoming.playbackState == Player.STATE_IDLE && incoming.mediaItemCount > 0) incoming.prepare()
     // Android Auto: the session (car, notification, lock screen) takes the new player only after the change ran on it (a skip
@@ -260,6 +262,7 @@ private fun MusicService.manualCopyGuard(hold: ManualHold): Player.Listener = ob
         if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
             hold.copyReplaced = true
             hold.incoming.removeListener(this)
+            if (manualHold === hold && player === hold.incoming) djMixProEnter(hold.incoming, fadingPlayer?.currentMediaItem?.mediaId, wentBack = false) // row 2371
             handSessionTo(hold)
         }
     }

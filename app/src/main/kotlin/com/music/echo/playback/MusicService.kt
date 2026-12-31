@@ -4604,7 +4604,7 @@ class MusicService :
         combine(
             dataStore.data.map { it[AudioOffload] ?: false }.distinctUntilChanged(),
             dataStore.data.map { p ->
-                (p[CrossfadeEnabledKey] ?: false) to
+                ((p[CrossfadeEnabledKey] ?: false) || (p[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false)) to
                     (p[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false)
             }.distinctUntilChanged(),
             dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.distinctUntilChanged(),
@@ -4709,7 +4709,8 @@ class MusicService :
                     // the switch promises "desactiva precarga". Under Data Saver the crossfade keeps its
                     // UX (the swap still blends what already sounds) but the collector stops arming the
                     // preload job, exactly like preloadUpcomingItems does.
-                    (prefs[CrossfadeEnabledKey] ?: false) &&
+                    // Row 2371: «DJ Pro» mixes at the end of a song by itself, whatever «Transición suave» says.
+                    ((prefs[CrossfadeEnabledKey] ?: false) || (prefs[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false)) &&
                         !(prefs[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false) &&
                         !(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false) &&
                         // Row 902: «Modo Fidelidad» never blends two tracks (FidelityMode.Stage.CROSSFADE).
@@ -4736,7 +4737,8 @@ class MusicService :
                 crossfadeDuration = duration * 1000f 
                 crossfadeGapless = gapless
             }
-        dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: false }
+        // Row 2371: the two ways of mixing share the machinery; «DJ Pro» wins when an older version left both on.
+        dataStore.data.map { (it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: false) || (it[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false) }
             .distinctUntilChanged()
             .collect(scope) { on ->
                 val changed = on != crossfadeDjHint

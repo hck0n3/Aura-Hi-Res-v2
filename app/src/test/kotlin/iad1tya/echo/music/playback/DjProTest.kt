@@ -89,12 +89,47 @@ class DjProTest {
     }
 
     @Test
-    fun `too late, too short or not measured is the usual mix`() {
-        assertNull(plan(nowMs = 172_000.0))
-        assertNull(plan(nextMs = 100_000.0))
-        assertNull(plan(inc = DjTrackFactsStore.Facts()))
-        assertNull("nothing strong in it", plan(inc = song(125.0).copy(takeA = -2L)))
-        assertNotNull("an unknown length is let through", plan(nextMs = 0.0))
+    fun `row 2371 - without its measures the new song comes in at its second 30`() {
+        val none = DjTrackFactsStore.Facts()
+        val p = plan(out = none, inc = none, nextMs = 0.0)!!
+        assertEquals(187_750.0, p.startMs, 1e-6)
+        assertEquals(12_000.0, p.fadeMs, 1e-6)
+        assertEquals(30_000.0, p.inStartMs, 1e-6)
+        assertNull(p.ratio)
+        assertNotNull("nothing strong in it", plan(inc = song(125.0).copy(takeA = -2L)))
+        // With only the beat of both ends known, they meet on a bar.
+        val out = DjTrackFactsStore.Facts(durationMs = 200_000L, bpmZ = 120.0, beatZ = 500L, barZ = 1)
+        val met = plan(out = out, inc = DjTrackFactsStore.Facts(bpmA = 125.0, beatA = 100L, barA = 1))!!
+        assertEquals(175_500.0, met.startMs, 1e-6)
+        assertEquals(24_000.0, met.fadeMs, 1e-6)
+        assertTrue(met.inStartMs in 29_000.0..31_000.0)
+        val bars = (met.takeoffMs - 100.0) / 1_920.0
+        assertEquals(Math.rint(bars), bars, 1e-6)
+    }
+
+    @Test
+    fun `row 2371 - after a jump near the end the mix is as short as it takes`() {
+        val none = DjTrackFactsStore.Facts()
+        var last = 25_000.0
+        for (now in listOf(165_000.0, 172_000.0, 178_000.0, 184_000.0, 188_000.0)) {
+            val p = plan(nowMs = now)!!
+            assertTrue(p.startMs >= now + DjProPlanning.READY_MS && p.startMs + p.fadeMs <= 198_001.0)
+            assertTrue(p.fadeMs <= last && p.inStartMs > 30_000.0)
+            last = p.fadeMs
+            assertEquals(30_000.0, plan(out = none, inc = none, nowMs = now, nextMs = 0.0)!!.inStartMs, 1e-6)
+        }
+        assertNull("the last seconds are for the usual mix", plan(nowMs = 193_000.0))
+        assertTrue("a short song gives up less", plan(nextMs = 100_000.0)!!.inStartMs in 20_000.0..30_000.0)
+        assertNull(plan(nextMs = 55_000.0))
+    }
+
+    @Test
+    fun `row 2371 - a song asked for by hand comes in under way`() {
+        assertEquals(30_000.0, DjProPlanning.manualEnterMs(null, 200_000.0, 10_000.0)!!, 1e-6)
+        assertEquals("its strong part lands where the songs change hands", 46_000.0, DjProPlanning.manualEnterMs(song(120.0), 200_000.0, 10_000.0)!!, 1e-3)
+        assertEquals(20_000.0, DjProPlanning.manualEnterMs(song(120.0), 80_000.0, 10_000.0)!!, 1e-6)
+        assertNull(DjProPlanning.manualEnterMs(null, 0.0, 10_000.0))
+        assertNull(DjProPlanning.manualEnterMs(song(120.0), 55_000.0, 10_000.0))
     }
 
     @Test
@@ -213,7 +248,7 @@ class DjProTest {
     private fun main(path: String) = File(root, "app/src/main/$path").readText().replace("\r\n", "\n")
 
     @Test
-    fun `it is off by default, on top of the DJ transition, and never for a change by hand`() {
+    fun `it is off by default, never at once with the DJ transition, and acts on a change by hand`() {
         val service = main("kotlin/com/music/echo/playback/MusicService.kt")
         val pro = main("kotlin/com/music/echo/playback/DjProEngine.kt")
         val dj = main("kotlin/com/music/echo/playback/DjMixEngine.kt")
@@ -224,7 +259,11 @@ class DjProTest {
         for (gate in listOf("!djMixProOn()", "inListenRoom", "_videoMode.value", "p.playbackParameters != PlaybackParameters.DEFAULT")) {
             assertTrue(gate, pro.substringAfter("fun MusicService.djMixProNow()").substringBefore("\n}\n").contains(gate))
         }
-        assertFalse(dj.substringAfter("fun MusicService.djMixManualFadePlan(").substringBefore("\n}\n").contains("pro = "))
+        // Row 2371: a change by hand too, but the song gone back to starts at its beginning.
+        assertTrue(dj.substringAfter("fun MusicService.djMixManualFadePlan(").substringBefore("\n}\n").contains("djMix.manualPro == inId"))
+        val manual = main("kotlin/com/music/echo/playback/ManualCrossfadeEngine.kt")
+        assertTrue(manual.contains("djMixProEnter(incoming, fromId, wentBack = incoming.currentMediaItemIndex == back)"))
+        assertTrue(pro.contains("|| wentBack || item.mediaId == fromId || !djMixProSong(item)) return"))
         // Planned before its length is read, and again once nothing is prepared any more.
         val schedule = engine.substringAfter("internal fun MusicService.scheduleCrossfade() {").substringBefore("\n}\n")
         assertEquals(2, Regex("djMixPlanPro\\(\\)").findAll(schedule).count())
@@ -239,5 +278,11 @@ class DjProTest {
         assertTrue(dj.contains("(djMix.preparedPro != null && djMix.preparedPro !== djMix.pro)"))
         val settings = main("kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt")
         assertTrue(settings.contains("iad1tya.echo.music.constants.CrossfadeDjProKey,\n        defaultValue = false"))
+        // Row 2371: one on, the other off, wherever they are switched; and it mixes whatever «Transición suave» says.
+        val speaker = main("kotlin/com/music/echo/ui/newui/AuraPlayerMenu.kt")
+        assertTrue(speaker.contains("{ on -> saveDj(on); saveDjPro(false) }") && speaker.contains("{ on -> saveDjPro(on); saveDj(false) }"))
+        assertTrue(settings.contains("{ on -> saveCrossfadeDj(on); saveCrossfadeDjPro(false) }"))
+        assertTrue(settings.contains("{ on -> saveCrossfadeDjPro(on); saveCrossfadeDj(false) }"))
+        assertTrue(service.contains("((prefs[CrossfadeEnabledKey] ?: false) || (prefs[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false)) &&"))
     }
 }

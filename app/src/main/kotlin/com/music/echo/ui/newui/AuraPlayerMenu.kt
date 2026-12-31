@@ -1017,12 +1017,30 @@ fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(
     playerBottomSheetState: BottomSheetState,
     onDismiss: () -> Unit,
 ) {
-    // Owner 2026-12-18: «Transición DJ» at hand in the speaker's sheet; the same preference as Ajustes ▸ Reproductor (row 1180).
-    val (djTransition, onDjTransitionChange) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, false)
-    val djLabel = stringResource(R.string.crossfade_dj_transition)
     AuraGlassSlab {
         SlabRowsColumn { soundRows(navController, playerBottomSheetState, onDismiss) }
     }
+    AuraDjSlab()
+    val pairedBy by iad1tya.echo.music.devicesync.DeviceSyncHub.pairedBy.collectAsState()
+    if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {
+        // The sheet's own slider already moves the device being controlled (row 608): no second slider for it.
+        val remoteTarget by iad1tya.echo.music.devicesync.RemotePlayback.target.collectAsState()
+        AuraDevicesSheetContent(navController = navController, onDismiss = onDismiss, volumeAboveFor = remoteTarget?.deviceId)
+    }
+}
+
+/** Row 2371: how songs are mixed, in the sheet of every speaker button of the player. */
+@Composable
+internal fun AuraDjSlab() {
+    // Owner 2026-12-18: «Transición DJ» at hand in the speaker's sheet; the same preference as Ajustes ▸ Reproductor (row 1180).
+    // Row 2371: and «DJ Pro» with it. Only one of them is ever on.
+    val (djSaved, saveDj) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, false)
+    val (djPro, saveDjPro) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjProKey, false)
+    val djTransition = djSaved && !djPro
+    val onDjTransitionChange: (Boolean) -> Unit = { on -> saveDj(on); saveDjPro(false) }
+    val onDjProChange: (Boolean) -> Unit = { on -> saveDjPro(on); saveDj(false) }
+    val djProLabel = stringResource(R.string.crossfade_dj_pro)
+    val djLabel = stringResource(R.string.crossfade_dj_transition)
     AuraGlassSlab {
         SlabRowsColumn {
             row(
@@ -1034,13 +1052,16 @@ fun androidx.compose.foundation.layout.ColumnScope.AuraPlayerOutputExtras(
                     AuraSwitch(checked = djTransition, onCheckedChange = onDjTransitionChange, contentDescription = djLabel)
                 },
             )
+            row(
+                icon = AuraIcons.Music,
+                label = djProLabel,
+                iconTint = if (djPro) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.75f),
+                onClick = { onDjProChange(!djPro) },
+                trailing = {
+                    AuraSwitch(checked = djPro, onCheckedChange = onDjProChange, contentDescription = djProLabel)
+                },
+            )
         }
-    }
-    val pairedBy by iad1tya.echo.music.devicesync.DeviceSyncHub.pairedBy.collectAsState()
-    if (pairedBy != iad1tya.echo.music.devicesync.DeviceSyncHub.PairedBy.None) {
-        // The sheet's own slider already moves the device being controlled (row 608): no second slider for it.
-        val remoteTarget by iad1tya.echo.music.devicesync.RemotePlayback.target.collectAsState()
-        AuraDevicesSheetContent(navController = navController, onDismiss = onDismiss, volumeAboveFor = remoteTarget?.deviceId)
     }
 }
 

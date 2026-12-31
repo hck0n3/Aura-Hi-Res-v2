@@ -5,7 +5,7 @@
     <string name="crossfade_dj_transition_desc">La canción que termina sale con un efecto de DJ (filtro de graves, espacio, telón u ola de mar) que cambia de una canción a otra, mientras la siguiente entra sin graves, y al mismo ritmo cuando las dos lo permiten. Al final de una canción, las dos canciones suenan juntas un buen rato, en una mezcla de unos 16 segundos que se ajusta al ritmo de la que entra. También actúa al cambiar de canción a mano.</string>
     <!-- Fila 2370: «DJ Pro». -->
     <string name="crossfade_dj_pro">DJ Pro</string>
-    <string name="crossfade_dj_pro_desc">Mezcla como un DJ en vivo. La canción que termina sale al acabar una frase y la siguiente entra ya empezada, primero con sus agudos y al final con sus bajos, para que su parte fuerte llegue justo cuando la otra se va. Se salta el comienzo de cada canción, unos 30 segundos. Si una canción no se puede medir, o la cambias a mano, suena la Transición DJ de siempre. Al encenderlo se encienden también la Transición DJ y la transición suave.</string>
+    <string name="crossfade_dj_pro_desc">Mezcla como un DJ en vivo. La canción que termina sale al acabar una frase y la siguiente entra ya empezada, primero con sus agudos y al final con sus bajos, para que su parte fuerte llegue justo cuando la otra se va. Se salta el comienzo de cada canción, unos 30 segundos, también al cambiarla a mano (Anterior la pone desde el principio). Al encenderlo se apaga la Transición DJ.</string>
     <!-- Dueño 2026-12-18: globo de una sola vez bajo el altavoz del reproductor. -->
-    <string name="crossfade_dj_speaker_hint">Aquí activas o desactivas la Transición DJ</string>
+    <string name="crossfade_dj_speaker_hint">Aquí activas o desactivas la Transición DJ o DJ Pro</string>
 </resources>
