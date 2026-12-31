@@ -8066,7 +8066,7 @@ Dueño (2026-12-26), sobre las imágenes: Inicio «2. Como en la PC» y «Sí, a
 | Inicio ▸ «Tu sonido de hoy», teléfono y tableta | Sobre la foto, el fondo animado del artista del día o la portada animada de su disco; sin ninguno, la foto quieta de siempre. Sigue el interruptor de portadas animadas | `AuraHomeHero.kt`, `AuraHomeHeroMotion.kt` |
 | Inicio de la TV, primera página | Lo mismo en el fondo, mientras el mando está en «Tu sonido de hoy» | `TvHomeScreen.kt` (`TvDayLoop`), `TvComponents.kt` |
 
-## Límite de equipos por persona y licencia de otra cuenta (filas 2310 y 2380)
+## Límite de equipos por persona y licencia de otra cuenta (filas 2310 y 2381)
 
 | Dónde | Qué | Archivo |
 |---|---|---|

@@ -138,7 +138,7 @@ class LicensePersonTest {
     }
 
     @Test
-    fun `row 2380 - a master key takes four devices of one person and a paid license stays at three`() {
+    fun `row 2381 - a master key takes four devices of one person and a paid license stays at three`() {
         assertEquals(4, LicensePerson.MASTER_DEVICES)
         assertEquals(3, LicensePerson.DEVICES)
         assertTrue(main("license/LicenseManager.kt").contains("if (isMasterKey(context)) LicensePerson.MASTER_DEVICES else LicensePerson.DEVICES"))
