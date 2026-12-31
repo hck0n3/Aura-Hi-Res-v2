@@ -295,7 +295,7 @@ internal fun TvShelf(
             TvLargeRow(rowState, seen, content = content)
             return@Column
         }
-        LazyRow(
+        TvLazyRow(
             state = rowState,
             horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
             // Room for the focused card's pop and outline, so neither is clipped by the row.

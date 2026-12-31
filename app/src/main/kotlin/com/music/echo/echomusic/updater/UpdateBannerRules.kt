@@ -82,6 +82,12 @@ object UpdateBannerRules {
         }
     }
 
+    /** TV: the phases that ask something, or are installing, hold the remote; a download goes on while the user uses the page. */
+    fun takesRemote(phase: Phase): Boolean = phase != Phase.WAITING && phase != Phase.DOWNLOADING
+
+    /** TV: a key pressed this soon after the card took the remote was aimed at the page. */
+    fun keyMeantForPage(openedAt: Long, now: Long): Boolean = now - openedAt < 600L
+
     /** Same value as UpdateDownloadWorker.FAILURE_SIGNATURE (pinned by UpdateBannerRulesTest). */
     const val SIGNATURE_FAILURE = "signature"
 
