@@ -60,7 +60,7 @@ class CanvasAlbumMemoTest {
         val album = main("ui/newui/AuraAlbumScreen.kt")
         assertEquals(2, Regex("isPlaying = true,").findAll(album.substring(album.indexOf("CanvasArtworkPlayer("))).count().coerceAtMost(2))
         val thumb = main("ui/player/Thumbnail.kt")
-        assertTrue(thumb.substring(thumb.indexOf("canvasArtwork?.let { artwork ->")).contains("isPlaying = isPlaying"))
+        assertTrue(thumb.substring(thumb.indexOf("canvasArtwork?.takeIf(canvasOverCover)?.let { artwork ->")).contains("isPlaying = isPlaying"))
     }
 
     @Test

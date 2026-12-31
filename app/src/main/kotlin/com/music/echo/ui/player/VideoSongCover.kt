@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.music.innertube.YouTube
 import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.models.MediaMetadata
@@ -48,11 +49,13 @@ internal sealed interface VideoSongCover {
     /** No usable cover (or no answer in time): the frame, as before. */
     data object None : VideoSongCover
 
-    data class Found(val url: String) : VideoSongCover
+    /** [ofArtist]: the artist's photo, standing in for a cover nobody has. */
+    data class Found(val url: String, val ofArtist: Boolean = false) : VideoSongCover
 }
 
 /** How long the cover waits for a page before the frame stays (chosen, not measured: the request goes on and is used next time). */
 private const val VIDEO_COVER_PAGE_WAIT_MS = 3_000L
+private const val RECORD_WAIT_MS = 10_000L
 
 /** Row 2380: a page of cards looks for its covers a few at a time; what plays never waits behind them. */
 private const val CARD_SEARCHES_AT_ONCE = 3
@@ -93,6 +96,17 @@ internal fun rememberVideoSongCover(albumId: String?, artistId: String?, song: M
     }
     return answer
 }
+
+/**
+ * Row 2385 (owner 2026-12-31): the song's animated cover, then its cover in high quality, and only then its artist's picture, moving or
+ * not. True when the player's cover may be [artwork]: the song's own loop always; its artist's, only over a song without a cover.
+ */
+internal fun canvasMayCover(artwork: CanvasArtwork, thumbnailUrl: String?, cover: VideoSongCover): Boolean =
+    !artwork.isArtistMotion() || thumbnailUrl.isNullOrBlank() ||
+        (isVideoFrameCover(thumbnailUrl) && (cover == VideoSongCover.None || (cover as? VideoSongCover.Found)?.ofArtist == true))
+
+/** The artist's motion background, the last step of [canvasLookupOverNetwork]: it names no song and no album. */
+internal fun CanvasArtwork.isArtistMotion(): Boolean = name == null && albumName == null && albumId == null && static == null
 
 private val FRAME_VIDEO_ID = Regex("/vi(?:_webp)?/([\\w-]{11})/")
 
@@ -235,6 +249,7 @@ internal object VideoSongCoverCache {
             return answer.url?.takeIf { isSizableCover(it) || AppleSongCover.isAppleCover(it) }
         }
 
+        var ofArtist = false
         val url = run {
             if (albumId != null) {
                 withContext(Dispatchers.IO) { database.album(albumId).first()?.album?.thumbnailUrl }
@@ -245,13 +260,14 @@ internal object VideoSongCoverCache {
                 ask("apple:${song.id}", song.title.isNotBlank()) { appleCover(database, song) }?.let { return@run it }
             }
             if (artistId != null) {
+                ofArtist = true
                 withContext(Dispatchers.IO) { database.artist(artistId).first()?.artist?.thumbnailUrl }
                     ?.takeIf(::isSizableCover)?.let { return@run it }
                 ask("artist:$artistId", tvFetchesArtistPhoto(artistId)) { artistPage(artistId) }?.let { return@run it }
             }
             null
         }
-        val answer = url?.let { VideoSongCover.Found(it) } ?: VideoSongCover.None
+        val answer = url?.let { VideoSongCover.Found(it, ofArtist) } ?: VideoSongCover.None
         answers[key(albumId, artistId, song?.id)] = Memo(answer, real = complete, at = startedAt)
         return answer
     }
@@ -277,6 +293,17 @@ internal object VideoSongCoverCache {
         }
     }
 
+    private val records = ConcurrentHashMap<String, AppleSongCover.Row>()
+
+    /** Row 2385: the record Apple sells [songId] on, once the search under way (if any) answers. */
+    suspend fun recordOf(songId: String): AppleSongCover.Row? {
+        appleRequests[songId]?.let { withTimeoutOrNull(RECORD_WAIT_MS) { it.await() } }
+        return records[songId]
+    }
+
+    /** The search for [songId]'s record is still under way, or failed and will be tried again. */
+    fun recordPending(songId: String): Boolean = appleRequests[songId]?.isCompleted == false || "apple:$songId" in failedAt
+
     /** ONE search per song per run, like [albumPage]. A song of Inicio brings no length: the library's, else YouTube's own. */
     private suspend fun appleCover(database: MusicDatabase, song: MediaMetadata): PageAnswer {
         val request = appleRequests.computeIfAbsent(song.id) {
@@ -288,6 +315,7 @@ internal object VideoSongCoverCache {
                             ?: database.song(song.id).first()?.song?.duration?.takeIf { it > 0 }
                             ?: YouTube.queue(listOf(song.id)).getOrNull()?.firstOrNull()?.duration?.takeIf { it > 0 }
                     }
+                    found.cover?.let { records[song.id] = it }
                     if (found.complete) PageAnswer(found.cover?.url) else FAILED
                 }.getOrDefault(FAILED)
             }

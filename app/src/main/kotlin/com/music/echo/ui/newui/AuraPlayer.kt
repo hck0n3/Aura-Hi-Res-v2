@@ -947,15 +947,26 @@ private fun AuraPlayerShape(
         }
         immersiveCanvasLookupDone = true
     }
+    // Row 2385: the artist's loop fills the screen only for a song without a cover, as in [Thumbnail].
+    val immersiveFrameOnly = immersiveCanvasWanted && iad1tya.echo.music.ui.player.isVideoFrameCover(mediaMetadata?.thumbnailUrl)
+    val immersiveSongCover = iad1tya.echo.music.ui.player.rememberVideoSongCover(
+        albumId = mediaMetadata?.album?.id?.takeIf { immersiveFrameOnly },
+        artistId = mediaMetadata?.artists?.firstOrNull()?.id?.takeIf { immersiveFrameOnly },
+        song = mediaMetadata?.takeIf { immersiveFrameOnly },
+    )
+    val immersiveCanvasNow = (immersiveCanvasFound ?: immersiveCanvasCached)
+        ?.takeIf { iad1tya.echo.music.ui.player.canvasMayCover(it, mediaMetadata?.thumbnailUrl, immersiveSongCover) }
     val immersiveCanvasArtwork = when {
         !immersiveCanvasWanted -> {
             immersiveCanvasHeld[0] = null
             null
         }
-        immersiveCanvasFound != null -> immersiveCanvasFound.also { immersiveCanvasHeld[0] = it }
-        immersiveCanvasCached != null -> immersiveCanvasCached.also { immersiveCanvasHeld[0] = it }
+        immersiveCanvasNow != null -> immersiveCanvasNow.also { immersiveCanvasHeld[0] = it }
         immersiveCanvasHeld[0] == null -> null
         !immersiveCanvasLookupDone -> immersiveCanvasHeld[0]
+        // Still looking for the cover that decides whether the artist's loop goes over it: the hold stays.
+        immersiveCanvasFound != null && immersiveFrameOnly && (immersiveSongCover == iad1tya.echo.music.ui.player.VideoSongCover.Pending ||
+            immersiveSongCover == iad1tya.echo.music.ui.player.VideoSongCover.Searching) -> immersiveCanvasHeld[0]
         else -> {
             immersiveCanvasHeld[0] = null
             null
