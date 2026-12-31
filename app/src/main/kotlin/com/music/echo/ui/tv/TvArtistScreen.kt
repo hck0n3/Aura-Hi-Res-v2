@@ -114,6 +114,7 @@ internal fun TvArtistScreen(
     val artistPageLibraryName by viewModel.artistPageLibraryName.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val fullArtistId by viewModel.fullArtistId.collectAsState()
+    val ownAboutPage by viewModel.ownAboutPage.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
     // Row 2332: an artist of the user's own files shows those files, and a button to the whole artist.
     val ownFiles = iad1tya.echo.music.localmedia.isLocalArtistId(viewModel.artistId)
@@ -214,10 +215,8 @@ internal fun TvArtistScreen(
             drawn[index].takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it, ArtistDiscography.dedupe(section.items)) }
         }
     }
-    val about = if (artistPage != null && showArtistDescription) {
+    val about = (if (ownFiles) ownAboutPage else artistPage)?.takeIf { showArtistDescription }?.let { artistPage ->
         artistAbout(artistPage, fallbackBio) ?: artistGeneratedAbout(artistPage, fallbackBioSettled)
-    } else {
-        null
     }
     val aboutTitle = stringResource(R.string.about_artist)
     val aboutSource = about?.webBio?.let { stringResource(artistBioSourceRes(it.source)) }

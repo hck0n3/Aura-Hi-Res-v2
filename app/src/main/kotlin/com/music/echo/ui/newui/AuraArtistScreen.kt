@@ -232,6 +232,7 @@ fun AuraArtistScreen(
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
     val cloudAlbums by viewModel.cloudAlbums.collectAsState()
     val fullArtistId by viewModel.fullArtistId.collectAsState()
+    val ownAboutPage by viewModel.ownAboutPage.collectAsState()
     val artistVideoUrl by viewModel.artistVideoUrl.collectAsState()
     val artistVideoSong by viewModel.artistVideoSong.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
@@ -468,7 +469,7 @@ fun AuraArtistScreen(
     // Row 1118 («B · Editorial», phone): the same «Acerca de» closes the editorial page, with its big heading and the bio in larger
     // type; the counts are not repeated there (they are the figures under the name).
     val bitChordAbout: @Composable (Boolean) -> Unit = { editorial ->
-        val about = artistPage?.takeIf { !showLocal && showArtistDescription }
+        val about = (if (showLocal) ownAboutPage else artistPage)?.takeIf { showArtistDescription }
             ?.let { artistAbout(it, fallbackBio) ?: artistGeneratedAbout(it, fallbackBioSettled) }
         val subscribers = artistPage?.subscriberCountText?.takeIf { !editorial && showArtistSubscriberCount && it.isNotBlank() }
         val monthly = if (showMonthlyListeners && !editorial) iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage) else null
@@ -1882,6 +1883,9 @@ fun AuraArtistScreen(
                     item(key = "aura_artist_about", contentType = "aura_artist_about") {
                         bitChordAbout(artistEditorial)
                     }
+                } else if (showLocal && ownAboutPage != null) {
+                    // Row 2383: an artist of the user's own files closes with it on every layout.
+                    item(key = "aura_artist_about", contentType = "aura_artist_about") { bitChordAbout(true) }
                 }
             }
         }
