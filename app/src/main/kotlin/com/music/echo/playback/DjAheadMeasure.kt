@@ -14,6 +14,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.ContentMetadata
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.audio.DjKey
 import iad1tya.echo.music.playback.audio.DjSections
 import iad1tya.echo.music.playback.waveseek.WaveSeekDecoder
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,8 +34,56 @@ internal object DjAheadMeasure {
     /** [startMs]: where in the song the measure starts. [beat]: from it, null when it has none. */
     class Reading(val result: DjAudioProbe.Result, val beat: DjBeatAnalysis.Beat?, val startMs: Double)
 
-    /** Where a song's bytes are: [key] in [cache], or a file at [uri]. */
-    class Source(val cache: Cache?, val key: String, val uri: Uri?)
+    /** Where a song's bytes are: [key] in [cache], a file at [uri], or (row 2366) [remote] on the network. */
+    class Source(val cache: Cache?, val key: String, val uri: Uri?, val remote: MediaDataSource? = null)
+
+    /** Row 2366: the key and the tempo (0 = none) of the first 30 s of a song, or of its last 60 when [durationMs] is given. */
+    class Ends(val key: Int, val bpm: Double)
+
+    fun ends(context: Context, s: Source, durationMs: Long = 0L): Ends? {
+        val key = DjKey()
+        val mode = if (durationMs > 0L) DjAudioProbe.Mode.TAIL else DjAudioProbe.Mode.INTRO
+        val r = decode(context, s, mode, durationMs, key = key) ?: return null
+        // A start cut short (bytes that are missing) does not say what the song is, and this is kept for good.
+        if (mode == DjAudioProbe.Mode.INTRO && (r.result.bassDb?.size ?: 0) < DjAudioProbe.INTRO_BEAT_HOPS) return null
+        return Ends(key.key(), r.beat?.bpm ?: 0.0)
+    }
+
+    /** Row 2366: [length] bytes read piece by piece as they are asked for, kept in memory only. [fetch]: null when it failed. */
+    class RemoteBytes(private val length: Long, private val fetch: (Long, Long) -> ByteArray?) : MediaDataSource() {
+        private val pieces = HashMap<Long, ByteArray>()
+
+        /** A piece could not be read: what was heard is not the whole of it. */
+        @Volatile var failed = false
+            private set
+
+        override fun getSize(): Long = length
+
+        @Synchronized
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (size <= 0) return 0
+            if (position < 0L || position >= length) return -1
+            val piece = position / PIECE
+            val from = piece * PIECE
+            if (failed) return -1
+            val bytes = pieces[piece] ?: fetch(from, minOf(PIECE, length - from))?.also { pieces[piece] = it }
+            if (bytes == null) {
+                failed = true
+                return -1
+            }
+            val at = (position - from).toInt()
+            val n = minOf(size, bytes.size - at)
+            if (n <= 0) return -1
+            bytes.copyInto(buffer, offset, at, at + n)
+            return n
+        }
+
+        override fun close() = Unit
+
+        private companion object {
+            const val PIECE = 128L * 1024L
+        }
+    }
 
     /** Of the start of a song this much has to be there: under it nobody trusts a tempo ([DjBeatAnalysis.MIN_HOPS]). */
     private const val MIN_HEAD_BYTES = 150_000L
@@ -110,10 +159,10 @@ internal object DjAheadMeasure {
     private fun cachedFrom(s: Source, position: Long): Long =
         s.cache?.getCachedLength(s.key, position, Long.MAX_VALUE - position)?.coerceAtLeast(0L) ?: 0L
 
-    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false): Reading? {
+    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false, key: DjKey? = null): Reading? {
         val tailMs = if (pro) PRO_TAIL_MS else TAIL_MS
         val fromMs = if (mode == DjAudioProbe.Mode.TAIL) (durationMs - tailMs).coerceAtLeast(0L) else 0L
-        val bytes = s.cache?.let { CachedBytes(it, s.key, length(s)) }
+        val bytes = s.remote ?: s.cache?.let { CachedBytes(it, s.key, length(s)) }
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -174,6 +223,7 @@ internal object DjAheadMeasure {
                     block.position(info.offset)
                     block.limit(info.offset + info.size)
                     probe.feed(block, encoding == AudioFormat.ENCODING_PCM_FLOAT, channels, sampleRate)
+                    key?.feed(block, encoding == AudioFormat.ENCODING_PCM_FLOAT, channels, sampleRate) // row 2366
                 }
                 decoder.releaseOutputBuffer(outIndex, false)
                 val ended = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
