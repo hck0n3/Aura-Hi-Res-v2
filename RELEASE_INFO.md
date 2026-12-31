@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.81-beta9 — Control de la TV más directo y portadas en su mejor versión
+# Aura Hi-Res v2.0.81-beta10 — DJ Pro mezcla mejor
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 9 — lo nuevo
+## Beta 10 — lo nuevo
+
+- 1. **DJ Pro mezcla mejor:** las dos canciones se van juntando poco a poco dentro del mismo efecto, el cambio cae justo en el ritmo y la anterior se va perdiendo sin cortes.
+
+## Beta 9
 
 - 1. **Portadas en su mejor versión:** primero la portada animada de la canción, luego su portada en alta calidad y, si no hay, la imagen de su artista, que también puede moverse.
 - 2. **DJ Pro como en vivo:** la canción nueva se nota entrando durante la mezcla, poco a poco.
