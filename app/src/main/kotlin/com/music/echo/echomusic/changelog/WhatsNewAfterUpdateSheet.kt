@@ -69,6 +69,8 @@ fun WhatsNewAfterUpdateSheet(onDone: () -> Unit, onUnavailable: () -> Unit, onOp
     val skin = rememberAuraPanelSkin()
     val notesScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    // A TV is short: the title and the buttons stay whole.
+    val notesHeight = if (rememberIsTvOrCar()) minOf(420f, auraWindowInfo().heightDp - 310f).coerceAtLeast(120f).dp else 420.dp
     val step = with(LocalDensity.current) { 160.dp.toPx() }
     DefaultDialog(
         // On a remote the focus stays on the buttons: Up and Down read the notes, while there is more of them that way.
@@ -102,8 +104,7 @@ fun WhatsNewAfterUpdateSheet(onDone: () -> Unit, onUnavailable: () -> Unit, onOp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // A short window (a TV) keeps the title and the buttons whole.
-                .heightIn(max = minOf(420f, auraWindowInfo().heightDp - 310f).coerceAtLeast(120f).dp)
+                .heightIn(max = notesHeight)
                 .verticalScroll(notesScroll),
         ) {
             shown.forEach { section ->

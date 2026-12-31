@@ -44,10 +44,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.focus.focusRequester
@@ -532,6 +534,8 @@ private fun TvUpdateWindow(phase: Phase, onBack: () -> Unit, card: @Composable (
                 contentAlignment = Alignment.BottomCenter,
                 modifier = Modifier
                     .fillMaxSize()
+                    // A touch outside the card (a phone set to «TV») leaves it, as in the TV menus.
+                    .pointerInput(Unit) { detectTapGestures { onBack() } }
                     // An OK meant for the page when the card came up never downloads or installs.
                     .onPreviewKeyEvent {
                         it.key != Key.Back && UpdateBannerRules.keyMeantForPage(openedAt, android.os.SystemClock.uptimeMillis())
@@ -626,6 +630,7 @@ private fun UpdateCard(
                 .widthIn(max = AuraDialogMaxWidthDp.dp)
                 .fillMaxWidth()
                 .clip(shape)
+                .then(if (primaryFocus != null) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
                 .then(
                     if (tvShell && skin.darkGround) {
                         Modifier.background(iad1tya.echo.music.ui.tv.TvGlass.Menu.copy(alpha = 1f))
