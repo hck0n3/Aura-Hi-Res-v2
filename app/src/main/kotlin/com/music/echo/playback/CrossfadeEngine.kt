@@ -494,7 +494,7 @@ internal fun MusicService.scheduleCrossfade() {
     )
     val triggerTime = CrossfadePlanning.triggerTimeMs(
         player.duration, tailHint + earlyStartMs, crossfadeDuration.toLong()
-    )
+    ).let { it - djMixFallsEarlierMs(targetMediaId, it) } // row 2392
     // Already INSIDE the fade window (near-end seek; radio items landing during the last seconds and
     // re-arming this schedule): fire the fade NOW instead of bailing. The old `return` here is why a
     // late re-arm could still end in a hard cut — every guard re-runs inside startCrossfade anyway.

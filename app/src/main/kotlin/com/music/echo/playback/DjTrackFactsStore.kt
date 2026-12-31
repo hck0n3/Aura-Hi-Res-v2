@@ -27,6 +27,9 @@ object DjTrackFactsStore {
      * [takeBpmA] its tempo (0 = no steady beat); [solidZ] and [exitZ] where the music stops being whole and where its last phrase
      * ends, in ms before the end, with [exitBpmZ] the tempo there. Row 2391: [keptA]/[keptZ] 1 = that end has no clear
      * beat of its own but keeps the tempo of the other one.
+     * [fallsZ]: row 2392, how long before the end the music was last whole when it only goes down from there ([iad1tya.echo.music.playback.audio.DjEdgeAnalysis.fallsHop]);
+     * -1 = not measured, 0 = it does not. Row 2393: [bentA], [bentZ] and [takeBent] 1 = that beat speeds up and slows down, and is only
+     * known around where it was measured.
      * Row 2366, heard before the song's turn ([MatchOrder]): the key of its start and of its end ([iad1tya.echo.music.playback.audio.DjKey];
      * -1 = not measured, 0 = no notes) and their tempos (0 = no steady beat), which only order the queue.
      */
@@ -35,16 +38,20 @@ object DjTrackFactsStore {
         val leadMs: Long = -1L,
         val relTailMs: Long = -1L,
         val hard: Int = -1,
+        val fallsZ: Long = -1L,
         val bpmA: Double = -1.0,
         val beatA: Long = -1L,
         val barA: Int = 0,
+        val bentA: Int = 0,
         val bpmZ: Double = -1.0,
         val beatZ: Long = -1L,
         val barZ: Int = 0,
+        val bentZ: Int = 0,
         val hiResA: Int = -1,
         val loudA: Long = -1L,
         val takeA: Long = -1L,
         val takeBpmA: Double = 0.0,
+        val takeBent: Int = 0,
         val solidZ: Long = -1L,
         val exitZ: Long = 0L,
         val exitBpmZ: Double = 0.0,
@@ -61,10 +68,10 @@ object DjTrackFactsStore {
      * A line from an older analysis keeps its tempos, but a «no steady beat» (0) there, or two readings that clash
      * ([oldReadingsClash]), is measured again once by the new one.
      */
-    const val BEAT_VERSION = 3 // row 2338: the highs too
+    const val BEAT_VERSION = 4 // row 2393: a beat that moves
 
     /** Row 2391: the same for what «DJ Pro» measures (`pv=`): an older reading is measured again once. */
-    const val PRO_VERSION = 2
+    const val PRO_VERSION = 3
 
     /**
      * Row 2101 review: two tempos of the older analysis that are neither the same (within 4 %) nor one double the other — the
@@ -86,8 +93,8 @@ object DjTrackFactsStore {
             .filter { it.key.isNotBlank() && '\t' !in it.key && '\n' !in it.key && '=' !in it.key }
             .take(CAP)
             .joinToString("\n") { (id, f) ->
-                "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
+                "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}\tfallsZ=${f.fallsZ}" +
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tbentA=${f.bentA}\tbentZ=${f.bentZ}\ttakeBent=${f.takeBent}\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -108,9 +115,13 @@ object DjTrackFactsStore {
                     "lead" -> value.toLongOrNull()?.let { f = f.copy(leadMs = it.coerceAtLeast(-1L)) }
                     "rel" -> value.toLongOrNull()?.let { f = f.copy(relTailMs = it.coerceAtLeast(-1L)) }
                     "hard" -> value.toIntOrNull()?.let { f = f.copy(hard = it.coerceIn(-1, 1)) }
+                    "fallsZ" -> value.toLongOrNull()?.let { f = f.copy(fallsZ = it.coerceAtLeast(-1L)) }
                     "bpmA" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmA = it.coerceIn(-1.0, 400.0)) }
                     "beatA" -> value.toLongOrNull()?.let { f = f.copy(beatA = it.coerceAtLeast(-1L)) }
                     "barA" -> value.toIntOrNull()?.let { f = f.copy(barA = it.coerceIn(0, 1)) }
+                    "bentA" -> f = f.copy(bentA = if (value == "1") 1 else 0)
+                    "bentZ" -> f = f.copy(bentZ = if (value == "1") 1 else 0)
+                    "takeBent" -> f = f.copy(takeBent = if (value == "1") 1 else 0)
                     "bpmZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmZ = it.coerceIn(-1.0, 400.0)) }
                     "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
                     "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }

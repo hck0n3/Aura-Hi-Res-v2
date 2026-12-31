@@ -103,6 +103,39 @@ object DjEdgeAnalysis {
         return if (full >= HARD_WINDOW_HOPS * HARD_WINDOW_SHARE) 1 else 0
     }
 
+    private const val SECOND_HOPS = 100
+    private const val FALLS_LEAST_SECS = 5
+    private const val FALLS_BLOCK_SECS = 3
+    private const val FALLS_BACK_DB = 1.5
+    private const val FALLS_DEPTH_DB = 12f
+    private const val FALLS_HALF_WAY_DB = 3.0
+
+    /**
+     * Row 2392: the hop at which the music was last whole, when it goes down from there to its end and for long enough to be
+     * missed; -1 = it does not. A quiet farewell that holds its level, or comes back, is not one (row 208). As in Aura for PC (`facts.rs`).
+     */
+    fun fallsHop(levelsDb: FloatArray, n: Int, histogram: IntArray = IntArray(BINS)): Int {
+        val body = bodyDb(levelsDb, n, histogram) ?: return -1
+        fun db(from: Int, hops: Int): Double {
+            var power = 0.0
+            for (i in from until from + hops) power += Math.pow(10.0, levelsDb[i] / 10.0)
+            return 10.0 * kotlin.math.log10(power / hops)
+        }
+        val seconds = DoubleArray(n / SECOND_HOPS) { db(it * SECOND_HOPS, SECOND_HOPS) }
+        val whole = seconds.indexOfLast { it >= body - HARD_LOUD_BELOW_BODY_DB } + 1
+        val end = seconds.indexOfLast { it > body - TAIL_BELOW_BODY_DB } + 1
+        if (whole == 0 || end < whole + FALLS_LEAST_SECS) return -1
+        val blocks = DoubleArray((end - whole) / FALLS_BLOCK_SECS) { db((whole + it * FALLS_BLOCK_SECS) * SECOND_HOPS, FALLS_BLOCK_SECS * SECOND_HOPS) }
+        var lowest = Double.MAX_VALUE
+        for (level in blocks) {
+            if (level > lowest + FALLS_BACK_DB) return -1
+            lowest = minOf(lowest, level)
+        }
+        // All along, and not only as the last chord of a quiet farewell dies away.
+        val onItsWay = blocks.size == 1 || blocks[blocks.size / 2] <= blocks[0] - FALLS_HALF_WAY_DB
+        return if (onItsWay && lowest <= body - FALLS_DEPTH_DB) whole * SECOND_HOPS else -1
+    }
+
     private const val LOUD_BLOCK = 50 // half a second
     private const val LOUD_SOFT_BLOCKS = 16
     private const val LOUD_FULL_BLOCKS = 8

@@ -106,7 +106,7 @@ internal object DjProPlanning {
         matchable: Boolean,
     ): DjProPlan? {
         val end = min(durationMs - max(0L, out.relTailMs), durationMs - END_HEADROOM_MS)
-        val solid = if (out.solidZ >= 0L) durationMs - out.solidZ else end
+        val solid = if (out.solidZ >= 0L) durationMs - out.solidZ else if (out.fallsZ > 0L) durationMs - out.fallsZ else end
         fun lasts(takeoff: Double, fade: Double) = nextMs <= 0.0 || nextMs - takeoff >= PLAY_MS + fade
         // Never half of a song.
         fun fits(leave: Double, before: Double, inStart: Double) =

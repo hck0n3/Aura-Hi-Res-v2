@@ -241,7 +241,7 @@ internal object DjAheadMeasure {
             val bass = r.bassDb ?: return null
             if (bass.size < DjBeatAnalysis.MIN_HOPS) return null
             if (pro) return Reading(r, null, startMs = startUs / 1_000.0)
-            val beat = DjBeatAnalysis.analyse(bass, hopMs = r.hopMs, allDb = r.allDb, highDb = r.highDb)
+            val beat = DjBeatAnalysis.atEdge(bass, r.hopMs, r.allDb, r.highDb, tail = mode == DjAudioProbe.Mode.TAIL)
             return Reading(r, beat, startMs = startUs / 1_000.0)
         } finally {
             runCatching { codec?.stop() }

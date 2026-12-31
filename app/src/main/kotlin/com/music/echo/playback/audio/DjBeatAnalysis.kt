@@ -1,9 +1,11 @@
 package iad1tya.echo.music.playback.audio
 
+import iad1tya.echo.music.playback.DjMixPlanning
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 
 /**
@@ -42,9 +44,9 @@ object DjBeatAnalysis {
 
     /**
      * [bpm] the tempo; [firstBeatMs] the first beat at or after the stretch's start (ms from it), a downbeat when [bar];
-     * [confidence] the comb's peak ratio.
+     * [confidence] the comb's peak ratio. [bent] (row 2393): the song speeds up and slows down, and this is its beat only around there.
      */
-    class Beat(val bpm: Double, val firstBeatMs: Double, val bar: Boolean, val confidence: Double)
+    class Beat(val bpm: Double, val firstBeatMs: Double, val bar: Boolean, val confidence: Double, val bent: Boolean = false)
 
     /**
      * Row 2338: the bass alone says it best; where it is busy or missing (no steady beat in it), all the drums together do:
@@ -53,12 +55,74 @@ object DjBeatAnalysis {
     fun analyse(bassDb: FloatArray, n: Int = bassDb.size, hopMs: Double, allDb: FloatArray? = null, highDb: FloatArray? = null): Beat? {
         if (n < MIN_HOPS || hopMs <= 0.0) return null
         val bass = onsets(bassDb, n)
-        find(bass, bassDb, n, hopMs)?.let { return it }
-        if (allDb == null || highDb == null || allDb.size < n || highDb.size < n) return null
+        val strokes = if (allDb == null || highDb == null || allDb.size < n || highDb.size < n) null else strokes(allDb, bass, highDb, n)
+        return find(bass, strokes, bassDb, n, hopMs) ?: strokes?.let { find(it, it, bassDb, n, hopMs) }
+    }
+
+    /** Those of all the drums. */
+    private fun strokes(allDb: FloatArray, bass: DoubleArray, highDb: FloatArray, n: Int): DoubleArray {
         val all = onsets(allDb, n)
         val high = onsets(highDb, n)
-        return find(DoubleArray(n) { bass[it] + all[it] + high[it] }, bassDb, n, hopMs)
+        return DoubleArray(n) { bass[it] + all[it] + high[it] }
     }
+
+    /** Row 2393: the beat of a stretch and, when it moves, how ([bend]): [beat] is then that of the stretch made even. */
+    class Pulse(val beat: Beat, val bend: DjBend?)
+
+    /** Row 2393: a beat that never moves stands out this much more at most, for being followed. */
+    private const val BETTER = 1.3
+
+    /**
+     * Row 2393: the beat of the first of [spans], in hops, that has one. One that slows down and speeds up is followed ([DjBend]), when
+     * that tells it clearly better.
+     */
+    fun pulse(allDb: FloatArray, bassDb: FloatArray, highDb: FloatArray, hopMs: Double, spans: List<IntRange> = listOf(bassDb.indices)): Pulse? {
+        val n = minOf(allDb.size, bassDb.size, highDb.size)
+        if (n < MIN_HOPS || hopMs <= 0.0) return null
+        fun find(all: FloatArray, bass: FloatArray, high: FloatArray, span: IntRange): Beat? {
+            val from = span.first.coerceIn(0, n)
+            val to = (span.last + 1).coerceIn(from, n)
+            fun part(x: FloatArray) = x.copyOfRange(from, to)
+            return analyse(part(bass), hopMs = hopMs, allDb = part(all), highDb = part(high))
+                ?.let { Beat(it.bpm, it.firstBeatMs + from * hopMs, it.bar, it.confidence) }
+        }
+        val steady = spans.firstNotNullOfOrNull { find(allDb, bassDb, highDb, it) }
+        val bent = DjBend.follow(strokes(allDb, onsets(bassDb, n), highDb, n), hopMs)?.let { bend ->
+            val all = bend.even(allDb)
+            val bass = bend.even(bassDb)
+            val high = bend.even(highDb)
+            val beat = find(all, bass, high, spans.first()) ?: return@let null
+            val least = if (steady == null) 0.0 else BETTER * strength(allDb, bassDb, highDb, hopMs, steady.bpm)
+            if (strength(all, bass, high, hopMs, beat.bpm) >= least) Pulse(beat, bend) else null
+        }
+        return bent ?: steady?.let { Pulse(it, null) }
+    }
+
+    /**
+     * Row 2393: [analyse], for a song that may be played by hand: its tempo and its beats are then those of the end where it is mixed,
+     * the first ones or, with [tail], those before the end of its music ([Beat.firstBeatMs] is the last of them), or before, when it
+     * goes down by itself and is left sooner (row 2392).
+     */
+    fun atEdge(bassDb: FloatArray, hopMs: Double, allDb: FloatArray?, highDb: FloatArray?, tail: Boolean): Beat? {
+        if (allDb == null || highDb == null || allDb.size < bassDb.size || highDb.size < bassDb.size) return analyse(bassDb, hopMs = hopMs)
+        val pulse = pulse(allDb, bassDb, highDb, hopMs) ?: return null
+        val beat = pulse.beat
+        val bend = pulse.bend ?: return beat
+        if (!tail) return Beat(bend.bpm(beat.bpm, beat.firstBeatMs, beat.firstBeatMs + 2.0 * HALF_MIX_MS), bend.real(beat.firstBeatMs), beat.bar, beat.confidence, bent = true)
+        val music = (bassDb.size - DjEdgeAnalysis.relativeTailHops(allDb, bassDb.size)) * hopMs
+        val falls = DjEdgeAnalysis.fallsHop(allDb, bassDb.size)
+        val left = if (falls < 0) music else falls * hopMs + LEFT_AFTER_MS
+        val until = min(max(left, music - DjMixPlanning.FALLS_MOST_MS), music)
+        val step = 60_000.0 / beat.bpm * (if (beat.bar) 4 else 1)
+        val last = beat.firstBeatMs + floor((until - beat.firstBeatMs) / step) * step
+        return Beat(bend.bpm(beat.bpm, until - 2.0 * HALF_MIX_MS, until), bend.real(last), beat.bar, beat.confidence, bent = true)
+    }
+
+    /** Row 2393: half of a mix, about: the tempo of a song played by hand is that of where it is mixed. */
+    const val HALF_MIX_MS = 8_000.0
+
+    /** Row 2392: how long after a song starts to go down by itself its mix is over, about. */
+    private const val LEFT_AFTER_MS = (1.0 - DjMixPlanning.FALLS_AT) * 2.0 * HALF_MIX_MS
 
     /** Row 2391: how far the strokes of a stretch that fall every [bpm], wherever that is, stand out from the rest; 0 = too short. */
     fun strength(allDb: FloatArray, bassDb: FloatArray, highDb: FloatArray, hopMs: Double, bpm: Double): Double {
@@ -79,7 +143,7 @@ object DjBeatAnalysis {
     /** Row 2391: two beats of one song that cannot both be right: one was read at two thirds or three quarters. */
     fun clash(a: Double, b: Double): Boolean {
         val ratio = max(a, b) / minOf(a, b)
-        return listOf(1.5, 4.0 / 3.0).any { abs(ratio / it - 1.0) < 0.01 }
+        return listOf(1.5, 4.0 / 3.0).any { abs(ratio / it - 1.0) < 0.02 }
     }
 
     /** How much a level rises from one hop to the next: kicks, bass notes and strokes. */
@@ -91,7 +155,11 @@ object DjBeatAnalysis {
         return smooth(raw)
     }
 
-    private fun find(onset: DoubleArray, bassDb: FloatArray, n: Int, hopMs: Double): Beat? {
+    /** Row 2393: how much stronger the drums must be half a beat away for that to be the beat. */
+    private const val OFF_BEAT = 1.05
+
+    /** [strokes]: those of all the drums, which say on which side of a half beat a syncopated bass is. */
+    private fun find(onset: DoubleArray, strokes: DoubleArray?, bassDb: FloatArray, n: Int, hopMs: Double): Beat? {
         val lagMin = floor(60_000.0 / MAX_BPM / hopMs).toInt().coerceAtLeast(2)
         val lagMax = (60_000.0 / MIN_BPM / hopMs).toInt() + 1
         if (lagMax * 8 > n) return null
@@ -118,11 +186,17 @@ object DjBeatAnalysis {
         val a = refine(onset, 0, n / 2, whole.period - span, whole.period + span) ?: return null
         val b = refine(onset, n / 2, n, whole.period - span, whole.period + span) ?: return null
         if (abs(a.period - b.period) / whole.period > MAX_HALF_DRIFT) return null
+        var phase = whole.phase
+        if (strokes != null) {
+            fun near(at: Double) = (-2..2).maxOf { comb(strokes, 0, n, whole.period, at + it) }
+            val other = (phase + whole.period / 2.0).mod(whole.period)
+            if (near(other) > OFF_BEAT * near(phase)) phase = other
+        }
         // Downbeat: the beat of the bar with the most bass.
         val energy = DoubleArray(4)
         var k = 0
         while (true) {
-            val x = whole.phase + k * whole.period
+            val x = phase + k * whole.period
             if (x >= n - 1) break
             val i = x.toInt()
             energy[k % 4] += 10.0.pow(max(bassDb[i].toDouble(), bassDb[i + 1].toDouble()) / 10.0)
@@ -133,7 +207,7 @@ object DjBeatAnalysis {
         var second = 0.0
         for (m in 0 until 4) if (m != top) second = max(second, energy[m])
         val bar = energy[top] >= BAR_MARGIN * second
-        val first = whole.phase + (if (bar) top else 0) * whole.period
+        val first = phase + (if (bar) top else 0) * whole.period
         return Beat(
             bpm = 60_000.0 / (whole.period * hopMs),
             firstBeatMs = first * hopMs,

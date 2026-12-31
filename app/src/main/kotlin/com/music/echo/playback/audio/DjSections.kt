@@ -46,28 +46,42 @@ object DjSections {
     class Bands(val all: FloatArray, val bass: FloatArray, val high: FloatArray, val hopMs: Double, val mono: DjMono? = null, val monoMs: Double = 0.0) {
         internal val list = listOf(all, bass, high)
 
+        /** Row 2393: these are the levels of a stretch made even; the sound is as it was played. */
+        internal var bend: DjBend? = null
+
+        /** Its beat, at the tempo of all of it and counted from the first of a bar, or null. */
+        internal var beat: DjBeatAnalysis.Beat? = null
+
         /** Without the sound. */
-        fun levels() = Bands(all, bass, high, hopMs)
+        fun levels() = Bands(all, bass, high, hopMs).also { it.beat = beat }
+
+        internal fun real(ms: Double) = bend?.real(ms) ?: ms
+
+        /** The tempo of a mix around [ms]. */
+        internal fun bpmAt(bpm: Double, ms: Double) = bend?.bpm(bpm, ms - DjBeatAnalysis.HALF_MIX_MS, ms + DjBeatAnalysis.HALF_MIX_MS) ?: bpm
     }
 
     /** [ms]: where the strong part begins. [bpm]: 0 = no steady beat. */
-    class Takeoff(val ms: Double, val bpm: Double)
+    class Takeoff(val ms: Double, val bpm: Double, val bent: Boolean = false)
 
     /** [solidMs]: until where the music is whole. [phraseMs]: where its last phrase ends, with a beat of [bpm] (0 = none). */
     class Exit(val solidMs: Double, val bpm: Double, val phraseMs: Double)
 
-    /** The beats of an end of a song, counted from the first of a bar. */
-    fun enterBeat(b: Bands): DjBeatAnalysis.Beat? = beat(b, ENTER_SPANS)?.let { count(b, it) }
+    /**
+     * An end of a song with its beat found and counted from the first of a bar ([Bands.beat]). Row 2393: one played by hand is looked at
+     * as if its beat had never moved.
+     */
+    fun entering(b: Bands): Bands = counted(b, ENTER_SPANS)
 
-    fun exitBeat(b: Bands): DjBeatAnalysis.Beat? = beat(b, EXIT_SPANS)?.let { count(b, it) }
+    fun leaving(b: Bands): Bands = counted(b, EXIT_SPANS)
 
-    private fun beat(b: Bands, spans: List<Pair<Int, Int>>): DjBeatAnalysis.Beat? = spans.firstNotNullOfOrNull { (fromSecs, toSecs) ->
-        fun hop(secs: Int) = min((secs * 1_000.0 / b.hopMs).toInt(), b.all.size)
-        val from = hop(fromSecs)
-        val to = hop(toSecs)
-        fun part(x: FloatArray) = x.copyOfRange(from, to)
-        DjBeatAnalysis.analyse(part(b.bass), hopMs = b.hopMs, allDb = part(b.all), highDb = part(b.high))
-            ?.let { DjBeatAnalysis.Beat(it.bpm, it.firstBeatMs + from * b.hopMs, it.bar, it.confidence) }
+    private fun counted(b: Bands, spans: List<Pair<Int, Int>>): Bands {
+        fun hop(secs: Int) = (secs * 1_000.0 / b.hopMs).toInt()
+        val pulse = DjBeatAnalysis.pulse(b.all, b.bass, b.high, b.hopMs, spans.map { (from, to) -> hop(from) until hop(to) }) ?: return b
+        val bend = pulse.bend
+        val even = if (bend == null) b else Bands(bend.even(b.all), bend.even(b.bass), bend.even(b.high), b.hopMs, b.mono, b.monoMs).also { it.bend = bend }
+        even.beat = count(even, pulse.beat)
+        return even
     }
 
     /** The beats counted from the first of a bar, at a speed between 70 and 140 of them a minute. */
@@ -123,7 +137,7 @@ object DjSections {
         }.map { 10.0 * log10(it + 1e-9) }
         val snare = each { hit(b.high, at(it)) }
         val chord = b.mono?.let { mono ->
-            val notes = Array(count) { mono.notes(at(it) + b.monoMs) }
+            val notes = Array(count) { mono.notes(b.real(at(it)) + b.monoMs) }
             each { if (it in 2 until count - 1) 1.0 - likeness(notes[it - 2], notes[it - 1], notes[it], notes[it + 1]) else null }
         } ?: DoubleArray(BEATS) { 1.0 }
         val most = added.max()
@@ -159,15 +173,18 @@ object DjSections {
     fun agree(head: Bands?, bpmA: Double, tail: Bands?, bpmZ: Double): Pair<Boolean, Boolean> {
         fun strength(b: Bands?, bpm: Double) = b?.let { DjBeatAnalysis.strength(it.all, it.bass, it.high, it.hopMs, bpm) } ?: 0.0
         fun keeps(b: Bands?, bpm: Double) = strength(b, bpm) >= DjBeatAnalysis.KEEPS_LEAST
-        if (bpmA > 0.0 && bpmZ > 0.0) {
-            if (head == null || tail == null || !DjBeatAnalysis.clash(bpmA, bpmZ)) return false to false
-            return if (strength(head, bpmA) >= strength(tail, bpmZ)) false to keeps(tail, bpmA) else keeps(head, bpmZ) to false
+        // Row 2393: that of all of an end, and not only of where it is mixed.
+        val a = if (bpmA > 0.0) head?.beat?.bpm ?: bpmA else bpmA
+        val z = if (bpmZ > 0.0) tail?.beat?.bpm ?: bpmZ else bpmZ
+        if (a > 0.0 && z > 0.0) {
+            if (head == null || tail == null || !DjBeatAnalysis.clash(a, z)) return false to false
+            return if (strength(head, a) >= strength(tail, z)) false to keeps(tail, a) else keeps(head, z) to false
         }
-        return (bpmA <= 0.0 && bpmZ > 0.0 && keeps(head, bpmZ)) to (bpmZ <= 0.0 && bpmA > 0.0 && keeps(tail, bpmA))
+        return (a <= 0.0 && z > 0.0 && keeps(head, z)) to (z <= 0.0 && a > 0.0 && keeps(tail, a))
     }
 
-    /** [beat] as [enterBeat] gives it. */
-    fun takeoff(b: Bands, beat: DjBeatAnalysis.Beat?): Takeoff? {
+    /** [b] as [entering] gives it. */
+    fun takeoff(b: Bands, beat: DjBeatAnalysis.Beat? = b.beat): Takeoff? {
         val steps = Steps(b, beat)
         val phrase = steps.phrase(start = true)
         val body = steps.body
@@ -185,16 +202,17 @@ object DjSections {
                 best = s
             }
         }
-        return if (best < 0) null else Takeoff(steps.ms(best), beat?.bpm ?: 0.0)
+        return if (best < 0) null else Takeoff(b.real(steps.ms(best)), if (beat == null) 0.0 else b.bpmAt(beat.bpm, steps.ms(best)), bent = b.bend != null)
     }
 
-    /** [beat] as [exitBeat] gives it. */
-    fun exit(b: Bands, beat: DjBeatAnalysis.Beat?): Exit? {
+    /** [b] as [leaving] gives it. */
+    fun exit(b: Bands, beat: DjBeatAnalysis.Beat? = b.beat): Exit? {
         val steps = Steps(b, beat)
         val solid = steps.solid ?: return null
         if (beat == null) return Exit(steps.ms(solid), 0.0, 0.0)
         val first = steps.phrase(start = false)
-        return Exit(steps.ms(solid), beat.bpm, steps.ms(first + (max(solid, first) - first) / PHRASE * PHRASE))
+        val phrase = steps.ms(first + (max(solid, first) - first) / PHRASE * PHRASE)
+        return Exit(b.real(steps.ms(solid)), b.bpmAt(beat.bpm, phrase), b.real(phrase))
     }
 
     /** The levels of the three bands in every bar of a song, or in every step of one without a beat. */

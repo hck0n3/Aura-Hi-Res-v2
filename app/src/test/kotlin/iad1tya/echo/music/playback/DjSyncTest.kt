@@ -25,6 +25,70 @@ import kotlin.random.Random
 /** Row 2338 (owner 2026-12-28: «siento que las transiciones no quedan sincronizadas»). */
 class DjSyncTest {
 
+    /** The levels of 90 s of kicks and strokes, 100 a minute at [beat]. */
+    private fun strokes(beat: (Double) -> Double): Array<FloatArray> {
+        fun levels(fall: Double, top: Double) = FloatArray(9_000) { (top - fall * beat(it / 100.0).mod(1.0) * 0.6).coerceAtLeast(-70.0).toFloat() }
+        return arrayOf(levels(150.0, -10.0), levels(150.0, -14.0), levels(500.0, -20.0))
+    }
+
+    @Test
+    fun `row 2393 - the beat of a song played by hand is followed`() {
+        // Up to 3 % faster and slower, over and over.
+        val beat = { t: Double -> (t - 0.03 * 8.0 * kotlin.math.cos(t / 8.0)) * 100.0 / 60.0 }
+        val (all, bass, high) = strokes(beat)
+        val pulse = DjBeatAnalysis.pulse(all, bass, high, 10.0)!!
+        val bend = pulse.bend!!
+        for (k in 10 until 130) {
+            val at = beat(bend.real(pulse.beat.firstBeatMs + k * 60_000.0 / pulse.beat.bpm) / 1_000.0)
+            assertEquals("beat $k", 0.0, at - Math.round(at), 0.06)
+        }
+        // Fastest around 62.8 s, slowest around 37.7.
+        assertTrue(bend.bpm(pulse.beat.bpm, 60_800.0, 64_800.0) > bend.bpm(pulse.beat.bpm, 35_700.0, 39_700.0) + 4.0)
+        // Its last beats, at their own tempo.
+        val last = DjBeatAnalysis.atEdge(bass, 10.0, all, high, tail = true)!!
+        assertEquals(0.0, beat(last.firstBeatMs / 1_000.0).let { it - Math.round(it) }, 0.08)
+        assertEquals(60.0 * (beat(90.0) - beat(74.0)) / 16.0, last.bpm, 1.0)
+        // One that goes down by itself from second 45 on is left sooner: the beats of there.
+        fun fading(levels: FloatArray) = FloatArray(levels.size) { (levels[it] - maxOf(0.0, it / 100.0 - 45.0) * 0.8).toFloat() }
+        val sooner = DjBeatAnalysis.atEdge(fading(bass), 10.0, fading(all), fading(high), tail = true)!!
+        assertTrue("${sooner.firstBeatMs}", sooner.bent && sooner.firstBeatMs in 55_000.0..70_000.0)
+        assertEquals(0.0, beat(sooner.firstBeatMs / 1_000.0).let { it - Math.round(it) }, 0.08)
+        val (steadyAll, steadyBass, steadyHigh) = strokes { it * 100.0 / 60.0 }
+        assertNull("one that never moves is left as it is", DjBeatAnalysis.pulse(steadyAll, steadyBass, steadyHigh, 10.0)!!.bend)
+    }
+
+    @Test
+    fun `row 2393 - strokes that keep no time are not given a beat by following them`() {
+        for (seed in 1..6) {
+            val random = Random(seed)
+            val at = generateSequence(0.0) { it + 0.15 - 0.3 * kotlin.math.ln(1.0 - random.nextDouble()) }.takeWhile { it < 60.0 }.toList()
+            val levels = FloatArray(6_000) { i -> at.lastOrNull { it <= i / 100.0 }.let { (-10.0 - 100.0 * (i / 100.0 - it!!)).coerceAtLeast(-70.0) }.toFloat() }
+            assertNull("seed $seed", DjBeatAnalysis.pulse(levels, levels, levels, 10.0)?.bend)
+        }
+    }
+
+    @Test
+    fun `row 2392 - a song that goes down by itself is left while it is still heard`() {
+        fun falls(db: (Double) -> Double): Int =
+            FloatArray(6_000) { i -> (-12.0 - (i % 50) * 0.3 + db(i / 100.0)).toFloat() }.let { iad1tya.echo.music.playback.audio.DjEdgeAnalysis.fallsHop(it, it.size) }
+        assertTrue(falls { t -> if (t < 38.0) 0.0 else -(t - 38.0) * 2.0 } in 3_900..4_300)
+        assertEquals("steady to the end", -1, falls { 0.0 })
+        assertEquals("it just stops", -1, falls { t -> if (t < 52.0) 0.0 else -80.0 })
+        assertEquals("a farewell that holds its level", -1, falls { t -> if (t < 40.0) 0.0 else -9.0 })
+        assertEquals("one whose last chord dies away", -1, falls { t -> if (t < 35.0) 0.0 else -9.0 - maxOf(0.0, t - 52.0) * 6.0 })
+        assertEquals("one the music comes back in", -1, falls { t -> if (t < 40.0) 0.0 else if (t > 50.0) -10.0 else -20.0 })
+
+        fun earlier(fallsMs: Long) = DjMixPlanning.fallsEarlierMs(181_500L, 200_000L, fallsMs, 16_000L)
+        assertEquals("whole for two thirds of the mix", 16_900L, earlier(25_000L))
+        assertEquals("short of its end only", 0L, earlier(6_000L))
+        assertEquals("never too much of it", 25_000L, earlier(55_000L))
+        assertEquals(0L, earlier(0L))
+        assertEquals("not measured", 0L, earlier(-1L))
+        val f = DjTrackFactsStore.Facts(durationMs = 200_000L, fallsZ = 25_000L)
+        assertEquals(f, DjTrackFactsStore.decode(DjTrackFactsStore.encode(mapOf("a" to f)))["a"])
+        assertTrue(main("CrossfadeEngine.kt").contains(").let { it - djMixFallsEarlierMs(targetMediaId, it) } // row 2392"))
+    }
+
     @Test
     fun `row 2363 - a long soft start is given up in whole bars, so the full song comes in where the old one leaves`() {
         fun loud(db: (Double) -> Double) = DjEdgeAnalysis.loudStartHop(FloatArray(3_000) { db(it / 100.0).toFloat() })
@@ -84,6 +148,10 @@ class DjSyncTest {
         assertNull("almost the same tempo, another number of beats", DjBeatPlanning.pulse(steady.copy(bpmA = 120.3), 200_000L, 100_000.0))
         assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 20_000.0))
         assertNotNull(DjBeatPlanning.pulse(live, 200_000L, 150_000.0))
+        val byHand = steady.copy(bentA = 1, bentZ = 1)
+        for (at in listOf(10_000.0, 190_000.0)) assertNotNull("$at", DjBeatPlanning.pulse(byHand, 200_000L, at))
+        for (at in listOf(30_000.0, 100_000.0, 150_000.0)) assertNull("$at", DjBeatPlanning.pulse(byHand, 200_000L, at))
+        assertEquals(byHand, DjTrackFactsStore.decode(DjTrackFactsStore.encode(mapOf("a" to byHand)))["a"])
         assertNull("a length nobody knows", DjBeatPlanning.pulse(live, 0L, 150_000.0))
         assertNull("the end of another version", DjBeatPlanning.pulse(live, 230_000L, 220_000.0))
         assertNull(DjBeatPlanning.pulse(DjTrackFactsStore.Facts(), 200_000L, 0.0))
