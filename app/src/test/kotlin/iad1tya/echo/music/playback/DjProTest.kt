@@ -8,6 +8,7 @@ import iad1tya.echo.music.playback.audio.DjHandover
 import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.DjMixShape
 import iad1tya.echo.music.playback.audio.DjOutStyle
+import iad1tya.echo.music.playback.audio.DjOutStyles
 import iad1tya.echo.music.playback.audio.DjSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -155,10 +156,15 @@ class DjProTest {
     fun `the new song comes in by parts and is whole as the other one leaves`() {
         for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
             val s = DjFadePlan(style = style, pro = handover).shape(24_000L, 24_000L, 0L)!!
-            assertEquals("only its highs", DjMixShape.VOICE_CUT_DB, s.voiceDb(0.1f), 0.01f)
-            assertEquals("then its middle, held back", -11f, s.voiceDb(0.8f * handover.at), 0.6f)
+            assertEquals("its highs first", DjMixShape.PRO_ONLY_HIGHS_DB, s.voiceDb(0.05f), 0.01f)
+            assertEquals("then its middle", -3.5f, s.voiceDb(0.8f * handover.at), 0.6f)
+            // Row 2390 (owner 2026-12-31: «no se nota que entra con la transición, se nota después»): it is there from a third of the mix on.
+            for ((p, least) in listOf(0.33f to -7.5f, 0.5f to -4.5f)) {
+                val heard = s.voiceDb(p) + 20f * kotlin.math.log10(s.inGain(p) / s.outGain(p))
+                assertTrue("$style at $p: $heard", heard in least..1f)
+            }
             assertEquals(0f, s.voiceDb(handover.at + handover.bar), 0.001f)
-            assertEquals("the old one is whole until its phrase ends", 1f, s.outGain(handover.at), 0.001f)
+            assertEquals("both alike where they change hands", 0.71f, s.outGain(handover.at), 0.03f)
             assertEquals(0f, s.outGain(1f), 0.001f)
             assertEquals(1f, s.inGain(handover.at + handover.bar), 0.001f)
             // One bass at a time: that of the old one is gone where that of the new one comes in.
@@ -177,8 +183,8 @@ class DjProTest {
     fun `a song whose beat cannot meet waits without its drums, and is heard`() {
         for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
             val s = DjFadePlan(style = style, pro = handover, apart = true).shape(12_000L, 12_000L, 0L)!!
-            assertEquals(DjMixShape.NO_DRUMS_HZ, s.apartCutoffHz(0.4f), 1f)
-            assertEquals("not its middle as well", DjMixShape.VOICE_APART_CUT_DB, s.voiceDb(0.1f), 0.01f)
+            assertEquals(DjMixShape.PRO_NO_DRUMS_HZ, s.apartCutoffHz(0.4f), 1f)
+            assertEquals("not its middle as well", -2f, s.voiceDb(0.1f), 0.01f)
             assertEquals("no room for highs that are not there", 0f, s.roomDb(0.5f), 0f)
             assertEquals(0f, s.voiceDb(handover.at + handover.bar), 0.001f)
         }
@@ -192,6 +198,16 @@ class DjProTest {
         assertEquals(0f, s.roomDb(0.7f), 0f)
         assertEquals(s.bassProgress(0.4f), s.bassProgress(0.4f, leaves = true), 0f)
         assertEquals(DjMixShape.VOICE_CUT_DB, s.voiceDb(0f), 0f)
+        assertEquals(0.3f, s.inFx(DjOutStyle.WAVE, 0.3f), 0f)
+    }
+
+    @Test
+    fun `row 2390 - the new song comes out of the water during the mix, not after it`() {
+        val s = DjFadePlan(style = DjOutStyle.WAVE, pro = handover).shape(24_000L, 24_000L, 0L)!!
+        val hz = { p: Float -> DjOutStyles.incomingCutoffHz(DjOutStyle.WAVE, s.inFx(DjOutStyle.WAVE, p)) }
+        assertEquals(900f, hz(0.1f), 1f)
+        assertTrue(hz(1f / 3f) > 9_000f)
+        assertEquals(hz(1f), hz(0.8f * handover.at), 1f)
     }
 
     /** How loud a tone of [hz] comes out of the filter with the highs [roomDb] down, in dB. */
