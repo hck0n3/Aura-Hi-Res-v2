@@ -302,7 +302,7 @@ internal object VideoSongCoverCache {
     }
 
     /** The search for [songId]'s record is still under way, or failed and will be tried again. */
-    fun recordPending(songId: String): Boolean = appleRequests[songId]?.isCompleted == false || "apple:$songId" in failedAt
+    fun recordPending(songId: String): Boolean = appleRequests[songId]?.isCompleted == false || failedAt.containsKey("apple:$songId")
 
     /** ONE search per song per run, like [albumPage]. A song of Inicio brings no length: the library's, else YouTube's own. */
     private suspend fun appleCover(database: MusicDatabase, song: MediaMetadata): PageAnswer {
