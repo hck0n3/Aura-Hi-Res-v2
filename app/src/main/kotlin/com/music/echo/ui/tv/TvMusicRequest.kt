@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -711,7 +710,7 @@ private fun TvMusicRequestContent(
                             modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp, bottom = 6.dp),
                         )
                         CompositionLocalProvider(LocalBringIntoViewSpec provides listScroll) {
-                            LazyRow(
+                            TvLazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 contentPadding = PaddingValues(horizontal = TvSpacing.Edge),
                                 modifier = section { (ideasEnd + pageMargin - pageScroll.viewportSize).coerceAtLeast(0) }

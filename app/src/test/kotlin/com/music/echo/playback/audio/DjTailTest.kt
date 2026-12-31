@@ -131,6 +131,29 @@ class DjTailTest {
     }
 
     @Test
+    fun `row 2365 - the curtain and the wave fade little by little to the end`() {
+        for (style in listOf(DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
+            val noise = kotlin.random.Random(5)
+            val shape = DjMixShape.of(style, fadeMs)!!
+            var now = 0f
+            var i = 0
+            val fx = DjOutFx(style, rate, 2, fadeMs, leadMs = 0L, beatMs = 500.0)
+            val db = List(20) {
+                var sum = 0.0
+                repeat(frames / 20) {
+                    now += 0.15f * (noise.nextFloat() - 0.5f - now) // no brighter than a song: the wave darkens it
+                    for (c in 0..1) sum += (shape.outGain(i / frames.toFloat()) * fx.process(c, now)).toDouble().let { it * it }
+                    i++
+                }
+                10 * log10((sum / (frames / 20)).coerceAtLeast(1e-9))
+            }
+            val heard = db.map { it - db[0] }
+            for (k in 1..19) assertTrue("$style falls at once at $k: $heard", maxOf(heard[k - 1], -25.0) - maxOf(heard[k], -25.0) < 9)
+            assertTrue("$style is still there near the end: $heard", heard[17] > -22 && heard[19] < -25)
+        }
+    }
+
+    @Test
     fun `the brakes are not too long and leave something behind`() {
         assertEquals("row 2359: less than a quarter of the mix", 1_760f, DjTail.LONG_BRAKE_LENGTH * fadeMs, 1f)
         for (style in listOf(DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS)) {

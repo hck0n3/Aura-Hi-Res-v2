@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -553,7 +552,7 @@ private fun TvWrappedShelfTitle(title: String, onPlayAll: (() -> Unit)? = null) 
 private fun TvWrappedShelf(title: String, onPlayAll: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
     Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
         TvWrappedShelfTitle(title, onPlayAll)
-        LazyRow(
+        TvLazyRow(
             horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
             contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 8.dp, bottom = 8.dp),
             modifier = Modifier
