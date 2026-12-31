@@ -122,6 +122,7 @@ internal fun TvArtistScreen(
     val artistPageLibraryName by viewModel.artistPageLibraryName.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val fullArtistId by viewModel.fullArtistId.collectAsState()
+    val ownAboutPage by viewModel.ownAboutPage.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
     // Row 2332: an artist of the user's own files shows those files, and a button to the whole artist.
     val ownFiles = iad1tya.echo.music.localmedia.isLocalArtistId(viewModel.artistId)
@@ -222,7 +223,13 @@ internal fun TvArtistScreen(
             drawn[index].takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it, ArtistDiscography.dedupe(section.items)) }
         }
     }
-    val about = if (artistPage != null && showArtistDescription) {
+    // Row 2383: a bio only, never Aura's sentence, which names streaming songs (row 2332).
+    val ownBio = rememberTvArtistWebBio(
+        fullArtistId, ownAboutPage, enabled = showArtistDescription, languageTag = remember { iad1tya.echo.music.utils.resolveAppLanguageTag(context) },
+    )
+    val about = if (ownFiles) {
+        ownAboutPage?.takeIf { showArtistDescription }?.let { artistAbout(it, ownBio) }
+    } else if (artistPage != null && showArtistDescription) {
         artistAbout(artistPage, fallbackBio) ?: artistGeneratedAbout(artistPage, fallbackBioSettled)
     } else {
         null
