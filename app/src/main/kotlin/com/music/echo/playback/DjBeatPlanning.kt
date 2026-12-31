@@ -143,6 +143,7 @@ internal object DjBeatPlanning {
      */
     fun lastBeatBeforeEndMs(beat: DjBeatAnalysis.Beat, hops: Int, hopMs: Double, endAfterLastHopMs: Double): Double {
         val hopsMs = hops * hopMs
+        if (beat.bent) return hopsMs + endAfterLastHopMs - beat.firstBeatMs // row 2393: its beat is told there, and no further
         val step = 60_000.0 / beat.bpm * (if (beat.bar) 4 else 1)
         val last = beat.firstBeatMs + floor((hopsMs - beat.firstBeatMs) / step) * step
         return hopsMs + endAfterLastHopMs - last

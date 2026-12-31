@@ -1014,6 +1014,8 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
     )
     if (delayMs + shift < 0.0) shift += align
     if (t0 + shift > dur - MIN_ALIGN_DELAY_MS) return delayMs
+    // Row 2393: a beat that moves is only known where it was measured, over about a mix.
+    if (out.bentZ == 1 && t0 + shift !in outAnchor - 1.5 * DjBeatPlanning.NEAR_BENT_MS..outAnchor) return delayMs
     // Owner 2026-12-21 («Pareja + frases»): on a phrase start when both bars are known and it is at most half a phrase earlier.
     // Phrases are counted from the song's last downbeat at or before its measured music end (the grid's own last point can
     // fall in a silent or quiet tail); without that end, or for a song known to be soft (row 1586: its farewell stays whole),
