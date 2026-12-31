@@ -288,6 +288,11 @@ fun AuraArtistScreen(
             showLocal = artist != null && (artist.isLocal || (artistPage == null && hasFailed))
         }
     }
+    // Row 2383: a bio only, never Aura's sentence, which names streaming songs (row 2332).
+    val ownBio = iad1tya.echo.music.ui.tv.rememberTvArtistWebBio(
+        fullArtistId, ownAboutPage, enabled = showArtistDescription, languageTag = remember { iad1tya.echo.music.utils.resolveAppLanguageTag(context) },
+    )
+    val ownAbout = ownAboutPage?.takeIf { showLocal && showArtistDescription }?.let { artistAbout(it, ownBio) }
 
     val listState = rememberLazyListState()
     // Row 876: in two columns the header has a list of its own (the hero's parallax follows it there).
@@ -469,7 +474,7 @@ fun AuraArtistScreen(
     // Row 1118 («B · Editorial», phone): the same «Acerca de» closes the editorial page, with its big heading and the bio in larger
     // type; the counts are not repeated there (they are the figures under the name).
     val bitChordAbout: @Composable (Boolean) -> Unit = { editorial ->
-        val about = (if (showLocal) ownAboutPage else artistPage)?.takeIf { showArtistDescription }
+        val about = ownAbout ?: artistPage?.takeIf { !showLocal && showArtistDescription }
             ?.let { artistAbout(it, fallbackBio) ?: artistGeneratedAbout(it, fallbackBioSettled) }
         val subscribers = artistPage?.subscriberCountText?.takeIf { !editorial && showArtistSubscriberCount && it.isNotBlank() }
         val monthly = if (showMonthlyListeners && !editorial) iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage) else null
@@ -1883,7 +1888,7 @@ fun AuraArtistScreen(
                     item(key = "aura_artist_about", contentType = "aura_artist_about") {
                         bitChordAbout(artistEditorial)
                     }
-                } else if (showLocal && ownAboutPage != null) {
+                } else if (ownAbout != null) {
                     // Row 2383: an artist of the user's own files closes with it on every layout.
                     item(key = "aura_artist_about", contentType = "aura_artist_about") { bitChordAbout(true) }
                 }

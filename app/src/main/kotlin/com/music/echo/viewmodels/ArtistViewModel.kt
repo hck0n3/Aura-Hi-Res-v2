@@ -1681,15 +1681,10 @@ class ArtistViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     private suspend fun ownAboutPageOf(id: String): ArtistPage? {
-        // As in [loadFallbackBio]: nothing is asked for while the description is hidden.
+        // Nothing is asked for while the description is hidden.
         context.dataStore.data.first { it[iad1tya.echo.music.constants.ShowArtistDescriptionKey] ?: true }
-        val page = pageCache[id] ?: ArtistPageCache.load(context, id)
+        return pageCache[id] ?: ArtistPageCache.load(context, id)
             ?: withContext(Dispatchers.IO) { YouTube.artist(id) }.getOrNull()?.also { ArtistPageCache.save(context, id, it) }
-            ?: return null
-        // The own page settled without asking anyone: Aura's sentence waits for this search.
-        if (!fallbackBioRequested) _fallbackBioSettled.value = false
-        loadFallbackBio(page)
-        return page
     }
 
     // The ONE answer to "is this artist subscribed?" for both artist screens. It reads the deliberate-

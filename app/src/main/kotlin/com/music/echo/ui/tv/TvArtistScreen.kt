@@ -215,8 +215,16 @@ internal fun TvArtistScreen(
             drawn[index].takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it, ArtistDiscography.dedupe(section.items)) }
         }
     }
-    val about = (if (ownFiles) ownAboutPage else artistPage)?.takeIf { showArtistDescription }?.let { artistPage ->
+    // Row 2383: a bio only, never Aura's sentence, which names streaming songs (row 2332).
+    val ownBio = rememberTvArtistWebBio(
+        fullArtistId, ownAboutPage, enabled = showArtistDescription, languageTag = remember { iad1tya.echo.music.utils.resolveAppLanguageTag(context) },
+    )
+    val about = if (ownFiles) {
+        ownAboutPage?.takeIf { showArtistDescription }?.let { artistAbout(it, ownBio) }
+    } else if (artistPage != null && showArtistDescription) {
         artistAbout(artistPage, fallbackBio) ?: artistGeneratedAbout(artistPage, fallbackBioSettled)
+    } else {
+        null
     }
     val aboutTitle = stringResource(R.string.about_artist)
     val aboutSource = about?.webBio?.let { stringResource(artistBioSourceRes(it.source)) }

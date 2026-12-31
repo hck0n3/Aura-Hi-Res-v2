@@ -24,18 +24,18 @@ class OwnArtistAboutGuardTest {
         assertTrue(vm.contains("val ownAboutPage: StateFlow<ArtistPage?> = fullArtistId"))
         val load = vm.substringAfter("private suspend fun ownAboutPageOf(").substringBefore("\n    }\n")
         assertTrue(load.indexOf("ShowArtistDescriptionKey") in 0 until load.indexOf("YouTube.artist(id)"))
-        assertTrue(load.contains("loadFallbackBio(page)"))
     }
 
     @Test
     fun `phone and TV draw only its About`() {
         val phone = main("ui/newui/AuraArtistScreen.kt")
-        assertTrue(phone.contains("(if (showLocal) ownAboutPage else artistPage)?.takeIf { showArtistDescription }"))
-        assertTrue(phone.contains("} else if (showLocal && ownAboutPage != null) {"))
-        // Its declaration (twice: the state and the flow), «Acerca de» and where it goes: anything more would be its music.
-        assertEquals(4, uses(phone))
+        assertTrue(phone.contains("val ownAbout = ownAboutPage?.takeIf { showLocal && showArtistDescription }?.let { artistAbout(it, ownBio) }"))
+        assertTrue(phone.contains("val about = ownAbout ?: artistPage?.takeIf { !showLocal && showArtistDescription }"))
+        assertTrue(phone.contains("} else if (ownAbout != null) {"))
         val tv = main("ui/tv/TvArtistScreen.kt")
-        assertTrue(tv.contains("val about = (if (ownFiles) ownAboutPage else artistPage)?.takeIf { showArtistDescription }?.let { artistPage ->"))
-        assertEquals(3, uses(tv))
+        assertTrue(tv.contains("ownAboutPage?.takeIf { showArtistDescription }?.let { artistAbout(it, ownBio) }"))
+        // Its state (twice), its bio's search and «Acerca de»: anything more would be the artist's streaming music.
+        assertEquals(4, uses(phone))
+        assertEquals(4, uses(tv))
     }
 }
