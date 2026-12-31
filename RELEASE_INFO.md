@@ -1,8 +1,16 @@
-# Aura Hi-Res v2.0.81-beta8 — Copias a tu gusto, portadas en alta y botón de DJ en la TV
+# Aura Hi-Res v2.0.81-beta9 — Control de la TV más directo y portadas en su mejor versión
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 8 — lo nuevo
+## Beta 9 — lo nuevo
+
+- 1. **Portadas en su mejor versión:** primero la portada animada de la canción, luego su portada en alta calidad y, si no hay, la imagen de su artista, que también puede moverse.
+- 2. **DJ Pro como en vivo:** la canción nueva se nota entrando durante la mezcla, poco a poco.
+- 3. **Control de la TV más directo:** bajar te lleva enseguida a las canciones y videos.
+- 4. **Al cerrar el reproductor en la TV:** vuelves a la canción donde estabas.
+- 5. **Página del artista en la TV:** al elegir un botón (Canciones, Videos…), el control entra en esa parte.
+
+## Beta 8
 
 - 1. **Copias a tu gusto:** elige qué guardar, también el historial del aleatorio, y restáuralo en PC, Android o TV.
 - 2. **Portadas en alta en la TV y el teléfono:** las canciones muestran su portada en buena calidad y, si no hay, la foto del artista.
