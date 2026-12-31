@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.dp
 
@@ -49,11 +51,20 @@ private fun hiddenAfter(info: LazyListLayoutInfo): Int {
  */
 internal fun Modifier.tvEdgeFade(state: LazyListState, orientation: Orientation = Orientation.Horizontal): Modifier = drawWithContent {
     val across = orientation == Orientation.Horizontal
+    dissolveEdges(across, hiddenBefore(state, across), hiddenAfter(state.layoutInfo))
+}
+
+/** The same for a column that scrolls up and down. Goes before its `verticalScroll`. */
+internal fun Modifier.tvEdgeFade(state: ScrollState): Modifier = drawWithContent {
+    dissolveEdges(across = false, hiddenBefore = state.value, hiddenAfter = state.maxValue - state.value)
+}
+
+private fun ContentDrawScope.dissolveEdges(across: Boolean, hiddenBefore: Int, hiddenAfter: Int) {
     val fade = (if (across) TvEdgeFade else TvEdgeFadeUp).toPx()
-    val (start, end) = tvEdgeFades(hiddenBefore(state, across), hiddenAfter(state.layoutInfo), fade)
+    val (start, end) = tvEdgeFades(hiddenBefore, hiddenAfter, fade)
     if (start == 0f && end == 0f) {
         drawContent()
-        return@drawWithContent
+        return
     }
     val bleed = TvEdgeFadeBleed.toPx()
     val room = if (across) Rect(0f, -bleed, size.width, size.height + bleed) else Rect(-bleed, 0f, size.width + bleed, size.height)

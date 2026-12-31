@@ -17,9 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import kotlinx.coroutines.launch
@@ -40,6 +40,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -86,9 +94,9 @@ import iad1tya.echo.music.viewmodels.ArtistViewModel
 private class TvArtistShelf(val index: Int, val section: ArtistSection, val items: List<YTItem>, val all: List<YTItem>)
 
 /**
- * The artist page on the TV (the reference): on the LEFT the round portrait, the name, the listeners line and the buttons
- * (the big play, Siguiendo / Seguir, shuffle, radio, more); on the RIGHT chips (Todo + each section of the page) over the
- * page's shelves and «Acerca de». The same [ArtistViewModel] as the phone: the follow toggle, YouTube's play / shuffle / radio
+ * The artist page on the TV (the reference): on the LEFT the name, the listeners line, the buttons (the big play,
+ * Siguiendo / Seguir, shuffle, radio, more), «Acerca de» and the chips (Todo + each section of the page); on the RIGHT the
+ * page's shelves (row 2384). The same [ArtistViewModel] as the phone: the follow toggle, YouTube's play / shuffle / radio
  * endpoints, the Aura page's sections and each section's «ver todo» (YouTube's own list, or the discography reconciliation)
  * are the phone's calls.
  */
@@ -381,11 +389,14 @@ internal fun TvArtistScreen(
                 // buttons of the page's shelves share what is left of the column, all of them in sight. They scroll when they are many
                 // or the bio is unfolded; the play and its row never give way.
                 val leftScroll = rememberScrollState()
+                val leftStep = with(LocalDensity.current) { 120.dp.toPx() }
+                var bioHeight by remember { mutableIntStateOf(0) }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .tvEdgeFade(leftScroll)
                         .verticalScroll(leftScroll)
                         .padding(top = 14.dp, end = 8.dp, bottom = 20.dp),
                 ) {
@@ -397,6 +408,19 @@ internal fun TvArtistScreen(
                             expanded = aboutExpanded,
                             foldedLines = TV_ARTIST_ABOUT_LINES,
                             onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },
+                            // An unfolded bio taller than the column is read with Up and Down before the remote leaves it.
+                            modifier = Modifier
+                                .onSizeChanged { bioHeight = it.height }
+                                .onPreviewKeyEvent { event ->
+                                    val by = when {
+                                        !aboutExpanded || event.type != KeyEventType.KeyDown -> 0f
+                                        event.key == Key.DirectionDown && leftScroll.value + leftScroll.viewportSize < bioHeight -> leftStep
+                                        event.key == Key.DirectionUp && leftScroll.value > 0 -> -leftStep
+                                        else -> 0f
+                                    }
+                                    if (by != 0f) scope.launch { leftScroll.animateScrollBy(by) }
+                                    by != 0f
+                                },
                         )
                         iad1tya.echo.music.ui.newui.TvAboutTranslationLine(aboutTranslation)
                     }
