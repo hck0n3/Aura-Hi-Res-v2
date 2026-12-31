@@ -27,6 +27,8 @@ object DjTrackFactsStore {
      * [takeBpmA] its tempo (0 = no steady beat); [solidZ] and [exitZ] where the music stops being whole and where its last phrase
      * ends, in ms before the end, with [exitBpmZ] the tempo there. Row 2391: [keptA]/[keptZ] 1 = that end has no clear
      * beat of its own but keeps the tempo of the other one.
+     * [fallsZ]: row 2392, how long before the end the music was last whole when it only goes down from there ([iad1tya.echo.music.playback.audio.DjEdgeAnalysis.fallsHop]);
+     * -1 = not measured, 0 = it does not.
      * Row 2366, heard before the song's turn ([MatchOrder]): the key of its start and of its end ([iad1tya.echo.music.playback.audio.DjKey];
      * -1 = not measured, 0 = no notes) and their tempos (0 = no steady beat), which only order the queue.
      */
@@ -35,6 +37,7 @@ object DjTrackFactsStore {
         val leadMs: Long = -1L,
         val relTailMs: Long = -1L,
         val hard: Int = -1,
+        val fallsZ: Long = -1L,
         val bpmA: Double = -1.0,
         val beatA: Long = -1L,
         val barA: Int = 0,
@@ -86,7 +89,7 @@ object DjTrackFactsStore {
             .filter { it.key.isNotBlank() && '\t' !in it.key && '\n' !in it.key && '=' !in it.key }
             .take(CAP)
             .joinToString("\n") { (id, f) ->
-                "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
+                "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}\tfallsZ=${f.fallsZ}" +
                     "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tbv=$BEAT_VERSION"
             }
 
@@ -108,6 +111,7 @@ object DjTrackFactsStore {
                     "lead" -> value.toLongOrNull()?.let { f = f.copy(leadMs = it.coerceAtLeast(-1L)) }
                     "rel" -> value.toLongOrNull()?.let { f = f.copy(relTailMs = it.coerceAtLeast(-1L)) }
                     "hard" -> value.toIntOrNull()?.let { f = f.copy(hard = it.coerceIn(-1, 1)) }
+                    "fallsZ" -> value.toLongOrNull()?.let { f = f.copy(fallsZ = it.coerceAtLeast(-1L)) }
                     "bpmA" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmA = it.coerceIn(-1.0, 400.0)) }
                     "beatA" -> value.toLongOrNull()?.let { f = f.copy(beatA = it.coerceAtLeast(-1L)) }
                     "barA" -> value.toIntOrNull()?.let { f = f.copy(barA = it.coerceIn(0, 1)) }

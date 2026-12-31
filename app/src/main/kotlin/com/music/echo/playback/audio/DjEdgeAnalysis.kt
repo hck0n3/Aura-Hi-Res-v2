@@ -103,6 +103,36 @@ object DjEdgeAnalysis {
         return if (full >= HARD_WINDOW_HOPS * HARD_WINDOW_SHARE) 1 else 0
     }
 
+    private const val SECOND_HOPS = 100
+    private const val FALLS_LEAST_SECS = 5
+    private const val FALLS_BLOCK_SECS = 3
+    private const val FALLS_BACK_DB = 1.5
+    private const val FALLS_DEPTH_DB = 12f
+
+    /**
+     * Row 2392: the hop at which the music was last whole, when it goes down from there to its end and for long enough to be
+     * missed; -1 = it does not. A quiet farewell that holds its level, or comes back, is not one (row 208). As in Aura for PC (`facts.rs`).
+     */
+    fun fallsHop(levelsDb: FloatArray, n: Int, histogram: IntArray = IntArray(BINS)): Int {
+        val body = bodyDb(levelsDb, n, histogram) ?: return -1
+        fun db(from: Int, hops: Int): Double {
+            var power = 0.0
+            for (i in from until from + hops) power += Math.pow(10.0, levelsDb[i] / 10.0)
+            return 10.0 * kotlin.math.log10(power / hops)
+        }
+        val seconds = DoubleArray(n / SECOND_HOPS) { db(it * SECOND_HOPS, SECOND_HOPS) }
+        val whole = seconds.indexOfLast { it >= body - HARD_LOUD_BELOW_BODY_DB } + 1
+        val end = seconds.indexOfLast { it > body - TAIL_BELOW_BODY_DB } + 1
+        if (whole == 0 || end < whole + FALLS_LEAST_SECS) return -1
+        var lowest = Double.MAX_VALUE
+        for (block in 0 until (end - whole) / FALLS_BLOCK_SECS) {
+            val level = db((whole + block * FALLS_BLOCK_SECS) * SECOND_HOPS, FALLS_BLOCK_SECS * SECOND_HOPS)
+            if (level > lowest + FALLS_BACK_DB) return -1
+            lowest = minOf(lowest, level)
+        }
+        return if (lowest <= body - FALLS_DEPTH_DB) whole * SECOND_HOPS else -1
+    }
+
     private const val LOUD_BLOCK = 50 // half a second
     private const val LOUD_SOFT_BLOCKS = 16
     private const val LOUD_FULL_BLOCKS = 8

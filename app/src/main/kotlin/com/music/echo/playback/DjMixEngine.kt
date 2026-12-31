@@ -263,7 +263,8 @@ internal fun MusicService.djMixCollect(p: Player) {
         // A stream started past its lead silence (row 1470) measures only what is left of it: that is not the lead.
         DjAudioProbe.Mode.INTRO -> (if (r.leadSilenceMs >= 0L && armed.startMs == 0L) old.copy(leadMs = r.leadSilenceMs) else old)
             .let { if (r.sampleRate > 0 && armed.learnFormat) it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0) else it } // rows 1479, 1486
-        DjAudioProbe.Mode.TAIL -> if (r.relativeTailMs >= 0L) old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding) else return
+        DjAudioProbe.Mode.TAIL -> if (r.relativeTailMs >= 0L) old.copy(relTailMs = r.relativeTailMs, hard = r.hardEnding)
+            .let { if (old.fallsZ < 0L && r.measuredMs >= FALLS_HEARD_MS) it.copy(fallsZ = r.fallsMs) else it } else return // row 2392
         DjAudioProbe.Mode.OFF -> return
     }.let { if (dur > 0L) it.copy(durationMs = dur) else it }
     djMixPut(armed.id, f)
@@ -388,6 +389,16 @@ private fun MusicService.djMixMeasureAhead(currentId: String?, triggerDelayMs: L
 internal fun MusicService.djMixMeasuredTailMs(id: String): Long? = djMix.facts[id]
     ?.takeIf { djMixActive() && it.relTailMs >= 0L && TailSilenceHintStore.durationMatches(it.durationMs, player.duration) }?.relTailMs
 
+/** Row 2392: this much of the end of a song has to be heard to know that it goes down by itself. */
+private const val FALLS_HEARD_MS = 45_000L
+
+/** Row 2392: how much sooner than [triggerMs] the mix out of [id] starts, for a song that goes down by itself; not for «DJ Pro», which leaves it whole. */
+internal fun MusicService.djMixFallsEarlierMs(id: String?, triggerMs: Long): Long {
+    val f = id?.let { djMix.facts[it] } ?: return 0L
+    if (!djMixActive() || djMix.pro != null || !TailSilenceHintStore.durationMatches(f.durationMs, player.duration)) return 0L
+    return DjMixPlanning.fallsEarlierMs(triggerMs, player.duration, f.fallsZ, crossfadeDuration.toLong())
+}
+
 /** Row 2338: true when something new is known of how [item] starts. */
 private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     val id = item.mediaId
@@ -444,7 +455,7 @@ private fun djMixLoudMs(r: DjAudioProbe.Result, startMs: Double): Long {
 private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.Uri?, durationMs: Long): Boolean {
     if (durationMs == C.TIME_UNSET || durationMs <= 0L || id in djMix.aheadTails) return false
     fun known() = djMix.facts[id]?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, durationMs) }
-    if ((known()?.bpmZ ?: -1.0) >= 0.0) return false
+    if ((known()?.bpmZ ?: -1.0) >= 0.0 && (known()?.fallsZ ?: -1L) >= 0L) return false
     var tried = false
     val reading: DjAheadMeasure.Reading? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
@@ -462,7 +473,10 @@ private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.U
         val r = reading.result
         // The start was measured on no duration (the head alone does not say it), or on this one: another version's is dropped.
         val old = known() ?: djMix.facts[id]?.takeIf { it.durationMs == 0L } ?: DjTrackFactsStore.Facts()
-        if (old.bpmZ >= 0.0) return false
+        if (old.bpmZ >= 0.0) { // row 2392: only this was missing
+            if (old.fallsZ < 0L && r.fallsMs >= 0L) djMixPut(id, old.copy(durationMs = durationMs, fallsZ = r.fallsMs))
+            return r.fallsMs > 0L
+        }
         val beforeEnd = durationMs - (reading.startMs + r.measuredMs) // the player's length against what came out
         val bass = r.bassDb
         djMixPut(
@@ -471,6 +485,7 @@ private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.U
                 durationMs = durationMs,
                 relTailMs = if (old.relTailMs >= 0L) old.relTailMs else r.relativeTailMs,
                 hard = if (old.hard >= 0) old.hard else r.hardEnding,
+                fallsZ = r.fallsMs, // row 2392
                 bpmZ = reading.beat?.bpm ?: 0.0,
                 beatZ = if (reading.beat == null || bass == null) -1L
                 else (beforeEnd + DjBeatPlanning.lastBeatBeforeEndMs(reading.beat, bass.size, r.hopMs, r.endAfterLastHopMs)).roundToLong().coerceAtLeast(0L),

@@ -26,6 +26,27 @@ import kotlin.random.Random
 class DjSyncTest {
 
     @Test
+    fun `row 2392 - a song that goes down by itself is left while it is still heard`() {
+        fun falls(db: (Double) -> Double): Int =
+            FloatArray(6_000) { i -> (-12.0 - (i % 50) * 0.3 + db(i / 100.0)).toFloat() }.let { iad1tya.echo.music.playback.audio.DjEdgeAnalysis.fallsHop(it, it.size) }
+        assertTrue(falls { t -> if (t < 38.0) 0.0 else -(t - 38.0) * 2.0 } in 3_900..4_300)
+        assertEquals("steady to the end", -1, falls { 0.0 })
+        assertEquals("it just stops", -1, falls { t -> if (t < 52.0) 0.0 else -80.0 })
+        assertEquals("a farewell that holds its level", -1, falls { t -> if (t < 40.0) 0.0 else -9.0 })
+        assertEquals("one the music comes back in", -1, falls { t -> if (t < 40.0) 0.0 else if (t > 50.0) -10.0 else -20.0 })
+
+        fun earlier(fallsMs: Long) = DjMixPlanning.fallsEarlierMs(181_500L, 200_000L, fallsMs, 16_000L)
+        assertEquals("whole for two thirds of the mix", 16_900L, earlier(25_000L))
+        assertEquals("short of its end only", 0L, earlier(6_000L))
+        assertEquals("never too much of it", 25_000L, earlier(55_000L))
+        assertEquals(0L, earlier(0L))
+        assertEquals("not measured", 0L, earlier(-1L))
+        val f = DjTrackFactsStore.Facts(durationMs = 200_000L, fallsZ = 25_000L)
+        assertEquals(f, DjTrackFactsStore.decode(DjTrackFactsStore.encode(mapOf("a" to f)))["a"])
+        assertTrue(main("CrossfadeEngine.kt").contains(").let { it - djMixFallsEarlierMs(targetMediaId, it) } // row 2392"))
+    }
+
+    @Test
     fun `row 2363 - a long soft start is given up in whole bars, so the full song comes in where the old one leaves`() {
         fun loud(db: (Double) -> Double) = DjEdgeAnalysis.loudStartHop(FloatArray(3_000) { db(it / 100.0).toFloat() })
         assertEquals(1_600.0, loud { if (it < 16) -20.0 else -12.0 }.toDouble(), 50.0)

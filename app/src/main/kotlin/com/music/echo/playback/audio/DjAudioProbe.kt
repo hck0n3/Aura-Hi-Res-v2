@@ -40,6 +40,8 @@ class DjAudioProbe(
         val leadSilenceMs: Long,
         val relativeTailMs: Long,
         val hardEnding: Int = -1,
+        /** Row 2392: how long before the end the music was last whole, 0 = it does not go down by itself, -1 = not measured. */
+        val fallsMs: Long = -1L,
         /** Row 1474: the bass level (dBFS) per hop, in time order, or null. INTRO: from the stream's first frame. */
         val bassDb: FloatArray? = null,
         /** Row 1474: the exact hop length (ms) of [bassDb]. */
@@ -200,6 +202,7 @@ class DjAudioProbe(
         for (i in 0 until n) ordered[i] = levels[(first + i) % capacityHops]
         val tailHops = DjEdgeAnalysis.relativeTailHops(ordered, n, histogram)
         val hard = DjEdgeAnalysis.hardEnding(ordered, n, histogram) // row 1473
+        val falls = DjEdgeAnalysis.fallsHop(ordered, n, histogram) // row 2392
         // Row 1474: the bass levels of the last [TAIL_BEAT_HOPS], once per measured song.
         val b = minOf(n, this.tailHops)
         fun last(ring: FloatArray) = if (beats) FloatArray(b) { ring[(hops - b + it) % capacityHops] } else null
@@ -209,6 +212,7 @@ class DjAudioProbe(
                 leadSilenceMs = -1L,
                 relativeTailMs = tailHops * HOP_MS + hopFrames * 1_000L / sampleRate,
                 hardEnding = hard,
+                fallsMs = if (falls < 0) 0L else (n - falls) * HOP_MS + hopFrames * 1_000L / sampleRate,
                 bassDb = bass,
                 allDb = last(levels),
                 highDb = last(highLevels),
@@ -263,6 +267,7 @@ class DjAudioProbe(
         leadSilenceMs: Long,
         relativeTailMs: Long,
         hardEnding: Int = -1,
+        fallsMs: Long = -1L,
         bassDb: FloatArray? = null,
         endAfterLastHopMs: Double = 0.0,
         measuredMs: Long = 0L,
@@ -272,7 +277,7 @@ class DjAudioProbe(
     ) {
         val hopMs = hopSize * 1_000.0 / sampleRate
         result = Result(
-            seenGeneration, leadSilenceMs, relativeTailMs, hardEnding, bassDb, hopMs, endAfterLastHopMs, measuredMs, final,
+            seenGeneration, leadSilenceMs, relativeTailMs, hardEnding, fallsMs, bassDb, hopMs, endAfterLastHopMs, measuredMs, final,
             sampleRate, floatInput, allDb, highDb,
         )
     }

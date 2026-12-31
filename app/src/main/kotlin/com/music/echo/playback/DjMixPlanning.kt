@@ -50,6 +50,19 @@ internal object DjMixPlanning {
     }
 
     /**
+     * Row 2392: how much before [triggerMs] a mix of [mixMs] starts when the leaving song goes down by itself long before its end
+     * ([fallsMs], [DjTrackFactsStore.Facts.fallsZ]): that song is still whole for two thirds of it. As in Aura for PC (`plan.rs`).
+     */
+    fun fallsEarlierMs(triggerMs: Long, durationMs: Long, fallsMs: Long, mixMs: Long): Long {
+        if (fallsMs <= 0L) return 0L
+        val early = durationMs - fallsMs - (FALLS_AT * mixMs).toLong()
+        return (triggerMs - early).coerceIn(0L, FALLS_MOST_MS).coerceAtMost((triggerMs - CrossfadePlanning.MIN_PREFADE_PLAY_MS).coerceAtLeast(0L))
+    }
+
+    private const val FALLS_AT = 0.65
+    private const val FALLS_MOST_MS = 25_000L
+
+    /**
      * The tail the crossfade anchors to: the exact silent tail, or the measured music end when that is longer. Row 1476:
      * without an exact reading ([trailingUs] -1) the music end alone is kept only when it is not shorter than the tail
      * already learned for this song ([storedHintMs], 0 = none) — otherwise the memory would flip between the two on
