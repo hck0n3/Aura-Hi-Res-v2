@@ -1814,19 +1814,23 @@ object ArtistExtraSources {
     }
 
     /**
-     * [items] (an own discography «Ver todos» list) without the albums the artist page shows under «Álbumes en vivo» ([live]): the same
-     * id, the same release ([ArtistDiscography.keyOf]) or, for a title that says live, an album or playlist with that live title — what the
-     * iTunes completion of the list files a live edition under ([reconKey]).
+     * Row 2361 (owner 2026-12-31: «ver todo excluye lo que está a la vista y solo muestra lo demás»): [items] (a «Ver todos» list) and
+     * what its shelf shows ([shelf]) that the list lacks, neither by id nor by its whole title: «X (Deluxe)» is not «X», nor a dated album
+     * the one of that title of another year (row 612; a live one, dated a year apart by the stores, is).
      */
-    fun withoutLiveAlbums(items: List<YTItem>, live: List<AlbumItem>): List<YTItem> {
-        if (live.isEmpty()) return items
-        val ids = live.mapTo(HashSet()) { it.id }
-        val releases = live.mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
-        val liveTitles = live.filter { isLive(it.title) }.mapTo(HashSet()) { reconKey(it.title) }
-        return items.filterNot { item ->
-            (item is AlbumItem && (item.id in ids || ArtistDiscography.keyOf(item) in releases)) ||
-                ((item is AlbumItem || item is PlaylistItem) && reconKey(item.title) in liveTitles)
+    fun withShelf(items: List<YTItem>, shelf: List<YTItem>): List<YTItem> {
+        if (shelf.isEmpty()) return items
+        val ids = items.mapTo(HashSet()) { it.id }
+        fun titleOf(item: YTItem): String =
+            if (item is SongItem) ArtistMusicVideos.titleKey(item.title, item.artists.firstOrNull()?.name.orEmpty()) else ArtistDiscography.fold(item.title)
+        val byTitle = items.groupBy(::titleOf)
+        val missing = shelf.filter { shown ->
+            shown.id !in ids && byTitle[titleOf(shown)].orEmpty().none { listed ->
+                val years = listOfNotNull((listed as? AlbumItem)?.year, (shown as? AlbumItem)?.year)
+                years.size < 2 || abs(years[0] - years[1]) <= (if (isLive(shown.title)) 1 else 0)
+            }
         }
+        return if (missing.isEmpty()) items else items + missing
     }
 
     /**

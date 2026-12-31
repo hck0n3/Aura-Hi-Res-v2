@@ -80,10 +80,23 @@ class ArtistItemsRegistryGuardTest {
     }
 
     @Test
+    fun `row 2361 - Ver todos lists what the page already shows too, on phone and TV`() {
+        assertTrue(source.contains("if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfShown else emptyList()"))
+        assertTrue(source.substringAfter("private fun published(").substringBefore("val title = ").contains("ArtistExtraSources.withShelf(listed, shelf)"))
+        // Neither the live albums nor the Singles & EP shelf take anything out of the list any more.
+        assertFalse(source.contains("withoutLiveAlbums"))
+        assertFalse(source.contains("it.id !in singlesShelfIds"))
+        val screen = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraArtistScreen.kt").readText()
+        val open = screen.substringAfter("internal fun auraArtistOpenSectionAll(").substringBefore("val more = section.moreEndpoint")
+        assertTrue(open.contains("ArtistMusicVideos.isVideosShelf(section.title, sectionItems)) sectionItems"))
+        assertTrue(open.contains("ArtistSectionBuffer.liveAlbums.takeIf { ArtistExtraSources.isAlbumsShelf(section.title) }"))
+    }
+
+    @Test
     fun `row 1039 - the artist page (phone and TV) and its Ver todos hide the same namesake albums, held only while waiting`() {
         // Every publish of «Ver todos» goes through the shared rule; the first one adds its releases (2026-12-22: a singles list's too).
-        assertTrue(source.substringAfter("private fun withoutLive(").substringBefore("val title = ").contains("withoutNamesakes(items),"))
-        assertTrue(source.contains("if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems, isSinglesSection)\n                    itemsPage.value = ItemsPage(items = withoutLive(baseItems)"))
+        assertTrue(source.substringAfter("private fun published(").substringBefore("val title = ").contains("withoutNamesakes(items),"))
+        assertTrue(source.contains("if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems, isSinglesSection)\n                    itemsPage.value = ItemsPage(items = published(baseItems)"))
         // Review 2: the list asks the shared catalogue read itself, holds the suspects at most HOLD_MS, and from then on follows every
         // change of the rule (a late «not his» takes an album away; what it lets go comes back through the list's own filters).
         assertTrue(source.contains("resolveArtistName()?.let { ArtistHomonyms.requestCatalogue(id, it) }"))

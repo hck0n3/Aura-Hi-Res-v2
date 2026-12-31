@@ -78,7 +78,7 @@ object ArtistSectionBuffer {
 
     /**
      * Owner 2026-12-03 («álbumes en vivo… sin ponerlos repetidos»): the «Álbumes en vivo» of the artist page [liveAlbumsArtistId] that
-     * last opened a «Ver todos» of its own discography; [iad1tya.echo.music.viewmodels.ArtistItemsViewModel] leaves them out of that list.
+     * last opened a «Ver todos» of its own discography. Row 2361: that list shows them too; they only prove no iTunes catalogue there.
      */
     var liveAlbumsArtistId: String? = null
     var liveAlbums: List<AlbumItem> = emptyList()
@@ -88,6 +88,9 @@ object ArtistSectionBuffer {
      * page [liveAlbumsArtistId] added to the own shelf whose «Ver todos» was opened last; that list shows them too.
      */
     var appleAdditions: List<YTItem> = emptyList()
+
+    /** Row 2361 (owner: «ver todo excluye lo que está a la vista»): what the shelf whose «Ver todos» was opened last shows. */
+    var shelfShown: List<YTItem> = emptyList()
 
     /** Owner 2026-12-16: Apple's order of that shelf ([ArtistExtraSources.appleOrderFor]), which its «Ver todos» follows too. */
     var appleOrder: Map<String, Int> = emptyMap()
@@ -100,8 +103,8 @@ object ArtistSectionBuffer {
 
     /**
      * Row 1286 (review): the «Ver todos» the artist page [liveAlbumsArtistId] opened last, by browse id AND params — his Albums and his
-     * Singles & EP share a browse id and differ by params (row 1239 M3). [liveAlbums], [appleAdditions], [singlesShelf] and
-     * [shelfViewCounts] go with that list only.
+     * Singles & EP share a browse id and differ by params (row 1239 M3). [liveAlbums], [appleAdditions], [shelfShown], [singlesShelf]
+     * and [shelfViewCounts] go with that list only.
      */
     var shelfBrowseId: String? = null
     var shelfParams: String? = null

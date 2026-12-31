@@ -261,21 +261,23 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `the see-all of the own albums leaves out the live albums the page shows on their own shelf`() {
-        val poderoso = album("MPREb_pod", "Poderoso", 1993)
-        val exaltamos = album("MPREb_te", "Te Exaltamos (En Vivo)", 1992)
-        val list = listOf(
-            album("MPREb_et", "Eterno", 2026),
-            poderoso,
-            album("MPREb_pod2", "Poderoso", 1993), // the same release under another id (YouTube Music's own list)
-            album("MPREb_pods", "Poderoso", 2025), // the studio single of the same name: stays
-            album("MPREb_te2", "Te Exaltamos (En Vivo)", 1993, "Marcos Witt"), // the iTunes completion's copy of the live album
-            PlaylistItem("VLte", "Te Exaltamos (En Vivo)", null, null, null, null, null, null), // or its community playlist
-            album("MPREb_tes", "Te Exaltamos", 1992), // the studio album of the same title: stays
+    fun `the see-all has what its shelf shows too, once (row 2361)`() {
+        val eterno = album("MPREb_et", "Eterno", 2026)
+        val list = listOf(eterno, album("MPREb_pod2", "Poderoso", 1993))
+        val shelf = listOf(
+            eterno, // the same id
+            album("MPREb_pod", "Poderoso", 1993), // the same title under another id
+            album("MPREb_te", "Te Exaltamos (En Vivo)", 1992),
+            PlaylistItem("VLte", "Sus videos", null, null, null, null, null, null),
         )
-        val kept = ArtistExtraSources.withoutLiveAlbums(list, listOf(poderoso, exaltamos))
-        assertEquals(listOf("MPREb_et", "MPREb_pods", "MPREb_tes"), kept.map { it.id })
-        assertSame(list, ArtistExtraSources.withoutLiveAlbums(list, emptyList()))
+        assertEquals(listOf("MPREb_et", "MPREb_pod2", "MPREb_te", "VLte"), ArtistExtraSources.withShelf(list, shelf).map { it.id })
+        assertSame(list, ArtistExtraSources.withShelf(list, emptyList()))
+        assertSame(list, ArtistExtraSources.withShelf(list, listOf(eterno)))
+        // An edition or a year of its own is another release (row 612), a live one a year apart is not.
+        val editions = listOf(album("MPREb_d", "Eterno (Deluxe)", 2026), album("MPREb_p94", "Poderoso", 1994))
+        assertEquals(list + editions, ArtistExtraSources.withShelf(list, editions))
+        val live = listOf(album("MPREb_te2", "Te Exaltamos (En Vivo)", 1993))
+        assertSame(live, ArtistExtraSources.withShelf(live, listOf(shelf[2])))
     }
 
     @Test

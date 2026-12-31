@@ -126,7 +126,7 @@ class ArtistDiscographyKeptTest {
     fun `guard - the list is read from the phone before anything is shown, under today's settings, checked only when due`() {
         val load = vm.substringAfter("private suspend fun onItemsLoaded(").substringBefore("private suspend fun readKeptDiscography(")
         val read = load.indexOf("readKeptDiscography(keptKey)")
-        assertTrue(read in 0 until load.indexOf("itemsPage.value = ItemsPage(items = withoutLive(baseItems), continuation = continuation)"))
+        assertTrue(read in 0 until load.indexOf("itemsPage.value = ItemsPage(items = published(baseItems), continuation = continuation)"))
         assertTrue(load.contains("val cached = completedCache[cacheKey] ?: kept?.let { k ->"))
         assertTrue(load.contains("k.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs),"))
         assertTrue(load.contains("if (kept?.due(hideVideoSongs, System.currentTimeMillis()) == true) {"))

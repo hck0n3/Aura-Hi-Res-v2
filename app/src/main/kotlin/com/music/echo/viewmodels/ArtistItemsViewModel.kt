@@ -1043,13 +1043,17 @@ constructor(
     /** Owner 2026-12-06 (X1): the foot of an artist-page list — its platform's other lists and its artists; null for any other list. */
     val footer: ExternalListFooter? = listKey?.let { ExternalListFooter(context, database, it, artistId, viewModelScope) }
 
-    // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
-    // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
+    // The «Álbumes en vivo» of the artist page this list was opened from ([proofTitlesOf] leaves them out). Empty for any other list.
+    // Row 2361 (owner 2026-12-31): they are in the list too — «Ver todo» is everything, what the page already shows included.
     // Row 1286 (review): that very list — by its browse id AND params ([ArtistSectionBuffer.isShelfList]): his Albums and Singles share the
     // browse id, so the page's buffers of one never go with the other opened from elsewhere. The same for the buffers below.
     private val pageShelf: Boolean = ArtistSectionBuffer.isShelfList(browseId, params)
     private val liveAlbumsShown: List<AlbumItem> =
         if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()
+
+    // Row 2361: what the shelf this list was opened from shows; the list always has it. Empty for any other list.
+    private val shelfShown: List<YTItem> =
+        if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfShown else emptyList()
 
     // Round 2 (owner 2026-12-03: «toda su discografía sea la de YouTube más la de Apple Music»): the Apple releases the artist page
     // added to the shelf this list was opened from. Empty for any other list.
@@ -1089,6 +1093,7 @@ constructor(
         if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
 
     // Owner 2026-12-08: what the artist page's Singles & EP shelf shows, when this list is that page's Albums «Ver todos». Empty otherwise.
+    // Row 2361: it only leaves completing EPs and singles to that shelf's own list; the ones YouTube Music lists here stay.
     private val singlesShelfIds: Set<String> =
         if (artistId != null && pageShelf && ArtistSectionBuffer.liveAlbumsArtistId == artistId) {
             ArtistSectionBuffer.singlesShelf.mapTo(HashSet()) { it.id }
@@ -1166,16 +1171,15 @@ constructor(
             val current = itemsPage.value ?: return
             val held = synchronized(heldNamesakes) { heldNamesakes.values.toList() }
             val hidden = namesakeHidden(current.items + held)
-            val back = held.filterNot { it.id in hidden }
+            val returning = held.filterNot { it.id in hidden }
             val gone = current.items.filter { it.id in hidden }
-            if (back.isEmpty() && gone.isEmpty()) return
-            val returning = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(back, liveAlbumsShown)
+            if (returning.isEmpty() && gone.isEmpty()) return
             val next = current.copy(
                 items = distinctReleases(ArtistHomonyms.restore(current.items.filterNot { it.id in hidden }, namesakeBase, returning)),
             )
             if (itemsPage.compareAndSet(current, next)) {
                 synchronized(heldNamesakes) {
-                    back.forEach { heldNamesakes.remove(it.id) }
+                    returning.forEach { heldNamesakes.remove(it.id) }
                     gone.forEach { heldNamesakes[it.id] = it }
                 }
                 return
@@ -1183,22 +1187,21 @@ constructor(
         }
     }
 
-    // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions,
-    // and its videos the shelf showed with the shelf's view count (row 971).
+    // Every publish of the list goes through here: with what its shelf shows (row 2361) and Apple's additions, and its videos the
+    // shelf showed with the shelf's view count (row 971).
     // Owner 2026-12-22: a list of his videos (by its title) keeps only the music videos (no lyric videos, audio uploads, anyone's uploads).
-    private fun withoutLive(items: List<YTItem>): List<YTItem> =
-        officialVideosOnly(distinctReleases(
+    private fun published(listed: List<YTItem>, shelf: List<YTItem> = shelfShown): List<YTItem> {
+        val items = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withShelf(listed, shelf)
+        return officialVideosOnly(distinctReleases(
             ArtistSectionBuffer.withViewCounts(
                 iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
-                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(
-                        withoutNamesakes(items),
-                        liveAlbumsShown,
-                    ),
+                    withoutNamesakes(items),
                     if (guestList) guestAdditions else appleAdditions,
                 ),
                 shelfViewCounts,
             ),
         ))
+    }
 
     private fun officialVideosOnly(items: List<YTItem>): List<YTItem> {
         val lists = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.withoutLyricsLists(items)
@@ -1206,13 +1209,14 @@ constructor(
         return iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.officialOnly(lists)
     }
 
-    // Owner 2026-12-08 («hasta 4 álbumes repetidos», «EP repetidos que están donde están todos los álbumes»): a release list shows each
-    // release once, and the Albums list leaves out what the page's Singles & EP shelf already shows.
+    // Owner 2026-12-08 («hasta 4 álbumes repetidos»): a release list shows each release once. Row 2361: what its own shelf shows stays.
     private fun distinctReleases(items: List<YTItem>): List<YTItem> {
         if (items.none { it is AlbumItem }) return items
         // Row 1039: of two editions of one release, the one this session probed as a real album (Lauren Daigle's, not her 8-clip bundle).
-        val own = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutAlbumNamesakes(items, albumNames)
-        return iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(own.filter { it.id !in singlesShelfIds }) {
+        val shown = shelfShown.mapTo(HashSet()) { it.id }
+        val kept = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutAlbumNamesakes(items, albumNames).mapTo(HashSet()) { it.id }
+        val own = items.filter { it.id in kept || it.id in shown }
+        return iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupeReleases(own) {
             editionRank(albumQualityCache[it.browseId])
         }
     }
@@ -1740,7 +1744,7 @@ constructor(
                         null
                     }
                     if (baseItems.any { it is AlbumItem }) holdNamesakes(baseItems, isSinglesSection)
-                    itemsPage.value = ItemsPage(items = withoutLive(baseItems), continuation = continuation)
+                    itemsPage.value = ItemsPage(items = published(baseItems), continuation = continuation)
                     // Row 613: the artist's SONGS list (YouTube's own page of it) leaves songs out; add what a search for the artist finds.
                     // Not for the artist's VIDEOS list (those are songs flagged as video): a song search must not add audio tracks to it.
                     if (baseItems.isNotEmpty() && baseItems.all { it is SongItem && !it.isVideoSong }) {
@@ -1790,7 +1794,7 @@ constructor(
                             artistId?.let { id -> ArtistReleaseBuilds.offer(ArtistReleaseBuilds.ownList(id, browseId + listParams), id, cached.builds) }
                             val current = itemsPage.value
                             itemsPage.value = ItemsPage(
-                                items = withoutLive(mergeDiscography(cached.items, current?.items ?: emptyList())),
+                                items = published(mergeDiscography(cached.items, current?.items ?: emptyList())),
                                 continuation = current?.continuation ?: continuation ?: guestMore(),
                             )
                             // ONLY AFTER that instant publish (no shimmer, no added latency, no network on
@@ -1827,7 +1831,7 @@ constructor(
                                     // rewinds paging back to page 1.
                                     val current = itemsPage.value
                                     itemsPage.value = ItemsPage(
-                                        items = withoutLive(mergeDiscography(complete, current?.items ?: emptyList())),
+                                        items = published(mergeDiscography(complete, current?.items ?: emptyList())),
                                         continuation = current?.continuation ?: continuation ?: guestMore(),
                                     )
                                 } else if (completion.builds.isNotEmpty()) {
@@ -1936,7 +1940,7 @@ constructor(
             if (items != shown.items || builds != shown.builds) {
                 itemsPage.update { current ->
                     ItemsPage(
-                        items = withoutLive(mergeDiscography(items, current?.items.orEmpty().filterNot { it.id in dropped })),
+                        items = published(mergeDiscography(items, current?.items.orEmpty().filterNot { it.id in dropped })),
                         continuation = current?.continuation ?: guestMore(),
                     )
                 }
@@ -2619,7 +2623,7 @@ constructor(
             // the repair was in flight, and republishing a stale snapshot would erase it.
             itemsPage.update { current ->
                 ItemsPage(
-                    items = withoutLive(mergeDiscography(healed, current?.items ?: emptyList())),
+                    items = published(mergeDiscography(healed, current?.items ?: emptyList())),
                     continuation = current?.continuation,
                 )
             }
@@ -2969,7 +2973,7 @@ constructor(
                             .filterExplicit(hideExplicit)
                             .filterVideoSongs(hideVideoSongs)
                             .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
-                            .let(::withoutLive)
+                            .let { published(it, shelf = emptyList()) }
                         itemsPage.update { current ->
                             ItemsPage(
                                 // distinctBy keeps the FIRST occurrence, so a completed release already in

@@ -102,7 +102,7 @@ class ArtistVideoGridGuardTest {
         assertTrue(open.substringBefore("val more = section.moreEndpoint").contains("ArtistSectionBuffer.shelfViewCounts = sectionItems.filterIsInstance<SongItem>()"))
         val vm = main("viewmodels/ArtistItemsViewModel.kt")
         assertTrue(vm.contains("ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()"))
-        assertTrue(vm.substringAfter("private fun withoutLive(").substringBefore("val title = ").contains("shelfViewCounts,"))
+        assertTrue(vm.substringAfter("private fun published(").substringBefore("val title = ").contains("shelfViewCounts,"))
     }
 
     @Test

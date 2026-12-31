@@ -2785,12 +2785,11 @@ internal fun auraArtistOpenSectionAll(
     compilationsTitle: String = "",
     /** The buffered discography's cache key suffix; another page's shelves (the album page's) pass their own, so they never collide. */
     bufferKey: String = sectionIndex.toString(),
-    /** Every shelf of the artist page: its Singles & EP shelf keeps those releases out of the Albums «Ver todos». */
+    /** Every shelf of the artist page: its Singles & EP «Ver todos» completes those releases, not the Albums one. */
     pageSections: List<ArtistSection> = emptyList(),
 ) {
-    // The «Álbumes en vivo» are left out of the «Ver todos» of the artist's own album / single shelves,
-    // YouTube Music's list and its iTunes completion alike (owner 2026-12-03: «sin ponerlos repetidos»).
-    // Round 2: so are the «Recopilaciones»; and Apple's albums / singles the page added to that shelf are in it.
+    // Row 2361 (owner 2026-12-31): «Ver todos» lists everything, what the page shows included: the shelf's own items, the «Álbumes en
+    // vivo» and «Recopilaciones», and Apple's albums / singles the page added to that shelf.
     val ownShelf = section.title != liveAlbumsTitle && section.title != compilationsTitle && !isArtistGuestSectionTitle(section.title)
     ArtistSectionBuffer.liveAlbumsArtistId = artistId
     ArtistSectionBuffer.liveAlbums = (artistExtras?.liveAlbums.orEmpty() + artistExtras?.compilations.orEmpty().filterIsInstance<AlbumItem>())
@@ -2827,6 +2826,10 @@ internal fun auraArtistOpenSectionAll(
         ?.takeIf { singles -> ownShelf && ArtistExtraSources.isAlbumsShelf(section.title) && singles.items.any { it is AlbumItem } }
         ?.let { singles -> singles.items + ArtistExtraSources.additionsFor(singles.title, artistExtras) }
         .orEmpty()
+    // Songs apart: the list has them under other video ids. The live albums and compilations the page moved to their own shelf are his too.
+    ArtistSectionBuffer.shelfShown =
+        (if (ArtistMusicVideos.isVideosShelf(section.title, sectionItems)) sectionItems else sectionItems.filterNot { it is SongItem }) +
+            ArtistSectionBuffer.liveAlbums.takeIf { ArtistExtraSources.isAlbumsShelf(section.title) }.orEmpty()
     ArtistSectionBuffer.shelfViewCounts = sectionItems.filterIsInstance<SongItem>()
         .mapNotNull { song -> song.viewCountText?.takeIf { it.isNotBlank() }?.let { song.id to it } }.toMap()
     val more = section.moreEndpoint
@@ -2859,8 +2862,8 @@ internal fun auraArtistOpenSectionAll(
                 "?browseId=${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$bufferKey",
         )
     } else {
-        // The «This Is» tile only opens from the page; a shelf holding only it opens it.
-        val gridItems = sectionItems.filter { ArtistThisIs.spotifyIdOf(it) == null }
+        // A shelf holding only the «This Is» tile opens it.
+        val gridItems = sectionItems.takeUnless { items -> items.all { ArtistThisIs.spotifyIdOf(it) != null } }.orEmpty()
         if (gridItems.isEmpty()) {
             sectionItems.firstOrNull()?.let(onYtItemClick)
         } else {
