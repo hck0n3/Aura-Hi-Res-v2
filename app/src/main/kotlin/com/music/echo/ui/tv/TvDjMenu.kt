@@ -70,12 +70,12 @@ internal fun TvDjButton(transition: Boolean, pro: Boolean, onClick: () -> Unit) 
     if (beside <= TV_DJ_NAMED_MAX_CHARS) {
         TvPillButton(text = name, icon = AuraIcons.Turntable, active = pro || transition, onClick = onClick)
     } else {
-        TvCircleButton(icon = AuraIcons.Turntable, contentDescription = name, active = pro || transition, onClick = onClick)
+        TvCircleButton(icon = AuraIcons.Turntable, contentDescription = name, size = 34.dp, active = pro || transition, onClick = onClick)
     }
 }
 
-/** What the four names beside it add up to, at most, for its own to fit: 25 in Spanish leaves 66 dp free. */
-private const val TV_DJ_NAMED_MAX_CHARS = 32
+/** What the four names beside it add up to, at most, for its own to fit: 25 in Spanish leaves about 30 dp with «DJ Pro». */
+private const val TV_DJ_NAMED_MAX_CHARS = 28
 
 private val TvDjMenuWidth = 460.dp
 
