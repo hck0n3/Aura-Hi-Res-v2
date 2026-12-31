@@ -1,8 +1,16 @@
-# Aura Hi-Res v2.0.81-beta5 — DJ Pro
+# Aura Hi-Res v2.0.81-beta6 — DJ Pro se nota y transiciones parejas
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 5 — lo nuevo
+## Beta 6 — lo nuevo
+
+- 1. **DJ Pro ya se nota:** la canción que sigue entra ya empezada, cerca de su segundo 30, también al cambiarla con Siguiente.
+- 2. **Solo una a la vez:** al encender DJ Pro se apaga la Transición DJ, y al revés.
+- 3. **DJ Pro a la mano:** toca el parlante del reproductor y elige cuál usar.
+- 4. **Ola de mar más discreta:** suena al nivel de las otras transiciones.
+- 5. **Transiciones DJ parejas:** las cuatro duran lo mismo, unos 16 segundos al terminar una canción.
+
+## Beta 5
 
 - 1. **DJ Pro:** un modo nuevo que mezcla como un DJ en vivo: cada canción entra por partes y su parte fuerte llega justo cuando la otra se va. Se enciende en Ajustes ▸ Reproductor.
 - 2. **Entradas suaves:** con la Transición DJ, las canciones que empiezan muy bajito entran cerca de su parte fuerte.
