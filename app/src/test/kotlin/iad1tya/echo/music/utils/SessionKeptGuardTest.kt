@@ -13,7 +13,10 @@ class SessionKeptGuardTest {
     @Test
     fun `a TV with a license stored never goes back to the first QR`() {
         val gate = main("ui/screens/settings/TvLinkScreens.kt").substringAfter("fun TvFirstRunSetupGate(").substringBefore("val form =")
-        assertTrue(gate.contains("|| LicenseManager.storedKey(context) != null)"))
+        assertTrue(gate.contains("|| LicenseManager.hasStoredKey(context))"))
+        val evaluate = main("license/LicenseManager.kt").substringAfter("suspend fun evaluate(")
+        assertTrue("a Keystore still starting is waited for", evaluate.substringBefore("val from =").contains("awaitStoredKey(context)"))
+        assertTrue(evaluate.contains("LicenseLogic.keepRefusal(isMasterKey(context), lastResolvedState(context), outcome,"))
     }
 
     @Test

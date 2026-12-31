@@ -23,6 +23,18 @@ class LicenseLogicTest {
         assertEquals(AppState.NEEDS_CONNECTION, LicenseLogic.resolve(s.copy(permanent = false), VerifyOutcome.UNVERIFIED, now + 4 * day))
     }
 
+    @Test fun aRefusedMasterKeyIsNotRevivedByGoingOffline() {
+        fun keep(master: Boolean, last: AppState?, outcome: VerifyOutcome) =
+            LicenseLogic.keepRefusal(master, last, outcome, AppState.SUBSCRIPTION_ACTIVE)
+        for (refused in LicenseLogic.REFUSED) {
+            assertEquals(refused, keep(true, refused, VerifyOutcome.UNVERIFIED))
+            assertEquals(AppState.SUBSCRIPTION_ACTIVE, keep(true, refused, VerifyOutcome.ACTIVE))
+            assertEquals("the others keep their 3 days", AppState.SUBSCRIPTION_ACTIVE, keep(false, refused, VerifyOutcome.UNVERIFIED))
+        }
+        assertEquals(AppState.SUBSCRIPTION_ACTIVE, keep(true, AppState.NEEDS_CONNECTION, VerifyOutcome.UNVERIFIED))
+        assertEquals(AppState.SUBSCRIPTION_ACTIVE, keep(true, null, VerifyOutcome.UNVERIFIED))
+    }
+
     // ---- demo ----
 
     @Test fun firstRunWhenNothingStarted() {

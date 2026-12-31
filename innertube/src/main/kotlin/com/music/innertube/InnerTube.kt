@@ -93,7 +93,8 @@ class InnerTube {
     var visitorData: String? = null
     var dataSyncId: String? = null
     var cookie: String? = null
-        set(value) {
+        // The same lock as [renewSession]: a renewal never puts back a session that was just left.
+        @Synchronized set(value) {
             field = value
             cookieMap = if (value == null) emptyMap() else parseCookieString(value)
         }

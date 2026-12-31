@@ -27,6 +27,13 @@ object LicenseLogic {
         val permanent: Boolean = false,
     )
 
+    /** What only the server says of a key. */
+    val REFUSED = setOf(AppState.SUBSCRIPTION_EXPIRED, AppState.DEVICE_BLOCKED)
+
+    /** A refused master key stays so until the server accepts it: forgetting it offline would leave it [State.permanent] again. */
+    fun keepRefusal(master: Boolean, last: AppState?, outcome: VerifyOutcome, resolved: AppState): AppState =
+        if (master && outcome == VerifyOutcome.UNVERIFIED && last != null && last in REFUSED) last else resolved
+
     /** Simplified result of an already-performed online verification. */
     enum class VerifyOutcome { ACTIVE, ENDED, DEVICE_MISMATCH, UNVERIFIED }
 

@@ -298,7 +298,7 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
     var done by rememberSaveable {
         // A TV with a license stored was set up already: LicenseGate asks the server about it and says what is wrong, if anything.
         // Without this, 3 days without a check or a TV that starts with its clock wrong asked for the QR again.
-        mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context) || LicenseManager.storedKey(context) != null)
+        mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context) || LicenseManager.hasStoredKey(context))
     }
     val form = iad1tya.echo.music.ui.utils.LocalDeviceForm.current?.form
     val foldableHardware = remember(context) { hasHingeSensor(context) }
