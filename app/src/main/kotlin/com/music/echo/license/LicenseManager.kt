@@ -182,6 +182,9 @@ object LicenseManager {
     /** Row 851: the Worker said the stored key is a master key. Never logged. */
     fun isMasterKey(context: Context): Boolean = prefs(context).getBoolean(KEY_MASTER, false)
 
+    /** How many devices of their own this person may use the stored license on. The server is the one that counts. */
+    fun ownDeviceLimit(context: Context): Int = if (isMasterKey(context)) LicensePerson.MASTER_DEVICES else LicensePerson.DEVICES
+
     private fun saveMaster(context: Context, master: Boolean) {
         prefs(context).edit().putBoolean(KEY_MASTER, master).apply()
     }

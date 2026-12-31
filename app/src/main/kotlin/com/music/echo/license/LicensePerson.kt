@@ -19,6 +19,12 @@ import kotlinx.coroutines.flow.first
  * writes the same text; the two must agree, or one person's phone and computer would count as two people.
  */
 object LicensePerson {
+    /** A paid license, all of one person. */
+    const val DEVICES = 3
+
+    /** A master key: the device the owner activates and three more of that same person (owner 2026-12-31). Only it answers «full». */
+    const val MASTER_DEVICES = 4
+
     /** All the names that outlive a session go, as Google leaves some out: one in common is the same person. The email goes first. */
     fun tags(licenseKey: String, email: String?, dataSyncId: String?, handle: String?): List<String> =
         (listOf(tag(licenseKey, "mail", email)) +

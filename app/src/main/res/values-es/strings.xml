@@ -953,7 +953,7 @@
     <string name="tvlink_checking">Comprobando el código…</string>
     <string name="tvlink_confirm">«%1$s» quiere configurarse con este móvil. ¿De quién es ese aparato?</string>
     <string name="tvlink_send">Es mío</string>
-    <string name="tvlink_send_mine_desc">Recibe tu cuenta de Google, tu licencia y tu biblioteca. Puedes usar Aura en 3 equipos tuyos.</string>
+    <string name="tvlink_send_mine_desc">Recibe tu cuenta de Google, tu licencia y tu biblioteca. Puedes usar Aura en %1$d equipos tuyos.</string>
     <string name="tvlink_send_other">Es de otra persona</string>
     <string name="account_library_title">¿Esta biblioteca es tuya?</string>
     <string name="account_library_in_use">Este dispositivo ya tiene una biblioteca y Aura no sabe de qué cuenta de Google es. Si no es tuya, empiezas con una vacía y esta se guarda para su dueño.</string>
