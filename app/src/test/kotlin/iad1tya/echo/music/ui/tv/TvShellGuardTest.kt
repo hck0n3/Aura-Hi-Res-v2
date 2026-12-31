@@ -350,7 +350,9 @@ class TvShellGuardTest {
         assertTrue("the play first", buttons.indexOf("TvPlayButton(") in 0 until buttons.indexOf("TvPillButton("))
         assertTrue(buttons.contains("modifier = Modifier.focusRequester(memory.fallback),"))
         assertTrue("no play: the first focus on «Suscribirme»", buttons.contains("if (canPlay) Modifier else Modifier.focusRequester(memory.fallback)"))
-        assertTrue(artist.contains("BoxWithConstraints(Modifier.weight(1f, fill = false)) {"))
+        // Row 2384: the bio and the shelves' buttons share what is left under the play's row, and scroll there.
+        assertTrue(artist.contains("                        .weight(1f)\n                        .fillMaxWidth()\n                        .tvEdgeFade(leftScroll)\n                        .verticalScroll(leftScroll)"))
+        assertTrue("the play's row comes first", artist.indexOf("TvPlayButton(") in 0 until artist.indexOf(".verticalScroll(leftScroll)"))
         // At 960 dp the columns (0.38 / 0.34 of the width, less 72 dp of margins) hold the 76 dp play and a 52 dp button beside it.
         assertTrue(0.38 * 960 - 72 >= 76 + 14 + 52)
         assertTrue(0.34 * 960 - 72 >= 76 + 12 + 52)

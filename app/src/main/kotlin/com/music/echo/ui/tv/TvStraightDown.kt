@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import android.graphics.Rect
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -16,6 +17,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 
 // The remote's short ways on the TV pages (owner 2026-12-31, row 2377): Down always leads to the songs, the videos or the cards.
 
@@ -62,15 +64,28 @@ internal fun Modifier.tvDownTo(music: TvMusicTarget, active: () -> Boolean = { t
 
 /**
  * On the column at the left of a page (cover, name, buttons): Down goes to [TvFocusMemory.music] straight from the big play
- * ([TvFocusMemory.play]), and from the others past the last one below; coming back from the songs lands on the big play.
+ * ([TvFocusMemory.play]), and from the others past the last one below; coming back from the songs lands on the big play, or on
+ * the chosen one of [chips] (marked with [tvFirstSong]) when the remote left from them.
  */
 @Composable
-internal fun Modifier.tvBesideMusic(memory: TvFocusMemory): Modifier {
+internal fun Modifier.tvBesideMusic(memory: TvFocusMemory, chips: TvMusicTarget? = null): Modifier {
     val focusManager = LocalFocusManager.current
     val walk = remember { TvColumnWalk() }
+    val view = LocalView.current
     return this
         .onKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown || event.key != Key.DirectionDown) return@onKeyEvent false
+            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+            if (event.key == Key.DirectionRight) {
+                val fromChips = chips?.hasFocus == true
+                val from = Rect().also(view::getFocusedRect)
+                if (!focusManager.moveFocus(FocusDirection.Right)) return@onKeyEvent false
+                val to = Rect().also(view::getFocusedRect)
+                // The end of a line of buttons: what is beside it is the music, not a button of another line.
+                if (!memory.music.hasFocus && (to.top >= from.bottom || to.bottom <= from.top)) memory.music.request()
+                walk.fromChips = fromChips
+                return@onKeyEvent true
+            }
+            if (event.key != Key.DirectionDown) return@onKeyEvent false
             if (memory.play.hasFocus && memory.music.request()) return@onKeyEvent true
             walk.searching = true
             walk.left = false
@@ -82,11 +97,15 @@ internal fun Modifier.tvBesideMusic(memory: TvFocusMemory): Modifier {
             moved && !walk.left || memory.music.request()
         }
         .focusProperties {
-            onEnter = { if (requestedFocusDirection == FocusDirection.Left) tvRequestFocus(memory.play.requester) }
+            onEnter = {
+                if (requestedFocusDirection == FocusDirection.Left && !(walk.fromChips && chips != null && tvRequestFocus(chips.first))) tvRequestFocus(memory.play.requester)
+            }
             onExit = {
                 if (walk.searching) {
                     walk.left = true
                     cancelFocusChange()
+                } else {
+                    walk.fromChips = chips?.hasFocus == true
                 }
             }
         }
@@ -97,4 +116,5 @@ internal fun Modifier.tvBesideMusic(memory: TvFocusMemory): Modifier {
 private class TvColumnWalk {
     var searching = false
     var left = false
+    var fromChips = false
 }

@@ -31,9 +31,10 @@ class TvStraightDownGuardTest {
     fun `row 2377 - the column with the cover never holds the remote`() {
         val column = tv("TvStraightDown").substringAfter("internal fun Modifier.tvBesideMusic(")
         assertTrue(column.contains("moved && !walk.left || memory.music.request()"))
-        assertTrue(column.contains("if (requestedFocusDirection == FocusDirection.Left) tvRequestFocus(memory.play.requester)"))
+        assertTrue(column.contains("if (requestedFocusDirection == FocusDirection.Left && !(walk.fromChips && chips != null && tvRequestFocus(chips.first))) tvRequestFocus(memory.play.requester)"))
+        assertTrue(column.contains("(to.top >= from.bottom || to.bottom <= from.top)) memory.music.request()"))
         assertTrue(tv("TvCollectionScreens").contains(".tvBesideMusic(memory)"))
-        assertTrue(tv("TvArtistScreen").contains(".tvBesideMusic(memory)"))
+        assertTrue(tv("TvArtistScreen").contains(".tvBesideMusic(memory, chips)"))
         assertTrue(column.contains("if (memory.play.hasFocus && memory.music.request()) return@onKeyEvent true"))
         assertTrue(tv("TvComponents").contains("if (place != null) Modifier.tvMusic(place) else Modifier"))
         assertEquals("every list's play", 4, Regex("place = memory.play,").findAll(tv("TvCollectionScreens")).count())
