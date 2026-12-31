@@ -3,7 +3,6 @@ package iad1tya.echo.music.ui.tv
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,11 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.key
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +40,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -86,9 +94,9 @@ import iad1tya.echo.music.viewmodels.ArtistViewModel
 private class TvArtistShelf(val index: Int, val section: ArtistSection, val items: List<YTItem>, val all: List<YTItem>)
 
 /**
- * The artist page on the TV (the reference): on the LEFT the round portrait, the name, the listeners line and the buttons
- * (the big play, Siguiendo / Seguir, shuffle, radio, more); on the RIGHT chips (Todo + each section of the page) over the
- * page's shelves and «Acerca de». The same [ArtistViewModel] as the phone: the follow toggle, YouTube's play / shuffle / radio
+ * The artist page on the TV (the reference): on the LEFT the name, the listeners line, the buttons (the big play,
+ * Siguiendo / Seguir, shuffle, radio, more), «Acerca de» and the chips (Todo + each section of the page); on the RIGHT the
+ * page's shelves (row 2384). The same [ArtistViewModel] as the phone: the follow toggle, YouTube's play / shuffle / radio
  * endpoints, the Aura page's sections and each section's «ver todo» (YouTube's own list, or the discography reconciliation)
  * are the phone's calls.
  */
@@ -254,11 +262,10 @@ internal fun TvArtistScreen(
             // ── LEFT: who it is and what to do ──
             Column(
                 horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.Bottom,
                 modifier = Modifier
                     .fillMaxWidth(TV_ARTIST_LEFT_FRACTION)
                     .fillMaxHeight()
-                    .padding(start = TvSpacing.Edge, end = 24.dp, bottom = TvSpacing.Edge),
+                    .padding(start = TvSpacing.Edge, end = 4.dp, top = 12.dp),
             ) {
                 TvFitText(name, TvType.Title, lines = 2)
                 // Row 997: «489 M oyentes mensuales» (behind «Oyentes mensuales»); else the subscribers, named as such.
@@ -282,23 +289,7 @@ internal fun TvArtistScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // The bio excerpt under the name (Spotify's three lines, outlined when the remote is on it); OK unfolds it. It
-                // gives way to the buttons on a short screen, never the other way round.
-                if (about != null) {
-                    Spacer(Modifier.height(10.dp))
-                    BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-                        TvAboutCard(
-                            title = aboutTitle,
-                            text = aboutTranslation.text ?: about.plainText,
-                            footnote = aboutSource,
-                            expanded = aboutExpanded,
-                            onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },
-                            modifier = Modifier.heightIn(max = maxHeight),
-                        )
-                    }
-                    iad1tya.echo.music.ui.newui.TvAboutTranslationLine(aboutTranslation)
-                }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 // The big play first (and the first focus), «Siguiendo», shuffle, radio and more; they wrap to a second row
                 // when the column is narrow.
                 val playEndpoint = artistPage?.artist?.playEndpoint
@@ -306,8 +297,8 @@ internal fun TvArtistScreen(
                     ?: artistPage?.artist?.radioEndpoint
                 val canPlay = playEndpoint != null || allLibrarySongs.isNotEmpty()
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (canPlay) {
@@ -394,17 +385,50 @@ internal fun TvArtistScreen(
                         onClick = { ActionLog.tap(ActionId.TV_ART_RETRY); viewModel.fetchArtistsFromYTM() },
                     )
                 }
-            }
-
-            // ── RIGHT: chips and shelves ──
-            Column(Modifier.fillMaxSize()) {
-                if (sections.isNotEmpty()) {
-                    TvLazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 12.dp, bottom = 12.dp),
-                        modifier = Modifier.focusRestorer(),
-                    ) {
-                        item(key = "all") {
+                // Owner 2026-12-31 («abajo del artista hay un espacio… ahí se pueden agregar esas cosas», his photo): the bio and the
+                // buttons of the page's shelves share what is left of the column, all of them in sight. They scroll when they are many
+                // or the bio is unfolded; the play and its row never give way.
+                val leftScroll = rememberScrollState()
+                val leftStep = with(LocalDensity.current) { 120.dp.toPx() }
+                var bioHeight by remember { mutableIntStateOf(0) }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .tvEdgeFade(leftScroll)
+                        .verticalScroll(leftScroll)
+                        .padding(top = 14.dp, end = 8.dp, bottom = 20.dp),
+                ) {
+                    if (about != null) {
+                        TvAboutCard(
+                            title = aboutTitle,
+                            text = aboutTranslation.text ?: about.plainText,
+                            footnote = aboutSource.takeIf { aboutExpanded },
+                            expanded = aboutExpanded,
+                            foldedLines = TV_ARTIST_ABOUT_LINES,
+                            onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },
+                            // An unfolded bio taller than the column is read with Up and Down before the remote leaves it.
+                            modifier = Modifier
+                                .onSizeChanged { bioHeight = it.height }
+                                .onPreviewKeyEvent { event ->
+                                    val by = when {
+                                        !aboutExpanded || event.type != KeyEventType.KeyDown -> 0f
+                                        event.key == Key.DirectionDown && leftScroll.value + leftScroll.viewportSize < bioHeight -> leftStep
+                                        event.key == Key.DirectionUp && leftScroll.value > 0 -> -leftStep
+                                        else -> 0f
+                                    }
+                                    if (by != 0f) scope.launch { leftScroll.animateScrollBy(by) }
+                                    by != 0f
+                                },
+                        )
+                        iad1tya.echo.music.ui.newui.TvAboutTranslationLine(aboutTranslation)
+                    }
+                    if (sections.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             TvChip(
                                 text = stringResource(R.string.filter_all),
                                 selected = chip == 0,
@@ -414,24 +438,30 @@ internal fun TvArtistScreen(
                                     scope.launch { shelvesState.animateScrollToItem(0) }
                                 },
                             )
-                        }
-                        itemsIndexed(sections, key = { _, shelf -> "chip_" + sectionKeys[shelf.index] }) { i, shelf ->
-                            TvChip(
-                                text = shelf.section.title,
-                                selected = chip == i + 1,
-                                onClick = {
-                                    ActionLog.tap(ActionId.TV_ART_CHIP)
-                                    chip = i + 1
-                                    // Each shelf is one item of the list below, in the chips' order.
-                                    scope.launch { shelvesState.animateScrollToItem(i) }
-                                },
-                            )
+                            sections.forEachIndexed { i, shelf ->
+                                key(sectionKeys[shelf.index]) {
+                                    TvChip(
+                                        text = shelf.section.title,
+                                        selected = chip == i + 1,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.TV_ART_CHIP)
+                                            chip = i + 1
+                                            // Each shelf is one item of the list on the right, in the chips' order.
+                                            scope.launch { shelvesState.animateScrollToItem(i) }
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+            }
+
+            // ── RIGHT: the shelves ──
+            Column(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = shelvesState,
-                    contentPadding = PaddingValues(bottom = 48.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp),
                     modifier = Modifier.fillMaxSize().tvEdgeFade(shelvesState, Orientation.Vertical).focusRestorer(),
                 ) {
                     if (ownFiles) {
@@ -533,6 +563,9 @@ internal fun TvArtistScreen(
         }
     }
 }
+
+/** Lines of the folded bio: the shelves' buttons under it stay in sight. */
+private const val TV_ARTIST_ABOUT_LINES = 2
 
 /** Row 2332: what the user has of the artist in their own files. */
 private fun <T : LocalItem> LazyListScope.ownShelf(
