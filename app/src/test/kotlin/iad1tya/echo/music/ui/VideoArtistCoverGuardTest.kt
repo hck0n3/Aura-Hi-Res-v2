@@ -33,7 +33,7 @@ class VideoArtistCoverGuardTest {
         assertTrue(cover.contains("albumId = item.metadata?.album?.id?.takeIf { frameOnly },"))
         assertTrue(cover.contains("artistId = item.metadata?.artists?.firstOrNull()?.id?.takeIf { frameOnly },"))
         assertTrue("row 2282: Apple is asked for the song, under the same gate", cover.contains("song = item.metadata?.takeIf { frameOnly },"))
-        assertTrue("Lean mode (registry 395): the library only, no page requests", cover.contains("pages = !iad1tya.echo.music.utils.LeanMode.isOn(),"))
+        assertFalse("row 2380: Lean mode too (a TV has it on by itself)", cover.contains("pages = "))
         assertTrue("no cover found = the song's own art", cover.contains("val artworkUriToUse = (videoSongCover as? VideoSongCover.Found)?.url ?: songArtworkUri"))
         assertEquals("one lookup in the cover", 1, Regex("rememberVideoSongCover\\(").findAll(cover).count())
         assertTrue("pending: the plate only, no frame download", cover.contains("if (videoSongCover == VideoSongCover.Pending) {\n                    Box(Modifier.fillMaxSize().background(artworkBackdrop))"))
@@ -58,24 +58,22 @@ class VideoArtistCoverGuardTest {
         val artistPage = resolve.indexOf("ask(\"artist:\$artistId\", tvFetchesArtistPhoto(artistId)) { artistPage(artistId) }")
         assertTrue("album row, album page, Apple's store (row 2282), artist row, artist page", albumRow in 0 until albumPage && albumPage < apple && apple < artistRow && artistRow < artistPage)
         assertTrue("every page answer is checked too", resolve.contains("return answer.url?.takeIf { isSizableCover(it) || AppleSongCover.isAppleCover(it) }"))
-        // Pages: on screen only, not in Lean mode, a bounded wait (the frame stays), a failure retried after 3 min.
+        // Pages: on screen only, a bounded wait (the frame stays), a failure retried after 3 min.
         assertEquals("the network waits for the app on screen, once", 1, Regex("beforeNetwork\\(\\)").findAll(resolve).count())
         assertTrue(src.contains("AppForeground.visible.first { it }"))
-        assertTrue(resolve.contains("if (!pages || failed != null && SystemClock.elapsedRealtime() - failed < CanvasAlbumMemo.TIMED_OUT_TTL_MS) {"))
+        assertTrue(resolve.contains("if (failed != null && SystemClock.elapsedRealtime() - failed < CanvasAlbumMemo.TIMED_OUT_TTL_MS) {"))
         assertTrue(resolve.contains("val answer = withTimeoutOrNull(VIDEO_COVER_PAGE_WAIT_MS) { fetch() }"))
         assertTrue(src.contains("private const val VIDEO_COVER_PAGE_WAIT_MS = 3_000L"))
         assertTrue("a failure is retried later", resolve.contains("if (answer === FAILED) failedAt[page] = SystemClock.elapsedRealtime()"))
         // Every answer is remembered: a real one for the run, one «for now» (a failure, a page not in time) until the retry window — or
-        // until the late page answers — so a cover that reappears never goes through Pending again. In Lean mode only a library hit is
-        // final: its «none» shows at once and the library is read again, so a photo saved meanwhile appears.
-        assertTrue(resolve.contains("val real = if (pages) complete else answer is VideoSongCover.Found"))
-        assertTrue(resolve.contains("answers[key(albumId, artistId, song?.id, pages)] = Memo(answer, real = real, at = startedAt)"))
-        assertTrue(src.contains("return memo.real || pages && SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS"))
-        assertTrue("a late answer upgrades it", resolve.contains("if (late === FAILED) failedAt[page] = now else lateAnswers.update { it + (key(albumId, artistId, song?.id, pages) to now) }"))
+        // until the late page answers — so a cover that reappears never goes through Pending again.
+        assertTrue(resolve.contains("answers[key(albumId, artistId, song?.id)] = Memo(answer, real = complete, at = startedAt)"))
+        assertTrue(src.contains("return memo.real || SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS"))
+        assertTrue("a late answer upgrades it", resolve.contains("if (late === FAILED) failedAt[page] = now else lateAnswers.update { it + (key(albumId, artistId, song?.id) to now) }"))
         assertTrue(src.contains("if ((lateAnswers.value[key] ?: 0L) > memo.at) return false"))
         val composable = src.substringAfter("internal fun rememberVideoSongCover(").substringBefore("internal object VideoSongCoverCache")
-        assertTrue("a cover seen before starts from its last answer", composable.contains("else VideoSongCoverCache.answered(album, artist, song?.id, pages) ?: VideoSongCover.Pending,"))
-        assertTrue(composable.contains("?.takeIf { VideoSongCoverCache.settled(album, artist, song?.id, pages) }"))
+        assertTrue("a cover seen before starts from its last answer", composable.contains("else VideoSongCoverCache.answered(album, artist, song?.id) ?: VideoSongCover.Pending,"))
+        assertTrue(composable.contains("?.takeIf { VideoSongCoverCache.settled(album, artist, song?.id) }"))
         assertTrue("one album page per album per run", src.contains("albumRequests.computeIfAbsent(albumId) { id ->"))
         assertTrue(src.contains("YouTube.album(id, withSongs = false)"))
         assertTrue("a failed album page is forgotten", src.contains("return request.await().also { if (it === FAILED) albumRequests.remove(albumId, request) }"))

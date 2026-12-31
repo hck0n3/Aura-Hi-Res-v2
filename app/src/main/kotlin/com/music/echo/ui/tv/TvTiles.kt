@@ -81,6 +81,7 @@ internal fun YTItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         subtitle = tvSubtitle(if (isVideoSong) kinds.video else kinds.song, album?.name ?: artists.joinToString { it.name }),
         artworkUrl = thumbnail,
         description = artists.joinToString { it.name },
+        song = if (isVideoSong) toMediaMetadata() else null,
     )
     is AlbumItem -> TvTile(
         key = id,
@@ -108,6 +109,7 @@ internal fun LocalItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         subtitle = tvSubtitle(kinds.song, artists.joinToString { it.name }),
         artworkUrl = song.thumbnailUrl,
         description = album?.title,
+        song = if (song.isVideo) toMediaMetadata() else null,
     )
     is Album -> TvTile(
         key = id,

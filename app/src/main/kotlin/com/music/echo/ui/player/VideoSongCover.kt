@@ -9,11 +9,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.music.innertube.YouTube
 import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.ui.tv.TvArtistPageCache
 import iad1tya.echo.music.ui.tv.tvFetchesArtistPhoto
 import iad1tya.echo.music.utils.AppForeground
+import iad1tya.echo.music.utils.PrefsBridge
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -24,9 +27,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -50,37 +54,74 @@ internal sealed interface VideoSongCover {
 /** How long the cover waits for a page before the frame stays (chosen, not measured: the request goes on and is used next time). */
 private const val VIDEO_COVER_PAGE_WAIT_MS = 3_000L
 
+/** Row 2380: a page of cards looks for its covers a few at a time; what plays never waits behind them. */
+private const val CARD_SEARCHES_AT_ONCE = 3
+private val cardTurns = Semaphore(CARD_SEARCHES_AT_ONCE)
+
 /**
  * The album's cover (the library's album row, else its YouTube Music album page), else the song's cover in Apple's store
  * ([AppleSongCover]), else the artist's photo (the library's artist row, else the artist page shared with the TV and the artist
  * bubbles); each candidate only if [isSizableCover] or Apple's own. All three null = [VideoSongCover.None] at once, with no work.
- * [pages] false (Lean mode): the library only. Pages are asked once per album / song / artist per run, only with the app on screen; a failed one is asked again after [CanvasAlbumMemo.TIMED_OUT_TTL_MS]. Nothing is logged.
+ * Pages are asked once per album / song / artist per run, only with the app on screen; a failed one is asked again after
+ * [CanvasAlbumMemo.TIMED_OUT_TTL_MS] while [retry] (what plays; a card on screen for hours never asks on its own). Nothing is logged.
  * A cover seen before starts from its last answer (never [VideoSongCover.Pending] again); see [VideoSongCoverCache.settled].
  */
 @Composable
-internal fun rememberVideoSongCover(albumId: String?, artistId: String?, song: MediaMetadata?, pages: Boolean): VideoSongCover {
+internal fun rememberVideoSongCover(albumId: String?, artistId: String?, song: MediaMetadata?, retry: Boolean = true): VideoSongCover {
     val database = LocalDatabase.current
     val album = albumId?.takeIf { it.isNotBlank() }
     val artist = artistId?.takeIf { it.isNotBlank() }
-    var answer by remember(album, artist, song?.id, pages) {
+    var answer by remember(album, artist, song?.id) {
         mutableStateOf(
             if (album == null && artist == null && song == null) VideoSongCover.None
-            else VideoSongCoverCache.answered(album, artist, song?.id, pages) ?: VideoSongCover.Pending,
+            else VideoSongCoverCache.answered(album, artist, song?.id) ?: VideoSongCover.Pending,
         )
     }
-    LaunchedEffect(album, artist, song?.id, pages) {
+    LaunchedEffect(album, artist, song?.id) {
         if (album == null && artist == null && song == null) return@LaunchedEffect
+        suspend fun search() = VideoSongCoverCache.resolve(database, album, artist, song) {
+            // A cover already showing its last answer keeps it while the pages are asked again.
+            if (answer == VideoSongCover.Pending) answer = VideoSongCover.Searching
+            AppForeground.visible.first { it }
+        }
         do {
-            answer = VideoSongCoverCache.answered(album, artist, song?.id, pages)
-                ?.takeIf { VideoSongCoverCache.settled(album, artist, song?.id, pages) }
-                ?: VideoSongCoverCache.resolve(database, album, artist, song, pages) {
-                    // A cover already showing its last answer keeps it while the pages are asked again.
-                    if (answer == VideoSongCover.Pending) answer = VideoSongCover.Searching
-                    AppForeground.visible.first { it }
-                }
-        } while (VideoSongCoverCache.awaitBetter(album, artist, song?.id, pages, answer))
+            answer = VideoSongCoverCache.answered(album, artist, song?.id)
+                ?.takeIf { VideoSongCoverCache.settled(album, artist, song?.id) }
+                // A card that leaves the screen leaves the queue with it.
+                ?: if (retry) search() else cardTurns.withPermit { search() }
+        } while (VideoSongCoverCache.awaitBetter(album, artist, song?.id, answer, retry))
     }
     return answer
+}
+
+private val FRAME_VIDEO_ID = Regex("/vi(?:_webp)?/([\\w-]{11})/")
+
+/** Row 2380: [url] is only a frame of a video, to be replaced by the song's cover. Never with Data Saver (rows 989/993). */
+internal fun wantsSongCover(url: String?): Boolean = isVideoFrameCover(url) && PrefsBridge.peek(DataSaverEnabledKey) != true
+
+/**
+ * Row 2380 (owner 2026-12-31, «si la portada no se encuentra en alta calidad, vas a poner la portada del artista», «en todas las
+ * plataformas»): what a picture that is only a frame of a song's video shows instead, with the player's own rules and answers. [song]:
+ * whose frame it is; null = the library's song of that video, else YouTube's own. [searching]: what is shown until there is an answer.
+ */
+@Composable
+internal fun rememberSongCover(url: String?, song: MediaMetadata? = null, searching: String? = url): String? {
+    if (!wantsSongCover(url)) return url
+    val database = LocalDatabase.current
+    val id = remember(url) { url?.let { FRAME_VIDEO_ID.find(it)?.groupValues?.get(1) } }
+    var known by remember(url, song?.id) { mutableStateOf(song) }
+    var read by remember(url, song?.id) { mutableStateOf(song != null || id == null) }
+    LaunchedEffect(url, song?.id) {
+        if (!read && id != null) known = VideoSongCoverCache.songOf(database, id)
+        read = true
+    }
+    val video = known?.takeIf { it.isVideoSong }
+    val cover = rememberVideoSongCover(video?.album?.id, video?.artists?.firstOrNull()?.id, video, retry = false)
+    return when {
+        cover is VideoSongCover.Found -> cover.url
+        !read || cover != VideoSongCover.None -> searching
+        else -> url
+    }
 }
 
 /** Row 2283: the cover [VideoSongCoverCache.coverOf] found for the song playing, for everything that shows it outside the big player. */
@@ -113,39 +154,35 @@ internal object VideoSongCoverCache {
 
     private val answers = ConcurrentHashMap<String, Memo>()
 
-    /** Lean mode's library-only answers are kept apart, so leaving Lean mode asks the pages. */
-    private fun key(albumId: String?, artistId: String?, songId: String?, pages: Boolean) =
-        "${albumId.orEmpty()}|${artistId.orEmpty()}|${songId.orEmpty()}|${if (pages) "" else "lean"}"
+    private fun key(albumId: String?, artistId: String?, songId: String?) =
+        "${albumId.orEmpty()}|${artistId.orEmpty()}|${songId.orEmpty()}"
 
     /** This run's last answer for the cover (real or «for now»), or null when never resolved. */
-    fun answered(albumId: String?, artistId: String?, songId: String?, pages: Boolean): VideoSongCover? =
-        answers[key(albumId, artistId, songId, pages)]?.answer
+    fun answered(albumId: String?, artistId: String?, songId: String?): VideoSongCover? =
+        answers[key(albumId, artistId, songId)]?.answer
 
     /**
      * Nothing to ask again: a real answer, or one «for now» (a page failed, was not in time, or is waiting out its retry) younger
      * than [CanvasAlbumMemo.TIMED_OUT_TTL_MS] — so the cover reappears straight with it instead of reading the library each time.
-     * Lean mode's «none» is never settled: the cover shows it at once and reads the library again (local, no network), so a photo
-     * saved meanwhile (the artist page opened) appears.
      */
-    fun settled(albumId: String?, artistId: String?, songId: String?, pages: Boolean): Boolean {
-        val key = key(albumId, artistId, songId, pages)
+    fun settled(albumId: String?, artistId: String?, songId: String?): Boolean {
+        val key = key(albumId, artistId, songId)
         val memo = answers[key] ?: return false
         // A page that was not in time and answered afterwards: the next appearance asks again (it is then cached, no new request).
         if ((lateAnswers.value[key] ?: 0L) > memo.at) return false
-        return memo.real || pages && SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS
+        return memo.real || SystemClock.elapsedRealtime() - memo.at < CanvasAlbumMemo.TIMED_OUT_TTL_MS
     }
 
     /**
      * Row 2283: with [shown] on screen, waits until a page that was not in time answers or the retry window passes; true at once when
-     * someone else already got another answer, false when there is nothing better to wait for (a real answer, Lean mode).
+     * someone else already got another answer, false when there is nothing better to wait for (a real answer; without [retry], the window passed).
      */
-    suspend fun awaitBetter(albumId: String?, artistId: String?, songId: String?, pages: Boolean, shown: VideoSongCover): Boolean {
-        val key = key(albumId, artistId, songId, pages)
+    suspend fun awaitBetter(albumId: String?, artistId: String?, songId: String?, shown: VideoSongCover, retry: Boolean = true): Boolean {
+        val key = key(albumId, artistId, songId)
         val memo = answers[key] ?: return false
         if (memo.answer != shown) return true
-        if (memo.real || !pages) return false
-        withTimeoutOrNull(CanvasAlbumMemo.TIMED_OUT_TTL_MS) { lateAnswers.first { (it[key] ?: 0L) > memo.at } }
-        return true
+        if (memo.real) return false
+        return withTimeoutOrNull(CanvasAlbumMemo.TIMED_OUT_TTL_MS) { lateAnswers.first { (it[key] ?: 0L) > memo.at } } != null || retry
     }
 
     /** Row 2283: the cover the big player shows for [song], with the same rules, answers and requests; null = its own picture. */
@@ -153,12 +190,11 @@ internal object VideoSongCoverCache {
         if (!song.isVideoSong || !isVideoFrameCover(song.thumbnailUrl)) return@flow emit(null)
         val album = song.album?.id?.takeIf { it.isNotBlank() }
         val artist = song.artists.firstOrNull()?.id?.takeIf { it.isNotBlank() }
-        val pages = !iad1tya.echo.music.utils.LeanMode.isOn()
         do {
-            val answer = answered(album, artist, song.id, pages)?.takeIf { settled(album, artist, song.id, pages) }
-                ?: resolve(database, album, artist, song, pages) { AppForeground.visible.first { it } }
+            val answer = answered(album, artist, song.id)?.takeIf { settled(album, artist, song.id) }
+                ?: resolve(database, album, artist, song) { AppForeground.visible.first { it } }
             emit((answer as? VideoSongCover.Found)?.url)
-        } while (awaitBetter(album, artist, song.id, pages, answer))
+        } while (awaitBetter(album, artist, song.id, answer))
     }
 
     /** Key → when a page that was not in time answered. */
@@ -169,17 +205,16 @@ internal object VideoSongCoverCache {
         albumId: String?,
         artistId: String?,
         song: MediaMetadata?,
-        pages: Boolean,
         beforeNetwork: suspend () -> Unit,
     ): VideoSongCover {
-        // A REAL answer is kept for the run (in Lean mode, only a library hit); a page that failed or was not in time leaves an answer
+        // A REAL answer is kept for the run; a page that failed or was not in time leaves an answer
         // «for now» that is asked again after the retry window.
         val startedAt = SystemClock.elapsedRealtime()
         var complete = true
         suspend fun ask(page: String, exists: Boolean, fetch: suspend () -> PageAnswer): String? {
             if (!exists) return null
             val failed = failedAt[page]
-            if (!pages || failed != null && SystemClock.elapsedRealtime() - failed < CanvasAlbumMemo.TIMED_OUT_TTL_MS) {
+            if (failed != null && SystemClock.elapsedRealtime() - failed < CanvasAlbumMemo.TIMED_OUT_TTL_MS) {
                 complete = false
                 return null
             }
@@ -192,7 +227,7 @@ internal object VideoSongCoverCache {
                 else scope.launch {
                     val late = fetch()
                     val now = SystemClock.elapsedRealtime()
-                    if (late === FAILED) failedAt[page] = now else lateAnswers.update { it + (key(albumId, artistId, song?.id, pages) to now) }
+                    if (late === FAILED) failedAt[page] = now else lateAnswers.update { it + (key(albumId, artistId, song?.id) to now) }
                 }
                 return null
             }
@@ -217,9 +252,7 @@ internal object VideoSongCoverCache {
             null
         }
         val answer = url?.let { VideoSongCover.Found(it) } ?: VideoSongCover.None
-        // Lean mode (no pages): only a library HIT is final.
-        val real = if (pages) complete else answer is VideoSongCover.Found
-        answers[key(albumId, artistId, song?.id, pages)] = Memo(answer, real = real, at = startedAt)
+        answers[key(albumId, artistId, song?.id)] = Memo(answer, real = complete, at = startedAt)
         return answer
     }
 
@@ -234,16 +267,26 @@ internal object VideoSongCoverCache {
         return request.await().also { if (it === FAILED) albumRequests.remove(albumId, request) }
     }
 
-    /** ONE search per song per run, like [albumPage]. A song played from Inicio brings no length: the library's, once it sounds. */
+    private val asked = ConcurrentHashMap<String, MediaMetadata>()
+
+    /** Row 2380: the song of a card that only brings its picture. */
+    suspend fun songOf(database: MusicDatabase, id: String): MediaMetadata? = withContext(Dispatchers.IO) {
+        database.song(id).first()?.toMediaMetadata() ?: asked[id] ?: cardTurns.withPermit {
+            AppForeground.visible.first { it }
+            YouTube.queue(listOf(id)).getOrNull()?.firstOrNull { it.id == id }?.toMediaMetadata()?.also { asked[id] = it }
+        }
+    }
+
+    /** ONE search per song per run, like [albumPage]. A song of Inicio brings no length: the library's, else YouTube's own. */
     private suspend fun appleCover(database: MusicDatabase, song: MediaMetadata): PageAnswer {
         val request = appleRequests.computeIfAbsent(song.id) {
             scope.async {
                 runCatching {
                     val names = AppleSongCover.names(song.title, song.artists.firstOrNull()?.name)
                     val found = AppleSongCover.find(names, song.album?.title, canvasStorefront()) {
-                        song.duration.takeIf { it > 0 } ?: withTimeoutOrNull(VIDEO_COVER_PAGE_WAIT_MS) {
-                            database.song(song.id).mapNotNull { row -> row?.song?.duration?.takeIf { it > 0 } }.first()
-                        }
+                        song.duration.takeIf { it > 0 }
+                            ?: database.song(song.id).first()?.song?.duration?.takeIf { it > 0 }
+                            ?: YouTube.queue(listOf(song.id)).getOrNull()?.firstOrNull()?.duration?.takeIf { it > 0 }
                     }
                     if (found.complete) PageAnswer(found.cover?.url) else FAILED
                 }.getOrDefault(FAILED)

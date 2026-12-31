@@ -97,6 +97,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import iad1tya.echo.music.ui.player.PlayingSongCover
+import iad1tya.echo.music.ui.player.rememberSongCover
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -364,7 +366,7 @@ private fun TvMusicRequestContent(
         }
     }
     // The listener's own covers on the ideas; «Algo parecido a …» takes the one playing.
-    val playingCover = remember { playerConnection?.mediaMetadata?.value?.thumbnailUrl?.takeIf { it.isNotBlank() } }
+    val playingCover = remember { PlayingSongCover.of(playerConnection?.mediaMetadata?.value)?.takeIf { it.isNotBlank() } }
     val database = LocalDatabase.current
     val covers by produceState(emptyList<String>()) {
         value = withContext(Dispatchers.IO) { runCatching { database.mostPlayedCovers(TV_IDEA_COVERS) }.getOrDefault(emptyList()) }
@@ -607,7 +609,7 @@ private fun TvMusicRequestContent(
             }
         } else {
             val face = playing ?: last.songs.firstOrNull()
-            TvStagePhoto(url = rememberTvArtistPhoto(face?.artists?.firstOrNull()?.id) ?: face?.thumbnailUrl)
+            TvStagePhoto(url = rememberTvArtistPhoto(face?.artists?.firstOrNull()?.id) ?: rememberSongCover(PlayingSongCover.of(face), face, searching = null))
             CompositionLocalProvider(LocalBringIntoViewSpec provides TvStageStill) {
                 Column(Modifier.fillMaxSize().verticalScroll(pageScroll).padding(top = TvStageTop, bottom = TvStageTop)) {
                     Row(
@@ -1009,7 +1011,7 @@ private fun TvStagePhoto(url: String?) {
     val context = LocalContext.current
     AsyncImage(
         model = remember(url) {
-            ImageRequest.Builder(context).data(url.resize(TV_STAGE_PHOTO_PX, TV_STAGE_PHOTO_PX)).crossfade(TV_BACKDROP_FADE_MS).build()
+            ImageRequest.Builder(context).data(tvScreenPicture(url)).crossfade(TV_BACKDROP_FADE_MS).build()
         },
         contentDescription = null,
         contentScale = ContentScale.Crop,
@@ -1265,7 +1267,6 @@ private val TvStageSongCover: Dp = 42.dp
 private val TvStageIdeaWidth: Dp = 137.dp
 private val TvStageIdeaHeight: Dp = 65.dp
 private const val TV_STAGE_SONGS = 6
-private const val TV_STAGE_PHOTO_PX = 1080
 
 /** Covers asked for the ideas: one for each of the eight, and one more in case the playing one is among them. */
 private const val TV_IDEA_COVERS = 9

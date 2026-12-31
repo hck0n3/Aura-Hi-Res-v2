@@ -4261,7 +4261,7 @@ class MusicService :
             currentMediaMetadata.distinctUntilChangedBy { it?.id to it?.isVideoSong },
             dataStore.data.map { it[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false }.distinctUntilChanged(),
         ) { song, dataSaver -> song to dataSaver }.collectLatest(scope) { (song, dataSaver) ->
-            if (song == null || iad1tya.echo.music.utils.DeviceForm.isTelevision(this@MusicService)) return@collectLatest
+            if (song == null) return@collectLatest
             val covers = if (dataSaver) kotlinx.coroutines.flow.flowOf(null)
             else iad1tya.echo.music.ui.player.VideoSongCoverCache.coversOf(database, song)
             covers.distinctUntilChanged().collect { url ->

@@ -503,11 +503,12 @@ private fun TvArtistGrid(
 ) {
     val kinds = rememberTvKinds()
     // Registry 979: a shelf's «Ver todo» draws its lists as the shelf does (TvArtistScreen).
+    val videos = remember(title, cards) { ArtistMusicVideos.isVideosShelf(title, cards) }
     val coverShelf = remember(title, cards) { auraArtistShelfKind(ArtistSection(title, cards, null)) }
     TvGridPage(title = title, countLabel = countLabel, gridState = gridState, memory = memory) {
         items(cards, key = { it.id }) { yt ->
             TvCard(
-                tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),
+                tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf), ownFrame = videos),
                 memory = memory,
                 active = yt.id == mediaId || yt.id == mediaAlbumId,
                 onClick = { onClick(yt) },

@@ -181,7 +181,7 @@ class AuraListCollageGuardTest {
         assertTrue("asked whole as the first step", image.contains("(if (listArt) AuraCollage.requestUrl(picture) else null) ?: if (decodeTo != null)"))
         // Second review (M4): the list's picture as it is stored is the next step (offline after the update: the one on the disk).
         assertTrue(image.contains("val storedListArt = remember(url, listArt) { if (listArt) url?.let(::auraSpotifyMosaicFirst)?.let(::auraListArtStored) else null }"))
-        assertTrue(image.contains("AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt)"))
+        assertTrue(image.contains("AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt, largeFrame = largeFrame)"))
         val chain = main("ui/newui/AuraCoverChain.kt")
         assertTrue("a stand-in after the original, asked as it is", chain.contains("val stored = listOfNotNull(asIs?.takeIf { it.isNotBlank() && it !in original })"))
         assertTrue(chain.contains("return AuraCoverChain(original + stored + fallback, original.size)"))
@@ -259,7 +259,7 @@ class AuraListCollageGuardTest {
         assertTrue(main("ui/tv/TvDesign.kt").contains("AuraCoverFocus.keyOf(coverUrl, listArt)"))
         val collection = main("ui/tv/TvCollectionScreens.kt")
         val layout = body(collection, "internal fun TvCollectionLayout(")
-        assertTrue(layout.contains("val wash = rememberTvCoverTint(coverUrl, listArt)"))
+        assertTrue(layout.contains("val wash = rememberTvCoverTint(pageCover, listArt)"))
         assertTrue(layout.contains("modifier = Modifier.tvBleedUnderTopBar(), listArt = listArt)"))
         assertTrue(layout.contains("generated = generated,\n                            listArt = listArt,"))
         assertTrue(body(collection, "internal fun TvOnlinePlaylistScreen(").contains("listArt = true,"))
@@ -433,7 +433,7 @@ class AuraListCollageGuardTest {
         val components = main("ui/tv/TvComponents.kt")
         assertTrue(components.contains("if (wash) TvCoverWash(url, listArt, washAgain)"))
         assertTrue("the flag travels with its picture", components.contains("targetState = url?.let { it to listArt },"))
-        assertTrue(components.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
+        assertTrue(components.contains("extractAuraBloom(context, tvBackdropPicture(art, listArt), listArt = listArt, onStoredPicture = { standIn = true })"))
         assertTrue(main("ui/tv/TvHomeScreen.kt").contains("wash = true, listArt = painted?.listArt == true)"))
         assertTrue(main("ui/tv/TvTiles.kt").contains("generated = auraGeneratedCoverFor(this),\n        listArt = true,"))
     }

@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.ui.utils.resizePlayerCover
 import coil3.request.crossfade
 import coil3.request.ImageRequest
 import coil3.compose.AsyncImage
@@ -115,6 +116,7 @@ import iad1tya.echo.music.ui.player.CanvasArtworkPlayer
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
 import iad1tya.echo.music.ui.player.PlayerVideoSurface
+import iad1tya.echo.music.ui.player.PlayingSongCover
 import iad1tya.echo.music.ui.player.canvasLookupOverNetwork
 import iad1tya.echo.music.ui.player.canvasLookupWithoutNetwork
 import iad1tya.echo.music.ui.player.canvasStorefront
@@ -127,6 +129,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.AppForeground
 import iad1tya.echo.music.utils.DeviceFormFactor
+import iad1tya.echo.music.utils.PrefsBridge
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.rememberDeviceThrottle
 import iad1tya.echo.music.utils.rememberPowerSaveMode
@@ -395,7 +398,7 @@ private fun TvNowPlaying(
     // The ground (Spotify on TV, owner 2026-12-03: «no quiero el color, quiero la portada del artista»): the ARTIST's photo
     // full-bleed behind the player, the song's cover when the artist has none.
     val artistPhoto = rememberTvArtistPhoto(mediaMetadata?.artists?.firstOrNull()?.id)
-    val backdropUrl = artistPhoto ?: mediaMetadata?.thumbnailUrl
+    val backdropUrl = artistPhoto ?: PlayingSongCover.of(mediaMetadata)
     // Spotify's Canvas (owner 2026-12-05: «mira cómo actúa Spotify con los fondos y sus animaciones Canvas»): the song's short
     // loop full-bleed over the photo while the player is up, found by the phone player's own lookups and behind its own switch
     // and gates («Canvas (lienzo)», heat, battery saver; see below for «Modo alto rendimiento»). Never in video
@@ -502,7 +505,7 @@ private fun TvNowPlaying(
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 AuraCover(
-                    thumbnailUrl = meta.thumbnailUrl,
+                    thumbnailUrl = PlayingSongCover.of(meta),
                     size = TvPlayerCoverSize,
                     seed = meta.id,
                     shape = RoundedCornerShape(6.dp),
@@ -784,7 +787,7 @@ private fun TvPlayerBackdrop(url: String?) {
         if (shown != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(shown.resize(TV_PLAYER_BACKDROP_WIDTH_PX, TV_PLAYER_BACKDROP_HEIGHT_PX))
+                    .data(tvScreenPicture(shown))
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
@@ -858,7 +861,7 @@ private fun TvVideoTitleCard(meta: MediaMetadata, modifier: Modifier = Modifier)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = TvVideoTitleCardWidth)) {
             AuraCover(
-                thumbnailUrl = meta.thumbnailUrl,
+                thumbnailUrl = PlayingSongCover.of(meta),
                 size = 34.dp,
                 seed = meta.id,
                 shape = RoundedCornerShape(6.dp),
@@ -886,8 +889,15 @@ private val TvVideoTitleShadeHeight = 150.dp
 private const val TV_VIDEO_CHROME_FADE_MS = 400
 
 /** Pixels asked for the player's full-screen background: 16:9, as the TV. */
-internal const val TV_PLAYER_BACKDROP_WIDTH_PX = 1280
-internal const val TV_PLAYER_BACKDROP_HEIGHT_PX = 720
+internal const val TV_PLAYER_BACKDROP_WIDTH_PX = 1920
+internal const val TV_PLAYER_BACKDROP_HEIGHT_PX = 1080
+
+/** Row 2380: a photo behind the whole screen, as large as the screen (it was stretched from 800 px on a TV). */
+internal fun tvScreenPicture(url: String): String {
+    if (PrefsBridge.peek(DataSaverEnabledKey) == true) return url.resize(TV_PLAYER_BACKDROP_WIDTH_PX, TV_PLAYER_BACKDROP_HEIGHT_PX)
+    val square = "=w$TV_PLAYER_BACKDROP_WIDTH_PX-h$TV_PLAYER_BACKDROP_WIDTH_PX-"
+    return url.resizePlayerCover(TV_PLAYER_BACKDROP_WIDTH_PX).replace(square, "=w$TV_PLAYER_BACKDROP_WIDTH_PX-h$TV_PLAYER_BACKDROP_HEIGHT_PX-")
+}
 
 /**
  * The song's Canvas full-bleed over the photo: [CanvasArtworkPlayer] (muted, paused with the music and off screen, fades in on

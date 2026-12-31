@@ -52,7 +52,7 @@ class TvExploreSpeedGuardTest {
         assertTrue(wash.contains("val memo = url?.let { AuraCoverFocus.keyOf(it, listArt) }"))
         // A remembered artwork is never decoded again; a new one is read as before (row 940) and only a real result is kept.
         assertTrue(wash.contains("tvWashColours[key]?.let { value = it; return@produceState }"))
-        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })"))
+        assertTrue(wash.contains("extractAuraBloom(context, tvBackdropPicture(art, listArt), listArt = listArt, onStoredPicture = { standIn = true })"))
         // Row 1236 fifth review: colours read off a list's stored picture (offline) are drawn but never memoised under the cut's key.
         assertTrue(wash.contains(".getOrNull()?.let {\n            if (!standIn) tvWashColours.put(key, it)\n            value = it\n        }"))
         // Bounded, its own store (never the shared one the player's colours live in), built on first use only.

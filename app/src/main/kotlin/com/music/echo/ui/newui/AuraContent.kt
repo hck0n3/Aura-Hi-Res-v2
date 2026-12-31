@@ -452,6 +452,10 @@ fun youtubeCoverOrFallback(videoId: String?, thumbnailUrl: String?): String? {
     return "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
 }
 
+/** Row 2380: a smaller cover (a phone's list row) shows a video's frame sharp enough. */
+private val AURA_SONG_COVER_FROM = 60.dp
+private val AURA_LARGE_FRAME_FROM = 96.dp
+
 private val AURA_PLAUSIBLE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 
 /** Row 1098: «Recortar las portadas» and «Deslizar canción» read once by MainActivity, not by every cover and song row. */
@@ -483,9 +487,15 @@ fun AuraCover(
     onShown: (() -> Unit)? = null,
     /** Row 1970: see [AuraStableCoverImage]. */
     brandWhenMissing: Boolean = LocalAuraBrandWhenMissing.current,
+    /** Row 2380: the song of [thumbnailUrl], where the library may not have it. */
+    song: iad1tya.echo.music.models.MediaMetadata? = null,
+    /** Row 2380: a card of a videos shelf keeps its video's frame. */
+    ownFrame: Boolean = false,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
-    val effectiveUrl = youtubeCoverOrFallback(seed, thumbnailUrl)
+    val ownUrl = youtubeCoverOrFallback(seed, thumbnailUrl)
+    val effectiveUrl = if (ownFrame || ratio != 1f || size < AURA_SONG_COVER_FROM) ownUrl
+    else iad1tya.echo.music.ui.player.rememberSongCover(ownUrl, song)
     val effectiveSeed = seed?.takeIf { it.isNotBlank() } ?: effectiveUrl ?: "aura-cover"
     val brush = remember(effectiveSeed) { AuraPalette.coverPlaceholder(effectiveSeed) }
     // Exploration cards ([fillBleed], videos, non-square frames) must Crop — Fit + sddefault 4:3
@@ -519,6 +529,7 @@ fun AuraCover(
                 listArt = listArt,
                 onShown = onShown,
                 brandWhenMissing = brandWhenMissing,
+                large = size >= AURA_LARGE_FRAME_FROM,
             )
         }
         overlay?.invoke(this)
@@ -555,6 +566,8 @@ fun AuraStableCoverImage(
     brandWhenMissing: Boolean = false,
     /** Aura's closer crop, for a small cover. */
     brandSmall: Boolean = decodeTo != null && decodeTo <= 256,
+    /** Row 2380: drawn large: a video's frame is asked at 1280×720. */
+    large: Boolean = false,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
@@ -577,7 +590,8 @@ fun AuraStableCoverImage(
     // [PhotoRetryGate.RETRY_AFTER_MS]: no loop, no timer.
     // Built once per URL (and size bucket): its regexes never run on a plain recomposition.
     val lean = iad1tya.echo.music.utils.LeanMode.isOn()
-    val chain = remember(url, fallbackUrl, decodeTo, lean, listArt) { AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt) }
+    val largeFrame = large && iad1tya.echo.music.ui.player.wantsSongCover(url)
+    val chain = remember(url, fallbackUrl, decodeTo, lean, listArt, largeFrame) { AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt, largeFrame = largeFrame) }
     // The request drawn underneath for this item, and whether it loaded. It starts as the first step (drawn at once, as before) and,
     // once loaded, stays under the next request until that one loads (no empty-plate flash). One that never loaded is no cover.
     var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }
@@ -693,6 +707,11 @@ internal fun upgradeAuraYoutubeCover(raw: String): String {
         "hqdefault.$2",
     )
 }
+
+/** Row 2380: a video's frame at 1280×720, or null for any other picture. Not every video has it (YouTube answers 404). */
+internal fun auraLargeFrame(raw: String): String? =
+    upgradeAuraYoutubeCover(raw).substringBefore('?').takeIf { it.contains("ytimg.com") && it.contains("hqdefault.") }
+        ?.replace("hqdefault.", "maxresdefault.")
 
 internal fun downgradeAuraYoutubeCover(url: String): String? = when {
     url.contains("maxresdefault") -> url.replace("maxresdefault", "sddefault")
