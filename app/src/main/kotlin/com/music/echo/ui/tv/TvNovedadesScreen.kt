@@ -342,7 +342,11 @@ private fun TvNovedadesTitle(focus: State<TvTile?>, featured: TvTile?, modifier:
 private fun TvNovedadesBackdrop(focus: State<TvTile?>) {
     val focusedTile = focus.value
     val heroTile = rememberTvDebounced(focusedTile)
-    TvBackdrop(url = heroTile?.artworkUrl, modifier = Modifier.tvBleedUnderTopBar())
+    val art = rememberTvSongTile(heroTile)?.artworkUrl
+    // Row 2380: while a song's cover is looked for, the picture before stays.
+    var before by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(art) { if (art != null) before = art }
+    TvBackdrop(url = art ?: before.takeIf { heroTile?.artworkUrl != null }, modifier = Modifier.tvBleedUnderTopBar())
 }
 
 /** Novedades' hero text, following the same rested focus. */

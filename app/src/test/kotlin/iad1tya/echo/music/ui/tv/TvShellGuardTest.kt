@@ -139,9 +139,9 @@ class TvShellGuardTest {
         assertEquals(150L, TV_BACKDROP_DEBOUNCE_MS)
         val novedades = main("ui/tv/TvNovedadesScreen.kt")
         assertTrue(novedades.contains("val heroTile = rememberTvDebounced(focusedTile)"))
-        assertTrue(novedades.contains("TvBackdrop(url = heroTile?.artworkUrl"))
+        assertTrue(novedades.contains("val art = rememberTvSongTile(heroTile)?.artworkUrl"))
         // Row 2262: Inicio paints the rested card's artwork once it has loaded (TvHomeBackdropGuardTest).
-        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("val focused = rememberTvDebounced(focus.value)?.backdropArt()"))
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("val focused = rememberTvSongTile(rememberTvDebounced(focus.value))?.backdropArt()"))
     }
 
     // ── Wiring, from the source (no Android SDK here) ───────────────────────────────────────────────────────────────

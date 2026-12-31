@@ -60,6 +60,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.Player
 import androidx.navigation.NavController
 import com.music.innertube.models.YTItem
+import iad1tya.echo.music.ui.player.rememberSongCover
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -166,14 +167,16 @@ internal fun TvCollectionLayout(
             }.collect { if (it) onNearEnd() }
         }
     }
-    val wash = rememberTvCoverTint(coverUrl, listArt)
+    // Row 2380: a list whose first song is a video shows that song's cover, never its frame.
+    val pageCover = rememberSongCover(coverUrl)
+    val wash = rememberTvCoverTint(pageCover, listArt)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .tvDownTo(memory.music)
             .tvGround(),
     ) {
-        TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar(), listArt = listArt)
+        TvBackdrop(url = rememberSongCover(backdropUrl, searching = null), widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar(), listArt = listArt)
         Row(Modifier.fillMaxSize().tvCoverWash(wash)) {
             // Spotify's album page (photo 7a284efa): the left column is 0.36 of the screen, the list starts right after it.
             Column(
@@ -191,7 +194,7 @@ internal fun TvCollectionLayout(
                         cover(minOf(maxWidth, maxHeight, TvPageCoverSize))
                     } else {
                         AuraCover(
-                            thumbnailUrl = coverUrl,
+                            thumbnailUrl = pageCover,
                             size = minOf(maxWidth, maxHeight, TvPageCoverSize),
                             seed = seed,
                             shape = TvShapes.Card,

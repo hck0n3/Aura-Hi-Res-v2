@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import iad1tya.echo.music.ui.player.rememberSongCover
 import iad1tya.echo.music.utils.exportedSongIdsOnDevice
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import androidx.compose.ui.platform.LocalContext
@@ -299,7 +300,7 @@ internal fun TvLibraryScreen(
         stringResource(R.string.filter_artists),
     )
     Box(Modifier.fillMaxSize().tvGround()) {
-        TvBackdrop(backdrop, Modifier.tvBleedUnderTopBar().graphicsLayer { alpha = TV_LIBRARY_BACKDROP }, widthFraction = 0.8f, heightFraction = 1f, wash = true)
+        TvBackdrop(rememberSongCover(backdrop, searching = null), Modifier.tvBleedUnderTopBar().graphicsLayer { alpha = TV_LIBRARY_BACKDROP }, widthFraction = 0.8f, heightFraction = 1f, wash = true)
     }
     Column(Modifier.fillMaxSize().tvDownTo(memory.music)) {
         TvLazyRow(

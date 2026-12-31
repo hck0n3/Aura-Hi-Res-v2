@@ -228,11 +228,11 @@ class AuraFramedCoverGuardTest {
         assertTrue(main("ui/newui/AuraSearchDetailPane.kt").contains("artistShelf = auraArtistShelfKind(section),"))
         val tv = main("ui/tv/TvArtistScreen.kt")
         assertTrue(tv.contains("val coverShelf = auraArtistShelfKind(section)"))
-        assertTrue(tv.contains("tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),"))
+        assertTrue(tv.contains("generated = auraArtistShelfCover(yt, coverShelf),"))
         // The TV's «Ver todo» of a shelf (both of its routes) draws its lists as the shelf does.
         val tvGrid = main("ui/tv/TvArtistItemsScreen.kt").substringAfter("private fun TvArtistGrid(").substringBefore("internal fun TvGridPage(")
         assertTrue(tvGrid.contains("val coverShelf = remember(title, cards) { auraArtistShelfKind(ArtistSection(title, cards, null)) }"))
-        assertTrue(tvGrid.contains("tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),"))
+        assertTrue(tvGrid.contains("tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf), ownFrame = videos),"))
         // Someone else's list imported by its link is not the user's (YouTube says whether it is), as every other save path.
         val autoSave = main("viewmodels/OnlinePlaylistViewModel.kt").substringAfter("if (autoSave && !hasAutoSaved").substringBefore("database.insert(newPlaylist)")
         assertTrue(autoSave.contains("isEditable = playlistPage.playlist.isEditable,"))

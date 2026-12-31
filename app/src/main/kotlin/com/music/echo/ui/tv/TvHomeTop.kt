@@ -304,6 +304,7 @@ private fun BoxScope.TvPickFace(pick: TvPick) {
         decodeTo = TV_LARGE_CARD_DECODE_PX,
         generated = tile.generated,
         listArt = tile.listArt,
+        song = tile.song,
         modifier = Modifier.align(Alignment.Center).requiredSize(TvPickHeight),
     )
     Box(

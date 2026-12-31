@@ -133,7 +133,7 @@ internal fun TvArtistInfoPanel(
                 .align(Alignment.BottomStart)
                 .padding(start = TvSpacing.Edge, bottom = TvSpacing.Edge, end = TvInfoCardWidth + TvSpacing.Edge * 2),
         ) {
-            AuraCover(thumbnailUrl = meta.thumbnailUrl, size = coverSize, seed = meta.id, shape = RoundedCornerShape(10.dp), decodeTo = TV_BACKDROP_DECODE_PX)
+            AuraCover(thumbnailUrl = iad1tya.echo.music.ui.player.PlayingSongCover.of(meta), size = coverSize, seed = meta.id, shape = RoundedCornerShape(10.dp), decodeTo = TV_BACKDROP_DECODE_PX)
             Spacer(Modifier.height(16.dp))
             TvFitText(meta.title, TvType.Title, lines = 2)
             TvFitText(

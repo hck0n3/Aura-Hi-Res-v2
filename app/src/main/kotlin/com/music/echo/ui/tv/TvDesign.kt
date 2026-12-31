@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.music.innertube.utils.parseCookieString
+import iad1tya.echo.music.ui.player.PlayingSongCover
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.InnerTubeCookieKey
@@ -354,7 +355,7 @@ internal const val TV_CARD_DECODE_PX = 320
 internal const val TV_LARGE_CARD_DECODE_PX = 544
 
 /** Pixels asked for the backdrop and the big covers (album, player): the 1200 px rendition, sharp across most of a 1080p screen. */
-internal const val TV_BACKDROP_DECODE_PX = 1080
+internal const val TV_BACKDROP_DECODE_PX = 1440
 
 /** How long a focused card must stay focused before the backdrop follows it: scrolling a shelf never reloads per card. */
 internal const val TV_BACKDROP_DEBOUNCE_MS = 150L
@@ -514,7 +515,7 @@ internal fun rememberTvCoverTint(coverUrl: String?, listArt: Boolean = false): S
 @Composable
 internal fun rememberTvPlayingTint(): State<Color> {
     val metadata = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
-    return rememberTvTint(metadata?.id, metadata?.thumbnailUrl?.listCoverUrl())
+    return rememberTvTint(metadata?.id, PlayingSongCover.of(metadata)?.listCoverUrl())
 }
 
 @Composable

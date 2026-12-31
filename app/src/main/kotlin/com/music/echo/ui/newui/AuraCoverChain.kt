@@ -32,9 +32,10 @@ internal class AuraCoverChain private constructor(
          * [asIs]: the original asked exactly as given, the first step after the original's own (row 1236: a list's stored picture).
          * It is a stand-in, not part of the original (third review): the original failing still schedules its one retry (row 1003),
          * so the whole picture comes back once the network does even when the stored one was drawn meanwhile.
+         * [largeFrame] (row 2380): a video's frame is asked at 1280×720 first (hqdefault is 480×270 between two black bars).
          */
-        fun of(url: String?, fallbackUrl: String?, request: (String) -> String, asIs: String?): AuraCoverChain {
-            val original = stepsOf(url, request)
+        fun of(url: String?, fallbackUrl: String?, request: (String) -> String, asIs: String?, largeFrame: Boolean = false): AuraCoverChain {
+            val original = listOfNotNull(url?.takeIf { largeFrame }?.let(::auraLargeFrame)) + stepsOf(url, request)
             val stored = listOfNotNull(asIs?.takeIf { it.isNotBlank() && it !in original })
             val fallback = stepsOf(fallbackUrl, request).filter { it !in original && it !in stored }
             return AuraCoverChain(original + stored + fallback, original.size)

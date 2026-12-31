@@ -84,6 +84,8 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.crossfade
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.newui.AuraBloomEntry
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
@@ -92,6 +94,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraInternetProof
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
+import iad1tya.echo.music.ui.newui.auraLargeFrame
 import iad1tya.echo.music.ui.newui.auraListArt
 import iad1tya.echo.music.ui.newui.auraSeenKeys
 import iad1tya.echo.music.ui.newui.auraListArtOver
@@ -100,7 +103,11 @@ import iad1tya.echo.music.ui.newui.rememberAuraListArtWhole
 import iad1tya.echo.music.ui.newui.bloomLobeColors
 import iad1tya.echo.music.ui.newui.bloomLobeGeometry
 import iad1tya.echo.music.ui.newui.extractAuraBloom
+import iad1tya.echo.music.ui.player.rememberSongCover
+import iad1tya.echo.music.ui.player.wantsSongCover
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.ui.utils.resizePlayerCover
+import iad1tya.echo.music.utils.PrefsBridge
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -128,6 +135,10 @@ internal data class TvTile(
     val listArt: Boolean = false,
     /** Row 997: a YouTube Music artist, whose monthly listeners [TvCard] writes under the name (none: no line). */
     val artist: com.music.innertube.models.ArtistItem? = null,
+    /** Row 2380: the song of this card, whose cover stands in for a frame of its video. */
+    val song: MediaMetadata? = null,
+    /** Row 2380: a card of a videos shelf: its video's own frame. */
+    val ownFrame: Boolean = false,
 )
 
 /**
@@ -184,6 +195,8 @@ internal fun TvCard(
                     decodeTo = if (large) TV_LARGE_CARD_DECODE_PX else TV_CARD_DECODE_PX,
                     generated = tile.generated,
                     listArt = tile.listArt,
+                    song = tile.song,
+                    ownFrame = tile.ownFrame,
                 )
             }
             // The white outline fades in with the pop (TV_FOCUS_ANIM_MS), read in the layer: no recomposition per frame.
@@ -566,7 +579,7 @@ internal fun TvBackdrop(
         ) { shownArt ->
             if (shownArt != null) {
                 val (shown, shownListArt) = shownArt
-                val sized = shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+                val sized = tvBackdropPicture(shown, shownListArt)
                 // Row 1236 third review: the list's picture as it is stored once the whole one failed (offline: the one on the disk);
                 // fourth review: the whole one asked once more when the network is back ([rememberAuraListArtWhole]).
                 val stored = if (shownListArt) auraListArtStored(sized) else null
@@ -663,7 +676,7 @@ private fun TvCoverWash(url: String?, listArt: Boolean = false, again: Int = 0) 
         // under the cut's key — the next time the whole picture is read again.
         var standIn = false
         runCatching {
-            extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX), listArt = listArt, onStoredPicture = { standIn = true })
+            extractAuraBloom(context, tvBackdropPicture(art, listArt), listArt = listArt, onStoredPicture = { standIn = true })
         }.getOrNull()?.let {
             if (!standIn) tvWashColours.put(key, it)
             value = it
@@ -729,9 +742,29 @@ internal fun TvTile.backdropArt(): TvBackdropArt? = artworkUrl?.takeIf { it.isNo
 internal fun tvBackdropCandidates(focused: TvBackdropArt?, painted: TvBackdropArt?, fallbacks: List<TvBackdropArt>): List<TvBackdropArt> =
     if (painted != null) listOfNotNull(focused) else (listOfNotNull(focused) + fallbacks).distinct()
 
+/**
+ * Row 2380: the file behind a page. A cover or a photo at the backdrop's own size, never the 800 px of «Modo alto rendimiento» (on by
+ * itself on a TV), which it stretched over most of the screen.
+ */
+internal fun tvBackdropPicture(url: String, listArt: Boolean): String =
+    when {
+        url.contains("maxresdefault") -> url
+        listArt || PrefsBridge.peek(DataSaverEnabledKey) == true -> url.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+        else -> url.resizePlayerCover(TV_BACKDROP_DECODE_PX)
+    }
+
+/** Row 2380: [tile] with its song's cover instead of a frame of its video; no picture while that is looked for. */
+@Composable
+internal fun rememberTvSongTile(tile: TvTile?): TvTile? =
+    tile?.copy(artworkUrl = if (tile.ownFrame) tile.artworkUrl else rememberSongCover(tile.artworkUrl, tile.song, searching = null))
+
+/** Row 2380: [art], from the 1280×720 frame when it is a video's. */
+internal fun tvBackdropSteps(art: TvBackdropArt): List<TvBackdropArt> =
+    listOfNotNull(art.takeIf { wantsSongCover(it.url) }?.let { auraLargeFrame(it.url) }?.let { TvBackdropArt(it) }, art)
+
 /** Loads [art] as [TvBackdrop] asks for it. False when it cannot be shown (no network, a dead address). */
 internal suspend fun tvBackdropLoads(context: Context, art: TvBackdropArt): Boolean {
-    val sized = art.url.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)
+    val sized = tvBackdropPicture(art.url, art.listArt)
     suspend fun loads(listArt: Boolean): Boolean = SingletonImageLoader.get(context).execute(
         ImageRequest.Builder(context)
             .apply { if (listArt) auraListArt(sized, TV_BACKDROP_DECODE_PX) else data(sized) }

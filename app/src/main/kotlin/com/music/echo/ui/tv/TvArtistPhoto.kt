@@ -12,6 +12,7 @@ import com.music.innertube.YouTube
 import com.music.innertube.pages.ArtistPage
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.ui.player.CanvasAlbumMemo
+import iad1tya.echo.music.ui.player.isSizableCover
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,15 +36,17 @@ internal fun rememberTvArtistPhoto(artistId: String?): String? {
     }.collectAsState(initial = null)
     val stored = row?.artist?.thumbnailUrl?.takeIf { it.isNotBlank() }
     var fetched by remember(artistId) { mutableStateOf(artistId?.let { TvArtistPageCache.cached(it)?.tvPhoto() }) }
-    LaunchedEffect(artistId, stored == null) {
+    // Row 2380: a stored avatar of a fixed small size gives way to the artist page's own photo.
+    val large = stored?.takeIf(::isSizableCover)
+    LaunchedEffect(artistId, large == null) {
         val id = artistId ?: return@LaunchedEffect
-        if (stored != null || fetched != null || !tvFetchesArtistPhoto(id)) return@LaunchedEffect
+        if (large != null || fetched != null || !tvFetchesArtistPhoto(id)) return@LaunchedEffect
         // Room's own first answer, not collectAsState's initial null: a photo the library has costs no request.
-        if (database.artist(id).first()?.artist?.thumbnailUrl?.isNotBlank() == true) return@LaunchedEffect
+        if (database.artist(id).first()?.artist?.thumbnailUrl?.let(::isSizableCover) == true) return@LaunchedEffect
         val photo = TvArtistPageCache.page(id)?.tvPhoto()
         if (photo != null) fetched = photo
     }
-    return stored ?: fetched
+    return large ?: fetched ?: stored
 }
 
 private fun ArtistPage.tvPhoto(): String? = artist.thumbnail?.takeIf { it.isNotBlank() }

@@ -1987,6 +1987,34 @@ class MusicService :
         handQueue.own(mediaId, queueGeneration)
     }
 
+    /**
+     * Row 2366: the next song and up to [MatchOrder.GROUP] behind it that the smart queue appended and [free] lets move, by their places;
+     * null when there is nothing to put in order. With the gates of [reactToTasteChange]. Player thread.
+     */
+    internal fun songsToMatch(free: (String) -> Boolean): List<Pair<Int, MediaItem>>? {
+        if (!playerInitialized.value || smartTailGeneration != queueGeneration || onlyShowingMirror || inListenRoom) return null
+        if (iad1tya.echo.music.devicesync.RemotePlayback.target.value != null) return null
+        if (player.shuffleModeEnabled || player.repeatMode == Player.REPEAT_MODE_ONE) return null
+        val next = player.currentMediaItemIndex + 1
+        if (next >= player.mediaItemCount) return null
+        val group = (next + 1 until player.mediaItemCount).asSequence().map { it to player.getMediaItemAt(it) }
+            .takeWhile { (_, mi) -> smartTailIds[mi.mediaId] == false && free(mi.mediaId) }.take(MatchOrder.GROUP).toList()
+        return if (group.size < 2) null else listOf(next to player.getMediaItemAt(next)) + group
+    }
+
+    /** Row 2366: the songs from [at] on trade places among themselves: [order] = their old places. In one bulk change (row 1007). */
+    internal fun putInOrder(at: Int, order: List<Int>): Boolean {
+        val target = IntArray(player.mediaItemCount) { it }
+        order.forEachIndexed { place, song -> target[at + place] = at + song }
+        return applyQueueTarget(target, emptyList())
+    }
+
+    /** Row 2366: the links of [djMatchLinksWanted] again: the songs came to the queue after this song's preload, or it was cancelled. */
+    internal fun preloadToMatch() = preloadUpcomingItems()
+
+    /** Row 2366: a piece of a stream, for [DjAheadMeasure.RemoteBytes]; nothing is written to a cache. */
+    internal suspend fun streamPiece(uri: android.net.Uri, position: Long, length: Long): ByteArray = downloadHead(uri, position, length)
+
     /** Row 1681: songs the user queued himself show no reason. */
     private fun forgetQueueReasons(ids: List<String>) {
         val current = _queueReasons.value
@@ -4261,7 +4289,7 @@ class MusicService :
             currentMediaMetadata.distinctUntilChangedBy { it?.id to it?.isVideoSong },
             dataStore.data.map { it[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false }.distinctUntilChanged(),
         ) { song, dataSaver -> song to dataSaver }.collectLatest(scope) { (song, dataSaver) ->
-            if (song == null || iad1tya.echo.music.utils.DeviceForm.isTelevision(this@MusicService)) return@collectLatest
+            if (song == null) return@collectLatest
             val covers = if (dataSaver) kotlinx.coroutines.flow.flowOf(null)
             else iad1tya.echo.music.ui.player.VideoSongCoverCache.coversOf(database, song)
             covers.distinctUntilChanged().collect { url ->
@@ -17334,6 +17362,7 @@ class MusicService :
         // The songs that PLAY next (the shuffle order when shuffle is on), not the next queue positions.
         val upcomingAll = upcomingInPlayOrder(PreloadPlanning.MAX_LOOKAHEAD)
         preloadedUpcoming = upcomingAll
+        val matchIds = djMatchLinksWanted() // row 2366
         healQueueAhead()
 
         preloadJob?.cancel()
@@ -17401,7 +17430,7 @@ class MusicService :
                     } == true
                 },
             )
-            for (plan in planned) {
+            suspend fun preloadOne(plan: PreloadPlanning.ItemPlan) {
                 val mediaId = plan.mediaId
                 if (plan.resolveUrl) {
                     Timber.tag(TAG).d("Preloading stream for $mediaId")
@@ -17538,10 +17567,17 @@ class MusicService :
                     }
                 }
             }
+            for (plan in planned) preloadOne(plan)
             // 980: with the URLs in place, the first seconds of the next songs go to disk (inside preloadJob, so a
             // new track or queue change cancels it like the rest of this pass).
             prefetchUpcomingHeads(planned.map { it.mediaId }, preloadLimit, urlOnlyPreload)
             preloadNewSongLyrics(planned)
+            // Row 2366: last, the links of the songs about to be put in order, which play soon after ([djMatchAhead]).
+            for (id in matchIds) {
+                if (planned.any { it.mediaId == id } || djMatchLink(id) != null) continue
+                if (downloadCache.isCached(id, 0, 1) || fullyCachedListenUri(id, null) != null) continue
+                preloadOne(PreloadPlanning.ItemPlan(mediaId = id, resolveUrl = true, preloadLyrics = false))
+            }
         }
     }
 

@@ -189,7 +189,7 @@ class WrappedBuilderTest {
         val cover = code(main("ui/newui/AuraContent.kt"))
         // Row 1003: the cover's first request is now the first step of its chain (drawn at once, as before): the upgraded URL
         // at the screen's size, i.e. the same request as the shared card's.
-        assertTrue("the screen's covers upgrade the same way", cover.contains("val chain = remember(url, fallbackUrl, decodeTo, lean, listArt) { AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt) }"))
+        assertTrue("the screen's covers upgrade the same way", cover.contains("val chain = remember(url, fallbackUrl, decodeTo, lean, listArt, largeFrame) { AuraCoverChain.of(url, fallbackUrl, ::requestData, asIs = storedListArt, largeFrame = largeFrame) }"))
         assertTrue(cover.contains("var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }"))
         val chain = code(main("ui/newui/AuraCoverChain.kt"))
         assertTrue(chain.contains("var current = raw?.takeIf { it.isNotBlank() }?.let(::upgradeAuraYoutubeCover) ?: return emptyList()"))

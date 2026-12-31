@@ -103,6 +103,32 @@ class BackupRestoreViewModel @Inject constructor(
         }
     }
 
+    /** Row 2382: how much there is of each part of a copy; the ones that are not a number of things are left out. */
+    suspend fun backupAmounts(): Map<iad1tya.echo.music.backup.BackupPart, Int> = withContext(Dispatchers.IO) {
+        iad1tya.echo.music.backup.PartialBackup.AMOUNTS.mapNotNull { (part, sql) ->
+            runCatching { database.openHelper.readableDatabase.query(sql).use { it.moveToFirst(); part to it.getInt(0) } }.getOrNull()
+        }.toMap()
+    }
+
+    /** Row 2382: the copy with only what was picked ([choice]; null = everything) in [uri], or in Downloads/Aura on a device with no file picker (null). */
+    fun backupChosen(context: Context, uri: Uri?, name: String, choice: iad1tya.echo.music.backup.BackupChoice?) {
+        if (uri != null && choice == null) return backup(context, uri)
+        viewModelScope.launch(Dispatchers.IO) {
+            val written = runCatching {
+                if (uri != null) LibraryBackupZip.writeParts(context, database, uri, choice!!)
+                else iad1tya.echo.music.backup.DownloadsBackupFolder.write(context, name, choice) ?: throw java.io.IOException("Downloads/Aura could not be written")
+            }.onFailure { reportException(it) }.isSuccess
+            withContext(Dispatchers.Main) {
+                val text = when {
+                    !written -> context.getString(R.string.backup_create_failed)
+                    uri == null -> "Copia guardada en Descargas/Aura"
+                    else -> context.getString(R.string.backup_create_success)
+                }
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     /**
      * Row 908: the backup ZIP itself — song.db + the EQ/appearance whitelist, never the settings DataStore (row 15). Shared by
      * this screen's local and cloud copies and by the automatic copy (backup/AutoBackupWorker.kt), so all three are the same
@@ -151,6 +177,37 @@ class BackupRestoreViewModel @Inject constructor(
             }
         }
 
+        /** Row 2382: the same entries with only what [choice] says, inside their folder ([iad1tya.echo.music.backup.PartialBackup]). */
+        fun writeParts(context: Context, database: MusicDatabase, uri: Uri, choice: iad1tya.echo.music.backup.BackupChoice) {
+            val parts = choice.parts
+            val snapshot = snapshotDatabase(context, database)
+            try {
+                iad1tya.echo.music.backup.PartialBackup.trim(snapshot, choice)
+                val taste = iad1tya.echo.music.backup.BackupPart.TASTE in parts && !iad1tya.echo.music.utils.GuestProfile.active
+                val settings = iad1tya.echo.music.backup.BackupPart.SETTINGS in parts
+                val dislikes = if (iad1tya.echo.music.backup.BackupPart.TASTE !in parts) null else runCatching {
+                    runBlocking(Dispatchers.IO) { iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).backupJson() }
+                }.getOrNull()
+                val pins = if (!settings || iad1tya.echo.music.utils.GuestProfile.active) null
+                else runCatching { iad1tya.echo.music.backup.PinsBackup.current(context) }.getOrNull()
+                (context.applicationContext.contentResolver.openOutputStream(uri)
+                    ?: throw java.io.IOException("Could not open the backup destination (output stream was null)")).use { raw ->
+                    raw.buffered().zipOutputStream().use { zip ->
+                        iad1tya.echo.music.backup.PartialBackup.writeAbout(zip, choice, System.currentTimeMillis())
+                        writeEntries(
+                            iad1tya.echo.music.backup.PartialBackup.inside(zip), snapshot, java.io.File(context.dataDir, "shared_prefs"), dislikes,
+                            learnedPrefs = if (taste) iad1tya.echo.music.backup.LearnedBackup.PREFS else emptyList(),
+                            learnedFilesDir = if (taste) context.filesDir else null,
+                            pinsJson = pins,
+                            appearancePrefs = if (settings) EQ_APPEARANCE_PREFS else emptyList(),
+                        )
+                    }
+                }
+            } finally {
+                for (end in listOf("", "-wal", "-shm", "-journal")) java.io.File(snapshot.path + end).delete()
+            }
+        }
+
         /** The archive's entries, without Android (row 1179: run by BackupRoundTripTest): the DB snapshot, then the whitelisted prefs. */
         internal fun writeEntries(
             outputStream: java.util.zip.ZipOutputStream,
@@ -160,6 +217,7 @@ class BackupRestoreViewModel @Inject constructor(
             learnedPrefs: List<String> = emptyList(),
             learnedFilesDir: java.io.File? = null,
             pinsJson: String? = null,
+            appearancePrefs: List<String> = EQ_APPEARANCE_PREFS,
         ) {
             FileInputStream(dbSnapshot.path).use { inputStream ->
                 outputStream.putNextEntry(ZipEntry(InternalDatabase.DB_NAME))
@@ -167,7 +225,7 @@ class BackupRestoreViewModel @Inject constructor(
             }
             // 3) EQ / appearance SharedPreferences the classic backup used to drop, so EQ presets
             //    survive a restore. NEVER the license (jr_license is not in the whitelist).
-            (EQ_APPEARANCE_PREFS + learnedPrefs).forEach { name ->
+            (appearancePrefs + learnedPrefs).forEach { name ->
                 // Review 2026-12-18 (row 1669): while Android writes a preference it keeps the last complete one as `<name>.xml.bak`
                 // and the `.xml` may be half-written: then the `.bak` is the one copied.
                 val f = java.io.File(sharedPrefsDir, "$name.xml.bak").takeIf { it.isFile } ?: java.io.File(sharedPrefsDir, "$name.xml")
@@ -204,7 +262,7 @@ class BackupRestoreViewModel @Inject constructor(
          * bundled SQLite on API 26-29: a TRUNCATE checkpoint folds the WAL into the main file so it is a
          * complete, internally-consistent database, which we then copy. Never corrupts.
          */
-        private fun snapshotDatabase(context: Context, database: MusicDatabase): java.io.File {
+        internal fun snapshotDatabase(context: Context, database: MusicDatabase): java.io.File {
             val target = java.io.File(context.cacheDir, "song_snapshot_${System.nanoTime()}.db")
             // VACUUM INTO refuses to write if the target (or a journal sibling) already exists.
             target.delete()
@@ -251,6 +309,8 @@ class BackupRestoreViewModel @Inject constructor(
         var settingsTemp: java.io.File? = null
         var dislikesJson: String? = null
         var pinsJson: String? = null
+        // Row 2382: a copy with only some parts is added to this library instead of replacing it.
+        var partial = false
         val prefsTemps = linkedMapOf<String, java.io.File>() // "<name>.xml" -> extracted temp file
         // Row 1669: what Aura learned is staged in [learnedPart] and handed to the next start (App.attachBaseContext) only once the
         // restore went through; it is never written live.
@@ -269,7 +329,9 @@ class BackupRestoreViewModel @Inject constructor(
                 raw.zipInputStream().use { inputStream ->
                     var entry = tryOrNull { inputStream.nextEntry }
                     while (entry != null) {
-                        val name = entry.name
+                        val inside = entry.name.startsWith(iad1tya.echo.music.backup.PartialBackup.INSIDE)
+                        val name = if (inside) entry.name.removePrefix(iad1tya.echo.music.backup.PartialBackup.INSIDE) else entry.name
+                        partial = partial || inside
                         Timber.tag("RESTORE").i("Found zip entry: $name")
                         when {
                             name == SETTINGS_FILENAME -> {
@@ -282,6 +344,12 @@ class BackupRestoreViewModel @Inject constructor(
                                 dbTemp = java.io.File(cacheDir, "restore_song_db.tmp").also { t ->
                                     t.delete()
                                     java.io.FileOutputStream(t).use { inputStream.copyTo(it) }
+                                }
+                            }
+                            name == iad1tya.echo.music.backup.PartialBackup.ABOUT -> {
+                                val version = iad1tya.echo.music.backup.PartialBackup.versionOf(inputStream.bufferedReader().readText())
+                                if (version != null && version > iad1tya.echo.music.backup.PartialBackup.VERSION) {
+                                    throw RestoreException.Incompatible(version, iad1tya.echo.music.backup.PartialBackup.VERSION)
                                 }
                             }
                             name == DISLIKES_FILENAME -> {
@@ -361,6 +429,22 @@ class BackupRestoreViewModel @Inject constructor(
                 //     cache. Throws RestoreException.Corrupt on a truncated/damaged file.
                 validateAndPrepareRestoredDb(temp)
             }
+            var bringsFollows = true
+            if (partial) {
+                val sharedPrefs = java.io.File(context.dataDir, "shared_prefs")
+                iad1tya.echo.music.backup.PartialBackup.keepLearned(learnedPart, sharedPrefs, context.filesDir)
+                iad1tya.echo.music.backup.PartialBackup.keepEqualizer(prefsTemps, sharedPrefs)
+                dbTemp?.let { temp ->
+                    bringsFollows = iad1tya.echo.music.backup.PartialBackup.hasFollows(temp)
+                    val library = LibraryBackupZip.snapshotDatabase(context, database)
+                    try {
+                        iad1tya.echo.music.backup.PartialBackup.merge(library, temp)
+                        library.copyTo(temp, overwrite = true)
+                    } finally {
+                        for (end in listOf("", "-wal", "-shm", "-journal")) java.io.File(library.path + end).delete()
+                    }
+                }
+            }
 
             // ---- 3. APPLY. DB first (with rollback); once it's closed we ALWAYS restart. ----
             dbTemp?.let { temp ->
@@ -399,7 +483,7 @@ class BackupRestoreViewModel @Inject constructor(
                     }
                     bakFile.delete() // success — drop the rollback copy
                     Timber.tag("RESTORE").i("DB overwrite complete")
-                    runCatching { iad1tya.echo.music.devicesync.LibrarySyncAndroid.forgetAfterRestore(context) }
+                    if (!partial) runCatching { iad1tya.echo.music.devicesync.LibrarySyncAndroid.forgetAfterRestore(context) }
                 } catch (copyError: Exception) {
                     // ROLLBACK: restore the original db so we never leave a half-written/corrupt DB.
                     reportException(copyError)
@@ -475,7 +559,8 @@ class BackupRestoreViewModel @Inject constructor(
                     withContext(kotlinx.coroutines.NonCancellable) {
                         context.dataStore.edit { p ->
                             p[iad1tya.echo.music.constants.LibraryPinsKey] =
-                                iad1tya.echo.music.backup.PinsBackup.merged(p[iad1tya.echo.music.constants.LibraryPinsKey], json, dbClosedForRestore)
+                                if (partial) iad1tya.echo.music.backup.PinsBackup.merged(p[iad1tya.echo.music.constants.LibraryPinsKey], json, dbReplaced = false)
+                                else iad1tya.echo.music.backup.PinsBackup.merged(p[iad1tya.echo.music.constants.LibraryPinsKey], json, dbClosedForRestore)
                         }
                     }
                 }.onFailure { Timber.tag("RESTORE").w("Pins restore failed (${it.javaClass.simpleName})") }
@@ -491,7 +576,7 @@ class BackupRestoreViewModel @Inject constructor(
                 }.onFailure { Timber.tag("RESTORE").w("Learned stores not staged (${it.javaClass.simpleName})") }
             }
 
-            if (dbClosedForRestore) {
+            if (dbClosedForRestore && bringsFollows) {
                 withContext(kotlinx.coroutines.NonCancellable) {
                     context.dataStore.edit { settings ->
                         settings[iad1tya.echo.music.constants.YtmUploadSyncKey] =

@@ -1742,6 +1742,11 @@ Sale al tocar «Descargando» o «Eliminar descarga» en cualquier menú, cabece
 | `UI.BACKUP.IMPORT_CSV` | «Importar lista 'csv'» |
 | `UI.BACKUP.IMPORT_JR` | «Importar lista de Aura Hi-Res Player» |
 | `UI.BACKUP.SELECTIVE_IMPORT` | «Importar migración selectiva (Aura)» |
+| `UI.BACKUP.PART_ITEM` | Marcar / desmarcar una parte o una playlist al elegir qué guardar en la copia |
+| `UI.BACKUP.PART_SHOW_PLAYLISTS` | Mostrar / ocultar las playlists al elegir qué guardar en la copia |
+| `UI.BACKUP.PARTS_SAVE` | «Guardar copia» con lo elegido |
+| `UI.BACKUP.PARTS_CANCEL` | Cancelar al elegir qué guardar o qué copia restaurar |
+| `UI.BACKUP.COPY_PICK` | Restaurar una copia de Descargas/Aura (aparato sin selector de archivos) |
 | `UI.BACKUP.SELECTIVE_ITEM` | Marcar / desmarcar algo en la migración selectiva |
 | `UI.BACKUP.SELECTIVE_EXPORT_CONFIRM` | «Exportar» (migración selectiva) |
 | `UI.BACKUP.SELECTIVE_EXPORT_CANCEL` | «Cancelar» (migración selectiva) |
@@ -2599,6 +2604,9 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.NOV_REFRESH` | Novedades de la TV ▸ «Actualizar» |
 | `UI.TV.NOV_RADAR_LIST_OPEN` | Novedades de la TV ▸ abrir la lista «Radar de novedades» (fila 998) |
 | `UI.TV.NOV_RADAR_LIST_PLAY` | Novedades de la TV ▸ ▶ «Reproducir todo» de «Radar de novedades» |
+| `UI.TV.PLR_DJ` | Reproductor de la TV ▸ «DJ» (abre su ventana) |
+| `UI.TV.PLR_DJ_PRO` | Reproductor de la TV ▸ «DJ» ▸ «DJ Pro» |
+| `UI.TV.PLR_DJ_TRANSITION` | Reproductor de la TV ▸ «DJ» ▸ «Transición DJ» |
 | `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |
 | `UI.TV.PLR_LYRICS` | Reproductor de la TV ▸ «Letra» (mostrar u ocultar) |
 | `UI.TV.PLR_MORE` | Reproductor de la TV ▸ «Más opciones» (menú del reproductor) |

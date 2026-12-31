@@ -529,7 +529,7 @@ private fun TvNowPlayingChip(onClick: () -> Unit) {
             .padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
     ) {
         AuraCover(
-            thumbnailUrl = meta.thumbnailUrl,
+            thumbnailUrl = iad1tya.echo.music.ui.player.PlayingSongCover.of(meta),
             size = TvAvatarSize,
             seed = meta.id,
             shape = CircleShape,

@@ -7,4 +7,10 @@
     <string name="crossfade_dj_pro">DJ Pro</string>
     <string name="crossfade_dj_pro_desc">Mixes like a live DJ. The song that ends leaves when a phrase of it ends, and the next one comes in already under way, its highs first and its bass last, so its strong part lands right as the other goes. It skips the beginning of each song, about 30 seconds, also when you change songs by hand (Previous starts it from the beginning). Turning it on turns the DJ transition off.</string>
     <string name="crossfade_dj_speaker_hint">Turn the DJ transition or DJ Pro on or off here</string>
+    <!-- Fila 2376: la ventana de DJ del reproductor de la TV. -->
+    <string name="tv_dj_button" translatable="false">DJ</string>
+    <string name="tv_dj_title">How songs are mixed</string>
+    <string name="tv_dj_transition_line">Joins the end of a song with the beginning of the next one.</string>
+    <string name="tv_dj_pro_line">Songs come in already under way, as in a live mix.</string>
+    <string name="tv_dj_one">Only one at a time. You hear it when the song changes.</string>
 </resources>

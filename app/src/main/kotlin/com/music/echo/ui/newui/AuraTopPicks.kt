@@ -71,7 +71,9 @@ import iad1tya.echo.music.constants.AlbumCanvasEnabledKey
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.player.CanvasArtworkPlayer
+import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.ui.player.isVideoFrameCover
+import iad1tya.echo.music.ui.player.rememberSongCover
 import iad1tya.echo.music.ui.player.canvasStorefront
 import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
 import iad1tya.echo.music.ui.screens.rememberAlbumCanvas
@@ -907,7 +909,7 @@ private fun AuraTopPickSongCard(
         modifier = modifier,
     ) {
         AuraTopPickReleaseArt(
-            url = current.song.thumbnailUrl,
+            url = rememberSongCover(current.song.thumbnailUrl, current.toMediaMetadata()),
             motion = if (moving) {
                 { AuraTopPickCanvas(rememberSongCanvas(current), slot) }
             } else null,
