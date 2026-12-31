@@ -544,7 +544,7 @@ fun DeviceSharedScreen(why: LicenseStatus?, onRetry: () -> Unit, onHaveSubscript
     val context = LocalContext.current
     LicenseScaffold(
         subtitle = when (why) {
-            LicenseStatus.DEVICE_FULL -> "Esta licencia ya está en 3 equipos"
+            LicenseStatus.DEVICE_FULL -> "Esta licencia ya está en ${LicensePerson.MASTER_DEVICES} equipos"
             LicenseStatus.OTHER_ACCOUNT -> "Esta licencia es de otra cuenta"
             else -> "Esta licencia está compartida"
         },

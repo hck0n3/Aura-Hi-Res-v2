@@ -23,7 +23,7 @@ object DownloadsBackupFolder {
     private val STAMP = Regex("\\d{14}")
 
     /**
-     * Row 2373: a TV with no file picker, or with the one of Android TV that only says there is none (its stub answers the intent, so
+     * Row 2376: a TV with no file picker, or with the one of Android TV that only says there is none (its stub answers the intent, so
      * nothing is thrown).
      */
     fun noFilePicker(ctx: Context, action: String): Boolean {
@@ -33,7 +33,7 @@ object DownloadsBackupFolder {
     }
 
     /**
-     * Writes the library ZIP (only what [choice] picks, row 2373) as [name]; the name it really got, or null when it could not
+     * Writes the library ZIP (only what [choice] picks, row 2376) as [name]; the name it really got, or null when it could not
      * (nothing is left then).
      */
     fun write(ctx: Context, name: String, choice: BackupChoice? = null): String? {
@@ -58,7 +58,7 @@ object DownloadsBackupFolder {
     fun names(ctx: Context): List<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) rows(ctx).map { it.second } else UpdateBackup.legacyFolder(ctx)?.names().orEmpty()
 
-    /** The copies here that a restore can open, the newest first: for a device with no file picker (row 2373). */
+    /** The copies here that a restore can open, the newest first: for a device with no file picker (row 2376). */
     fun copies(ctx: Context): List<Pair<String, Uri>> {
         val all = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             rows(ctx).map { (id, name) -> name to ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id) }

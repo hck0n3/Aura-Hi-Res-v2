@@ -62,6 +62,16 @@ class LoginCompletionTest {
     }
 
     @Test
+    fun `a session Google renewed is the same one`() {
+        val renewed = "$loggedCookie; __Secure-3PSIDTS=new"
+        assertTrue(isSameSession(loggedCookie, renewed))
+        assertFalse("it does not sync the library again", shouldSyncOnCookieChange(loggedCookie, renewed))
+        assertFalse(isSameSession(loggedCookie, null))
+        assertFalse(isSameSession(null, renewed))
+        assertFalse(isSameSession(guestCookie, "PREF=x"))
+    }
+
+    @Test
     fun `the cookie watcher stays quiet on re-emission and on logout`() {
         // Cold start re-emits the persisted cookie: NOT a new login.
         assertFalse(shouldSyncOnCookieChange(loggedCookie, loggedCookie))

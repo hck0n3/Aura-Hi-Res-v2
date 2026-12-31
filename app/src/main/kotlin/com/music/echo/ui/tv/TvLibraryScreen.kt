@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -303,7 +302,7 @@ internal fun TvLibraryScreen(
         TvBackdrop(backdrop, Modifier.tvBleedUnderTopBar().graphicsLayer { alpha = TV_LIBRARY_BACKDROP }, widthFraction = 0.8f, heightFraction = 1f, wash = true)
     }
     Column(Modifier.fillMaxSize()) {
-        LazyRow(
+        TvLazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 10.dp),
             modifier = Modifier.focusRestorer().tvTop(memory),

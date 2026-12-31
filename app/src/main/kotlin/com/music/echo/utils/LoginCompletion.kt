@@ -1,5 +1,7 @@
 package iad1tya.echo.music.utils
 
+import com.music.innertube.utils.parseCookieString
+
 /**
  * HALLAZGO-061: pure decision helpers for the WebView login flow.
  *
@@ -43,7 +45,13 @@ fun shouldCompleteLogin(pageCookie: String?, hasCompleted: Boolean): Boolean =
  * start that merely re-emits the already-persisted cookie still does NOT re-fire the syncs.
  */
 fun shouldSyncOnCookieChange(oldCookie: String?, newCookie: String?): Boolean =
-    isLoggedCookie(newCookie) && (!isLoggedCookie(oldCookie) || oldCookie != newCookie)
+    isLoggedCookie(newCookie) && (!isLoggedCookie(oldCookie) || !isSameSession(oldCookie, newCookie))
+
+/** The same sign-in, even if Google renewed part of it meanwhile: the SAPISID lasts as long as the session. */
+fun isSameSession(oldCookie: String?, newCookie: String?): Boolean {
+    fun sapisid(cookie: String?) = parseCookieString(cookie.orEmpty())["SAPISID"]?.takeIf { it.isNotBlank() }
+    return oldCookie == newCookie || sapisid(oldCookie).let { it != null && it == sapisid(newCookie) }
+}
 
 /**
  * Cold-start recovery: the cookie says logged-in but no liked-songs sync ever completed

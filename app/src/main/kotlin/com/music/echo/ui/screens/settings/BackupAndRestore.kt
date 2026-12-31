@@ -240,7 +240,7 @@ fun BackupAndRestore(
             }
         }
 
-    // Row 2373: what goes in the local copy is picked first.
+    // Row 2376: what goes in the local copy is picked first.
     var showBackupChoice by rememberSaveable { mutableStateOf(false) }
     var backupChoice by rememberSaveable { mutableStateOf<iad1tya.echo.music.backup.BackupChoice?>(null) }
     val backupLauncher =
@@ -255,7 +255,7 @@ fun BackupAndRestore(
                 viewModel.restore(context, uri)
             }
         }
-    // Row 2373: the copies of Downloads/Aura, on a device with no file picker.
+    // Row 2376: the copies of Downloads/Aura, on a device with no file picker.
     var backupCopies by remember { mutableStateOf<List<Pair<String, android.net.Uri>>?>(null) }
     val importPlaylistFromCsv =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

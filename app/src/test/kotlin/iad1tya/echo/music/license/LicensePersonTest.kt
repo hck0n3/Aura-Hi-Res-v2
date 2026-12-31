@@ -138,6 +138,15 @@ class LicensePersonTest {
     }
 
     @Test
+    fun `row 2381 - a master key takes four devices of one person and a paid license stays at three`() {
+        assertEquals(4, LicensePerson.MASTER_DEVICES)
+        assertEquals(3, LicensePerson.DEVICES)
+        assertTrue(main("license/LicenseManager.kt").contains("if (isMasterKey(context)) LicensePerson.MASTER_DEVICES else LicensePerson.DEVICES"))
+        assertTrue(main("license/LicenseScreens.kt").contains("ya está en \${LicensePerson.MASTER_DEVICES} equipos"))
+        assertTrue(main("ui/screens/settings/TvLinkScreens.kt").contains("R.string.tvlink_send_mine_desc, LicenseManager.ownDeviceLimit(context)"))
+    }
+
+    @Test
     fun `a QR ties a master key only where it is new or already came by QR`() {
         assertTrue(LicensePerson.tiedByQr(sent = true, knownMaster = false, wasByQr = false))
         assertTrue(LicensePerson.tiedByQr(sent = true, knownMaster = true, wasByQr = true))

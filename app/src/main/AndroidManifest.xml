@@ -69,7 +69,7 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
-        <!-- Row 2373: whether a TV has a file picker for the local copy (DownloadsBackupFolder.noFilePicker). -->
+        <!-- Row 2376: whether a TV has a file picker for the local copy (DownloadsBackupFolder.noFilePicker). -->
         <intent>
             <action android:name="android.intent.action.CREATE_DOCUMENT" />
             <category android:name="android.intent.category.OPENABLE" />

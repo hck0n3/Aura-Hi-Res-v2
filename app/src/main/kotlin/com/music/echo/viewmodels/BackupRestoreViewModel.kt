@@ -103,14 +103,14 @@ class BackupRestoreViewModel @Inject constructor(
         }
     }
 
-    /** Row 2373: how much there is of each part of a copy; the ones that are not a number of things are left out. */
+    /** Row 2376: how much there is of each part of a copy; the ones that are not a number of things are left out. */
     suspend fun backupAmounts(): Map<iad1tya.echo.music.backup.BackupPart, Int> = withContext(Dispatchers.IO) {
         iad1tya.echo.music.backup.PartialBackup.AMOUNTS.mapNotNull { (part, sql) ->
             runCatching { database.openHelper.readableDatabase.query(sql).use { it.moveToFirst(); part to it.getInt(0) } }.getOrNull()
         }.toMap()
     }
 
-    /** Row 2373: the copy with only what was picked ([choice]; null = everything) in [uri], or in Downloads/Aura on a device with no file picker (null). */
+    /** Row 2376: the copy with only what was picked ([choice]; null = everything) in [uri], or in Downloads/Aura on a device with no file picker (null). */
     fun backupChosen(context: Context, uri: Uri?, name: String, choice: iad1tya.echo.music.backup.BackupChoice?) {
         if (uri != null && choice == null) return backup(context, uri)
         viewModelScope.launch(Dispatchers.IO) {
@@ -177,7 +177,7 @@ class BackupRestoreViewModel @Inject constructor(
             }
         }
 
-        /** Row 2373: the same entries with only what [choice] says, inside their folder ([iad1tya.echo.music.backup.PartialBackup]). */
+        /** Row 2376: the same entries with only what [choice] says, inside their folder ([iad1tya.echo.music.backup.PartialBackup]). */
         fun writeParts(context: Context, database: MusicDatabase, uri: Uri, choice: iad1tya.echo.music.backup.BackupChoice) {
             val parts = choice.parts
             val snapshot = snapshotDatabase(context, database)
@@ -309,7 +309,7 @@ class BackupRestoreViewModel @Inject constructor(
         var settingsTemp: java.io.File? = null
         var dislikesJson: String? = null
         var pinsJson: String? = null
-        // Row 2373: a copy with only some parts is added to this library instead of replacing it.
+        // Row 2376: a copy with only some parts is added to this library instead of replacing it.
         var partial = false
         val prefsTemps = linkedMapOf<String, java.io.File>() // "<name>.xml" -> extracted temp file
         // Row 1669: what Aura learned is staged in [learnedPart] and handed to the next start (App.attachBaseContext) only once the

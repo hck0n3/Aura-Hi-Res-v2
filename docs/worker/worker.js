@@ -7,6 +7,9 @@ const INACTIVITY_MS = 2 * 24 * 60 * 60 * 1000; // auto-release after 2 days idle
 // `email` y coincide con el de Gumroad; sin correo todo sigue como antes (UN equipo por clave). Se cambia con la variable
 // MAX_DEVICES del Worker, sin tocar la app.
 const DEFAULT_MAX_DEVICES = 3;
+// Clave maestra (dueño 2026-12-31: «ese dispositivo tiene acceso a tres dispositivos más»): el que él activa y tres más, todos de la
+// misma persona. No depende de MAX_DEVICES, que es el de la licencia de pago.
+const MASTER_MAX_DEVICES = 4;
 // Reparto por persona (pedido del dueño 2026-12-26): una sola persona usa hasta MAX_DEVICES equipos; compartida, como máximo dos
 // personas con UN equipo cada una. La app manda `person`, las huellas opacas de su cuenta de Google (correo, usuario, canal…: Google no
 // siempre los da todos, así que UNA en común ya es la misma persona; nunca viajan en claro). [] = la app sabe de personas pero aún
@@ -257,7 +260,7 @@ async function tooFast(env, request, path) {
   }
 }
 
-// Dueño 2026-12-26: «solo tres dispositivos, siempre del mismo dueño». Cada persona (cuenta de Google) activada con una clave maestra
+// Dueño 2026-12-26: «siempre del mismo dueño»; desde 2026-12-31, MASTER_MAX_DEVICES equipos. Cada persona (cuenta de Google) activada con una clave maestra
 // tiene sus propios lugares, con la regla de siempre: un equipo libera el suyo tras 2 días sin usar Aura. Un registro por huella de la
 // persona (`master:<huella>`, que ya va mezclada con la clave), que caduca solo. Solo se niega a un equipo NUEVO de una app que manda
 // `counted` (activada desde que existe la regla): los activados antes ocupan lugar pero nunca se quedan fuera. Sin cuenta no se puede
@@ -276,7 +279,7 @@ async function masterIsFull(env, body) {
     for (const d of records.flat()) seen.set(d.id, Math.max(d.last_seen, seen.get(d.id) || 0));
     const inside = seen.has(body.device_id);
     const others = [...seen].filter(([id, at]) => id !== body.device_id && now - at <= INACTIVITY_MS);
-    if (!inside && body.counted === true && others.length >= parseMaxDevices(env.MAX_DEVICES)) return true;
+    if (!inside && body.counted === true && others.length >= MASTER_MAX_DEVICES) return true;
     const devices = [...others, [body.device_id, now]].map(([id, last_seen]) => ({ id, last_seen }));
     await Promise.all(keys.map((k, i) => {
       const mine = records[i].find((d) => d.id === body.device_id);
