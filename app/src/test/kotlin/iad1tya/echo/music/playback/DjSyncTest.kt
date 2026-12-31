@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.audio.DjEdgeAnalysis
 import iad1tya.echo.music.playback.audio.DjFlavor
 import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.DjMixShape
@@ -23,6 +24,34 @@ import kotlin.random.Random
 
 /** Row 2338 (owner 2026-12-28: «siento que las transiciones no quedan sincronizadas»). */
 class DjSyncTest {
+
+    @Test
+    fun `row 2363 - a long soft start is given up in whole bars, so the full song comes in where the old one leaves`() {
+        fun loud(db: (Double) -> Double) = DjEdgeAnalysis.loudStartHop(FloatArray(3_000) { db(it / 100.0).toFloat() })
+        assertEquals(1_600.0, loud { if (it < 16) -20.0 else -12.0 }.toDouble(), 50.0)
+        assertEquals(-1, loud { -12.0 })
+        assertEquals(-1, loud { if (it < 16) -15.0 else -12.0 })
+        assertEquals("it had been loud before", -1, loud { if (it in 4.0..16.0) -25.0 else -12.0 })
+        assertEquals("only for a moment", -1, loud { if (it in 16.0..17.0) -12.0 else -20.0 })
+        assertEquals("silence", -1, loud { -100.0 })
+        assertEquals(-1, DjEdgeAnalysis.loudStartHop(FloatArray(0)))
+
+        // Bars of 1.92 s, as in Aura for PC.
+        assertEquals(5_760L, DjMixPlanning.softStartSkipMs(15_500L, 0L, 15_360.0, 125.0))
+        assertEquals("heard whole", 0L, DjMixPlanning.softStartSkipMs(12_000L, 0L, 15_360.0, 125.0))
+        assertEquals("not worth it", 0L, DjMixPlanning.softStartSkipMs(13_600L, 0L, 15_360.0, 125.0))
+        assertEquals("no more than 16.5 s", 15_360L, DjMixPlanning.softStartSkipMs(28_000L, 0L, 10_000.0, 125.0))
+        assertEquals("no beat", 9_400L, DjMixPlanning.softStartSkipMs(20_000L, 1_000L, 16_000.0, 0.0))
+        for (none in listOf(0L, -1L)) assertEquals(0L, DjMixPlanning.softStartSkipMs(none, 0L, 15_360.0, 125.0))
+
+        val dj = java.io.File("src/main/kotlin/com/music/echo/playback/DjMixEngine.kt").readText()
+        assertTrue("the plan and the player start at the same point", dj.contains("inStartMs = inStart + djMixSoftStartMs(outId, inId)"))
+        assertTrue(dj.contains("djMixLeadSkipMs(incomingId, itemSeconds) + djMixSoftStartMs(player.currentMediaItem?.mediaId, incomingId)"))
+        val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+        assertTrue("a plain crossfade starts at the beginning", engine.contains("secondaryPlayer != null && djMixSoftStartGone()"))
+        assertTrue(engine.contains("djMixPlanSoftStart(earlyStartMs)"))
+        assertTrue(dj.contains("if (loudLearnt) djMixPut(id, before.copy(loudA = loudMs))"))
+    }
 
     private val chosen = setOf(
         DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO,

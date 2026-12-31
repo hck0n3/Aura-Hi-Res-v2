@@ -14,6 +14,7 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.audio.DjEdgeAnalysis
 import iad1tya.echo.music.reco.ArtistStyleMemory
 import iad1tya.echo.music.reco.ArtistTagStyles
 import iad1tya.echo.music.reco.GenreCache
@@ -99,6 +100,11 @@ internal class DjMixState {
 
     /** Row 1474: the beat-matched blend planned for the coming transition, or null. */
     var beatPlan: BeatPlan? = null
+
+    /** Row 2363: what the coming mix gives up of the soft start of [inId], by [djMixPlanSoftStart]; one per prepared player. */
+    class SoftStart(val outId: String, val inId: String, val ms: Long)
+
+    var softStart: SoftStart? = null
 
     /**
      * Owner 2026-12-21: how much earlier [djMixAlignedDelayMs] may start the coming blend to land on a phrase, set by
@@ -352,10 +358,11 @@ internal fun MusicService.djMixMeasuredTailMs(id: String): Long? = djMix.facts[i
 /** Row 2338: true when something new is known of how [item] starts. */
 private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     val id = item.mediaId
-    if (id.isEmpty() || (djMix.facts[id]?.bpmA ?: -1.0) >= 0.0) return false
+    if (id.isEmpty() || (djMix.facts[id]?.bpmA ?: -1.0) >= 0.0 && (djMix.facts[id]?.loudA ?: -1L) >= 0L) return false // row 2363
     val uri = item.localConfiguration?.uri
     val tried = djMix.aheadHeads[id] ?: 0L
     var bytes = 0L
+    var loudMs = -1L // row 2363
     val reading: DjAheadMeasure.Reading? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
             val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).maxByOrNull { DjAheadMeasure.headBytes(it) }
@@ -364,7 +371,7 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
             if (best == null || there == null) null
             else {
                 bytes = there
-                DjAheadMeasure.head(this@djMixMeasureHead, best)
+                DjAheadMeasure.head(this@djMixMeasureHead, best)?.also { loudMs = djMixLoudMs(it.result, it.startMs) }
             }
         }.getOrNull()
     }
@@ -372,10 +379,13 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     djMix.aheadHeads[id] = bytes
     // Few seconds without a beat say nothing of the rest of its start: that is for playback to measure, as before.
     val learnt = reading != null && (reading.beat != null || (reading.result.bassDb?.size ?: 0) >= DjAudioProbe.INTRO_BEAT_HOPS)
+    val before = djMix.facts[id] ?: DjTrackFactsStore.Facts()
+    val loudLearnt = loudMs >= 0L && before.loudA < 0L
+    if (loudLearnt) djMixPut(id, before.copy(loudA = loudMs))
     if (reading != null && learnt) {
         val r = reading.result
         val old = djMix.facts[id] ?: DjTrackFactsStore.Facts()
-        if (old.bpmA >= 0.0) return false // it played meanwhile
+        if (old.bpmA >= 0.0) return loudLearnt // it played meanwhile
         djMixPut(
             id,
             old.copy(
@@ -386,8 +396,15 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
             ),
         )
     }
-    traceCrossfade("dj-ahead-A", "ok=${if (learnt) 1 else 0} bpm=${fmt(reading?.beat?.bpm ?: 0.0)}", id = id)
-    return learnt
+    traceCrossfade("dj-ahead-A", "ok=${if (learnt) 1 else 0} bpm=${fmt(reading?.beat?.bpm ?: 0.0)} loudMs=$loudMs", id = id)
+    return learnt || loudLearnt
+}
+
+/** Row 2363: what a measure of a song's start says of [DjTrackFactsStore.Facts.loudA]: -1 when it heard too little to say. */
+private fun djMixLoudMs(r: DjAudioProbe.Result, startMs: Double): Long {
+    val levels = r.allDb ?: return -1L
+    val hop = DjEdgeAnalysis.loudStartHop(levels)
+    return if (hop >= 0) (startMs + hop * r.hopMs).roundToLong() else if (levels.size >= DjEdgeAnalysis.LOUD_WHOLE_HOPS) 0L else -1L
 }
 
 /** Row 2338: true when something new is known of how the song [id], [durationMs] long, ends. */
@@ -517,7 +534,7 @@ private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeM
 
 /** From [prepareSecondaryPlayer]: where the incoming song starts (past a measured leading digital silence), or 0. */
 internal fun MusicService.djMixIncomingStartMs(incomingId: String?, itemSeconds: Int?): Long {
-    val start = djMixLeadSkipMs(incomingId, itemSeconds)
+    val start = djMixLeadSkipMs(incomingId, itemSeconds) + djMixSoftStartMs(player.currentMediaItem?.mediaId, incomingId)
     if (start > 0L) traceCrossfade("dj-lead", "startMs=$start", id = incomingId ?: "?")
     return start
 }
@@ -532,6 +549,38 @@ private fun MusicService.djMixLeadSkipMs(incomingId: String?, itemSeconds: Int?)
     if (!DjMixPlanning.sameStream(f.durationMs, itemSeconds)) return 0L
     return DjMixPlanning.incomingStartMs(f.leadMs)
 }
+
+/**
+ * Row 2363 — from [scheduleCrossfade], once the coming mix is planned: how much of a long soft start of the next song it gives up,
+ * by its real length ([earlyMs] = how much earlier than its base length it starts, stretched to the end). Kept as it is while the
+ * incoming player prepared with it is. Only ahead of an automatic mix at 1.0×, and never when the song repeats itself.
+ */
+internal fun MusicService.djMixPlanSoftStart(earlyMs: Long) {
+    if (isCrossfading || djMix.softStart != null || secondaryPlayer != null) return
+    if (!djMixActive() || inListenRoom || player.playbackParameters != PlaybackParameters.DEFAULT) return
+    val outId = player.currentMediaItem?.mediaId ?: return
+    val index = CrossfadePlanning.crossfadeTargetIndex(player.repeatMode == Player.REPEAT_MODE_ONE, player.currentMediaItemIndex, player.nextMediaItemIndex)
+    if (index == C.INDEX_UNSET || index >= player.mediaItemCount) return
+    val next = player.getMediaItemAt(index)
+    val f = djMix.facts[next.mediaId] ?: return
+    if (next.mediaId == outId) return
+    // Measured ahead (no duration yet), it was from the bytes that will play.
+    if (f.durationMs != 0L && !DjMixPlanning.sameStream(f.durationMs, next.metadata?.duration)) return
+    val plan = djMix.beatPlan?.takeIf { it.outId == outId && it.inId == next.mediaId }
+    val fadeMs = (djMix.lengths[outId] ?: return) + earlyMs + (plan?.phraseEarlyMs ?: 0L)
+    val lead = djMixLeadSkipMs(next.mediaId, next.metadata?.duration)
+    val soft = DjMixPlanning.softStartSkipMs(f.loudA, lead, fadeMs * (plan?.ratio ?: 1.0), f.bpmA)
+    djMix.softStart = DjMixState.SoftStart(outId, next.mediaId, soft)
+    plan?.let { it.inStartMs += soft }
+}
+
+/** Row 2363: what [djMixPlanSoftStart] planned for this pair, or 0. */
+private fun MusicService.djMixSoftStartMs(outId: String?, inId: String?): Long =
+    djMix.softStart?.takeIf { it.outId == outId && it.inId == inId && !djMixSoftStartGone() }?.ms ?: 0L
+
+/** Row 2363: the player prepared past a soft start is no longer for a DJ mix: a plain crossfade starts the song at its beginning. */
+internal fun MusicService.djMixSoftStartGone(): Boolean = (djMix.softStart?.ms ?: 0L) > 0L &&
+    (!djMixActive() || inListenRoom || djUserPlaybackParameters(player.playbackParameters) != PlaybackParameters.DEFAULT)
 
 /** From [prepareSecondaryPlayer], before it decodes: measure the incoming song's lead silence if it never was. */
 internal fun MusicService.djMixOnPrepareSecondary(sec: Player, incomingId: String?, startMs: Long) {
@@ -919,7 +968,7 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
         bpmIn = inc.bpmA,
         outAnchorMs = outAnchor,
         outBeatMs = outBeat,
-        inStartMs = inStart,
+        inStartMs = inStart + djMixSoftStartMs(outId, inId), // row 2363: whole bars, so the beats stay as aligned
         inAnchorMs = inc.beatA.toDouble(),
         inBeatMediaMs = inBeatMedia,
         alignPeriodMs = align,

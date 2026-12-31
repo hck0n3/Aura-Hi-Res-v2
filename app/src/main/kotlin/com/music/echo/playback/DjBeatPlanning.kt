@@ -274,7 +274,7 @@ internal class BeatPlan(
     val bpmIn: Double,
     val outAnchorMs: Double,
     val outBeatMs: Double,
-    val inStartMs: Long,
+    var inStartMs: Long,
     val inAnchorMs: Double,
     val inBeatMediaMs: Double,
     val alignPeriodMs: Double,

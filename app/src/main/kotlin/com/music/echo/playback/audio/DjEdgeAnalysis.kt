@@ -1,5 +1,8 @@
 package iad1tya.echo.music.playback.audio
 
+import kotlin.math.log10
+import kotlin.math.pow
+
 /**
  * Row 1470 («Transición DJ» profesional, punto 1): where a song's music really ends, from its level every
  * [DjAudioProbe.HOP_SECONDS] over its last stretch (time order, dBFS, one value per hop).
@@ -98,6 +101,39 @@ object DjEdgeAnalysis {
             if (levelsDb[i] >= body - HARD_BODY_BAND_DB) full++
         }
         return if (full >= HARD_WINDOW_HOPS * HARD_WINDOW_SHARE) 1 else 0
+    }
+
+    private const val LOUD_BLOCK = 50 // half a second
+    private const val LOUD_SOFT_BLOCKS = 16
+    private const val LOUD_FULL_BLOCKS = 8
+    private const val LOUD_PEAK_BLOCKS = 4
+
+    /** Row 2363: [loudStartHop] needs this many hops of a song's start to say that it has none. */
+    const val LOUD_WHOLE_HOPS = 3_000
+
+    /**
+     * Row 2363: the hop at which a start that was soft all along becomes the full song, and stays so for four seconds — 5 dB over
+     * all that came before it and 3 over its loudest two seconds — or -1. [levelsDb] from the song's first hop. Off the audio thread.
+     */
+    fun loudStartHop(levelsDb: FloatArray): Int {
+        val blocks = levelsDb.size / LOUD_BLOCK
+        fun db(from: Int, to: Int): Double {
+            var sum = 0.0
+            for (i in from * LOUD_BLOCK until to * LOUD_BLOCK) sum += 10.0.pow(levelsDb[i] / 10.0)
+            return 10 * log10(sum / ((to - from) * LOUD_BLOCK))
+        }
+        val first = (0 until blocks).firstOrNull { db(it, it + 1) > SILENCE_DB } ?: return -1
+        var best = -1
+        var most = 0.0
+        for (b in first + LOUD_SOFT_BLOCKS..blocks - LOUD_FULL_BLOCKS) {
+            val full = db(b, b + LOUD_FULL_BLOCKS)
+            val rise = full - db(first, b)
+            if (rise < 5.0 || rise <= most) continue
+            if ((first..b - LOUD_PEAK_BLOCKS).any { db(it, it + LOUD_PEAK_BLOCKS) > full - 3.0 }) continue
+            best = b * LOUD_BLOCK
+            most = rise
+        }
+        return best
     }
 
     private fun bin(db: Float): Int = (db - FLOOR_DB).toInt().coerceIn(0, BINS - 1)

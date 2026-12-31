@@ -22,6 +22,7 @@ object DjTrackFactsStore {
      * analysed, 0 = analysed, no steady beat); [beatA] a beat in media ms from the start, [beatZ] one in ms before the
      * end; [barA]/[barZ] 1 when that beat is a downbeat. [hiResA] (row 1479): 1 when the song plays through a float
      * route or above 48 kHz (never stretched: that would move it to the 16-bit chain), 0 when not, -1 = not measured.
+     * [loudA] (row 2363): where a long soft start gives way to the full song, 0 = it has none, -1 = not measured.
      */
     data class Facts(
         val durationMs: Long = 0L,
@@ -35,6 +36,7 @@ object DjTrackFactsStore {
         val beatZ: Long = -1L,
         val barZ: Int = 0,
         val hiResA: Int = -1,
+        val loudA: Long = -1L,
     )
 
     /**
@@ -65,7 +67,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tbv=$BEAT_VERSION"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -92,6 +94,7 @@ object DjTrackFactsStore {
                     "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
                     "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }
                     "hiResA" -> value.toIntOrNull()?.let { f = f.copy(hiResA = it.coerceIn(-1, 1)) }
+                    "loudA" -> value.toLongOrNull()?.let { f = f.copy(loudA = it.coerceAtLeast(-1L)) }
                     "bv" -> value.toIntOrNull()?.let { beatVersion = it }
                 }
             }

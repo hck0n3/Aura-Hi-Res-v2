@@ -396,6 +396,7 @@ internal fun MusicService.scheduleCrossfade() {
                 gaplessBypass = crossfadeGapless && isNextItemGapless()
             )
         } ?: "sleep-after-song".takeIf { secondaryPlayer != null && sleepTimerEndsWithSong(player.currentMediaItem?.mediaId) }
+            ?: "dj-start".takeIf { secondaryPlayer != null && djMixSoftStartGone() } // row 2363
         val keepPreload = secondaryPlayer != null && dropReason == null
         if (dropReason != null) {
             // Row 1260: why the buffered incoming player is thrown away, and how close to the fade (ids/numbers only).
@@ -420,6 +421,7 @@ internal fun MusicService.scheduleCrossfade() {
             // Inside the if — an unconditional null here ORPHANED the kept player (nulled without
             // release, rebuilt from scratch anyway): the exact leak this block exists to prevent.
             secondaryPlayer = null
+            djMix.softStart = null // row 2363
         }
     }
     // High-Performance Mode: crossfade is force-disabled (crossfadeEnabled already reflects this via the
@@ -497,6 +499,7 @@ internal fun MusicService.scheduleCrossfade() {
     // Owner 2026-12-21 («Pareja + frases»): the room to start a beat-matched blend earlier, on a phrase, and still stretch it to the end.
     djMix.phraseRoomMs = CrossfadePlanning.phraseRoomMs(crossfadeDuration.toLong(), tailHint, earlyStartMs, blendRoomMs(crossfadeDuration))
     val delayMs = djMixAlignedDelayMs(CrossfadePlanning.triggerDelayMs(triggerTime, player.currentPosition)) // row 1474
+    djMixPlanSoftStart(earlyStartMs) // row 2363
     val phraseStretch = (djMix.beatPlan?.takeIf { it.outId == targetMediaId }?.phraseEarlyMs ?: 0L) > 0L
     if (tailHint > 0) {
         traceCrossfade("hint-anchor", "learnedTail=${tailHint}ms — fade covers the last music, not the silence")

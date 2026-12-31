@@ -5,6 +5,7 @@ import iad1tya.echo.music.playback.audio.DjFlavor
 import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.DjMixShape
 import iad1tya.echo.music.playback.audio.DjOutStyle
+import kotlin.math.floor
 import kotlin.math.pow
 
 /** Row 1470: the pure decisions of DjMixEngine.kt, kept apart for unit tests. */
@@ -27,6 +28,25 @@ internal object DjMixPlanning {
     /** Where the incoming song starts for a measured lead silence ([leadMs] -1 = not measured). */
     fun incomingStartMs(leadMs: Long): Long =
         if (leadMs >= MIN_LEAD_SKIP_MS) (leadMs - LEAD_SAFETY_MS).coerceAtMost(DjAudioProbe.MAX_LEAD_SECONDS * 1_000L) else 0L
+
+    /** Row 2363: where in the mix the full song comes in after a soft start, and the least and the most given up of it. */
+    const val LOUD_AT = 0.6
+    const val MIN_SOFT_SKIP_MS = 5_000L
+    const val MAX_SOFT_SKIP_MS = 16_500L
+
+    /**
+     * Row 2363 (owner 2026-12-31, «sí, saltarlas»): how much of a long soft start is given up after [startMs], in whole bars of
+     * [bpm] (0 = no beat) so the beats still fall together: the full song ([loudMs], 0 or less = no such start) then comes in
+     * where the leaving one goes, and the mix does not sink. [fadeMs] in ms of the new song.
+     */
+    fun softStartSkipMs(loudMs: Long, startMs: Long, fadeMs: Double, bpm: Double): Long {
+        if (loudMs <= 0L) return 0L
+        val more = loudMs - startMs - LOUD_AT * fadeMs
+        val barMs = if (bpm > 0.0) 240_000.0 / bpm else 0.0
+        val most = MAX_SOFT_SKIP_MS.toDouble()
+        val whole = if (barMs > 0.0) minOf(Math.round(more / barMs).toDouble(), floor(most / barMs)) * barMs else minOf(more, most)
+        return if (whole >= MIN_SOFT_SKIP_MS) Math.round(whole) else 0L
+    }
 
     /**
      * The tail the crossfade anchors to: the exact silent tail, or the measured music end when that is longer. Row 1476:
