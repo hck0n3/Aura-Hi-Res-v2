@@ -578,10 +578,10 @@ private fun MusicService.djMixLeadSkipMs(incomingId: String?, itemSeconds: Int?)
 
 /**
  * Row 2363 — from [scheduleCrossfade], once the coming mix is planned: how much of a long soft start of the next song it gives up,
- * by its real length ([earlyMs] = how much earlier than its base length it starts, stretched to the end). Kept as it is while the
- * incoming player prepared with it is. Only ahead of an automatic mix at 1.0×, and never when the song repeats itself.
+ * by its length. Kept as it is while the incoming player prepared with it is. Only ahead of an automatic mix at 1.0×, and never
+ * when the song repeats itself.
  */
-internal fun MusicService.djMixPlanSoftStart(earlyMs: Long) {
+internal fun MusicService.djMixPlanSoftStart() {
     if (isCrossfading || djMix.softStart != null || secondaryPlayer != null || djMix.pro != null) return
     if (!djMixActive() || inListenRoom || player.playbackParameters != PlaybackParameters.DEFAULT) return
     val outId = player.currentMediaItem?.mediaId ?: return
@@ -593,7 +593,7 @@ internal fun MusicService.djMixPlanSoftStart(earlyMs: Long) {
     // Measured ahead (no duration yet), it was from the bytes that will play.
     if (f.durationMs != 0L && !DjMixPlanning.sameStream(f.durationMs, next.metadata?.duration)) return
     val plan = djMix.beatPlan?.takeIf { it.outId == outId && it.inId == next.mediaId }
-    val fadeMs = (djMix.lengths[outId] ?: return) + earlyMs + (plan?.phraseEarlyMs ?: 0L)
+    val fadeMs = djMix.lengths[outId] ?: return
     val lead = djMixLeadSkipMs(next.mediaId, next.metadata?.duration)
     val soft = DjMixPlanning.softStartSkipMs(f.loudA, lead, fadeMs * (plan?.ratio ?: 1.0), f.bpmA)
     djMix.softStart = DjMixState.SoftStart(outId, next.mediaId, soft)
@@ -916,7 +916,6 @@ internal fun MusicService.djMixPlanLength() {
         inBpm = inId?.let { djMix.facts[it] }?.bpmA ?: 0.0,
         outBpm = djMix.facts[outId]?.bpmZ ?: 0.0,
         nextMs = (next?.metadata?.duration ?: 0).coerceAtLeast(0) * 1_000L,
-        soft = djMixGenreOf(inId) == DjGenreTable.GenreClass.SOFT,
     )
 }
 

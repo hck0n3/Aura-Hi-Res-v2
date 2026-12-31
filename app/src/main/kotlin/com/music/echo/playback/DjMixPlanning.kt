@@ -131,37 +131,26 @@ internal object DjMixPlanning {
     }
 
     /**
-     * Rows 2317 and 2318 (owner 2026-12-27, «que todas las transiciones DJ no se corten tan rápido, para que se sientan como
-     * transiciones reales, que se adaptan a la que viene»): about how long a DJ mix at the end of a song lasts when the
-     * crossfade is shorter, more when the new song is a soft one.
+     * About how long every DJ mix at the end of a song lasts when the crossfade is shorter. Row 2364 (owner 2026-12-31, «todas
+     * tienen que sonar al mismo volumen y tener la misma duración»): the same for any two songs, and it does not stretch.
      */
     const val MIX_MS = 16_000f
-    const val SOFT_MIX_MS = 18_000f
-
-    /** Row 2326: and between two beats that cannot meet: they are not left against each other for as long. */
-    const val CLASH_MIX_MS = 12_000f
 
     /** The least a mix lasts when the user changes the song: they are waiting for the new one. */
     const val MIN_MANUAL_MIX_MS = 10_000f
-
-    /** The most a mix grows to reach a phrase or to cover a mastered fade-out. */
-    const val MAX_STRETCH_MS = 8_000L
 
     /**
      * How long the mix out of a song of [songMs] (unknown: 0 or less) lasts: whole bars of the new song at [inBpm] (or of the
      * leaving one at [outBpm], when that is not known), never much of a short song, nor of the next one ([nextMs], 0 when
      * unknown), nor less than the crossfade's [settingMs].
      */
-    fun mixMs(settingMs: Float, songMs: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false, nextMs: Long = 0L): Float {
-        val clash = inBpm > 0.0 && outBpm > 0.0 && DjBeatPlanning.stretchRatio(outBpm, inBpm) == null
-        val target = if (clash) CLASH_MIX_MS else if (soft) SOFT_MIX_MS else MIX_MS
-        // A quarter of the next song: a mix can still grow to twice its length, and that song has to outlive it.
-        val most = minOf(if (songMs > 0L) songMs / 10f else target, if (nextMs > 0L) nextMs / 4f else target)
-        if (most < target) return maxOf(settingMs, most)
+    fun mixMs(settingMs: Float, songMs: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, nextMs: Long = 0L): Float {
+        val most = minOf(if (songMs > 0L) songMs / 8f else MIX_MS, if (nextMs > 0L) nextMs / 4f else MIX_MS)
+        if (most < MIX_MS) return maxOf(settingMs, most)
         val bpm = if (inBpm > 0.0) inBpm else outBpm
-        if (bpm !in 60.0..200.0) return maxOf(settingMs, target)
+        if (bpm !in 60.0..200.0) return maxOf(settingMs, MIX_MS)
         val barMs = 240_000.0 / bpm
-        return maxOf(settingMs, (Math.round(target / barMs) * barMs).toFloat())
+        return maxOf(settingMs, (Math.round(MIX_MS / barMs) * barMs).toFloat())
     }
 
     /** Row 1473: the echo-out delay without a known tempo (an eighth-note-ish slap that suits most tempos). */

@@ -49,7 +49,7 @@ class DjSyncTest {
         assertTrue(dj.contains("djMixLeadSkipMs(incomingId, itemSeconds) + djMixSoftStartMs(player.currentMediaItem?.mediaId, incomingId)"))
         val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue("a plain crossfade starts at the beginning", engine.contains("secondaryPlayer != null && djMixSoftStartGone()"))
-        assertTrue(engine.contains("djMixPlanSoftStart(earlyStartMs)"))
+        assertTrue(engine.contains("djMixPlanSoftStart()"))
         assertTrue(dj.contains("if (loudLearnt) djMixPut(id, before.copy(loudA = loudMs))"))
     }
 

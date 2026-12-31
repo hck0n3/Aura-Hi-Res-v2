@@ -100,7 +100,14 @@ class DjTailTest {
         for (k in 1..8) assertEquals("at $k", 20.0, loud[k][0] - soft[k][0], 0.5)
         assertTrue("row 2362: at its top it is heard, well under the song: $loud", maxOf(loud[6][0], loud[6][1]) in loud[1][0] - 15..loud[1][0] - 6)
         assertTrue("it goes back: $loud", loud[9].max() < loud[6].max() - 6)
-        assertTrue("it moves: $loud", (3..8).map { loud[it][0] - loud[it][1] }.let { it.max() > 1 && it.min() < -1 })
+        val sea = DjWave(rate, 2) // row 2364: under what is left of the song, its side is only heard in the sea itself
+        val heard = Array(2) { DoubleArray(10) }
+        for (i in 0 until 10 * rate) {
+            sea.frame(i / (10f * rate))
+            for (c in 0..1) heard[c][i / rate] += sea.sea(c, 0.4f).toDouble().let { it * it }
+        }
+        val moves = (3..8).map { 10 * kotlin.math.log10(heard[0][it] / heard[1][it]) }
+        assertTrue("it moves: $moves", moves.max() > 1 && moves.min() < -1)
         assertEquals("nothing of it for a silent song", -90.0, wave(0f)[6][0], 0.1)
     }
 
@@ -219,17 +226,17 @@ class DjTailTest {
     }
 
     @Test
-    fun `row 2318 - a mix lasts whole bars of the song that comes, less in a short song`() {
-        fun ms(setting: Float, song: Long, inBpm: Double = 0.0, outBpm: Double = 0.0, soft: Boolean = false) =
-            DjMixPlanning.mixMs(setting, song, inBpm, outBpm, soft)
+    fun `rows 2318 and 2364 - every mix lasts the same, in whole bars of the song that comes, less in a short song`() {
+        fun ms(setting: Float, song: Long, inBpm: Double = 0.0, outBpm: Double = 0.0) =
+            DjMixPlanning.mixMs(setting, song, inBpm, outBpm)
         assertEquals("no tempo known", 16_000f, ms(5_000f, 200_000L), 0f)
         assertEquals("eight bars at 120", 16_000f, ms(5_000f, 200_000L, inBpm = 120.0), 1f)
         assertEquals("six bars at 95", 15_157.9f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 97.0), 1f)
-        assertEquals("row 2326: beats that cannot meet are not left together for as long", 12_631.6f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 120.0), 1f)
+        assertEquals("beats that cannot meet too", 15_157.9f, ms(5_000f, 200_000L, inBpm = 95.0, outBpm = 120.0), 1f)
         assertEquals("the leaving song's when the new one is not measured", 15_157.9f, ms(5_000f, 200_000L, outBpm = 95.0), 1f)
-        assertEquals("a soft song comes in slower", 17_142.9f, ms(5_000f, 200_000L, inBpm = 70.0, soft = true), 1f)
+        assertEquals("nor does it stretch", true, java.io.File("src/main/kotlin/com/music/echo/playback/MusicService.kt").readText().contains("if (djMixActive()) 0L else CrossfadePlanning.stretchRoomMs"))
         assertEquals("the crossfade's own when it is longer", 18_000f, ms(18_000f, 200_000L, inBpm = 120.0), 0f)
-        assertEquals("a short song", 9_000f, ms(5_000f, 90_000L, inBpm = 120.0), 0f)
+        assertEquals("a short song", 11_250f, ms(5_000f, 90_000L, inBpm = 120.0), 0f)
         assertEquals("into a short song", 7_500f, DjMixPlanning.mixMs(5_000f, 200_000L, inBpm = 120.0, nextMs = 30_000L), 0f)
         assertEquals("an interlude", 5_000f, ms(5_000f, 40_000L), 0f)
         assertEquals("length not known yet", 16_000f, ms(5_000f, C.TIME_UNSET), 0f)

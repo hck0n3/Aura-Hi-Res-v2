@@ -272,7 +272,7 @@ internal class DjWave(private val sampleRate: Int, private val channels: Int) {
         const val FROM = 0.24f
         const val TOP = 0.66f
         const val TO = 0.98f
-        private const val SEA_LEVEL = 0.6f // row 2362 (was 1.8; owner: «que sea más discreto»)
+        private const val SEA_LEVEL = 0.2f // row 2364 (was 0.6; owner: «que esté igual que las otras»)
         private const val STEP = 32L
     }
 }
