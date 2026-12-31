@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.81-beta10 — DJ Pro mezcla mejor
+# Aura Hi-Res v2.0.81-beta11 — Más efectos en DJ Pro y mezclas sin hueco
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 10 — lo nuevo
+## Beta 11 — lo nuevo
+
+- 1. **DJ Pro con cuatro efectos:** se van turnando el rápido de siempre, Aire, el lento y Remolino.
+- 2. **Sin hueco al final:** si una canción baja de volumen poco a poco, la mezcla empieza antes.
+- 3. **Mejor ritmo:** Aura encuentra mejor el ritmo de las canciones tocadas a mano.
+
+## Beta 10
 
 - 1. **DJ Pro mezcla mejor:** las dos canciones se van juntando poco a poco dentro del mismo efecto, el cambio cae justo en el ritmo y la anterior se va perdiendo sin cortes.
 
