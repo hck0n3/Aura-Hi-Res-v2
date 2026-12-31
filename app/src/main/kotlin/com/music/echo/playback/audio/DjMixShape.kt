@@ -242,14 +242,14 @@ data class DjMixShape(
             }
             DjOutStyle.LOOP_ROLL -> after((fxEndMs / fadeMs).toFloat(), 0.06f)
             // Row 2317.
-            DjOutStyle.SPACE -> together(0.72f, 1f, 0.64f, cutAt = 0.72f)
+            DjOutStyle.SPACE -> together(0.7f, 1f, 0.64f, cutAt = 0.72f)
             DjOutStyle.TAPE_ECHO -> together(0.76f, 1f, 0.6f, cutAt = 0.62f)
             DjOutStyle.BRAKE_ECHO -> together(0.8f, 1f, 0.62f, cutAt = 0.78f).copy(levelDb = -1.8f, levelAt = 0.5f) // row 2345 (row 2359: was -2.8, its slow end is shorter)
             // Nothing of the new song until its turntable starts: not even what the audio track held of it.
             DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f, levelDb = -1f, levelAt = 0.15f) // rows 2345 and 2359 (was -1.8)
             // Row 2360: the effect is over the new song, which waits until it has had its say.
-            DjOutStyle.CURTAIN -> DjMixShape(0.56f, 0.9f, 0.75f, 0.54f, 0.7f, cutAt = 0.4f, underAt = 0.3f, tailFall = 0.35f, levelDb = -1f, levelAt = 0.32f)
-            DjOutStyle.WAVE -> DjMixShape(0.86f, 1f, 0.6f, 0.58f, 0.72f, cutAt = 0.52f, underAt = 0.3f, tailFall = 0.8f)
+            DjOutStyle.CURTAIN -> DjMixShape(0.56f, 1f, 0.75f, 0.48f, 0.76f, cutAt = 0.4f, underAt = 0.3f, tailFall = 0.35f, levelDb = -1f, levelAt = 0.32f)
+            DjOutStyle.WAVE -> DjMixShape(0.8f, 1f, 0.6f, 0.5f, 0.74f, cutAt = 0.52f, underAt = 0.3f, tailFall = 0.65f) // row 2365: these three to the end, little by little
         }
 
         /**
