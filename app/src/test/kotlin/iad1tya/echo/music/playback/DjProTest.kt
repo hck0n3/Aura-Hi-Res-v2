@@ -157,9 +157,9 @@ class DjProTest {
         for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
             val s = DjFadePlan(style = style, pro = handover).shape(24_000L, 24_000L, 0L)!!
             assertEquals("its highs first", DjMixShape.PRO_ONLY_HIGHS_DB, s.voiceDb(0.05f), 0.01f)
-            assertEquals("then its middle", -1.5f, s.voiceDb(0.8f * handover.at), 0.6f)
+            assertEquals("then its middle", -3.5f, s.voiceDb(0.8f * handover.at), 0.6f)
             // Row 2390 (owner 2026-12-31: «no se nota que entra con la transición, se nota después»): it is there from a third of the mix on.
-            for ((p, least) in listOf(0.33f to -6f, 0.5f to -3.5f)) {
+            for ((p, least) in listOf(0.33f to -7.5f, 0.5f to -4.5f)) {
                 val heard = s.voiceDb(p) + 20f * kotlin.math.log10(s.inGain(p) / s.outGain(p))
                 assertTrue("$style at $p: $heard", heard in least..1f)
             }

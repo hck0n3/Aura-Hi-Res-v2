@@ -49,11 +49,11 @@ data class DjMixShape(
         outHold = 0.5f * h.at, // row 2390: these and [voiceDb], so that the new song is noticed as it comes in
         outGone = 1f,
         under = 0.72f,
-        underAt = 0.45f * h.at,
+        underAt = minOf(0.45f * h.at, h.at - h.bar),
         inFrom = h.at - h.bar,
         inFull = h.at + h.bar / 2f,
         cutAt = cutAt + h.late,
-        voiceCutDb = if (h.apart) -2f else if (h.blend) -0.5f else -1.5f,
+        voiceCutDb = if (h.apart) -2f else if (h.blend) -0.5f else -3.5f,
         levelDb = if (style == DjOutStyle.CURTAIN) -1f else levelDb,
         levelAt = if (style == DjOutStyle.CURTAIN) 0.32f + h.late else levelAt,
         pro = h,
@@ -119,10 +119,10 @@ data class DjMixShape(
 
     /**
      * Row 2343: one voice and one tune at a time: those of the new song wait for the old one to leave ([voiceAt], [voiceGone]).
-     * Until then only its beat is heard under the other. In dB at [VOICE_HZ], at the new song's progress [p].
+     * Until then only its beat is heard under the other (row 2390: in «DJ Pro» all of it but the bass, further down). In dB at [VOICE_HZ], at the new song's progress [p].
      */
     fun voiceDb(p: Float): Float {
-        // Row 2370: nothing but its highs to begin with.
+        // Row 2370: its highs before its middle.
         val cut = pro?.takeIf { !it.apart }?.let { PRO_ONLY_HIGHS_DB + (voiceCutDb - PRO_ONLY_HIGHS_DB) * DjMixCurves.smoothstep((p - 0.1f * it.at) / (0.4f * it.at)) } ?: voiceCutDb
         return cut * voiceHeld(p)
     }
