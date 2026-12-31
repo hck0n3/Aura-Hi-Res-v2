@@ -47,4 +47,15 @@ class TvWindowsGuardTest {
         assertTrue(sheet.contains(".heightIn(max = minOf(420f, auraWindowInfo().heightDp - 310f).coerceAtLeast(120f).dp)"))
         assertTrue(sheet.contains("Key.DirectionDown -> if (notesScroll.canScrollForward) step else 0f"))
     }
+
+    /** Row 2374. */
+    @Test
+    fun `what leaves a row of the TV dissolves instead of being cut`() {
+        assertEquals("a row that fits, or at rest", 0f to 0f, tvEdgeFades(0, 0, 80f))
+        assertEquals(0.5f to 1f, tvEdgeFades(40, Int.MAX_VALUE, 80f))
+        // The rows of whole large cards have an arrow instead (TvLargeRow).
+        val plain = File(root, "app/src/main/kotlin/com/music/echo/ui/tv").walkTopDown().filter { it.extension == "kt" }
+            .flatMap { file -> Regex("(?<!Tv)LazyRow\\(").findAll(file.readText()).map { file.name } }.sorted().toList()
+        assertEquals(listOf("TvComponents.kt", "TvEdgeFade.kt"), plain)
+    }
 }

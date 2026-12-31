@@ -4,7 +4,6 @@ import iad1tya.echo.music.utils.searchRouteArg
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
@@ -157,7 +156,7 @@ internal fun TvHistoryScreen(
         },
         content = {
             item(key = "tv_history_chips") {
-                LazyRow(
+                TvLazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.focusRestorer(),

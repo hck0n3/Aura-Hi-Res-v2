@@ -351,7 +351,7 @@ private fun LazyListScope.tvRelatedShelf(
     item(key = key) {
         Column(Modifier.padding(top = TvSpacing.ShelfGap)) {
             TvFitText(title, TvType.Shelf, Modifier.padding(start = 10.dp, bottom = 8.dp))
-            androidx.compose.foundation.lazy.LazyRow(
+            TvLazyRow(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 modifier = Modifier.focusRestorer(),
