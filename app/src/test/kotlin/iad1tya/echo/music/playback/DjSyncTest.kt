@@ -25,6 +25,43 @@ import kotlin.random.Random
 /** Row 2338 (owner 2026-12-28: «siento que las transiciones no quedan sincronizadas»). */
 class DjSyncTest {
 
+    /** The levels of 90 s of kicks and strokes, 100 a minute at [beat]. */
+    private fun strokes(beat: (Double) -> Double): Array<FloatArray> {
+        fun levels(fall: Double, top: Double) = FloatArray(9_000) { (top - fall * beat(it / 100.0).mod(1.0) * 0.6).coerceAtLeast(-70.0).toFloat() }
+        return arrayOf(levels(150.0, -10.0), levels(150.0, -14.0), levels(500.0, -20.0))
+    }
+
+    @Test
+    fun `row 2393 - the beat of a song played by hand is followed`() {
+        // Up to 3 % faster and slower, over and over.
+        val beat = { t: Double -> (t - 0.03 * 8.0 * kotlin.math.cos(t / 8.0)) * 100.0 / 60.0 }
+        val (all, bass, high) = strokes(beat)
+        val pulse = DjBeatAnalysis.pulse(all, bass, high, 10.0)!!
+        val bend = pulse.bend!!
+        for (k in 10 until 130) {
+            val at = beat(bend.real(pulse.beat.firstBeatMs + k * 60_000.0 / pulse.beat.bpm) / 1_000.0)
+            assertEquals("beat $k", 0.0, at - Math.round(at), 0.06)
+        }
+        // Fastest around 62.8 s, slowest around 37.7.
+        assertTrue(bend.bpm(pulse.beat.bpm, 60_800.0, 64_800.0) > bend.bpm(pulse.beat.bpm, 35_700.0, 39_700.0) + 4.0)
+        // Its last beats, at their own tempo.
+        val last = DjBeatAnalysis.atEdge(bass, 10.0, all, high, tail = true)!!
+        assertEquals(0.0, beat(last.firstBeatMs / 1_000.0).let { it - Math.round(it) }, 0.08)
+        assertEquals(60.0 * (beat(90.0) - beat(74.0)) / 16.0, last.bpm, 1.0)
+        val (steadyAll, steadyBass, steadyHigh) = strokes { it * 100.0 / 60.0 }
+        assertNull("one that never moves is left as it is", DjBeatAnalysis.pulse(steadyAll, steadyBass, steadyHigh, 10.0)!!.bend)
+    }
+
+    @Test
+    fun `row 2393 - strokes that keep no time are not given a beat by following them`() {
+        for (seed in 1..6) {
+            val random = Random(seed)
+            val at = generateSequence(0.0) { it + 0.15 - 0.3 * kotlin.math.ln(1.0 - random.nextDouble()) }.takeWhile { it < 60.0 }.toList()
+            val levels = FloatArray(6_000) { i -> at.lastOrNull { it <= i / 100.0 }.let { (-10.0 - 100.0 * (i / 100.0 - it!!)).coerceAtLeast(-70.0) }.toFloat() }
+            assertNull("seed $seed", DjBeatAnalysis.pulse(levels, levels, levels, 10.0)?.bend)
+        }
+    }
+
     @Test
     fun `row 2392 - a song that goes down by itself is left while it is still heard`() {
         fun falls(db: (Double) -> Double): Int =

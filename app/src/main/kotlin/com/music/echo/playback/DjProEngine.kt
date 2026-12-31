@@ -206,8 +206,9 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
             if (best == null || there < DjAheadMeasure.PRO_HEAD_BYTES || there / 3 * 2 < tried) return@runCatching null
             bytes = there
             val side = DjAheadMeasure.proSide(this@djMixMeasureProHead, best) ?: return@runCatching null
-            val at = DjSections.takeoff(side.bands, DjSections.enterBeat(side.bands))
-            levels = side.bands.levels()
+            val bands = DjSections.entering(side.bands)
+            val at = DjSections.takeoff(bands)
+            levels = bands.levels()
             DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0)
         }.getOrNull()
     }
@@ -231,8 +232,9 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
                 .firstOrNull { DjAheadMeasure.hasTail(it, durationMs, DjAheadMeasure.PRO_TAIL_MS) } ?: return@runCatching null
             tried = true
             val side = DjAheadMeasure.proSide(this@djMixMeasureProTail, best, durationMs) ?: return@runCatching null
-            val at = DjSections.exit(side.bands, DjSections.exitBeat(side.bands))
-            levels = side.bands.levels()
+            val bands = DjSections.leaving(side.bands)
+            val at = DjSections.exit(bands)
+            levels = bands.levels()
             fun beforeEnd(ms: Double) = (durationMs - side.fromMs - ms).coerceAtLeast(0.0)
             if (at == null) DjSections.Exit(-2.0, 0.0, 0.0)
             else DjSections.Exit(beforeEnd(at.solidMs), at.bpm, if (at.bpm > 0.0) beforeEnd(at.phraseMs) else 0.0)

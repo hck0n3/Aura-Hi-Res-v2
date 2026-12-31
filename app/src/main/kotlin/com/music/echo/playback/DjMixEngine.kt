@@ -280,7 +280,7 @@ internal fun MusicService.djMixCollect(p: Player) {
 private fun MusicService.djMixAnalyseBeats(armed: DjMixState.Armed, bass: FloatArray, r: DjAudioProbe.Result) {
     scope.launch {
         val beat = withContext(Dispatchers.Default) {
-            runCatching { DjBeatAnalysis.analyse(bass, hopMs = r.hopMs, allDb = r.allDb, highDb = r.highDb) }.getOrNull()
+            runCatching { DjBeatAnalysis.atEdge(bass, r.hopMs, r.allDb, r.highDb, tail = armed.mode == DjAudioProbe.Mode.TAIL) }.getOrNull()
         }
         val old = djMix.facts[armed.id] ?: DjTrackFactsStore.Facts()
         val bar = if (beat?.bar == true) 1 else 0

@@ -64,10 +64,10 @@ object DjTrackFactsStore {
      * A line from an older analysis keeps its tempos, but a «no steady beat» (0) there, or two readings that clash
      * ([oldReadingsClash]), is measured again once by the new one.
      */
-    const val BEAT_VERSION = 3 // row 2338: the highs too
+    const val BEAT_VERSION = 4 // row 2393: a beat that moves
 
     /** Row 2391: the same for what «DJ Pro» measures (`pv=`): an older reading is measured again once. */
-    const val PRO_VERSION = 2
+    const val PRO_VERSION = 3
 
     /**
      * Row 2101 review: two tempos of the older analysis that are neither the same (within 4 %) nor one double the other — the
