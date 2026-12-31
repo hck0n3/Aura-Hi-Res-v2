@@ -13,6 +13,28 @@ class LicenseLogicTest {
     private val day = 24L * 60 * 60 * 1000
     private val now = 1_750_000_000_000L
 
+    @Test fun aMasterKeyNeverAsksForAConnectionAgain() {
+        val s = State(subscriptionKey = "K", lastVerifiedAt = now, lastSeenAt = now, permanent = true)
+        assertEquals(AppState.SUBSCRIPTION_ACTIVE, LicenseLogic.resolve(s, VerifyOutcome.UNVERIFIED, now + 400 * day))
+        // A TV that starts with its clock wrong.
+        assertEquals(AppState.SUBSCRIPTION_ACTIVE, LicenseLogic.resolve(s, VerifyOutcome.UNVERIFIED, now - 400 * day))
+        assertEquals(AppState.SUBSCRIPTION_EXPIRED, LicenseLogic.resolve(s, VerifyOutcome.ENDED, now))
+        assertEquals(AppState.DEVICE_BLOCKED, LicenseLogic.resolve(s, VerifyOutcome.DEVICE_MISMATCH, now))
+        assertEquals(AppState.NEEDS_CONNECTION, LicenseLogic.resolve(s.copy(permanent = false), VerifyOutcome.UNVERIFIED, now + 4 * day))
+    }
+
+    @Test fun aRefusedMasterKeyIsNotRevivedByGoingOffline() {
+        fun keep(master: Boolean, last: AppState?, outcome: VerifyOutcome) =
+            LicenseLogic.keepRefusal(master, last, outcome, AppState.SUBSCRIPTION_ACTIVE)
+        for (refused in LicenseLogic.REFUSED) {
+            assertEquals(refused, keep(true, refused, VerifyOutcome.UNVERIFIED))
+            assertEquals(AppState.SUBSCRIPTION_ACTIVE, keep(true, refused, VerifyOutcome.ACTIVE))
+            assertEquals("the others keep their 3 days", AppState.SUBSCRIPTION_ACTIVE, keep(false, refused, VerifyOutcome.UNVERIFIED))
+        }
+        assertEquals(AppState.SUBSCRIPTION_ACTIVE, keep(true, AppState.NEEDS_CONNECTION, VerifyOutcome.UNVERIFIED))
+        assertEquals(AppState.SUBSCRIPTION_ACTIVE, keep(true, null, VerifyOutcome.UNVERIFIED))
+    }
+
     // ---- demo ----
 
     @Test fun firstRunWhenNothingStarted() {

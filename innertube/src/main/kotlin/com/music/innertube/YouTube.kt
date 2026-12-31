@@ -71,6 +71,7 @@ import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -122,6 +123,8 @@ object YouTube {
             // with zero extra wiring. null/"" = anonymous extraction, which still works.
             runCatching { NewPipeExtractor.setTokens(applied) }
         }
+    /** The session in use after Google renewed part of it. */
+    val renewedCookie: StateFlow<String?> get() = innerTube.renewedCookie
     var proxy: Proxy?
         get() = innerTube.proxy
         set(value) {

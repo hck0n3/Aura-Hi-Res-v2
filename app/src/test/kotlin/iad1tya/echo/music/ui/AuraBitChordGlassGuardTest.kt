@@ -195,7 +195,7 @@ class AuraBitChordGlassGuardTest {
         val lines = node.lines().map { it.trim() }.filter { it.isNotEmpty() }
         assertEquals(
             listOf(
-                // Row 2372: on the TV the windows are solid.
+                // Row 2373: on the TV the windows are solid.
                 "if (state == null || AuraPalette.solidWindows) return this",
                 "if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())",
                 "return hazeChild(state = state, style = floatingWindowGlassStyle())",

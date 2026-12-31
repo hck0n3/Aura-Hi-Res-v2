@@ -10,7 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Rows 2372 to 2374 (owner 2026-12-31): the TV's update card takes the remote, and no window of the TV is see-through. */
+/** Rows 2373 to 2375 (owner 2026-12-31): the TV's update card takes the remote, and no window of the TV is see-through. */
 class TvUpdateAndEdgesGuardTest {
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")

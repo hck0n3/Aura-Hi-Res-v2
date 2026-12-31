@@ -296,7 +296,9 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
 fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
     val context = LocalContext.current
     var done by rememberSaveable {
-        mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context))
+        // A TV with a license stored was set up already: LicenseGate asks the server about it and says what is wrong, if anything.
+        // Without this, 3 days without a check or a TV that starts with its clock wrong asked for the QR again.
+        mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context) || LicenseManager.hasStoredKey(context))
     }
     val form = iad1tya.echo.music.ui.utils.LocalDeviceForm.current?.form
     val foldableHardware = remember(context) { hasHingeSensor(context) }
@@ -667,7 +669,7 @@ fun TvLinkSendScreen(
                     Button(onClick = { ActionLog.tap(ActionId.TVLINK_SEND); sendMine() }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.tvlink_send))
                     }
-                    Text(stringResource(R.string.tvlink_send_mine_desc), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.tvlink_send_mine_desc, LicenseManager.ownDeviceLimit(context)), style = MaterialTheme.typography.bodySmall)
                     if (LicenseManager.mayShare(context)) {
                         AuraOutlinedButton(
                             onClick = { ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); askToShare() },
