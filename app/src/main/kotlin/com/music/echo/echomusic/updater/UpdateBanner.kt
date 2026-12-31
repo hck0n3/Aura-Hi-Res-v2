@@ -44,6 +44,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -443,6 +451,12 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
         install(file, version, skipBackup)
     }
 
+    // Owner 2026-12-31 (TV): a card that waits for an answer takes the remote, in a window of its own as the TV menus: once it
+    // closes, the window under it gets its focus back where it was. Back leaves the card where it always was, in the page.
+    var leftWithBack by remember(tag, phase) { mutableStateOf(false) }
+    val takesRemote = iad1tya.echo.music.ui.utils.rememberIsTvShell() && iad1tya.echo.music.ui.utils.rememberAuraTvFocus() &&
+        cardVisible && UpdateBannerRules.takesRemote(phase) && !leftWithBack
+
     AnimatedVisibility(
         visible = offer != null && shown && !postponed,
         enter = fadeIn() + slideInVertically { it / 2 },
@@ -450,7 +464,8 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
         modifier = modifier,
     ) {
         val current = offer ?: return@AnimatedVisibility
-        UpdateCard(
+        val card = @Composable { primaryFocus: FocusRequester? -> UpdateCard(
+            primaryFocus = primaryFocus,
             offer = current,
             phase = phase,
             download = download,
@@ -501,7 +516,31 @@ fun UpdateBannerHost(offer: UpdateOffer?, shown: Boolean, modifier: Modifier = M
                     lifecycleOwner.lifecycleScope.launch { enqueueUpdateDownload(context, current) }
                 }
             },
-        )
+        ) }
+        if (takesRemote) TvUpdateWindow(phase, onBack = { leftWithBack = true }, card = card) else card(null)
+    }
+}
+
+/** The card with the remote on its main button (again when its buttons change); see [UpdateBannerRules.takesRemote]. */
+@Composable
+private fun TvUpdateWindow(phase: Phase, onBack: () -> Unit, card: @Composable (FocusRequester?) -> Unit) {
+    val primary = remember { FocusRequester() }
+    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        iad1tya.echo.music.ui.tv.TvScaled {
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    // An OK meant for the page when the card came up never downloads or installs.
+                    .onPreviewKeyEvent {
+                        it.key != Key.Back && UpdateBannerRules.keyMeantForPage(openedAt, android.os.SystemClock.uptimeMillis())
+                    },
+            ) {
+                card(primary)
+            }
+            LaunchedEffect(phase) { iad1tya.echo.music.ui.tv.tvLandOn(primary) }
+        }
     }
 }
 
@@ -553,6 +592,7 @@ private fun UpdateCard(
     onInstallAnyway: () -> Unit,
     onAllow: () -> Unit,
     onRetry: () -> Unit,
+    primaryFocus: FocusRequester? = null,
 ) {
     val skin = rememberAuraPanelSkin()
     val hazeState = LocalOverlayHazeState.current
@@ -734,6 +774,7 @@ private fun UpdateCard(
                 Phase.BACKING_UP, Phase.INSTALLING -> emptyList()
             }
             if (actions.isNotEmpty()) {
+                val primary = (actions.firstOrNull { !it.second } ?: actions.first()).first
                 Spacer(Modifier.height(12.dp))
                 // Two to a line: a third label would be cut on a phone.
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -743,7 +784,9 @@ private fun UpdateCard(
                                 AnimatedActionButton(
                                     text = stringResource(label),
                                     onClick = action,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).then(
+                                        if (primaryFocus != null && label == primary) Modifier.focusRequester(primaryFocus) else Modifier,
+                                    ),
                                     isOutlined = outlined,
                                     buttonHeight = 44.dp,
                                 )
