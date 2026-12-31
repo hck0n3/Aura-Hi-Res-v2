@@ -44,7 +44,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import java.text.NumberFormat
 
-/** Row 2376: the name and the hint of each part, the same as in Aura for PC. */
+/** Row 2382: the name and the hint of each part, the same as in Aura for PC. */
 private val BackupPart.title: String
     get() = when (this) {
         BackupPart.PLAYLISTS -> "Playlists"
@@ -66,7 +66,7 @@ private val BackupPart.hint: String?
     }
 
 /**
- * Row 2376: what goes in a local copy, all of it to begin with, so the whole copy is one press away. [onSave] gets null for it.
+ * Row 2382: what goes in a local copy, all of it to begin with, so the whole copy is one press away. [onSave] gets null for it.
  * [amounts] is how much there is of each part, for the ones that count something.
  */
 @Composable
@@ -222,7 +222,7 @@ private fun PartRow(
     }
 }
 
-/** Row 2376: the copies in Downloads/Aura, for a device with no file picker (many TVs). */
+/** Row 2382: the copies in Downloads/Aura, for a device with no file picker (many TVs). */
 @Composable
 internal fun BackupCopiesDialog(copies: List<Pair<String, Uri>>, onDismiss: () -> Unit, onPick: (Uri) -> Unit) {
     AuraAlertDialog(

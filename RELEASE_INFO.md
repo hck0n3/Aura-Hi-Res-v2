@@ -1,8 +1,17 @@
-# Aura Hi-Res v2.0.81-beta7 — La sesión no caduca y arreglos en la TV
+# Aura Hi-Res v2.0.81-beta8 — Copias a tu gusto, portadas en alta y botón de DJ en la TV
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 7 — lo nuevo
+## Beta 8 — lo nuevo
+
+- 1. **Copias a tu gusto:** elige qué guardar, también el historial del aleatorio, y restáuralo en PC, Android o TV.
+- 2. **Portadas en alta en la TV y el teléfono:** las canciones muestran su portada en buena calidad y, si no hay, la foto del artista.
+- 3. **Botón de DJ en la TV:** elige entre Transición DJ y DJ Pro desde el reproductor, con el control.
+- 4. **Página del artista en la TV:** los botones de álbumes, videos y listas ahora están bajo el artista, todos a la vista.
+- 5. **Acerca del artista:** su biografía en español también en el artista de tu nube y tu música local.
+- 6. **Canciones que combinan:** con la Transición DJ o DJ Pro, las siguientes de la cola se ordenan para mezclarse mejor. Son las mismas canciones.
+
+## Beta 7
 
 - 1. **La TV ya no vuelve a pedir el código QR:** si ya estaba activada, abre directo.
 - 2. **La sesión de Google se conserva:** aunque el aparato falle un momento al encender.

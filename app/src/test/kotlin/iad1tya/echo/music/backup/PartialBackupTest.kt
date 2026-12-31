@@ -18,7 +18,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Registry row 2376 (owner 2026-12-31): the local copy with only the parts picked, the shuffle's memory among them, that every Aura
+ * Registry row 2382 (owner 2026-12-31): the local copy with only the parts picked, the shuffle's memory among them, that every Aura
  * restores by adding it to what is there. The SQL that takes parts out and adds them is RUN on the exported schema (with python3's
  * sqlite, the only one a JVM test has; without python3 those tests are skipped).
  */
