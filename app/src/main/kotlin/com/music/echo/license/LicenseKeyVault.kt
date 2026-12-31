@@ -54,8 +54,28 @@ internal object LicenseKeyVault {
         return sealed.takeIf { open(it) == plain }
     }
 
-    /** The key inside [sealed], or null when it cannot be opened (Keystore missing or reset, damaged value). */
+    private const val ATTEMPTS = 3
+    private const val RETRY_MS = 150L
+
+    /** It never opened after all the attempts: from then on it is asked once each time, without waiting. */
+    @Volatile
+    private var gaveUp = false
+
+    /**
+     * The key inside [sealed], or null when it cannot be opened (Keystore missing or reset, damaged value). A Keystore still starting,
+     * as on a TV just turned on, is asked again: without its key Aura would ask for a license it already has.
+     */
     fun open(sealed: String): String? {
+        repeat(ATTEMPTS) { attempt ->
+            openOnce(sealed)?.let { gaveUp = false; return it }
+            if (gaveUp || !sealed.startsWith(PREFIX) || lastFailure == "NoKeystoreKey") return null
+            if (attempt < ATTEMPTS - 1) Thread.sleep(RETRY_MS)
+        }
+        gaveUp = true
+        return null
+    }
+
+    private fun openOnce(sealed: String): String? {
         return runCatching {
             if (!sealed.startsWith(PREFIX)) run { lastFailure = "BadFormat"; return null }
             val bytes = Base64.getDecoder().decode(sealed.removePrefix(PREFIX))

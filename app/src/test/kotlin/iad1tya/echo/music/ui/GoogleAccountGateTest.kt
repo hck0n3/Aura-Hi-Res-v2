@@ -57,7 +57,7 @@ class GoogleAccountGateTest {
 
     @Test
     fun `a stored session that could not be decrypted is still an account`() {
-        assertTrue(main("utils/DataStore.kt").contains(".let { it.isNullOrEmpty() || SecretCrypto.decryptOrNull(it) != null }"))
+        assertTrue(main("utils/DataStore.kt").contains(".let { it.isNullOrEmpty() || SecretCrypto.decryptOrNull(it)?.let { opened -> !isLoggedCookie(opened) } == true }"))
         assertTrue(main("ui/screens/GoogleAccountGate.kt").contains("context.confirmGoogleAccountMissing(cookie)"))
         assertTrue(main("playback/MusicService.kt").contains(".map { confirmGoogleAccountMissing(it) }"))
     }

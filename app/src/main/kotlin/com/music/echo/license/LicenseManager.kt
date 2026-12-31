@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,19 @@ object LicenseManager {
     /** Without opening it. */
     private fun keyIsStored(p: SharedPreferences): Boolean = p.contains(KEY_SUB_SEALED) || p.contains(KEY_SUB)
 
+    /** Set up already, also while the Keystore cannot open its key yet (a TV just turned on). */
+    fun hasStoredKey(context: Context): Boolean = keyIsStored(prefs(context))
+
+    private val KEY_RETRY_MS = longArrayOf(500, 1_500, 4_000, 10_000)
+
+    /** The key is stored but did not open: a Keystore still starting is waited for, meanwhile the screen keeps its last state. */
+    private suspend fun awaitStoredKey(context: Context) {
+        for (wait in KEY_RETRY_MS) {
+            if (!hasStoredKey(context) || storedKey(context) != null) return
+            delay(wait)
+        }
+    }
+
     /** For a device that [playbackBlocked] stopped: activated, only too long offline, so there is nothing to buy or to try. */
     fun blockedOffline(context: Context): Boolean =
         storedKey(context) != null && lastResolvedState(context).let {
@@ -102,6 +116,8 @@ object LicenseManager {
             lastVerifiedAt = p.getLong(KEY_LAST_VERIFIED, 0L),
             demoStartedAt = p.getLong(KEY_DEMO_STARTED, 0L),
             lastSeenAt = p.getLong(KEY_LAST_SEEN, 0L),
+            // Going offline does not revive one the server refused.
+            permanent = p.getBoolean(KEY_MASTER, false) && LicenseLogic.REFUSED.none { it.name == p.getString(KEY_LAST_STATE, null) },
         )
     }
 
@@ -429,6 +445,7 @@ object LicenseManager {
 
     /** Full evaluation used by the gate at startup. Verifies online (Worker) when possible. */
     suspend fun evaluate(context: Context): LicenseLogic.AppState = withContext(Dispatchers.IO) {
+        awaitStoredKey(context)
         val now = System.currentTimeMillis()
         val from = synchronized(this@LicenseManager) { LicenseLogic.touch(load(context), now).also { save(context, it) } }
         var state = from
@@ -461,7 +478,7 @@ object LicenseManager {
         } else {
             LicenseLogic.VerifyOutcome.UNVERIFIED
         }
-        val resolved = LicenseLogic.resolve(state, outcome, now)
+        val resolved = LicenseLogic.keepRefusal(isMasterKey(context), lastResolvedState(context), outcome, LicenseLogic.resolve(state, outcome, now))
         if (settle(context, from, state, resolved)) resolved else evaluate(context)
     }
 

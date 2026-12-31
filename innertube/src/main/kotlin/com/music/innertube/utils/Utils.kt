@@ -224,6 +224,20 @@ fun parseCookieString(cookie: String): Map<String, String> =
         }
         .toMap()
 
+/** What Google renews of a session by itself, retiring the old value a while later. */
+private val RENEWED_COOKIES = setOf("__Secure-1PSIDTS", "__Secure-3PSIDTS")
+
+/** [cookie] with what these `Set-Cookie` lines renew of the session, or null when they renew nothing. A deletion is never applied. */
+fun renewCookie(cookie: String, setCookies: List<String>): String? {
+    val jar = LinkedHashMap(parseCookieString(cookie))
+    for (line in setCookies) {
+        val name = line.substringBefore('=').trim()
+        val value = line.substringBefore(';').substringAfter('=', "").trim()
+        if (name in RENEWED_COOKIES && value.isNotEmpty() && value != "EXPIRED") jar[name] = value
+    }
+    return jar.takeIf { it != parseCookieString(cookie) }?.entries?.joinToString("; ") { "${it.key}=${it.value}" }
+}
+
 fun String.parseTime(): Int? {
     try {
         val parts = split(":").map { it.toInt() }
