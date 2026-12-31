@@ -355,6 +355,7 @@ internal fun MusicService.scheduleCrossfade() {
     // disarm on every (re)schedule (track change, seek, queue change) so a stale arm can't fire.
     playerSilenceProcessors[player]?.tailDetectEnabled = false
     djMixPlanLength() // row 2318: before anything below reads how long this song's mix is
+    djMixPlanPro() // row 2370: and so is this
     tailFadeOutFiredId = null // row 1586: a fade-out fire is valid only for the fade it started
     tailEarlyStartFiredId = null // row 1618: the same for an early start
     // Release any incoming player we preloaded for a transition that's no longer happening (user
@@ -422,6 +423,7 @@ internal fun MusicService.scheduleCrossfade() {
             // release, rebuilt from scratch anyway): the exact leak this block exists to prevent.
             secondaryPlayer = null
             djMix.softStart = null // row 2363
+            djMixPlanPro() // row 2370: nothing is prepared any more
         }
     }
     // High-Performance Mode: crossfade is force-disabled (crossfadeEnabled already reflects this via the
@@ -485,7 +487,7 @@ internal fun MusicService.scheduleCrossfade() {
                 it.relTailMs >= 0L && TailSilenceHintStore.durationMatches(it.durationMs, player.duration)
             } == true
         )
-    val earlyStartMs = if (tailMeasured) 0L else CrossfadePlanning.effectiveTailHint(
+    val earlyStartMs = if (tailMeasured || djMix.pro != null) 0L else CrossfadePlanning.effectiveTailHint(
         rawHintMs = CrossfadePlanning.typicalTailMs(tailSilenceHintMs.values, crossfadeDuration.toLong(), blendRoomMs(crossfadeDuration)),
         durationMs = player.duration,
         crossfadeDurationMs = crossfadeDuration.toLong()
@@ -743,6 +745,7 @@ internal fun MusicService.onTailSilenceDetected() {
     // was a mid-tail pause, not the end of the music — keep the detector armed and bail (a LATER
     // episode in the window can still fire).
     if (!silentNow && !quietNow && !fadeOutNow) return
+    if (!silentNow && djMixProOf(player.currentMediaItem?.mediaId) != null) return // row 2370: its mix is planned, and before the end
     // INTRO SILENCE ≠ TAIL. Whole-track arming means opening dead air also accumulates. After ≥7s the
     // far-from-end path used to fire a "tail" crossfade and SKIP the song (owner log 0.6.163:
     // OjMLBY2cVPk / "A Man You Would Write About" — tier=silence remaining≈291s ~7s after start).
@@ -1745,11 +1748,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (djOn && djFade.style == iad1tya.echo.music.playback.audio.DjOutStyle.TAPE_STOP) {
                     djMix.styles.heardBrake(DjFlavor.tapeStopMs(DjFlavor.fit(djFade.flavor, durOut))) // row 2100 review: the brake as heard
                 }
-                val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, fxOutP) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP) // row 2326
+                val sweepP = if (shape != null) DjOutStyles.shapedSweep(djFade.style, shape.fx(fxOutP)) else CrossfadeMath.djOutgoingSweepProgress(curve, fxOutP) // row 2326
                 if (djOn) djOut?.flavor(DjFlavor.fit(djFade.flavor, durOut)) // row 2100: before the effects read it
                 if (djOn) {
                     djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, sweepP)) // row 1587
-                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap
+                    djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP, leaves = true) ?: fxOutP)) // row 1471: bass swap
+                    djOut?.room(shape?.roomDb(fxOutP) ?: 0f) // row 2370
                     djOut?.lift(if (outHeld) 1f else shape?.outLift(fxOutP) ?: 1f) // row 2362
                     if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP, shaped = shape != null), djFade.echoDelayMs) // row 1473: echo-out
                     // Row 1588: the styles that do more than filter (each set after the sweep, which clears them from OFF).
@@ -1759,7 +1763,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) { // row 2312: it follows the mix by itself
                         djFxFired = true
                         djOut?.outFx(
-                            djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS,
+                            djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS - ((shape?.pro?.late ?: 0f) * durOut).toLong(),
                             latencyMs = ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.beatMs, beatMediaMs = djFade.beatMediaMs,
                             heardMediaMs = fp?.currentPosition ?: 0L, speed = djMixOutSpeed(),
                             tapeMs = djFade.tapeMs,
@@ -1776,8 +1780,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 }
                 val inApart = shape?.takeIf { djFade.apart && !outHeld } // row 2338: its drums wait for the old ones to leave
                 if (!djInReleased) {
-                    if (inApart == null) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), DjOutStyles.incomingCutoffHz(djFade.style, fxInP)) // rows 1587, 2360
-                    else if (djFade.style == DjOutStyle.WAVE) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), minOf(inApart.apartCutoffHz(fxInP), DjOutStyles.incomingCutoffHz(djFade.style, fxInP)))
+                    if (inApart == null) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), DjOutStyles.incomingCutoffHz(djFade.style, shape?.fx(fxInP) ?: fxInP)) // rows 1587, 2360
+                    else if (djFade.style == DjOutStyle.WAVE) djIn?.sweep(DjOutStyles.incomingFilter(djFade.style), minOf(inApart.apartCutoffHz(fxInP), DjOutStyles.incomingCutoffHz(djFade.style, shape?.fx(fxInP) ?: fxInP)))
                     else djIn?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, inApart.apartCutoffHz(fxInP))
                     djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap
                     djIn?.voice(if (outHeld) DjMixShape.VOICE_CUT_DB else shape?.voiceDb(fxInP) ?: 0f) // row 2343: one voice at a time

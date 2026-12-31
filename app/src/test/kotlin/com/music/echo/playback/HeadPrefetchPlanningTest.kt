@@ -203,7 +203,7 @@ class HeadPrefetchPlanningTest {
         assertTrue(commit.contains("playerCache.startReadWriteNonBlocking(key, position, data.size.toLong()) ?: return false"))
         assertTrue(commit.contains("} finally {\n            playerCache.releaseHoleSpan(span)"))
         assertTrue(commit.contains("CacheDataSink(\n                playerCache,"))
-        val mark = commit.indexOf(".set(HeadPrefetchPlanning.HEAD_MARKER, 1L)")
+        val mark = commit.indexOf(".set(HeadPrefetchPlanning.HEAD_MARKER, marker)")
         assertTrue("marked before the bytes", mark in 0 until commit.indexOf("sink.write("))
         listOf(write, download, commit).forEach { fn ->
             assertFalse("downloads are never written", fn.contains("downloadCache"))

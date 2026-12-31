@@ -101,6 +101,17 @@ internal class DjMixState {
     /** Row 1474: the beat-matched blend planned for the coming transition, or null. */
     var beatPlan: BeatPlan? = null
 
+    /** Row 2370: the coming mix, or the one under way, when it is one of «DJ Pro» ([djMixPlanPro]). */
+    var pro: DjProPlan? = null
+
+    /** Row 2370: the one the incoming player was prepared for, or null: it starts far into its song only for that mix. */
+    var preparedPro: DjProPlan? = null
+
+    /** Row 2370: the electronic songs among those of [genreClass]; what was tried already of each end ([djMixMeasureHead]). */
+    val electronic = HashSet<String>()
+    val proHeads = HashMap<String, Long>()
+    val proTails = HashSet<String>()
+
     /** Row 2363: what the coming mix gives up of the soft start of [inId], by [djMixPlanSoftStart]; one per prepared player. */
     class SoftStart(val outId: String, val inId: String, val ms: Long)
 
@@ -200,7 +211,7 @@ private fun MusicService.djMixSaveStyles() {
     }
 }
 
-private fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {
+internal fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {
     if (djMix.facts.put(id, f) == f) return
     if (!djMix.factsLoaded) return // never over the saved file before it is read
     val snapshot = LinkedHashMap(djMix.facts)
@@ -336,7 +347,8 @@ private fun MusicService.djMixMeasureAhead(currentId: String?, triggerDelayMs: L
                 val durationMs = p.duration
                 val work = djMix.aheadWork?.takeIf { it.isActive } ?: scope.async {
                     val head = next?.let { djMixMeasureHead(it) } == true
-                    (djMixMeasureTail(currentId, uri, durationMs) || head).also { if (it) djMix.aheadLearnt = true }
+                    val pro = djMixMeasurePro(currentId, uri, durationMs, next) // row 2370
+                    (djMixMeasureTail(currentId, uri, durationMs) || head || pro).also { if (it) djMix.aheadLearnt = true }
                 }.also { djMix.aheadWork = it }
                 work.await()
                 if (djMix.aheadLearnt && player === p && p.isPlaying && !isCrossfading && secondaryPlayer == null &&
@@ -463,7 +475,11 @@ internal fun genreQueryOf(item: MediaItem): Triple<String, String?, String> {
  * Row 1588: each song's genre class from what Aura already stores of its artist. Off the main thread (reads the stores once per
  * call), no network, nothing logged. Row 1710: the queue's moment lift and energy pass read it too, so they work without «Transición DJ».
  */
-internal fun genreClassesOf(ctx: android.content.Context, wanted: List<Triple<String, String?, String>>): Map<String, DjGenreTable.GenreClass> {
+internal fun genreClassesOf(ctx: android.content.Context, wanted: List<Triple<String, String?, String>>): Map<String, DjGenreTable.GenreClass> =
+    genreStylesOf(ctx, wanted).mapValues { (_, it) -> DjGenreTable.classOf(it.first, it.second) }
+
+/** The style and the family of each song, as [genreClassesOf] reads them. */
+private fun genreStylesOf(ctx: android.content.Context, wanted: List<Triple<String, String?, String>>): Map<String, Pair<String?, String?>> {
     val genres = GenreCache.snapshot(ctx)
     val tags = ArtistTagStyles.snapshot(ctx)
     val lanes = ArtistTagStyles.laneSnapshot(ctx)
@@ -474,7 +490,7 @@ internal fun genreClassesOf(ctx: android.content.Context, wanted: List<Triple<St
         val learned = key?.let { tags[it] } ?: ArtistStyleMemory.styleOf(memory, artist)
         val style = StyleContinuity.trackStyle(text, learned, genre)
         val family = MusicStyle.familyOf(style) ?: MusicStyle.fromGenre(genre).family ?: key?.let { lanes[it]?.family }
-        id to DjGenreTable.classOf(style, family)
+        id to (style to family)
     }
 }
 
@@ -492,8 +508,10 @@ private fun MusicService.djMixLearnGenres(p: Player) {
     wanted.forEach { djMix.genrePending += it.first }
     scope.launch {
         val found = withContext(Dispatchers.IO) {
-            runCatching { genreClassesOf(this@djMixLearnGenres, wanted) }.getOrNull()
-        }
+            runCatching { genreStylesOf(this@djMixLearnGenres, wanted) }.getOrNull()
+        }?.also { styles ->
+            styles.forEach { (id, it) -> if (it.second == MusicStyle.FAMILY_ELECTRONIC) djMix.electronic += id } // row 2370
+        }?.mapValues { (_, it) -> DjGenreTable.classOf(it.first, it.second) }
         wanted.forEach { djMix.genrePending -= it.first }
         // An unknown reading is not kept: the artist's genre may be learnt minutes later, and the next schedule reads again.
         found?.let { djMix.genreClass.putAll(it.filterValues { cls -> cls != DjGenreTable.GenreClass.UNKNOWN }) }
@@ -534,6 +552,11 @@ private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeM
 
 /** From [prepareSecondaryPlayer]: where the incoming song starts (past a measured leading digital silence), or 0. */
 internal fun MusicService.djMixIncomingStartMs(incomingId: String?, itemSeconds: Int?): Long {
+    djMix.preparedPro = djMix.pro?.takeIf { it.outId == player.currentMediaItem?.mediaId && it.inId == incomingId } // row 2370
+    djMix.preparedPro?.let {
+        traceCrossfade("dj-lead", "startMs=${it.inStartMs.roundToLong()} pro=1", id = it.inId)
+        return it.inStartMs.roundToLong()
+    }
     val start = djMixLeadSkipMs(incomingId, itemSeconds) + djMixSoftStartMs(player.currentMediaItem?.mediaId, incomingId)
     if (start > 0L) traceCrossfade("dj-lead", "startMs=$start", id = incomingId ?: "?")
     return start
@@ -556,7 +579,7 @@ private fun MusicService.djMixLeadSkipMs(incomingId: String?, itemSeconds: Int?)
  * incoming player prepared with it is. Only ahead of an automatic mix at 1.0×, and never when the song repeats itself.
  */
 internal fun MusicService.djMixPlanSoftStart(earlyMs: Long) {
-    if (isCrossfading || djMix.softStart != null || secondaryPlayer != null) return
+    if (isCrossfading || djMix.softStart != null || secondaryPlayer != null || djMix.pro != null) return
     if (!djMixActive() || inListenRoom || player.playbackParameters != PlaybackParameters.DEFAULT) return
     val outId = player.currentMediaItem?.mediaId ?: return
     val index = CrossfadePlanning.crossfadeTargetIndex(player.repeatMode == Player.REPEAT_MODE_ONE, player.currentMediaItemIndex, player.nextMediaItemIndex)
@@ -579,7 +602,7 @@ private fun MusicService.djMixSoftStartMs(outId: String?, inId: String?): Long =
     djMix.softStart?.takeIf { it.outId == outId && it.inId == inId && !djMixSoftStartGone() }?.ms ?: 0L
 
 /** Row 2363: the player prepared past a soft start is no longer for a DJ mix: a plain crossfade starts the song at its beginning. */
-internal fun MusicService.djMixSoftStartGone(): Boolean = (djMix.softStart?.ms ?: 0L) > 0L &&
+internal fun MusicService.djMixSoftStartGone(): Boolean = (djMix.preparedPro != null && djMix.preparedPro !== djMix.pro) || (djMix.softStart?.ms ?: 0L) > 0L && // row 2370
     (!djMixActive() || inListenRoom || djUserPlaybackParameters(player.playbackParameters) != PlaybackParameters.DEFAULT)
 
 /** From [prepareSecondaryPlayer], before it decodes: measure the incoming song's lead silence if it never was. */
@@ -715,6 +738,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
             "flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
+    val pro = djMixProHandover(outId, inId) // row 2370
     djMixStartTempo(outId, inId) // row 1474
     val roll = style == iad1tya.echo.music.playback.audio.DjOutStyle.LOOP_ROLL
     return DjFadePlan(
@@ -728,6 +752,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         apart = apart,
+        pro = pro,
         flavor = flavor,
     )
 }
@@ -903,6 +928,7 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
     djMix.phraseRoomMs = 0L
     if (isCrossfading) return delayMs // the plan of the blend under way stays; the next one is made after it
     djMix.beatPlan = null
+    djMix.pro?.let { return djMixProDelayMs(it) } // row 2370
     if (!djMixActive() || delayMs < MIN_ALIGN_DELAY_MS) return delayMs
     val p = player
     if (p.playbackParameters != PlaybackParameters.DEFAULT || inListenRoom) return delayMs
@@ -1113,7 +1139,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                     eased = true
                     break
                 }
-                delay(DjBeatPlanning.EASE_STEP_MS)
+                if (plan.pro) delay(DjProPlanning.easeStepMs(plan.ratio)) else delay(DjBeatPlanning.EASE_STEP_MS) // row 2370
             }
             if (inP !== player && inP !== fadingPlayer && djMix.tempoOwned == inP.playbackParameters) djMix.tempoOwned = null
             // Row 1477: the schedule for the NEXT transition was made while this song was still stretched, when

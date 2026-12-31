@@ -73,7 +73,7 @@ class DjMixWiringGuardTest {
         assertTrue(arm > prepare.indexOf("playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS"))
         assertTrue("before it decodes", arm < prepare.indexOf("sec.setMediaItems("))
         val outSide = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("}")
-        assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap"))
+        assertTrue(outSide.contains("djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP, leaves = true) ?: fxOutP)) // row 1471: bass swap"))
         val inSide = engine.substringAfter("if (!djInReleased) {").substringBefore("}")
         assertTrue(inSide.contains("djIn?.bassShelf(DjMixCurves.incomingBassShelfDb(shape?.bassProgress(fxInP) ?: fxInP)) // row 1471: bass swap"))
         // Row 1502: a held manual change plans its mix when the new song sounds (djMixManualFadePlan); a natural one at the swap.
@@ -82,7 +82,7 @@ class DjMixWiringGuardTest {
         val fromOff = processor.substringAfter("fun sweep(type: FilterType, cutoff: Float) {").substringBefore("cutoffHz = cutoff")
         assertTrue(fromOff.contains("if (filterType == FilterType.OFF) {"))
         assertTrue(fromOff.contains("bassShelfDb = 0f // row 1471"))
-        assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 16"))
+        assertTrue(processor.contains("private const val STATE_PER_CHANNEL = 20"))
     }
 
     @Test
@@ -247,7 +247,7 @@ class DjMixWiringGuardTest {
         assertTrue(dj.contains("object : LinkedHashMap<String, DjTrackFactsStore.Facts>(64, 0.75f, true) {"))
         assertTrue(dj.contains("size > MAX_FACTS"))
         assertTrue(!dj.contains("djMix.facts.clear()"))
-        assertTrue(fn(dj, "private fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {").contains("val snapshot = LinkedHashMap(djMix.facts)"))
+        assertTrue(fn(dj, "internal fun MusicService.djMixPut(id: String, f: DjTrackFactsStore.Facts) {").contains("val snapshot = LinkedHashMap(djMix.facts)"))
     }
 
     @Test

@@ -385,6 +385,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.crossfade_gapless_desc), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.crossfade_dj_transition), "Reproductor", "settings/player"), // row 1180
             Triple(stringResource(R.string.crossfade_dj_transition_desc), "Reproductor", "settings/player"),
+            Triple(stringResource(R.string.crossfade_dj_pro), "Reproductor", "settings/player"), // row 2370
+            Triple(stringResource(R.string.crossfade_dj_pro_desc), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.history_duration), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.audio_offload), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.audio_offload_disabled_by_crossfade), "Reproductor", "settings/player"),

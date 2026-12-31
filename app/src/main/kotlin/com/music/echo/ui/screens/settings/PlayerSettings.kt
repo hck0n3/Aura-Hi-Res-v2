@@ -124,6 +124,11 @@ fun PlayerSettings(
         iad1tya.echo.music.constants.CrossfadeDjTransitionKey,
         defaultValue = false
     )
+    // Row 2370: «DJ Pro» (default OFF) works on top of «Transición DJ» and the crossfade: its switch turns them on with it.
+    val (crossfadeDjPro, onCrossfadeDjProChange) = rememberPreference(
+        iad1tya.echo.music.constants.CrossfadeDjProKey,
+        defaultValue = false
+    )
     // Row 902: «Modo Fidelidad» (Ajustes ▸ Sonido) pauses the crossfade and the soft start; both rows say so.
     val fidelityMode = iad1tya.echo.music.ui.component.rememberFidelityModeOn()
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
@@ -632,6 +637,35 @@ fun PlayerSettings(
                         )
                     },
                     onClick = { onCrossfadeDjChange(!crossfadeDj) }
+                ))
+                val djPro = crossfadeDjPro && crossfadeDj && crossfadeEnabled
+                val onDjProChange: (Boolean) -> Unit = { on ->
+                    onCrossfadeDjProChange(on)
+                    if (on) {
+                        onCrossfadeDjChange(true)
+                        onCrossfadeEnabledChange(true)
+                    }
+                }
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.graphic_eq),
+                    title = { Text(stringResource(R.string.crossfade_dj_pro)) },
+                    description = { Text(stringResource(R.string.crossfade_dj_pro_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = djPro,
+                            onCheckedChange = onDjProChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (djPro) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onDjProChange(!djPro) }
                 ))
                 // Smooth entry on MANUAL track changes. Its consumer (MusicService.fadeOnManualChangeHint)
                 // does NOT depend on crossfade, so this row must live OUTSIDE the crossfade block — nested

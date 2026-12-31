@@ -31,6 +31,27 @@ object HeadPrefetchPlanning {
     /** Row 2334: the next cloud song's head. Bigger: its file starts with its cover, and it is often lossless. */
     const val CLOUD_HEAD_BYTES = 2L * 1024L * 1024L
 
+    /**
+     * Row 2370: with «DJ Pro» on the next song's head holds the [PRO_SECONDS] it is measured on (`DjSections.SECS` and a little
+     * more), or it would never be mixed that way; at most this much.
+     */
+    const val PRO_HEAD_BYTES = 4L * 1024L * 1024L
+    private const val PRO_SECONDS = 96.0
+
+    /** Of a stream of [contentLength] bytes and [seconds]; null when either is unknown, or it is not the next one. */
+    private fun proHeadBytes(distanceIndex: Int, stream: Stream): Long? {
+        if (distanceIndex != 0) return null
+        val seconds = stream.seconds?.takeIf { it >= DjProPlanning.MIN_SONG_MS / 1_000.0 } ?: return null
+        val length = stream.contentLength ?: return null
+        return (length * PRO_SECONDS / seconds).toLong().coerceIn(NEXT_HEAD_BYTES, PRO_HEAD_BYTES)
+    }
+
+    /** What [HEAD_MARKER] says of a head of [bytes]: 1, or 2 when it is longer than [NEXT_HEAD_BYTES]. */
+    fun markerFor(bytes: Long): Long = if (bytes > NEXT_HEAD_BYTES) 2L else 1L
+
+    /** The most a key with [marker] holds that was never played past its head. */
+    fun mostOf(marker: Long): Long = if (marker >= 2L) PRO_HEAD_BYTES else NEXT_HEAD_BYTES
+
     /** Bytes for the song at [distanceIndex] among the planned ones (0 = the next). */
     fun headBytes(distanceIndex: Int): Long = when {
         distanceIndex < 0 -> 0L
@@ -64,6 +85,8 @@ object HeadPrefetchPlanning {
         val itag: String?,
         val contentLength: Long?,
         val deliveredAsRequested: Boolean,
+        /** Row 2370: how long it is, or null. */
+        val seconds: Double? = null,
     )
 
     data class Target(val mediaId: String, val bytes: Long)
@@ -88,6 +111,7 @@ object HeadPrefetchPlanning {
     fun targets(
         planned: List<String>,
         isLocalMediaId: (String) -> Boolean,
+        pro: Boolean = false,
         streamFor: (String) -> Stream?,
     ): List<Target> = planned
         .take(MAX_ITEMS)
@@ -96,7 +120,7 @@ object HeadPrefetchPlanning {
             val stream = streamFor(mediaId) ?: return@mapIndexedNotNull null
             if (!stream.deliveredAsRequested) return@mapIndexedNotNull null
             if (stream.host?.endsWith("googlevideo.com") != true || stream.itag.isNullOrBlank()) return@mapIndexedNotNull null
-            val bytes = headBytes(index)
+            val bytes = (if (pro) proHeadBytes(index, stream) else null) ?: headBytes(index)
             if (bytes <= 0L) return@mapIndexedNotNull null
             if (stream.contentLength != null && stream.contentLength in 1..bytes) return@mapIndexedNotNull null
             Target(mediaId, bytes)

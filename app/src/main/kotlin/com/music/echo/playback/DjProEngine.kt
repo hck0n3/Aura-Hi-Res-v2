@@ -1,0 +1,172 @@
+package iad1tya.echo.music.playback
+
+import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.playback.audio.DjHandover
+import iad1tya.echo.music.playback.audio.DjSections
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+/*
+ * Row 2370 («DJ Pro», owner 2026-12-31: «que sea como los DJ de verdad y mezcle como ellos»): the automatic mix of «Transición DJ» made
+ * as a live DJ does. The song that ends leaves when a phrase of it ends; the next one comes in already under way, by its highs
+ * first and its bass last, so that its strong part lands right there. A mode of its own, off by default. Whatever it cannot
+ * plan (a song not measured or too short, a change by hand, a jump near the end) is mixed as «Transición DJ» always did.
+ * Main thread only, but for the measures. The same numbers as in Aura for PC.
+ */
+
+internal fun MusicService.djMixProOn(): Boolean = crossfadeDjProHint && djMixActive()
+
+/** The «DJ Pro» mix planned (or under way) out of the song [outId]. */
+internal fun MusicService.djMixProOf(outId: String?): DjProPlan? = djMix.pro?.takeIf { it.outId == outId }
+
+/**
+ * From [scheduleCrossfade]: the coming mix, or none. An incoming player already prepared for one keeps it while it can still be
+ * done, and one prepared for a usual mix is never given another start. The plan of a mix under way stays.
+ */
+internal fun MusicService.djMixPlanPro() {
+    if (isCrossfading) return
+    val plan = djMixProNow()
+    if (secondaryPlayer == null) {
+        djMix.preparedPro = null
+        djMix.pro = plan
+        return
+    }
+    val prepared = djMix.preparedPro
+    djMix.pro = prepared?.takeIf { plan != null && it.outId == plan.outId && it.inId == plan.inId && player.currentPosition <= it.startMs + 50.0 }
+}
+
+private fun MusicService.djMixProNow(): DjProPlan? {
+    val p = player
+    if (!djMixProOn() || inListenRoom || _videoMode.value || p.playbackParameters != PlaybackParameters.DEFAULT) return null
+    val durationMs = p.duration
+    if (durationMs == C.TIME_UNSET) return null
+    val outId = p.currentMediaItem?.mediaId ?: return null
+    val index = CrossfadePlanning.crossfadeTargetIndex(p.repeatMode == Player.REPEAT_MODE_ONE, p.currentMediaItemIndex, p.nextMediaItemIndex)
+    if (index == C.INDEX_UNSET || index >= p.mediaItemCount) return null
+    val next = p.getMediaItemAt(index)
+    if (next.mediaId == outId) return null
+    val out = djMix.facts[outId]?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, durationMs) } ?: return null
+    val inc = djMix.facts[next.mediaId] ?: return null
+    val seconds = next.metadata?.duration
+    if (inc.durationMs != 0L && !DjMixPlanning.sameStream(inc.durationMs, seconds)) return null
+    return DjProPlanning.plan(
+        outId, next.mediaId,
+        nowMs = p.currentPosition.toDouble(),
+        durationMs = durationMs.toDouble(),
+        nextMs = (seconds ?: 0).coerceAtLeast(0) * 1_000.0,
+        out = out,
+        inc = inc,
+        club = outId in djMix.electronic && next.mediaId in djMix.electronic,
+        // Row 1479, and rule 7: a stretch costs a little of the processor.
+        matchable = DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn) && djAnalysisAllowed(),
+    )
+}
+
+/** From [djMixAlignedDelayMs]: how long until the mix [plan] starts, and how its beats meet. */
+internal fun MusicService.djMixProDelayMs(plan: DjProPlan): Long {
+    if (plan.ratio != null) {
+        djMix.beatPlan = BeatPlan(
+            outId = plan.outId,
+            inId = plan.inId,
+            ratio = plan.ratio,
+            bpmOut = plan.bpmOut,
+            bpmIn = plan.bpmIn,
+            outAnchorMs = plan.leaveMs,
+            outBeatMs = 60_000.0 / plan.bpmOut,
+            inStartMs = plan.inStartMs.roundToLong(),
+            inAnchorMs = plan.takeoffMs,
+            inBeatMediaMs = 60_000.0 / plan.bpmIn,
+            alignPeriodMs = 240_000.0 / plan.bpmOut,
+            shiftMs = 0L,
+            pro = true,
+        )
+    }
+    // Row 2338: the new song sounds this much after its trigger.
+    return (plan.startMs - djMix.startLagMs - player.currentPosition).roundToLong().coerceAtLeast(0L)
+}
+
+/** From [djMixOnFadeStart]: how this pair hands over, or null when the mix did not start where it was planned. */
+internal fun MusicService.djMixProHandover(outId: String?, inId: String?): DjHandover? {
+    val plan = djMixProOf(outId)?.takeIf { it.inId == inId } ?: return null
+    val offMs = (fadingPlayer?.currentPosition ?: return null) - plan.startMs
+    val ok = djMix.preparedPro === plan && abs(offMs) <= DjProPlanning.LATE_MS
+    traceCrossfade(
+        "dj-pro",
+        "in=$inId ok=${if (ok) 1 else 0} offMs=${offMs.roundToLong()} fadeMs=${plan.fadeMs.roundToLong()} matched=${if (plan.ratio != null) 1 else 0} blend=${if (plan.handover.blend) 1 else 0}",
+        id = plan.outId,
+    )
+    return plan.handover.takeIf { ok }
+}
+
+/**
+ * With the measures made ahead ([djMixMeasureAhead]): the last 90 s of the song [id] that plays and the first 90 of the [next] one,
+ * once each and only while «DJ Pro» is on. True when something new is known.
+ */
+internal suspend fun MusicService.djMixMeasurePro(id: String, uri: Uri?, durationMs: Long, next: MediaItem?): Boolean {
+    if (!djMixProOn()) return false
+    val head = next?.let { djMixMeasureProHead(it) } == true
+    return djMixMeasureProTail(id, uri, durationMs) || head
+}
+
+private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
+    val id = item.mediaId
+    val seconds = item.metadata?.duration ?: 0
+    if (id.isEmpty() || (djMix.facts[id]?.takeA ?: -1L) != -1L || seconds in 1 until (DjProPlanning.MIN_SONG_MS / 1_000L).toInt()) return false
+    val uri = item.localConfiguration?.uri
+    val tried = djMix.proHeads[id] ?: 0L
+    var bytes = 0L
+    val found: DjSections.Takeoff? = withContext(DjAheadMeasure.dispatcher) {
+        runCatching {
+            val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).maxByOrNull { DjAheadMeasure.headBytes(it) }
+            val there = best?.let { DjAheadMeasure.headBytes(it) } ?: 0L
+            // Again only once there is half as much more: what there was did not reach 90 s.
+            if (best == null || there < DjAheadMeasure.PRO_HEAD_BYTES || there / 3 * 2 < tried) return@runCatching null
+            bytes = there
+            val side = DjAheadMeasure.proSide(this@djMixMeasureProHead, best) ?: return@runCatching null
+            val at = DjSections.takeoff(side.bands, DjSections.enterBeat(side.bands))
+            DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0)
+        }.getOrNull()
+    }
+    if (bytes == 0L) return false
+    djMix.proHeads[id] = bytes
+    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm))
+    traceCrossfade("dj-pro-A", "takeMs=${found?.ms?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0}", id = id)
+    return found != null
+}
+
+private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, durationMs: Long): Boolean {
+    if (durationMs == C.TIME_UNSET || durationMs < DjProPlanning.MIN_SONG_MS || id in djMix.proTails) return false
+    fun known() = djMix.facts[id]?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, durationMs) }
+    if ((known()?.solidZ ?: -1L) != -1L) return false
+    var tried = false
+    val found: DjSections.Exit? = withContext(DjAheadMeasure.dispatcher) {
+        runCatching {
+            val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache)
+                .firstOrNull { DjAheadMeasure.hasTail(it, durationMs, DjAheadMeasure.PRO_TAIL_MS) } ?: return@runCatching null
+            tried = true
+            val side = DjAheadMeasure.proSide(this@djMixMeasureProTail, best, durationMs) ?: return@runCatching null
+            val at = DjSections.exit(side.bands, DjSections.exitBeat(side.bands))
+            fun beforeEnd(ms: Double) = (durationMs - side.fromMs - ms).coerceAtLeast(0.0)
+            if (at == null) DjSections.Exit(-2.0, 0.0, 0.0)
+            else DjSections.Exit(beforeEnd(at.solidMs), at.bpm, if (at.bpm > 0.0) beforeEnd(at.phraseMs) else 0.0)
+        }.getOrNull()
+    }
+    if (!tried) return false
+    djMix.proTails += id
+    if (found != null) {
+        // Its start was measured on no duration, or on this one: another version's is dropped (as djMixMeasureTail).
+        val old = known() ?: djMix.facts[id]?.takeIf { it.durationMs == 0L } ?: DjTrackFactsStore.Facts()
+        djMixPut(
+            id,
+            old.copy(durationMs = durationMs, solidZ = found.solidMs.roundToLong(), exitZ = found.phraseMs.roundToLong(), exitBpmZ = found.bpm),
+        )
+    }
+    traceCrossfade("dj-pro-Z", "solidMs=${found?.solidMs?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0}", id = id)
+    return found != null
+}

@@ -52,7 +52,7 @@ class QueueEnergyWiringTest {
         assertTrue(ordered.contains("candidateClasses[mi.mediaId]) *"))
         assertTrue(ordered.contains("candidateClasses[mi.mediaId],\n                        ),"))
         val dj = main("playback/DjMixEngine.kt")
-        assertTrue(dj.contains("runCatching { genreClassesOf(this@djMixLearnGenres, wanted) }.getOrNull()"))
+        assertTrue(dj.contains("runCatching { genreStylesOf(this@djMixLearnGenres, wanted) }.getOrNull()"))
     }
 
     @Test

@@ -283,4 +283,6 @@ internal class BeatPlan(
     val phraseEarlyMs: Long = 0L,
     /** Row 2338: a change by hand, put on the beat when the new song sounded. */
     val manual: Boolean = false,
+    /** Row 2370: of a mix of «DJ Pro». */
+    val pro: Boolean = false,
 )

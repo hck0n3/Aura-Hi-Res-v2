@@ -558,6 +558,8 @@ val CrossfadeCurveKey = intPreferencesKey("crossfadeCurve")
 
 /** Fila 1180 («Transición DJ»): filter sweep during the crossfade. Every read default: OFF (owner 2026-12-18). */
 val CrossfadeDjTransitionKey = booleanPreferencesKey("crossfadeDjTransition")
+/** Row 2370 («DJ Pro»): the automatic mixes of «Transición DJ» made as a live DJ does. Every read default: OFF. */
+val CrossfadeDjProKey = booleanPreferencesKey("crossfadeDjPro")
 /** Owner 2026-12-18 («desactivada por default … para todos los usuarios en la futura actualización»): one-shot, see App. */
 val CrossfadeDjOff20261218AppliedKey = booleanPreferencesKey("crossfade_dj_off_20261218_applied")
 /** Owner 2026-12-18: the one-time bubble under the player's speaker («Transición DJ» is there) was shown. */

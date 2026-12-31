@@ -353,12 +353,14 @@ class MusicService :
     /** The same for the song [leaving] plays: during a mix the one that ends is no longer in [player]. */
     internal fun crossfadeDurationOf(leaving: Player?): Float = when {
         !djMixActive() -> crossfadeSettingMs
-        else -> maxOf(
-            crossfadeSettingMs,
-            leaving?.currentMediaItem?.mediaId?.let { djMix.lengths[it] }
-                ?: DjMixPlanning.mixMs(crossfadeSettingMs, leaving?.duration ?: C.TIME_UNSET),
-        )
+        else -> djMixProOf(leaving?.currentMediaItem?.mediaId)?.fadeMs?.toFloat() ?: crossfadeDjDurationOf(leaving) // row 2370
     }
+
+    private fun crossfadeDjDurationOf(leaving: Player?): Float = maxOf(
+        crossfadeSettingMs,
+        leaving?.currentMediaItem?.mediaId?.let { djMix.lengths[it] }
+            ?: DjMixPlanning.mixMs(crossfadeSettingMs, leaving?.duration ?: C.TIME_UNSET),
+    )
 
     /** Row 2318: the length of a mix the user asks for by changing the song. */
     internal val manualCrossfadeMs: Float
@@ -1030,6 +1032,8 @@ class MusicService :
     internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
     // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
     @Volatile internal var crossfadeDjHint: Boolean = false
+    // Row 2370: «DJ Pro» (default OFF; DjProEngine.kt), only on top of «Transición DJ».
+    @Volatile internal var crossfadeDjProHint: Boolean = false
     // Row 1470: the professional «Transición DJ» (DjMixEngine.kt). Main thread only.
     internal val djMix = DjMixState()
     // Row 1200: the «Recuperar agudos» switch, read by each player's processor on the audio thread (per block).
@@ -4738,6 +4742,13 @@ class MusicService :
                 val changed = on != crossfadeDjHint
                 crossfadeDjHint = on // row 1180
                 if (changed && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2317: the song that plays ends with the new length
+            }
+        dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false }
+            .distinctUntilChanged()
+            .collect(scope) { on ->
+                val changed = on != crossfadeDjProHint
+                crossfadeDjProHint = on // row 2370
+                if (changed && playerInitialized.value && !isCrossfading) scheduleCrossfade()
             }
         // Row 1201: the sink taps feed the «Forma de onda» bar only while that style is the one selected.
         dataStore.data.map { it[iad1tya.echo.music.constants.SliderStyleKey] == iad1tya.echo.music.constants.SliderStyle.WAVEFORM.name }
@@ -17586,7 +17597,7 @@ class MusicService :
             rangeFree = ::headRangeFree,
             commit = ::commitHead,
         )
-        val targets = HeadPrefetchPlanning.targets(nextToPlay, isLocalMediaId = { it.isLocalMediaId() }) { mediaId ->
+        val targets = HeadPrefetchPlanning.targets(nextToPlay, isLocalMediaId = { it.isLocalMediaId() }, pro = djMixProOn()) { mediaId ->
             // The same live-and-reusable test as the preload's hasCachedUrl: the URL the resolver will serve.
             songUrlCache[mediaId]?.takeIf { entry ->
                 entry.expiresAt > System.currentTimeMillis() &&
@@ -17597,6 +17608,7 @@ class MusicService :
                     host = uri.host,
                     itag = uri.getQueryParameter("itag"),
                     contentLength = uri.getQueryParameter("clen")?.toLongOrNull(),
+                    seconds = uri.getQueryParameter("dur")?.toDoubleOrNull(),
                     deliveredAsRequested = entry.delivered != null && entry.delivered == entry.requested &&
                         entry.requested == audioQuality,
                 )
@@ -17648,7 +17660,8 @@ class MusicService :
             val key = stableStreamCacheKeyFactory.buildCacheKey(
                 androidx.media3.datasource.DataSpec.Builder().setUri(uri).setKey(mediaId).build(),
             )
-            val marked = playerCache.getContentMetadata(key).get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L
+            val marker = playerCache.getContentMetadata(key).get(HeadPrefetchPlanning.HEAD_MARKER, 0L)
+            val marked = marker >= 1L
             val from = playerCache.getCachedLength(key, 0L, bytes).coerceAtLeast(0L)
             val write = HeadPrefetchPlanning.shouldWrite(
                 cachedFromStart = from,
@@ -17660,7 +17673,7 @@ class MusicService :
             if (!write || !headRangeFree(key, from, bytes - from)) return
             val head = downloadHead(uri, from, bytes - from)
             // A stream that ended before its head is a whole track: never cached by the prefetch.
-            if (head.size.toLong() < bytes - from || !commitHead(uri, key, from, head, marked)) return
+            if (head.size.toLong() < bytes - from || !commitHead(uri, key, from, head, marked = marker >= HeadPrefetchPlanning.markerFor(bytes), marker = HeadPrefetchPlanning.markerFor(bytes))) return
             Timber.tag(TAG).i("Head prefetched for $mediaId (${(from + head.size) / 1024} KB)")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -17698,14 +17711,14 @@ class MusicService :
     }
 
     /** 980: [data] at [position] of [key] in one short locked write; false when the player took the range meanwhile. */
-    private fun commitHead(uri: android.net.Uri, key: String, position: Long, data: ByteArray, marked: Boolean): Boolean {
+    private fun commitHead(uri: android.net.Uri, key: String, position: Long, data: ByteArray, marked: Boolean, marker: Long = 1L): Boolean {
         val span = playerCache.startReadWriteNonBlocking(key, position, data.size.toLong()) ?: return false
         if (!span.isHoleSpan) return false
         try {
             if (!marked) {
                 playerCache.applyContentMetadataMutations(
                     key,
-                    androidx.media3.datasource.cache.ContentMetadataMutations().set(HeadPrefetchPlanning.HEAD_MARKER, 1L),
+                    androidx.media3.datasource.cache.ContentMetadataMutations().set(HeadPrefetchPlanning.HEAD_MARKER, marker),
                 )
             }
             val length = if (span.isOpenEnded) data.size.toLong() else minOf(data.size.toLong(), span.length)

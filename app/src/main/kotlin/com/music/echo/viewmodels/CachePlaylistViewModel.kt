@@ -70,8 +70,9 @@ class CachePlaylistViewModel @Inject constructor(
             ) { playerCache.getCachedSpans(key).sumOf { it.length } }
         }
         return HeadPrefetchPlanning.headOnly(
-            marked = metadata.get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L,
+            marked = metadata.get(HeadPrefetchPlanning.HEAD_MARKER, 0L) >= 1L,
             contentLengthKnown = androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata) > 0,
+            most = HeadPrefetchPlanning.mostOf(metadata.get(HeadPrefetchPlanning.HEAD_MARKER, 0L)), // row 2370
         ) { playerCache.getCachedSpans(key).sumOf { it.length } }
     }
 

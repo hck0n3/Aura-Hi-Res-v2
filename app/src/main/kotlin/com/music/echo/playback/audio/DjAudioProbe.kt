@@ -25,7 +25,12 @@ import kotlin.math.log10
  * frame; nothing is allocated on the audio thread except one small result per measured song. Unarmed, [wants] is one
  * volatile read per buffer.
  */
-class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
+class DjAudioProbe(
+    private val capacityHops: Int = CAPACITY_HOPS,
+    /** Row 2370: how much of a start and of an end is kept. */
+    private val introHops: Int = INTRO_BEAT_HOPS,
+    private val tailHops: Int = TAIL_BEAT_HOPS,
+) {
 
     enum class Mode { OFF, INTRO, TAIL }
 
@@ -147,7 +152,7 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
                     feedBands(m)
                     if (++hopFrames == hopSize) {
                         pushHop()
-                        if (hops >= INTRO_BEAT_HOPS && leadMs >= 0L) {
+                        if (hops >= introHops && leadMs >= 0L) {
                             endIntro()
                             return
                         }
@@ -196,7 +201,7 @@ class DjAudioProbe(private val capacityHops: Int = CAPACITY_HOPS) {
         val tailHops = DjEdgeAnalysis.relativeTailHops(ordered, n, histogram)
         val hard = DjEdgeAnalysis.hardEnding(ordered, n, histogram) // row 1473
         // Row 1474: the bass levels of the last [TAIL_BEAT_HOPS], once per measured song.
-        val b = minOf(n, TAIL_BEAT_HOPS)
+        val b = minOf(n, this.tailHops)
         fun last(ring: FloatArray) = if (beats) FloatArray(b) { ring[(hops - b + it) % capacityHops] } else null
         val bass = last(bassLevels)
         if (tailHops >= 0) {

@@ -2,6 +2,7 @@ package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjFlavor
+import iad1tya.echo.music.playback.audio.DjHandover
 import iad1tya.echo.music.playback.audio.DjMixCurves
 import iad1tya.echo.music.playback.audio.DjMixShape
 import iad1tya.echo.music.playback.audio.DjOutStyle
@@ -236,6 +237,8 @@ internal class DjFadePlan(
     val inBeatMs: Double = 0.0,
     /** Row 2338: the two beats cannot meet: the new song's waits for the old one's to leave ([DjMixShape.apart]). */
     val apart: Boolean = false,
+    /** Row 2370: this mix is one of «DJ Pro». */
+    val pro: DjHandover? = null,
 ) {
     /**
      * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null
@@ -251,7 +254,8 @@ internal class DjFadePlan(
         val brakeEnd = (fxEnd / durOut).toFloat()
         val latest = if (fading) DjMixShape.FADED else 1f // row 2343: one that fades away by itself leaves room sooner
         val plain = DjMixShape.of(style, durOut, fxEnd)?.copy(voiceAt = DjMixShape.voiceGone(style, brakeEnd).coerceAtMost(latest)) // row 2343
-        return if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd).coerceAtMost(latest)) else plain
+        return (if (apart) plain?.apart(DjMixShape.drumsGone(style, brakeEnd).coerceAtMost(latest)) else plain)
+            .let { if (pro != null) it?.pro(style, pro) else it } // row 2370
     }
 
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
