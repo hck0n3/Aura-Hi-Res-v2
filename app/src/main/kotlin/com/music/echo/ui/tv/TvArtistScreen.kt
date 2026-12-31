@@ -246,13 +246,8 @@ internal fun TvArtistScreen(
     val openChip: (String, Int, Job) -> Unit = { shelfKey, position, scroll ->
         scope.launch {
             scroll.join()
-            var turned = false
             repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
-                val place = shelfPlaces[shelfKey]
-                if (place?.hasFocus == true || !turned && (!chips.hasFocus || focusedChip[0] != position)) return@launch
-                // The shelves' own restorer can turn the first request to the shelf it remembers; the next one is already inside.
-                place?.request()
-                turned = !chips.hasFocus && memory.music.hasFocus && place?.hasFocus != true
+                if (!chips.hasFocus || focusedChip[0] != position || shelfPlaces[shelfKey]?.request() == true) return@launch
                 delay(50)
             }
         }

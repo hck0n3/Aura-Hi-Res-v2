@@ -51,7 +51,7 @@ class TvStraightDownGuardTest {
     fun `row 2377 - an artist's chip takes the remote to its shelf`() {
         val artist = tv("TvArtistScreen")
         assertTrue(artist.contains("openChip(sectionKeys[shelf.index], i, scroll)"))
-        assertTrue(artist.contains("if (place?.hasFocus == true || !turned && (!chips.hasFocus || focusedChip[0] != position)) return@launch"))
+        assertTrue(artist.contains("if (!chips.hasFocus || focusedChip[0] != position || shelfPlaces[shelfKey]?.request() == true) return@launch"))
         assertTrue(artist.contains(".tvMusic(shelfPlaces.getOrPut(sectionKeys[shelf.index]) { TvMusicTarget() })"))
     }
 
