@@ -745,7 +745,9 @@ internal fun MusicService.onTailSilenceDetected() {
     // was a mid-tail pause, not the end of the music — keep the detector armed and bail (a LATER
     // episode in the window can still fire).
     if (!silentNow && !quietNow && !fadeOutNow) return
-    if (!silentNow && djMixProOf(player.currentMediaItem?.mediaId) != null) return // row 2370: its mix is planned, and before the end
+    // Row 2370: its mix is planned, and before the end. Row 2371: not where the end was never measured, it may fade out for long.
+    val proId = player.currentMediaItem?.mediaId
+    if (!silentNow && djMixProOf(proId) != null && (djMix.facts[proId]?.solidZ ?: -1L) >= 0L) return
     // INTRO SILENCE ≠ TAIL. Whole-track arming means opening dead air also accumulates. After ≥7s the
     // far-from-end path used to fire a "tail" crossfade and SKIP the song (owner log 0.6.163:
     // OjMLBY2cVPk / "A Man You Would Write About" — tier=silence remaining≈291s ~7s after start).

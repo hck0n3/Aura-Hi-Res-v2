@@ -110,6 +110,9 @@ internal class DjMixState {
     /** Row 2371: the song of the last change by hand, when «DJ Pro» let it in already under way ([djMixProEnter]). */
     var manualPro: String? = null
 
+    /** Row 2371: the song «DJ Pro» let in already under way, and where (ms), until it is sought or left ([djMixHeardMs]). */
+    var cameIn: Pair<String, Long>? = null
+
     /** Row 2370: the electronic songs among those of [genreClass]; what was tried already of each end ([djMixMeasureHead]). */
     val electronic = HashSet<String>()
     val proHeads = HashMap<String, Long>()

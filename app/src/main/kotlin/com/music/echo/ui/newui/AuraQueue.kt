@@ -409,7 +409,7 @@ fun AuraQueue(
             )
 
             if (showAudioDeviceBottomSheet) {
-                AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false })
+                AudioDeviceBottomSheet(onDismiss = { showAudioDeviceBottomSheet = false }, extras = { AuraDjSlab() }) // row 2371
             }
         },
     ) {

@@ -279,7 +279,7 @@ fun AuraPlayerMenu(
     }
 
     if (showAudioDeviceSheet) {
-        AudioDeviceBottomSheet(onDismiss = { showAudioDeviceSheet = false })
+        AudioDeviceBottomSheet(onDismiss = { showAudioDeviceSheet = false }, extras = { AuraDjSlab() }) // row 2371
     }
 
     if (showSleepTimerDialog) {

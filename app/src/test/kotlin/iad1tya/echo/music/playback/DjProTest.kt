@@ -264,6 +264,14 @@ class DjProTest {
         val manual = main("kotlin/com/music/echo/playback/ManualCrossfadeEngine.kt")
         assertTrue(manual.contains("djMixProEnter(incoming, fromId, wentBack = incoming.currentMediaItemIndex == back)"))
         assertTrue(pro.contains("|| wentBack || item.mediaId == fromId || !djMixProSong(item)) return"))
+        // What was heard of it, not where it is: «Anterior» goes back and a quick skip counts (rows 988, 1505, 720, 1675).
+        assertTrue(pro.contains("djMix.cameIn = item.mediaId to at") && pro.contains("djMix.cameIn = plan.inId to"))
+        assertTrue(service.contains("reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) djMix.cameIn = null"))
+        val change = main("kotlin/com/music/echo/playback/ManualDjTransitionEngine.kt")
+        assertEquals(2, Regex("djMixHeardMs\\(\\) <= player.maxSeekToPreviousPosition \\}").findAll(change).count())
+        // A long session is heard whole, and a fade-out nobody measured still starts the mix early.
+        assertTrue(pro.contains("> DjProPlanning.MAX_SONG_MS / 1_000L) return false"))
+        assertTrue(engine.contains("djMixProOf(proId) != null && (djMix.facts[proId]?.solidZ ?: -1L) >= 0L) return"))
         // Planned before its length is read, and again once nothing is prepared any more.
         val schedule = engine.substringAfter("internal fun MusicService.scheduleCrossfade() {").substringBefore("\n}\n")
         assertEquals(2, Regex("djMixPlanPro\\(\\)").findAll(schedule).count())

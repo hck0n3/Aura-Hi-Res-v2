@@ -26,7 +26,7 @@ class QuickSkipWiringTest {
         assertTrue(discontinuity.contains("recordQuickSkip(oldPosition, newPosition)"))
         val record = service.substringAfter("private fun recordQuickSkip(").substringBefore("\n    }\n")
         assertTrue("only a move to the NEXT song", record.contains("toNextInOrder = player.previousMediaItemIndex == oldPosition.mediaItemIndex"))
-        assertTrue(record.contains("listenedMs = oldPosition.positionMs"))
+        assertTrue(record.contains("listenedMs = djMixHeardMs(old.mediaId, oldPosition.positionMs)"))
         assertTrue("the user's own history threshold", record.contains("historyThresholdMs = historyDurationMsHint.toLong()"))
         assertTrue(record.contains("historyPaused = pauseListenHistoryHint"))
         assertTrue(record.contains("listenTogetherManager.isInRoom && !listenTogetherManager.isHost"))

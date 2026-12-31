@@ -86,9 +86,10 @@ private fun MusicService.djMixProNow(): DjProPlan? {
     )
 }
 
-/** Row 2371: a podcast or a radio station is always heard whole. */
+/** Row 2371: a podcast (one of YouTube's is known by its length), a long session or a radio station is always heard whole. */
 private fun djMixProSong(item: MediaItem?): Boolean {
     val id = item?.mediaId ?: return false
+    if ((item.metadata?.duration ?: 0) > DjProPlanning.MAX_SONG_MS / 1_000L) return false
     return !id.startsWith("http://", ignoreCase = true) && !id.startsWith("https://", ignoreCase = true)
 }
 
@@ -106,9 +107,21 @@ internal fun MusicService.djMixProEnter(incoming: Player, fromId: String?, wentB
     val facts = djMix.facts[item.mediaId]?.takeIf { it.durationMs == 0L || DjMixPlanning.sameStream(it.durationMs, seconds) }
     val at = DjProPlanning.manualEnterMs(facts, seconds * 1_000.0, manualCrossfadeMs.toDouble())?.roundToLong() ?: return
     djMix.manualPro = item.mediaId
+    djMix.cameIn = item.mediaId to at
     internalSeek { incoming.seekTo(at) } // row 1180: not a user seek
     traceCrossfade("dj-pro-enter", "startMs=$at measured=${if ((facts?.takeA ?: -1L) >= 0L) 1 else 0}", id = item.mediaId)
 }
+
+/**
+ * Row 2371: how much of [id] was heard when it is at [positionMs]. «Anterior» (rows 988/1505) and the taste (rows 720/1675) read the
+ * position as that, and a song let in at its second 30 would restart instead of going back, and never count as skipped.
+ */
+internal fun MusicService.djMixHeardMs(id: String?, positionMs: Long): Long {
+    val at = djMix.cameIn?.takeIf { it.first == id }?.second ?: 0L
+    return if (positionMs >= at) positionMs - at else positionMs
+}
+
+internal fun MusicService.djMixHeardMs(p: Player = player): Long = djMixHeardMs(p.currentMediaItem?.mediaId, p.currentPosition)
 
 /** From [djMixAlignedDelayMs]: how long until the mix [plan] starts, and how its beats meet. */
 internal fun MusicService.djMixProDelayMs(plan: DjProPlan): Long {
@@ -136,6 +149,7 @@ internal fun MusicService.djMixProDelayMs(plan: DjProPlan): Long {
 /** From [djMixOnFadeStart]: how this pair hands over, or null when the mix did not start where it was planned. */
 internal fun MusicService.djMixProHandover(outId: String?, inId: String?): DjHandover? {
     val plan = djMixProOf(outId)?.takeIf { it.inId == inId } ?: return null
+    if (djMix.preparedPro === plan) djMix.cameIn = plan.inId to plan.inStartMs.roundToLong()
     val offMs = (fadingPlayer?.currentPosition ?: return null) - plan.startMs
     val ok = djMix.preparedPro === plan && abs(offMs) <= (if (plan.ratio != null) DjProPlanning.LATE_MS else DjProPlanning.LATE_APART_MS)
     traceCrossfade(

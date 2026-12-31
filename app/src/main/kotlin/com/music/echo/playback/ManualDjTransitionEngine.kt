@@ -338,10 +338,15 @@ internal fun MusicService.mixExternalQueueIn(items: List<MediaItem>, startIndex:
 internal fun MusicService.seekToNextSongManually() =
     manualSongChange({ player.hasNextMediaItem() }) { player.seekToNext() }
 
+/** `player.seekToPrevious()`, its threshold counted from where «DJ Pro» let the song in (row 2371). */
+private fun MusicService.seekToPreviousOrRestart() {
+    if (player.hasPreviousMediaItem() && djMixHeardMs() <= player.maxSeekToPreviousPosition) player.seekToPreviousMediaItem() else player.seekToPrevious()
+}
+
 /** `player.seekToPrevious()`: a transition only when it goes to the previous song, not when it restarts this one. */
 internal fun MusicService.seekToPreviousSongManually() =
-    manualSongChange({ player.hasPreviousMediaItem() && player.currentPosition <= player.maxSeekToPreviousPosition }) {
-        player.seekToPrevious()
+    manualSongChange({ player.hasPreviousMediaItem() && djMixHeardMs() <= player.maxSeekToPreviousPosition }) {
+        seekToPreviousOrRestart()
     }
 
 /** `player.seekToPreviousMediaItem()`, with the DJ transition when there is one. */
@@ -376,8 +381,8 @@ internal fun MusicService.tryExternalManualDjChange(playerCommand: Int): Boolean
     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ->
         tryManualDjChange({ player.hasNextMediaItem() }) { player.seekToNext() }
     Player.COMMAND_SEEK_TO_PREVIOUS ->
-        tryManualDjChange({ player.hasPreviousMediaItem() && player.currentPosition <= player.maxSeekToPreviousPosition }) {
-            player.seekToPrevious()
+        tryManualDjChange({ player.hasPreviousMediaItem() && djMixHeardMs() <= player.maxSeekToPreviousPosition }) {
+            seekToPreviousOrRestart()
         }
     Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ->
         tryManualDjChange({ player.hasPreviousMediaItem() }) { player.seekToPreviousMediaItem() }

@@ -220,7 +220,7 @@ class ManualCrossfadeGuardTest {
         assertFalse(ManualDjTransition.undoableOutgoing(parkedAtEnd = true))
         val xf = main("playback/ManualCrossfadeEngine.kt")
         val prev = xf.substringAfter("internal fun MusicService.previousDuringManualHold(restartsPastThreshold: Boolean): Boolean {").substringBefore("\n}\n")
-        assertTrue(prev.contains("if (restartsPastThreshold && copy.currentPosition > copy.maxSeekToPreviousPosition) return false"))
+        assertTrue(prev.contains("if (restartsPastThreshold && djMixHeardMs(copy) > copy.maxSeekToPreviousPosition) return false"))
         assertTrue(prev.contains("return revertManualCrossfade(if (hold.blending) \"previous-blend\" else \"previous\")"))
         val swap = main("playback/CrossfadeEngine.kt").substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue("the hold stays known while it blends",

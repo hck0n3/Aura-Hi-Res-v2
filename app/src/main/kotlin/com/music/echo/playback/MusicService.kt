@@ -767,7 +767,7 @@ class MusicService :
         val candidates = songBeforeQueue?.let { listOf(it) } ?: songsBeforeFromHistory
         val pick = PreviousSongRecall.pick(
             restartsPastThreshold = restartsPastThreshold,
-            positionMs = player.currentPosition,
+            positionMs = djMixHeardMs(),
             maxSeekToPreviousMs = player.maxSeekToPreviousPosition,
             hasPreviousItem = player.hasPreviousMediaItem(),
             currentId = player.currentMediaItem?.mediaId,
@@ -800,7 +800,7 @@ class MusicService :
         val candidates = songBeforeQueue?.let { listOf(it) } ?: songsBeforeFromHistory
         val pick = PreviousSongRecall.pick(
             restartsPastThreshold = restartsPastThreshold,
-            positionMs = list.currentPosition,
+            positionMs = djMixHeardMs(list),
             maxSeekToPreviousMs = list.maxSeekToPreviousPosition,
             hasPreviousItem = list.hasPreviousMediaItem(),
             currentId = list.currentMediaItem?.mediaId,
@@ -10930,6 +10930,7 @@ class MusicService :
         currentPlayingMediaId = mediaItem?.mediaId
         mediaItem?.mediaId?.let { playStartContexts[it] = radioOriginContextId to (it in queueAddedIds) }
         val trackChanged = previousMediaId != mediaItem?.mediaId
+        if (djMix.cameIn?.first != mediaItem?.mediaId || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) djMix.cameIn = null // row 2371
         // Row 2210: a song Aura had given up on, started again by him, is tried again from zero.
         if (trackChanged && mediaItem != null) {
             val movedByError = errorSkipTargetId == mediaItem.mediaId
@@ -16895,13 +16896,14 @@ class MusicService :
                     repeatLoop = false,
                     sameSong = oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
                         oldPosition.mediaItem?.mediaId != null && oldPosition.mediaItem?.mediaId == newPosition.mediaItem?.mediaId,
-                    fromMs = oldPosition.positionMs,
+                    fromMs = djMixHeardMs(oldPosition.mediaItem?.mediaId, oldPosition.positionMs),
                     toMs = newPosition.positionMs,
                     facts = softLikeFacts(oldPosition.mediaItem?.mediaId),
                 )
             ) recordSoftLike(oldPosition.mediaItem, iad1tya.echo.music.reco.SoftLikeLog.Source.REPLAY)
             if (currentSongWasReady && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) readyFollowsSeekInSong = true
             if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) djMixDropMainIntro()
+            if (internalSeekDepth == 0 && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) djMix.cameIn = null // row 2371
         }
     }
 
@@ -16933,7 +16935,7 @@ class MusicService :
         val facts = iad1tya.echo.music.reco.QuickSkipLog.SeekFacts(
             toAnotherSong = newPosition.mediaItem?.mediaId.let { it != null && it != old.mediaId },
             toNextInOrder = player.previousMediaItemIndex == oldPosition.mediaItemIndex,
-            listenedMs = oldPosition.positionMs,
+            listenedMs = djMixHeardMs(old.mediaId, oldPosition.positionMs),
             durationMs = durationMs,
             historyThresholdMs = historyDurationMsHint.toLong(),
             // An error chain, a non-music auto-skip, a failed song, the skip of a «No me gusta» and the offline
@@ -16967,7 +16969,7 @@ class MusicService :
             artistId = artist?.id,
             artistName = artist?.name,
             atMs = System.currentTimeMillis(),
-            listenedMs = oldPosition.positionMs,
+            listenedMs = djMixHeardMs(old.mediaId, oldPosition.positionMs),
             durationMs = durationMs,
         )
         scope.launch(Dispatchers.IO) {

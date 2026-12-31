@@ -69,7 +69,7 @@ class SoftLikeWiringTest {
         assertTrue(transition.contains("SoftLikeLog.Source.REPLAY"))
         val seek = service.substringAfter("override fun onPositionDiscontinuity(").substringBefore("/** Row 1675 — who moved the player")
         assertTrue(seek.contains("if (reason == Player.DISCONTINUITY_REASON_SEEK) {"))
-        assertTrue(seek.contains("fromMs = oldPosition.positionMs"))
+        assertTrue(seek.contains("fromMs = djMixHeardMs(oldPosition.mediaItem?.mediaId, oldPosition.positionMs)"))
         assertTrue(seek.contains("toMs = newPosition.positionMs"))
         assertTrue(seek.contains("SoftLikeLog.Source.REPLAY"))
         val volume = service.substringAfter("override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {").substringBefore("val pauseOnMute")

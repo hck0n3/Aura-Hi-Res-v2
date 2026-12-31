@@ -57,6 +57,9 @@ internal object DjProPlanning {
     /** A song shorter than this is not measured: too little of it would be left. */
     const val MIN_SONG_MS = 120_000L
 
+    /** Longer than this it is a session or a podcast, heard whole. */
+    const val MAX_SONG_MS = 1_200_000L
+
     /** Later than this after the planned moment, the mix is not the planned one any more. */
     const val LATE_MS = 1_500.0
 

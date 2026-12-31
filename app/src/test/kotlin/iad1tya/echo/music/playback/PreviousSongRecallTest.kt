@@ -55,7 +55,7 @@ class PreviousSongRecallTest {
         val connection = main("playback/PlayerConnection.kt")
         val previous = connection.substringAfter("fun seekToPrevious() {").substringBefore("override fun onPlaybackStateChanged")
         assertTrue(previous.contains("val songBeforeQueue = service.seekToSongBeforeQueue(restartsPastThreshold = true)"))
-        assertTrue(previous.contains("if (!songBeforeQueue && (player.currentPosition > 3000 || !player.hasPreviousMediaItem())) {"))
+        assertTrue(previous.contains("if (!songBeforeQueue && (service.djMixHeardMs() > 3000 || !player.hasPreviousMediaItem())) {"))
         assertTrue(previous.contains("if (!songBeforeQueue) service.seekToPreviousSongManually() // row 1307"))
         assertTrue("remote and cast first, untouched", previous.indexOf("RemotePlayback.previous()) return") < previous.indexOf("seekToSongBeforeQueue"))
         assertTrue(previous.indexOf("castHandler.skipToPrevious()") < previous.indexOf("seekToSongBeforeQueue"))

@@ -809,7 +809,7 @@ class PlayerConnection(
             
             if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("previous")
             val songBeforeQueue = service.seekToSongBeforeQueue(restartsPastThreshold = true)
-            if (!songBeforeQueue && (player.currentPosition > 3000 || !player.hasPreviousMediaItem())) {
+            if (!songBeforeQueue && (service.djMixHeardMs() > 3000 || !player.hasPreviousMediaItem())) {
                 player.seekTo(0)
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()

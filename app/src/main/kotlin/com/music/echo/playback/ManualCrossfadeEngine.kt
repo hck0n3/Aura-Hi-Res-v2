@@ -322,7 +322,7 @@ internal fun MusicService.previousDuringManualHold(restartsPastThreshold: Boolea
     val copy = hold.incoming
     val prev = copy.previousMediaItemIndex
     // A «previous» that restarts a song past its threshold restarts the new one, as always (it may already sound, row 1508).
-    if (restartsPastThreshold && copy.currentPosition > copy.maxSeekToPreviousPosition) return false
+    if (restartsPastThreshold && djMixHeardMs(copy) > copy.maxSeekToPreviousPosition) return false
     val previousIsPlaying = prev != C.INDEX_UNSET && prev < copy.mediaItemCount &&
         copy.getMediaItemAt(prev).mediaId == back.currentMediaItem?.mediaId
     if (!ManualDjTransition.previousRevertsHeldSkip(newQueue = hold.newQueue, previousIsPlaying = previousIsPlaying)) return false
