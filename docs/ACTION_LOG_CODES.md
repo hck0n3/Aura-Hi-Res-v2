@@ -2599,6 +2599,9 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.NOV_REFRESH` | Novedades de la TV ▸ «Actualizar» |
 | `UI.TV.NOV_RADAR_LIST_OPEN` | Novedades de la TV ▸ abrir la lista «Radar de novedades» (fila 998) |
 | `UI.TV.NOV_RADAR_LIST_PLAY` | Novedades de la TV ▸ ▶ «Reproducir todo» de «Radar de novedades» |
+| `UI.TV.PLR_DJ` | Reproductor de la TV ▸ «DJ» (abre su ventana) |
+| `UI.TV.PLR_DJ_PRO` | Reproductor de la TV ▸ «DJ» ▸ «DJ Pro» |
+| `UI.TV.PLR_DJ_TRANSITION` | Reproductor de la TV ▸ «DJ» ▸ «Transición DJ» |
 | `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |
 | `UI.TV.PLR_LYRICS` | Reproductor de la TV ▸ «Letra» (mostrar u ocultar) |
 | `UI.TV.PLR_MORE` | Reproductor de la TV ▸ «Más opciones» (menú del reproductor) |
