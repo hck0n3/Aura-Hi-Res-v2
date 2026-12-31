@@ -1038,6 +1038,7 @@ private fun ThumbnailItem(
                     rotationZ = -rotation
                 }
         ) {
+            var canvasOverCover: (CanvasArtwork) -> Boolean = { true }
             if (hidePlayerThumbnail) {
                 HiddenThumbnailPlaceholder(
                     textBackgroundColor = textBackgroundColor,
@@ -1067,6 +1068,7 @@ private fun ThumbnailItem(
                     song = item.metadata?.takeIf { frameOnly },
                 )
                 val artworkUriToUse = (videoSongCover as? VideoSongCover.Found)?.url ?: songArtworkUri
+                canvasOverCover = { canvasMayCover(it, songArtworkUri, videoSongCover) }
 
                 // DATA SAVER (audit 2026-09-13): a 1200 px cover is several times the bytes of a 544 px
                 // one; with the switch ON the player requests the smaller rendition.
@@ -1132,7 +1134,7 @@ private fun ThumbnailItem(
                     canvasFetchInFlight = false
                 }
 
-                canvasArtwork?.let { artwork ->
+                canvasArtwork?.takeIf(canvasOverCover)?.let { artwork ->
                     CanvasArtworkPlayer(
                         primaryUrl = artwork.animated,
                         fallbackUrl = artwork.videoUrl,
@@ -1393,7 +1395,7 @@ internal suspend fun canvasLookupOverNetwork(
     // Fallback: when no per-song/album canvas passed validation, use the artist's
     // motion backdrop (same logic as Player.kt ~747-755) so the player still shows
     // a moving background. Cached inside AppleMusicArtistBackgroundProvider (24 h).
-    val finalArtwork = validated ?: run {
+    val finalArtwork = validated ?: (if (canvasInForeground) canvasOfRecord(item, memoContext, storefront) else null) ?: run {
         val a = requestedArtist
         if (a.isNotBlank()) {
             val artistUrl = runCatching {
@@ -1407,10 +1409,27 @@ internal suspend fun canvasLookupOverNetwork(
         } else null
     }
 
-    if (finalArtwork != null) {
+    // The artist's loop is this song's answer only once its record was looked for: it is kept for the whole run.
+    if (finalArtwork != null && !(finalArtwork.isArtistMotion() && VideoSongCoverCache.recordPending(item.mediaId))) {
         CanvasArtworkPlaybackCache.put(item.mediaId, finalArtwork)
     }
     return finalArtwork
+}
+
+/** Row 2385: the loop of the record a song uploaded as a video is on ([VideoSongCoverCache.recordOf]), which the upload does not name. */
+private suspend fun canvasOfRecord(item: MediaItem, memoContext: android.content.Context, storefront: String): CanvasArtwork? {
+    val song = item.metadata?.takeIf { it.isVideoSong && isVideoFrameCover(it.thumbnailUrl) } ?: return null
+    val record = VideoSongCoverCache.recordOf(song.id) ?: return null
+    val key = CanvasAlbumMemo.key(artist = record.artist, album = record.album, song = null) ?: return null
+    when (val known = withContext(Dispatchers.IO) { CanvasAlbumMemo.lookup(memoContext, key) }) {
+        is CanvasAlbumMemo.Answer.Hit -> return known.artwork
+        is CanvasAlbumMemo.Answer.None -> return null
+        null -> Unit
+    }
+    var timedOut = false
+    val found = iad1tya.echo.music.ui.screens.resolveAlbumCanvas(record.album, record.artist, null, storefront, onTimeout = { timedOut = true })
+    if (found != null || !timedOut) CanvasAlbumMemo.remember(memoContext, key, found)
+    return found
 }
 
 /** The storefront the canvas providers are asked in: the device country, else «us» (the rule [ThumbnailItem] always used). */
