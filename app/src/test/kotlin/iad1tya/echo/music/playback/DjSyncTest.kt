@@ -260,5 +260,12 @@ class DjSyncTest {
         }
         val engine = java.io.File("src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue(engine.contains("djIn?.lift(if (outHeld) 1f else shape?.lift(fxInP) ?: 1f)"))
+        // Row 2362 («siento que ya le falta poco»): and the leaving song until then.
+        val shape = DjMixShape.of(DjOutStyle.LOW_PASS, 16_000L)!!
+        assertEquals(DjMixShape.LIFT, shape.outLift(0.5f), 1e-4f)
+        for (p in listOf(0f, 0.1f, 0.75f, 1f)) assertEquals("$p", 1f, shape.outLift(p), 1e-4f)
+        // A song that fades out by itself (row 2343) makes room sooner.
+        assertEquals(1f, shape.copy(voiceAt = DjMixShape.FADED).outLift(0.65f), 1e-4f)
+        assertTrue(engine.contains("djOut?.lift(if (outHeld) 1f else shape?.outLift(fxOutP) ?: 1f)"))
     }
 }

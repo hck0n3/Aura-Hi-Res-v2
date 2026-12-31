@@ -83,6 +83,16 @@ data class DjMixShape(
         1f + (LIFT - 1f) * rise * (1f - DjMixCurves.smoothstep((p - back) / 0.2f))
     } ?: 1f
 
+    /**
+     * Row 2362 (owner 2026-12-31, of how one song joins the other: «siento que ya le falta poco»): the same for the leaving song,
+     * while the room for both and its effect take from it and the new one has no voice yet: measured, the mix sank by 2 to 3 dB there.
+     * Not counted in [sum], which took back half of it: on real songs at full scale both together went past it in 9 samples of 20 mixes.
+     */
+    fun outLift(p: Float): Float {
+        val back = minOf(voiceAt ?: 1f, 0.6f)
+        return 1f + (LIFT - 1f) * DjMixCurves.smoothstep((p - 0.1f) / 0.35f) * (1f - DjMixCurves.smoothstep((p - back) / 0.15f))
+    }
+
     /** Row 2338: the low-pass on the new song of such a pair: closed, and opening around the moment it comes in. */
     fun apartCutoffHz(p: Float): Float {
         val drop = (inFrom + inFull) / 2f
@@ -120,7 +130,8 @@ data class DjMixShape(
 
         /** Row 2343: and its voice: the low-pass and the room take it before the drums. */
         fun voiceGone(style: DjOutStyle, brakeEnd: Float): Float = when (style) {
-            DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO -> 0.61f
+            DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.WAVE -> 0.61f // row 2362: WAVE and CURTAIN (were 0.68)
+            DjOutStyle.CURTAIN -> 0.64f
             else -> drumsGone(style, brakeEnd)
         }
 

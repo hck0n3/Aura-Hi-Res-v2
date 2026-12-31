@@ -1747,6 +1747,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 if (djOn) {
                     djOut?.sweep(DjOutStyles.outgoingFilter(djFade.style), DjOutStyles.outgoingCutoffHz(djFade.style, sweepP)) // row 1587
                     djOut?.bassShelf(DjMixCurves.outgoingBassShelfDb(shape?.bassProgress(fxOutP) ?: fxOutP)) // row 1471: bass swap
+                    djOut?.lift(if (outHeld) 1f else shape?.outLift(fxOutP) ?: 1f) // row 2362
                     if (djFade.echoDelayMs > 0) djOut?.echo(DjMixCurves.echoOutAmount(fxOutP, shaped = shape != null), djFade.echoDelayMs) // row 1473: echo-out
                     // Row 1588: the styles that do more than filter (each set after the sweep, which clears them from OFF).
                     if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(fxOutP))

@@ -137,6 +137,6 @@ object DjOutStyles {
      * entry; row 2360: a low-pass that opens as the wave goes back.
      */
     fun incomingCutoffHz(style: DjOutStyle, inP: Float): Float =
-        if (style == DjOutStyle.WAVE) UNDER_WATER_HZ + (CrossfadeDjSweep.LOW_PASS_START_HZ - UNDER_WATER_HZ) * DjMixCurves.smoothstep((inP - 0.6f) / 0.2f)
+        if (style == DjOutStyle.WAVE) UNDER_WATER_HZ + (CrossfadeDjSweep.LOW_PASS_START_HZ - UNDER_WATER_HZ) * DjMixCurves.smoothstep((inP - 0.5f) / 0.2f)
         else if (style.incomingHighPass) CrossfadeDjSweep.highPassCutoffHz(inP) else CrossfadeDjSweep.HIGH_PASS_END_HZ
 }

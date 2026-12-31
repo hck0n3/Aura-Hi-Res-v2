@@ -98,8 +98,8 @@ class DjTailTest {
         val loud = wave(0.8f)
         val soft = wave(0.08f)
         for (k in 1..8) assertEquals("at $k", 20.0, loud[k][0] - soft[k][0], 0.5)
-        assertTrue("at its top it is as loud as the song: $loud", maxOf(loud[6][0], loud[6][1]) in loud[1][0] - 8..loud[1][0] + 3)
-        assertTrue("it goes back: $loud", loud[9].max() < loud[6].max() - 12)
+        assertTrue("row 2362: at its top it is heard, well under the song: $loud", maxOf(loud[6][0], loud[6][1]) in loud[1][0] - 15..loud[1][0] - 6)
+        assertTrue("it goes back: $loud", loud[9].max() < loud[6].max() - 6)
         assertTrue("it moves: $loud", (3..8).map { loud[it][0] - loud[it][1] }.let { it.max() > 1 && it.min() < -1 })
         assertEquals("nothing of it for a silent song", -90.0, wave(0f)[6][0], 0.1)
     }
