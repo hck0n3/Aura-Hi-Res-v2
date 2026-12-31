@@ -237,7 +237,7 @@ object UpdateBackup {
     }
 
     /** Android 8–9's Downloads/Aura (or Aura's own Downloads folder, [usesAppFolder]) as plain files. */
-    private class FileFolder(private val ctx: Context, private val dir: File) : UpdateBackupFlow.Folder {
+    private class FileFolder(private val ctx: Context, val dir: File) : UpdateBackupFlow.Folder {
         override fun names(): List<String> = dir.listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
 
         override fun create(name: String): String? = runCatching {
@@ -338,4 +338,6 @@ object UpdateBackup {
         }
         return FileFolder(ctx, File(base, PUBLIC_SUBDIR))
     }
+
+    internal fun legacyDir(ctx: Context): File? = (legacyFolder(ctx) as? FileFolder)?.dir
 }

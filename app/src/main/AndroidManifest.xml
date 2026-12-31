@@ -69,6 +69,17 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Row 2376: whether a TV has a file picker for the local copy (DownloadsBackupFolder.noFilePicker). -->
+        <intent>
+            <action android:name="android.intent.action.CREATE_DOCUMENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="*/*" />
+        </intent>
     </queries>
     <!-- HALLAZGO-023 (resuelto 2026-08-25): LTR-only es una decisión de producto DELIBERADA, no un
          olvido. La app no trae traducciones RTL y sus pantallas no están probadas bajo espejado;

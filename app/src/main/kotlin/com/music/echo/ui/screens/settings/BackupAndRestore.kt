@@ -240,10 +240,13 @@ fun BackupAndRestore(
             }
         }
 
+    // Row 2376: what goes in the local copy is picked first.
+    var showBackupChoice by rememberSaveable { mutableStateOf(false) }
+    var backupChoice by rememberSaveable { mutableStateOf<iad1tya.echo.music.backup.BackupChoice?>(null) }
     val backupLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
             if (uri != null) {
-                viewModel.backup(context, uri)
+                viewModel.backupChosen(context, uri, "", backupChoice)
             }
         }
     val restoreLauncher =
@@ -252,6 +255,8 @@ fun BackupAndRestore(
                 viewModel.restore(context, uri)
             }
         }
+    // Row 2376: the copies of Downloads/Aura, on a device with no file picker.
+    var backupCopies by remember { mutableStateOf<List<Pair<String, android.net.Uri>>?>(null) }
     val importPlaylistFromCsv =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
@@ -371,12 +376,7 @@ fun BackupAndRestore(
                                     icon = painterResource(R.drawable.backup),
                                     onClick = {
                                         ActionLog.tap(ActionId.BACKUP_LOCAL_BACKUP)
-                                        val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
-                                        backupLauncher.launch(
-                                            "${context.getString(R.string.app_name)}_${
-                                                LocalDateTime.now().format(formatter)
-                                            }.backup",
-                                        )
+                                        showBackupChoice = true
                                     },
                                 ),
                                 Material3SettingsItem(
@@ -542,7 +542,14 @@ fun BackupAndRestore(
                                         // Use */* so the custom ".backup" file is always selectable:
                                         // SAF derives MIME from the unknown ".backup" extension and an
                                         // octet-stream-only filter greys it out on many devices.
-                                        restoreLauncher.launch(arrayOf("*/*"))
+                                        try {
+                                            if (iad1tya.echo.music.backup.DownloadsBackupFolder.noFilePicker(context, android.content.Intent.ACTION_OPEN_DOCUMENT)) throw android.content.ActivityNotFoundException()
+                                            restoreLauncher.launch(arrayOf("*/*"))
+                                        } catch (_: android.content.ActivityNotFoundException) {
+                                            coroutineScope.launch(Dispatchers.IO) {
+                                                backupCopies = iad1tya.echo.music.backup.DownloadsBackupFolder.copies(context)
+                                            }
+                                        }
                                     },
                                 ),
                                 Material3SettingsItem(
@@ -676,6 +683,30 @@ fun BackupAndRestore(
 
         },
     )
+
+    if (showBackupChoice) {
+        val amounts by androidx.compose.runtime.produceState(emptyMap<iad1tya.echo.music.backup.BackupPart, Int>()) { value = viewModel.backupAmounts() }
+        BackupChoiceDialog(
+            playlists = selectivePlaylists,
+            amounts = amounts,
+            onDismiss = { showBackupChoice = false },
+            onSave = { choice ->
+                showBackupChoice = false
+                backupChoice = choice
+                val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+                val name = "${context.getString(R.string.app_name)}_${LocalDateTime.now().format(formatter)}.backup"
+                try {
+                    if (iad1tya.echo.music.backup.DownloadsBackupFolder.noFilePicker(context, android.content.Intent.ACTION_CREATE_DOCUMENT)) throw android.content.ActivityNotFoundException()
+                    backupLauncher.launch(name)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    viewModel.backupChosen(context, null, name, choice)
+                }
+            },
+        )
+    }
+    backupCopies?.let { copies ->
+        BackupCopiesDialog(copies, onDismiss = { backupCopies = null }, onPick = { uri -> backupCopies = null; viewModel.restore(context, uri) })
+    }
 
     if (showSelectiveExportDialog) {
         SelectiveExportDialog(
