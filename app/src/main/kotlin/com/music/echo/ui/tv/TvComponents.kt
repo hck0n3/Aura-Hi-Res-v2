@@ -473,12 +473,15 @@ internal fun TvPlayButton(
     pauseIcon: ImageVector,
     /** False (a list still being filled): dimmed and OK does nothing, but it keeps the focus the screen's first focus waits on. */
     enabled: Boolean = true,
+    /** The page's big play ([TvFocusMemory.play], row 2377): Down from it is the songs, and Left from them comes back to it. */
+    place: TvMusicTarget? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
+            .then(if (place != null) Modifier.tvMusic(place) else Modifier)
             .tvFocusScale(focused)
             .size(size)
             .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, CircleShape) else Modifier)

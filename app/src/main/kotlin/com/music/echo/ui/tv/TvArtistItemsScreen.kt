@@ -247,6 +247,7 @@ internal fun TvArtistItemsScreen(
                     pauseIcon = AuraIcons.Pause,
                     enabled = ready,
                     modifier = Modifier.focusRequester(memory.fallback),
+                    place = memory.play,
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_PLAY)
                         pageSongs.firstOrNull()?.let { auraArtistItemsPlayFrom(playerConnection, title, pageItems, it, viewModel.sourceRoute) }

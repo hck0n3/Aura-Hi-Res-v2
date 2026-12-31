@@ -597,6 +597,7 @@ internal fun TvHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .tvDownTo(memory.music) { listState.firstVisibleItemIndex == 0 }
             .tvGround(),
     ) {
         TvHomeBackdrop(focus, spareTiles, dayPlan = heroPlan)

@@ -105,6 +105,12 @@ import kotlinx.coroutines.launch
 internal class TvShellFocus {
     val player = FocusRequester()
     val topBar = FocusRequester()
+
+    /** The screens' container: the remote comes back here when the player closes. */
+    val screens = FocusRequester()
+
+    /** Whether the remote is on a screen. Plain field: nothing is drawn from it. */
+    var onScreens = false
 }
 
 /**
@@ -183,6 +189,11 @@ private fun TvShellChromeContent(
         navController = navController,
         playerFocus = focus.player,
         topBarFocus = focus.topBar,
+        onClosed = {
+            // As Down from the bar: the page's songs or cards, on the one the remote left ([tvDownTo]). Not over a screen that
+            // already took the remote (the list the chip opens).
+            if (!focus.onScreens) runCatching { focus.screens.requestFocus(FocusDirection.Down) }
+        },
     )
     if (showTopBar) {
         TvTopBar(
@@ -276,6 +287,10 @@ internal fun Modifier.tvScreensFocusGate(playerState: BottomSheetState): Modifie
         }
         .focusGroup()
 }
+
+/** In front of [tvScreensFocusGate]: closing the player brings the remote back to the screens ([TvShellFocus.screens]). */
+internal fun Modifier.tvScreensReturn(focus: TvShellFocus): Modifier =
+    this.onFocusChanged { focus.onScreens = it.hasFocus }.focusRequester(focus.screens)
 
 /**
  * The TV top bar (the reference photos): the now-playing chip on the left, the four destinations centred with an icon and a

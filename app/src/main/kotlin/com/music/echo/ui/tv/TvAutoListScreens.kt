@@ -134,6 +134,7 @@ internal fun TvAutoListScreen(navController: NavController, page: OwnAutoListsVi
                     playIcon = AuraIcons.Play,
                     pauseIcon = AuraIcons.Pause,
                     modifier = Modifier.focusRequester(memory.fallback),
+                    place = memory.play,
                     onClick = {
                         ActionLog.tap(ActionId.OWN_AUTO_PLAY)
                         if (playingThis) connection.togglePlayPause() else if (count > 0) play(0)
@@ -193,7 +194,7 @@ internal fun TvAutoListScreen(navController: NavController, page: OwnAutoListsVi
                     saved = song.song.liked,
                     active = song.id == now?.id,
                     explicit = song.song.explicit,
-                    modifier = Modifier.tvRemembered(memory, song.id),
+                    modifier = Modifier.tvRemembered(memory, song.id).tvFirstSong(memory.music, index == 0),
                     onClick = {
                         ActionLog.tap(ActionId.OWN_AUTO_SONG)
                         memory.key = song.id

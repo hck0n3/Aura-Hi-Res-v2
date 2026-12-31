@@ -110,6 +110,7 @@ internal fun TvLocalSongsScreen(
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
                     when {
@@ -175,7 +176,7 @@ internal fun TvLocalSongsScreen(
                     saved = song.song.liked,
                     active = song.id == mediaMetadata?.id,
                     explicit = song.song.explicit,
-                    modifier = Modifier.tvRemembered(memory, song.id),
+                    modifier = Modifier.tvRemembered(memory, song.id).tvFirstSong(memory.music, index == 0),
                     onClick = {
                         ActionLog.tap(ActionId.LOCAL_SONG)
                         memory.key = song.id

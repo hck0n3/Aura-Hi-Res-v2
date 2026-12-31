@@ -140,6 +140,7 @@ internal fun TvHistoryScreen(
                     playIcon = AuraIcons.Shuffle,
                     pauseIcon = AuraIcons.Shuffle,
                     modifier = Modifier.focusRequester(memory.fallback),
+                    place = memory.play,
                     onClick = {
                         ActionLog.tap(ActionId.HISTORY_SHUFFLE)
                         val items = if (remote) remoteSections.flatMap { it.songs }.map { it.toMediaItem() } else allEvents.map { it.song.toMediaItem() }
@@ -191,7 +192,7 @@ internal fun TvHistoryScreen(
                             saved = false,
                             active = song.id == mediaMetadata?.id,
                             explicit = song.explicit,
-                            modifier = Modifier.tvRemembered(memory, rowKey),
+                            modifier = Modifier.tvRemembered(memory, rowKey).tvFirstSong(memory.music, sectionIndex == 0 && index == 0),
                             onClick = {
                                 ActionLog.tap(ActionId.HISTORY_REMOTE_SONG)
                                 memory.key = rowKey
@@ -235,7 +236,7 @@ internal fun TvHistoryScreen(
                             saved = event.song.song.liked,
                             active = event.song.id == mediaMetadata?.id,
                             explicit = event.song.song.explicit,
-                            modifier = Modifier.tvRemembered(memory, rowKey),
+                            modifier = Modifier.tvRemembered(memory, rowKey).tvFirstSong(memory.music, index == 0 && dateAgo == events.keys.first()),
                             onClick = {
                                 ActionLog.tap(ActionId.HISTORY_SONG)
                                 memory.key = rowKey

@@ -181,7 +181,7 @@ internal fun LazyItemScope.TvHomeTop(
                     if (first != seen.first && !seen.focused) row.scrollToItem(0)
                     seen.first = first
                 }
-                TvLargeRow(row, Modifier.onFocusChanged { seen.focused = it.hasFocus }) {
+                TvLargeRow(row, Modifier.tvMusic(memory.music).onFocusChanged { seen.focused = it.hasFocus }) {
                     items(picks, key = { it.key }) { TvPickCard(it, memory) }
                 }
             }

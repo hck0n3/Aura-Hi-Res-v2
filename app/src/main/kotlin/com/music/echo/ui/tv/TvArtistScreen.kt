@@ -1,5 +1,8 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -235,10 +238,30 @@ internal fun TvArtistScreen(
     val shelvesState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val wash = rememberTvCoverTint(portrait)
+    // Each shelf's place, by its key: a chip's OK takes the remote to its shelf too.
+    val shelfPlaces = remember { HashMap<String, TvMusicTarget>() }
+    val focusedChip = remember { intArrayOf(-1) }
+    // The chips' row: once the remote has left it, a chip no longer pulls it to its shelf.
+    val chips = remember { TvMusicTarget() }
+    val openChip: (String, Int, Job) -> Unit = { shelfKey, position, scroll ->
+        scope.launch {
+            scroll.join()
+            var turned = false
+            repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
+                val place = shelfPlaces[shelfKey]
+                if (place?.hasFocus == true || !turned && (!chips.hasFocus || focusedChip[0] != position)) return@launch
+                // The shelves' own restorer can turn the first request to the shelf it remembers; the next one is already inside.
+                place?.request()
+                turned = !chips.hasFocus && memory.music.hasFocus && place?.hasFocus != true
+                delay(50)
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .tvDownTo(memory.music)
             .tvGround(),
     ) {
         // Spotify's artist page (photos 34b09746, 246e0c50): the artist's photo fills the upper LEFT of the screen and fades into
@@ -258,6 +281,7 @@ internal fun TvArtistScreen(
                 modifier = Modifier
                     .fillMaxWidth(TV_ARTIST_LEFT_FRACTION)
                     .fillMaxHeight()
+                    .tvBesideMusic(memory)
                     .padding(start = TvSpacing.Edge, end = 24.dp, bottom = TvSpacing.Edge),
             ) {
                 TvFitText(name, TvType.Title, lines = 2)
@@ -317,6 +341,7 @@ internal fun TvArtistScreen(
                             playIcon = AuraIcons.Play,
                             pauseIcon = AuraIcons.Pause,
                             modifier = Modifier.focusRequester(memory.fallback),
+                            place = memory.play,
                             onClick = {
                                 ActionLog.tap(ActionId.TV_ART_PLAY)
                                 when {
@@ -402,7 +427,7 @@ internal fun TvArtistScreen(
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 12.dp, bottom = 12.dp),
-                        modifier = Modifier.focusRestorer(),
+                        modifier = Modifier.tvMusic(chips).focusRestorer(),
                     ) {
                         item(key = "all") {
                             TvChip(
@@ -419,11 +444,13 @@ internal fun TvArtistScreen(
                             TvChip(
                                 text = shelf.section.title,
                                 selected = chip == i + 1,
+                                modifier = Modifier.onFocusChanged { if (it.isFocused) focusedChip[0] = i },
                                 onClick = {
                                     ActionLog.tap(ActionId.TV_ART_CHIP)
                                     chip = i + 1
                                     // Each shelf is one item of the list below, in the chips' order.
-                                    scope.launch { shelvesState.animateScrollToItem(i) }
+                                    val scroll = scope.launch { shelvesState.animateScrollToItem(i) }
+                                    openChip(sectionKeys[shelf.index], i, scroll)
                                 },
                             )
                         }
@@ -432,7 +459,7 @@ internal fun TvArtistScreen(
                 LazyColumn(
                     state = shelvesState,
                     contentPadding = PaddingValues(bottom = 48.dp),
-                    modifier = Modifier.fillMaxSize().focusRestorer(),
+                    modifier = Modifier.fillMaxSize().tvMusic(memory.music).focusRestorer(),
                 ) {
                     if (ownFiles) {
                         ownShelf(
@@ -471,7 +498,10 @@ internal fun TvArtistScreen(
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
                                     contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 8.dp, bottom = 8.dp),
-                                    modifier = Modifier.fillMaxWidth().focusRestorer(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tvMusic(shelfPlaces.getOrPut(sectionKeys[shelf.index]) { TvMusicTarget() })
+                                        .focusRestorer(),
                                 ) {
                                     items(sectionItems, key = { it.id }) { yt ->
                                         TvCard(

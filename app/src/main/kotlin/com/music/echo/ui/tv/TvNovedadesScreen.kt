@@ -146,6 +146,7 @@ internal fun TvNovedadesScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .tvDownTo(memory.music) { listState.firstVisibleItemIndex == 0 }
             .tvGround(),
     ) {
         TvNovedadesBackdrop(focus)
@@ -214,7 +215,7 @@ internal fun TvNovedadesScreen(
                         },
                     ) {
                         if (weekList != null || releases.isNotEmpty()) {
-                            TvShelf(title = stringResource(R.string.tv_new_from_artists)) {
+                            TvShelf(title = stringResource(R.string.tv_new_from_artists), modifier = Modifier.tvMusic(memory.music).focusGroup()) {
                                 // Registry 998: «Radar de novedades», as on the phone: OK opens the list, its ▶ above plays it.
                                 if (weekList != null) {
                                     item(key = weekList.id) {

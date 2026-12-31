@@ -301,6 +301,7 @@ private fun TvPodcastShowPage(viewModel: PodcastViewModel, show: PodcastShow) {
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     ActionLog.tap(ActionId.PODCAST_EPISODE)
                     episodes.firstOrNull()?.let(onPlay)

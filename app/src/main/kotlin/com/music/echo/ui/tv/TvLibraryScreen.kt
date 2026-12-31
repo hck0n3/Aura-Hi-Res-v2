@@ -302,7 +302,7 @@ internal fun TvLibraryScreen(
     Box(Modifier.fillMaxSize().tvGround()) {
         TvBackdrop(backdrop, Modifier.tvBleedUnderTopBar().graphicsLayer { alpha = TV_LIBRARY_BACKDROP }, widthFraction = 0.8f, heightFraction = 1f, wash = true)
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().tvDownTo(memory.music)) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 10.dp),
@@ -344,6 +344,7 @@ internal fun TvLibraryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .focusRequester(memory.fallback)
+                    .tvMusic(memory.music)
                     .focusRestorer(),
             ) {
                 items(doors, key = { "door_" + it.key }, span = { GridItemSpan(TV_LARGE_CARDS_PER_ROW) }) { door ->

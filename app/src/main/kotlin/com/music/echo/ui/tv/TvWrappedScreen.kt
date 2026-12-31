@@ -718,6 +718,7 @@ private fun TvWrappedTopSongs(
                 playIcon = AuraIcons.Play,
                 pauseIcon = AuraIcons.Pause,
                 modifier = Modifier.focusRequester(memory.fallback),
+                place = memory.play,
                 onClick = {
                     if (playable > 0) {
                         ActionLog.tap(ActionId.WRAPPED_PLAY)

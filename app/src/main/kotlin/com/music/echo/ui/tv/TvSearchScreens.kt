@@ -551,6 +551,7 @@ internal fun TvSearchResultScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .tvDownTo(memory.music)
             .tvGround()
             .tvCoverWash(wash),
     ) {
@@ -598,6 +599,7 @@ internal fun TvSearchResultScreen(
                             }
                         }
                     }
+                    .tvMusic(memory.music)
                     .focusGroup(),
             ) { LazyColumn(
                 contentPadding = PaddingValues(bottom = 48.dp),
@@ -663,6 +665,7 @@ internal fun TvSearchResultScreen(
                                 }
                             }
                         }
+                        .tvMusic(memory.music)
                         .focusGroup(),
                 ) { LazyVerticalGrid(
                     state = gridState,

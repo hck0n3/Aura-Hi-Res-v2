@@ -209,6 +209,7 @@ import iad1tya.echo.music.ui.tv.TvShellChrome
 import iad1tya.echo.music.ui.tv.TvShellFocus
 import iad1tya.echo.music.ui.tv.TvNavMotion
 import iad1tya.echo.music.ui.tv.tvScreensFocusGate
+import iad1tya.echo.music.ui.tv.tvScreensReturn
 import iad1tya.echo.music.ui.tv.tvTabTransitionOrder
 import iad1tya.echo.music.ui.component.BottomSheetMenu
 import iad1tya.echo.music.ui.component.BottomSheetPage
@@ -3314,6 +3315,7 @@ class MainActivity : ComponentActivity() {
                                         // on its pages). Only the pages: the player sheet is not inside this container.
                                         .then(if (newDesignPhone) Modifier.nestedScroll(navFoldScroll) else Modifier)
                                         // TV shell: the screens sit below its top bar and never take the remote under the player.
+                                        .then(if (tvTopBar) Modifier.tvScreensReturn(tvShellFocus) else Modifier)
                                         .then(if (tvTopBar) Modifier.tvScreensFocusGate(playerBottomSheetState) else Modifier)
                                 ) {
                                     navigationBuilder(
