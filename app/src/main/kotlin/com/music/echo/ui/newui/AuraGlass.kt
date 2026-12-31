@@ -215,7 +215,7 @@ fun floatingWindowGlassStyle(): HazeStyle {
 /** [shellGlass] for the floating windows: same node, the window style. */
 @Composable
 fun Modifier.floatingWindowGlass(state: HazeState?): Modifier {
-    if (state == null) return this
+    if (state == null || AuraPalette.solidWindows) return this
     if (AuraFixedGlass.windowGlassOn) return auraFixedHaze(state, floatingWindowGlassStyle())
     return hazeChild(state = state, style = floatingWindowGlassStyle())
 }

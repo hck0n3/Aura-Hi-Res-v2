@@ -391,13 +391,14 @@ const master = (e, id, person, extra = { counted: true }) => verify(e, { license
 const OK = { status: "active", master: true, counted: true };
 const BEFORE = { status: "active", master: true };
 const FULL = { status: "device_mismatch", reason: "full" };
-test("master (dueño 2026-12-26): three devices of one person, the fourth is refused; another person has their own three", async () => {
+test("master (dueño 2026-12-31): four devices of one person, the fifth is refused; another person has their own four", async () => {
   const e = masterEnv();
-  for (const id of ["a1", "a2", "a3"]) assert.deepEqual(await master(e, id, A), OK, id);
-  assert.deepEqual(await master(e, "a4", A), FULL);
-  for (const id of ["a1", "a2", "a3"]) assert.deepEqual(await master(e, id, A), OK, `${id} stays`);
-  for (const id of ["b1", "b2", "b3"]) assert.deepEqual(await master(e, id, B), OK, id);
-  assert.deepEqual(await master(e, "b4", B), FULL);
+  e.MAX_DEVICES = "3"; // the paid license's, as published: it does not count here
+  for (const id of ["a1", "a2", "a3", "a4"]) assert.deepEqual(await master(e, id, A), OK, id);
+  assert.deepEqual(await master(e, "a5", A), FULL);
+  for (const id of ["a1", "a2", "a3", "a4"]) assert.deepEqual(await master(e, id, A), OK, `${id} stays`);
+  for (const id of ["b1", "b2", "b3", "b4"]) assert.deepEqual(await master(e, id, B), OK, id);
+  assert.deepEqual(await master(e, "b5", B), FULL);
   assert.equal(e.store.has("M"), false, "never under the key itself");
 });
 test("master: whoever was activated before the rule takes a place and is never switched off", async () => {
@@ -420,11 +421,12 @@ test("master: a device idle for 2 days frees its place, and one name in common i
   await master(e, "a1", [x, y]);
   await master(e, "a2", [x]);
   await master(e, "a3", [y]);
-  assert.deepEqual(await master(e, "a4", [y]), OK, "[y] alone has seen a1 and a3");
-  assert.deepEqual(await master(e, "a5", [x, y]), FULL);
+  await master(e, "a4", [y]);
+  assert.deepEqual(await master(e, "a5", [y]), OK, "[y] alone has seen a1, a3 and a4");
+  assert.deepEqual(await master(e, "a6", [x, y]), FULL);
   const real = Date.now;
   Date.now = () => real() + 2 * DAY + 1000;
-  try { assert.deepEqual(await master(e, "a5", [x, y]), OK); } finally { Date.now = real; }
+  try { assert.deepEqual(await master(e, "a6", [x, y]), OK); } finally { Date.now = real; }
 });
 test("master: a device that is already noted does not write again on every opening", async () => {
   const e = masterEnv();

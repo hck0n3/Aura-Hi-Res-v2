@@ -70,6 +70,14 @@ internal const val TV_FOCUS_RESTORE_ATTEMPTS = 20
 internal fun tvRequestFocus(requester: FocusRequester): Boolean =
     runCatching { requester.requestFocus(FocusDirection.Enter) }.getOrDefault(false)
 
+/** The remote on [requester] as soon as it is laid out. Bounded tries. */
+internal suspend fun tvLandOn(requester: FocusRequester) {
+    repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
+        if (tvRequestFocus(requester)) return
+        delay(50)
+    }
+}
+
 /**
  * Lands the remote on the remembered card, or on the fallback when that card is gone (or never was). Call once per screen;
  * [ready] = the content is there.

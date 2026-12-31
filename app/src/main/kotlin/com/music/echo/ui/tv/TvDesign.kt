@@ -105,7 +105,7 @@ internal object TvGlass {
     val SheenFoot = Color(0x22FFFFFF)
     val EdgeTop = Color(0x73FFFFFF)
     val EdgeFoot = Color(0x2EFFFFFF)
-    val Menu = Color(0xF41A141E)
+    val Menu = Color(0xFF1A141E)
 }
 
 /** [color] towards black by [amount]. Pure. */

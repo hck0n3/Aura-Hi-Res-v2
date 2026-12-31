@@ -669,7 +669,7 @@ fun TvLinkSendScreen(
                     Button(onClick = { ActionLog.tap(ActionId.TVLINK_SEND); sendMine() }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.tvlink_send))
                     }
-                    Text(stringResource(R.string.tvlink_send_mine_desc), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.tvlink_send_mine_desc, LicenseManager.ownDeviceLimit(context)), style = MaterialTheme.typography.bodySmall)
                     if (LicenseManager.mayShare(context)) {
                         AuraOutlinedButton(
                             onClick = { ActionLog.tap(ActionId.TVLINK_SEND_LICENSE); askToShare() },

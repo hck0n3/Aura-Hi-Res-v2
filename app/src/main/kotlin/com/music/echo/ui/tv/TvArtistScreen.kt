@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.tv
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -424,7 +424,7 @@ internal fun TvArtistScreen(
             // ── RIGHT: chips and shelves ──
             Column(Modifier.fillMaxSize()) {
                 if (sections.isNotEmpty()) {
-                    LazyRow(
+                    TvLazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 12.dp, bottom = 12.dp),
                         modifier = Modifier.tvMusic(chips).focusRestorer(),
@@ -459,7 +459,7 @@ internal fun TvArtistScreen(
                 LazyColumn(
                     state = shelvesState,
                     contentPadding = PaddingValues(bottom = 48.dp),
-                    modifier = Modifier.fillMaxSize().tvMusic(memory.music).focusRestorer(),
+                    modifier = Modifier.fillMaxSize().tvEdgeFade(shelvesState, Orientation.Vertical).tvMusic(memory.music).focusRestorer(),
                 ) {
                     if (ownFiles) {
                         ownShelf(
@@ -495,7 +495,7 @@ internal fun TvArtistScreen(
                                     style = TvType.Shelf,
                                     modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
                                 )
-                                LazyRow(
+                                TvLazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
                                     contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 8.dp, bottom = 8.dp),
                                     modifier = Modifier
@@ -577,7 +577,7 @@ private fun <T : LocalItem> LazyListScope.ownShelf(
     item(key = "own_$key") {
         Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
             TvFitText(text = title, style = TvType.Shelf, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
-            LazyRow(
+            TvLazyRow(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
                 contentPadding = PaddingValues(start = 8.dp, end = TvSpacing.Edge, top = 8.dp, bottom = 8.dp),
                 modifier = Modifier.fillMaxWidth().focusRestorer(),

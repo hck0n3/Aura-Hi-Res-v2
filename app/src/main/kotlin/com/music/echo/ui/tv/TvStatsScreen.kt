@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -115,7 +114,7 @@ internal fun TvStatsScreen(
             )
         }
         item(key = "tv_stats_modes") {
-            LazyRow(
+            TvLazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
                 modifier = Modifier.focusRestorer(),
@@ -137,7 +136,7 @@ internal fun TvStatsScreen(
         }
         if (periodChips.isNotEmpty()) {
             item(key = "tv_stats_periods") {
-                LazyRow(
+                TvLazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
                     modifier = Modifier.focusRestorer(),
@@ -153,7 +152,7 @@ internal fun TvStatsScreen(
             }
         }
         item(key = "tv_stats_actions") {
-            LazyRow(
+            TvLazyRow(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 contentPadding = PaddingValues(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap),
                 modifier = Modifier.focusRestorer(),

@@ -1,8 +1,18 @@
-# Aura Hi-Res v2.0.81-beta6 — DJ Pro se nota y transiciones parejas
+# Aura Hi-Res v2.0.81-beta7 — La sesión no caduca y arreglos en la TV
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 6 — lo nuevo
+## Beta 7 — lo nuevo
+
+- 1. **La TV ya no vuelve a pedir el código QR:** si ya estaba activada, abre directo.
+- 2. **La sesión de Google se conserva:** aunque el aparato falle un momento al encender.
+- 3. **Aviso de actualización en la TV:** sale con el control puesto en sus botones, sin bajar a buscarlo.
+- 4. **Ventanas de la TV:** la de novedades y todas las demás ya no son transparentes.
+- 5. **Filas de la TV:** los botones y portadas que se salen se desvanecen en vez de verse cortados.
+- 6. **Transición DJ más suave al final:** los efectos se apagan poco a poco, ya no se cortan de golpe.
+- 7. **Límite de equipos:** el aviso dice el número correcto.
+
+## Beta 6
 
 - 1. **DJ Pro ya se nota:** la canción que sigue entra ya empezada, cerca de su segundo 30, también al cambiarla con Siguiente.
 - 2. **Solo una a la vez:** al encender DJ Pro se apaga la Transición DJ, y al revés.

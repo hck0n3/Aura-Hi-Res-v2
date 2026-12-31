@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -586,7 +585,7 @@ private fun LazyListScope.tvExternalFooterShelf(
     item(key = key) {
         Column(Modifier.padding(top = TvSpacing.ShelfGap)) {
             TvFitText(title, TvType.Shelf, Modifier.padding(start = 10.dp, bottom = 8.dp))
-            LazyRow(
+            TvLazyRow(
                 horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 modifier = Modifier.focusRestorer(),
