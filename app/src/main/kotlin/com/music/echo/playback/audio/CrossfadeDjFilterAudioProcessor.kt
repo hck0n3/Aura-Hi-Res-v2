@@ -185,12 +185,13 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
      * Row 2391: this song goes into the mix [live] of «DJ Pro», which does all there is to do to its sound: what [sweep] and the
      * others set is not heard. In its own media ms: the mix starts at [startMediaMs] and a bar of it lasts [barMediaMs]; the song is
      * heard at [heardMediaMs] and its audio enters the chain [aheadMs] further on. Built here, on the main thread. Set after [sweep].
+     * Row 2412: [echoMs], how often its echo comes back. False when this filter is not in the chain: nothing is done to the song.
      */
-    fun live(live: DjLive, style: DjOutStyle, leaves: Boolean, startMediaMs: Double, barMediaMs: Double, heardMediaMs: Long, aheadMs: Double) {
+    fun live(live: DjLive, style: DjOutStyle, leaves: Boolean, startMediaMs: Double, barMediaMs: Double, heardMediaMs: Long, aheadMs: Double, echoMs: Double = 0.0): Boolean {
         val f = inputAudioFormat
-        if (f.sampleRate > 0 && f.channelCount > 0) {
-            liveFx = DjLiveFx(live, style, leaves, f.sampleRate, f.channelCount, startMediaMs, barMediaMs, heardMediaMs.toDouble(), aheadMs)
-        }
+        if (!isActive || f.sampleRate <= 0 || f.channelCount <= 0) return false
+        liveFx = DjLiveFx(live, style, leaves, f.sampleRate, f.channelCount, startMediaMs, barMediaMs, heardMediaMs.toDouble(), aheadMs, echoMs)
+        return true
     }
 
     @Volatile private var liveFx: DjLiveFx? = null // kept by [stop] until the filtered side is gone

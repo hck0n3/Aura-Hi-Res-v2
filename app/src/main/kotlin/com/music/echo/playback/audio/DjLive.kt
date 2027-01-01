@@ -3,6 +3,7 @@ package iad1tya.echo.music.playback.audio
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cbrt
+import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
@@ -24,10 +25,13 @@ enum class DjLiveKind(val log: String) {
     SLOW("slow"),
 
     /** A slow turn that goes round both. */
-    SWIRL("swirl");
+    SWIRL("swirl"),
+
+    /** Row 2412: the effect of the mix, and the old song goes away in a soft echo of itself. */
+    ECHO("echo");
 
     /** It is played by the [DjOutStyle] of the mix. */
-    val byStyle: Boolean get() = this == OWN || this == SLOW
+    val byStyle: Boolean get() = this == OWN || this == SLOW || this == ECHO
 
     companion object {
         /** One after the other, so that no two mixes in a row are alike. */
@@ -42,7 +46,9 @@ enum class DjLiveKind(val log: String) {
  * asking. The same ones as in Aura for PC (`crates/player/src/dj/live.rs`). Row 2395 (the owner, 2027-01-01, having heard it in the
  * app: «no entran graduales y eso no me gusta … que todos los efectos entren graduales y salgan graduales»): the effect comes in over
  * the whole way to the change, and the new song comes out of it over bars, not within one. Row 2407 (the owner, the same day:
- * «quisiera que fueran un poco más notables los efectos»): more of each, as heard on a phone's speaker, at the same level.
+ * «quisiera que fueran un poco más notables los efectos»): more of each, as heard on a phone's speaker, at the same level. Row 2411
+ * («más tiempo de mezcla con las canciones al mismo volumen», then the old one fades away, and only then the effect is let go of):
+ * the owner chose these 24 s by ear.
  *
  * Everything is told by `v`: the bars since the songs change hands, negative before. The two are together for [before] and [after]
  * bars. [apart]: their beats cannot meet: the new one waits without its drums, and the old one leaves without them (row 2395).
@@ -53,16 +59,12 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
     /** Where the share [p] of the mix is. */
     fun v(p: Double): Double = p * bars - before
 
-    /** How far into the effect a song is, 0 to 1. Both go in together; the old one stays. */
+    /** How far into the effect a song is, 0 to 1. Both go in together; the old one stays, and the new one is let go of when that one is all but gone. */
     fun effect(v: Double, leaves: Boolean): Double {
-        val way = (v + before) / before
-        val into = 0.6 * between(0.0, 0.8, way) + 0.4 * between(0.2, 0.97, way)
-        if (leaves) return into
-        val free = (0.8 * after).coerceIn(0.4, 2.0)
-        val slow = kind != DjLiveKind.OWN
-        val most = if (slow) 0.6 else 0.75
-        val end = min(free + if (slow) 1.1 else 0.4, after)
-        return into * (1.0 - most * between(-0.15, min(if (slow) 2.1 else 1.5, after), v) - (1.0 - most) * between(min(0.6, end / 2.0), end, v))
+        val into = TOGETHER * between(0.1, 0.75, (v + before) / before)
+        val share = v / after
+        if (leaves) return into + (1.0 - TOGETHER) * between(-0.05, 0.9 * GONE, share)
+        return into * (1.0 - if (kind == DjLiveKind.SLOW) between(GONE, 1.0, share) else between(0.7 * GONE, 0.98, share))
     }
 
     /**
@@ -82,20 +84,17 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
      * Row 2409: the bar that the old song's bass leaves by. With no beat in common it stays until the new one brings its own, or both
      * would go without for two seconds.
      */
-    fun bassBar(v: Double): Double = if (apart) v - STAYS else v
+    fun bassBar(v: Double): Double = v - if (apart) STAYS else 0.5
 
     /** How much of its bass the new song has: it rises into the first beat of the phrase; with no beat to land on, over a bar. */
     fun bassIn(v: Double): Double = if (apart) between(-1.2, 0.0, v) else between(-0.25, 0.03, v)
 
     /** What the voices of a song step back by, in dB. */
     fun voiceDb(v: Double, leaves: Boolean): Double =
-        if (leaves) -3.5 * between(0.05, 0.45, (v + before) / before) else -2.0 * (1.0 - between(-0.03, 0.03, v))
+        if (leaves) -2.0 * between(0.05, 0.45, (v + before) / before) else -2.0 * (1.0 - between(-0.03, 0.03, v))
 
     /** The level of a song in dB, before what the two together need. */
     fun levelDb(style: DjOutStyle, v: Double, leaves: Boolean): Double {
-        val way = (v + before) / before
-        val more = takenDb(v, leaves)
-        if (!leaves) return (if (v < 0.0) along(RISE, way) + lift(LIFT_NEW, v) else 0.0) + more
         // What the effect takes from it is given back.
         val taken = when {
             !kind.byStyle -> 0.0
@@ -104,14 +103,20 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
             style == DjOutStyle.SPACE -> 2.0
             else -> 5.8
         }
-        if (v < 0.0) return taken * effect(v, true) - 2.0 * between(0.3, 1.0, way) + lift(LIFT_OLD, bassBar(v)) + more
-        val share = v / after
-        return along(LOST, share) + (taken - 2.0 - LOST[0]) * (1.0 - between(0.0, 0.2, share)) + lift(LIFT_OLD, bassBar(v)) + more
+        val back = taken * effect(v, leaves) + takenDb(v, leaves)
+        if (leaves) return back + LIFT * between(-1.7, -0.5, bassBar(v)) - 26.0 * between(0.0, GONE, v / after)
+        return back + LIFT * (1.0 - bassIn(v)) - 20.0 * (1.0 - between(-0.05, RISEN, (v + before) / before))
     }
 
     /** The last of the old song, and the very first moment of the new one, as a gain. */
-    private fun edge(v: Double, leaves: Boolean): Double =
-        (if (leaves) (after - v) / (0.12 * after) else (v + before) / 0.15).coerceIn(0.0, 1.0)
+    internal fun edge(v: Double, leaves: Boolean): Double =
+        (if (leaves) (GONE * after - v) / (0.15 * after) else (v + before) / 0.15).coerceIn(0.0, 1.0)
+
+    /** Row 2412, [DjLiveKind.ECHO]: how much of the old song goes into the echo. */
+    internal fun sent(v: Double): Double = (v / after).let { between(-0.05, 0.22, it) * (1.0 - between(0.45, 0.6, it)) }
+
+    /** Row 2412: the volume of the old song's player while its filter takes the song away and leaves its echo ([DjLiveFx]). */
+    fun echoGain(p: Float): Float = (1.0 - between(0.8, 1.0, v(p.toDouble()) / after)).toFloat()
 
     /** The volume of a song's player at the share [p] of the mix; what goes over 1 is for its filter ([DjLiveFx]), which has a limiter. */
     fun gain(style: DjOutStyle, p: Float, leaves: Boolean): Float =
@@ -131,29 +136,36 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
 
     companion object {
         /** About how long a mix lasts. */
-        private const val LONG_MS = 17_000.0
+        private const val LONG_MS = 24_000.0
+
+        /** Row 2413: and one between two rhythms that do not go together. */
+        private const val BRIEF_MS = 13_000.0
 
         /** Of its peaks, what a song has left without its bass. */
         private const val THIN = 0.7
 
-        /** The level of the old song from the change on, in dB, for every tenth of what is left of it. */
-        private val LOST = doubleArrayOf(1.3, -0.6, -1.7, -2.9, -4.3, -5.9, -7.2, -8.5, -9.9, -10.5, -10.5)
+        /** How much of the way to the change the new song takes to be as loud as the old one. */
+        private const val RISEN = 0.36
 
-        /** The level of the new one until the change, in dB, for every tenth of the way there. */
-        private val RISE = doubleArrayOf(-17.0, -15.2, -9.8, -6.2, -4.4, -3.4, -2.4, -1.7, -1.4, -1.4, -0.4)
+        /** How much of what comes after the change the old song takes to fade away. */
+        private const val GONE = 0.62
+
+        /** What a song is lifted by for the bass it does not have, in dB. */
+        private const val LIFT = 2.0
+
+        /** How far into the effect both go while they are heard together: any further and neither is whole. */
+        private const val TOGETHER = 0.6
 
         /** How much later, in bars, the bass of the old song leaves when the beats do not meet. */
         private const val STAYS = 0.9
 
-        /** What each song is lifted by around the change, in dB by bars from it, for the bass that is missing there. */
-        private val LIFT_OLD = doubleArrayOf(-2.2, 0.0, -1.75, 0.8, -1.25, 2.2, -0.75, 3.5, -0.25, 2.9, 0.25, 2.1, 1.0, 1.8, 2.0, 1.5)
-        private val LIFT_NEW = doubleArrayOf(-3.0, 1.8, -2.0, 2.4, -1.25, 3.2, -0.75, 2.6, -0.25, 1.3, 0.0, 0.6)
-
         /** For two songs whose bars last [barMs] when they are together. */
-        fun of(barMs: Double): DjLive {
-            val before = if (barMs <= 2_290.0) 5.0 else if (barMs <= 3_080.0) 4.0 else 3.0
-            return DjLive(before, ((LONG_MS / barMs - before) * 2.0).roundToInt() / 2.0)
-        }
+        fun of(barMs: Double): DjLive = lasting(LONG_MS, if (barMs <= 2_400.0) 6.0 else 4.0, barMs)
+
+        /** Row 2413: the same, for two that a DJ keeps together only for a moment ([DjGenreTable.Kind.brief]). */
+        fun brief(barMs: Double): DjLive = lasting(BRIEF_MS, if (barMs <= 2_600.0) 3.0 else 2.0, barMs)
+
+        private fun lasting(ms: Double, before: Double, barMs: Double) = DjLive(before, ((ms / barMs - before) * 2.0).roundToInt() / 2.0)
 
         internal fun power(db: Double): Double = 10.0.pow(db / 20.0)
 
@@ -162,21 +174,6 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
 
         internal fun between(from: Double, to: Double, x: Double): Double =
             ((x - from) / (to - from)).coerceIn(0.0, 1.0).let { it * it * (3.0 - 2.0 * it) }
-
-        private fun along(knots: DoubleArray, share: Double): Double {
-            val x = share.coerceIn(0.0, 1.0) * 10.0
-            val i = x.toInt().coerceAtMost(9)
-            return knots[i] + (knots[i + 1] - knots[i]) * (x - i)
-        }
-
-        /** [knots]: bar, dB, bar, dB... Called on the audio thread: nothing is allocated. */
-        private fun lift(knots: DoubleArray, v: Double): Double {
-            if (v < knots[0]) return knots[1]
-            var i = 2
-            while (i < knots.size && knots[i] <= v) i += 2
-            if (i >= knots.size) return knots[knots.size - 1]
-            return knots[i - 1] + (knots[i + 1] - knots[i - 1]) * (v - knots[i - 2]) / (knots[i] - knots[i - 2])
-        }
     }
 }
 
@@ -195,6 +192,7 @@ class DjLiveFx(
     private val barMediaMs: Double,
     private val heardMediaMs: Double,
     private val aheadMs: Double,
+    echoMs: Double = 0.0,
 ) {
     private val barFrames = (barMediaMs * sampleRate / 1_000.0).coerceAtLeast(1.0)
     private var v = -live.before
@@ -203,6 +201,15 @@ class DjLiveFx(
     private val dark = live.kind.byStyle && style in DARKENS // row 2407: a phone has no sides to speak of for the curtain, and hardly a hall
     private val turns = !live.kind.byStyle // row 2394
     private val curtain = live.kind.byStyle && style == DjOutStyle.CURTAIN && channels == 2
+
+    // Row 2412: the old song goes around in it, a little lower and darker each time.
+    private val echoes = leaves && live.kind == DjLiveKind.ECHO
+    private val line = FloatArray(if (echoes && echoMs > 0.0) (echoMs * sampleRate / 1_000.0).toInt().coerceAtLeast(1) * channels else 0)
+    private val damp = 1.0 - exp(-2.0 * PI * ECHO_TO_HZ / sampleRate)
+    private val worn = DoubleArray(channels)
+    private val peak = DoubleArray(channels)
+    private val calm = exp(-1.0 / (0.1 * sampleRate))
+    private var lineAt = 0
 
     // Two shelves, the peak below them (or the three of an effect of row 2394), the bass, the voice, and two low-passes for the drums. Per channel and stage: x1 x2 y1 y2.
     private val coef = Array(STAGES) { doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0) }
@@ -213,6 +220,11 @@ class DjLiveFx(
     private val step = DoubleArray(GAINS)
     private val next = DoubleArray(GAINS)
     private var started = false
+
+    init {
+        highPass(coef[ECHO], ECHO_FROM_HZ)
+        lowPass(coef[ECHO + 1], ECHO_TO_HZ)
+    }
 
     var needsPlacing = true
         private set
@@ -248,8 +260,20 @@ class DjLiveFx(
                 x += now[CLOSED] * (muffled - x)
             }
             if (hall != null) x = x * now[DRY] + hall.process(c, (x * now[SEND]).toFloat())
-            block[at + c] = x * now[GAIN]
+            x *= now[GAIN]
+            block[at + c] = if (line.isEmpty()) x else x + echo(c, x * now[SENT])
         }
+        if (line.isNotEmpty()) lineAt = (lineAt + channels) % line.size
+    }
+
+    private fun echo(c: Int, sent: Double): Double {
+        val x = ECHO_GAIN * biquad(c, ECHO + 1, biquad(c, ECHO, sent))
+        worn[c] += damp * (line[lineAt + c] - worn[c])
+        val back = ECHO_AGAIN * worn[c]
+        line[lineAt + c] = (x + if (abs(back) < 1e-12) 0.0 else back).toFloat()
+        // A held note piles up in it: it never gets louder than a soft echo.
+        peak[c] = max(abs(back), peak[c] * calm)
+        return if (peak[c] > ECHO_MOST) back * ECHO_MOST / peak[c] else back
     }
 
     private fun turn() {
@@ -286,7 +310,9 @@ class DjLiveFx(
             val hz = NO_DRUMS_HZ * (20_000.0 / NO_DRUMS_HZ).pow(open)
             for (s in DRUMS..DRUMS + 1) lowPass(coef[s], hz)
         }
-        next[GAIN] = DjLive.power(max(0.0, live.levelDb(style, at, leaves)))
+        // The player's volume does the rest; but it would take the echo along with the song.
+        next[GAIN] = if (echoes) DjLive.power(live.levelDb(style, at, leaves)) * live.edge(at, leaves) else DjLive.power(max(0.0, live.levelDb(style, at, leaves)))
+        next[SENT] = live.sent(at)
         next[DRY] = 1.0 - (if (leaves) 0.5 else 0.55) * q
         next[SEND] = q * (if (leaves) 0.85 else 0.9)
         next[MIDDLE] = 1.0 - 0.5 * q
@@ -315,6 +341,15 @@ class DjLiveFx(
 
     private fun peak(k: DoubleArray, hz: Double, octaves: Double, db: Double) = DjTone.peak(k, hz, octaves, db, sampleRate)
 
+    private fun highPass(k: DoubleArray, hz: Double) {
+        lowPass(k, hz)
+        val w = kotlin.math.cos(turnOf(hz))
+        val share = (1.0 + w) / (1.0 - w)
+        k[0] *= share
+        k[1] *= -share
+        k[2] *= share
+    }
+
     private fun lowPass(k: DoubleArray, hz: Double) {
         val w = turnOf(hz)
         val alpha = sin(w) / sqrt(2.0)
@@ -328,23 +363,31 @@ class DjLiveFx(
 
     companion object {
         /** How muffled a song waits, or leaves, whose beat cannot meet the other's: heard, but not the brightest of its drums. */
-        const val NO_DRUMS_HZ = 1_600.0
+        const val NO_DRUMS_HZ = 3_000.0
 
         private val DARKENS = setOf(DjOutStyle.LOW_PASS, DjOutStyle.WAVE, DjOutStyle.CURTAIN, DjOutStyle.SPACE)
 
         /** The filters are set again every this many frames. */
         private const val TURN = DjTone.TURN
-        private const val STAGES = 7
+        private const val STAGES = 9
         private const val BASS = 3
         private const val VOICE = 4
         private const val DRUMS = 5
-        private const val GAINS = 6
+        private const val ECHO = 7
+        private const val GAINS = 7
         private const val GAIN = 0
         private const val DRY = 1
         private const val SEND = 2
         private const val MIDDLE = 3
         private const val SIDES = 4
         private const val CLOSED = 5
+        private const val SENT = 6
+
+        private const val ECHO_FROM_HZ = 350.0
+        private const val ECHO_TO_HZ = 3_800.0
+        private const val ECHO_GAIN = 1.7
+        private const val ECHO_AGAIN = 0.84
+        private const val ECHO_MOST = 0.5
 
         /** How far the chain's clock may be from what the player reports (as [DjOutFx]). */
         private const val CLOCK_AHEAD_MS = 5_000.0

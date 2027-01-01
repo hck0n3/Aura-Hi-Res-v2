@@ -365,7 +365,7 @@ class MusicService :
     /** Row 2318: the length of a mix the user asks for by changing the song. */
     internal val manualCrossfadeMs: Float
         get() = when {
-            djMixActive() && djMix.manualPro?.let { it == player.currentMediaItem?.mediaId } == true -> maxOf(crossfadeSettingMs, DjProPlanning.MIN_MANUAL_MS) // row 2409
+            djMixActive() && djMix.manualPro?.let { it == player.currentMediaItem?.mediaId } == true -> maxOf(crossfadeSettingMs, djMix.manualMs) // rows 2409, 2413
             djMixActive() -> maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS)
             else -> crossfadeSettingMs
         }

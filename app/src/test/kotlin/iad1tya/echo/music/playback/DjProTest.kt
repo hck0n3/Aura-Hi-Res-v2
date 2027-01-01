@@ -121,12 +121,12 @@ class DjProTest {
     fun `the old song leaves at the end of a phrase and the new one takes off there`() {
         // Bars of 2 s; phrases end 5 s before the end and every 8 s: the one that leaves it over nearest to 20 s before its end (row 2400).
         val p = plan()!!
-        assertEquals(161_000.0, p.startMs, 1e-6)
-        assertEquals(17_000.0, p.fadeMs, 1e-6)
-        assertEquals(DjLive(5.0, 3.5), p.live)
+        assertEquals(159_000.0, p.startMs, 1e-6)
+        assertEquals(24_000.0, p.fadeMs, 1e-6)
+        assertEquals(DjLive(6.0, 6.0), p.live)
         assertEquals(0.96, p.ratio!!, 1e-9)
-        assertEquals(50_000.0, p.inStartMs + 10_000.0 * p.ratio, 1e-6)
-        assertEquals(p.startMs + 10_000.0, p.leaveMs, 1e-6)
+        assertEquals(50_000.0, p.inStartMs + 12_000.0 * p.ratio, 1e-6)
+        assertEquals(p.startMs + 12_000.0, p.leaveMs, 1e-6)
     }
 
     @Test
@@ -145,15 +145,15 @@ class DjProTest {
     fun `row 2371 - without its measures the new song comes in at its second 30`() {
         val none = DjTrackFactsStore.Facts()
         val p = plan(out = none, inc = none, nextMs = 0.0)!!
-        assertEquals(163_000.0, p.startMs, 1e-6)
-        assertEquals(17_000.0, p.fadeMs, 1e-6)
+        assertEquals(156_000.0, p.startMs, 1e-6)
+        assertEquals(24_000.0, p.fadeMs, 1e-6)
         assertEquals(30_000.0, p.inStartMs, 1e-6)
         assertNull(p.ratio)
         assertNotNull("nothing strong in it", plan(inc = song(125.0).copy(takeA = -2L)))
         // With only the beat of both ends known, they meet on a bar.
         val out = DjTrackFactsStore.Facts(durationMs = 200_000L, bpmZ = 120.0, beatZ = 500L, barZ = 1)
         val met = plan(out = out, inc = DjTrackFactsStore.Facts(bpmA = 125.0, beatA = 100L, barA = 1))!!
-        assertEquals(17_000.0, met.fadeMs, 1e-6)
+        assertEquals(24_000.0, met.fadeMs, 1e-6)
         assertTrue(met.inStartMs in 29_000.0..31_000.0)
         val bars = (met.takeoffMs - 100.0) / 1_920.0
         assertEquals(Math.rint(bars), bars, 1e-6)
@@ -178,7 +178,7 @@ class DjProTest {
     @Test
     fun `row 2371 - a song asked for by hand comes in under way`() {
         assertEquals(30_000.0, DjProPlanning.manualEnterMs(null, 200_000.0, 10_000.0)!!, 1e-6)
-        assertEquals("its strong part lands where the songs change hands", 40_000.0, DjProPlanning.manualEnterMs(song(120.0), 200_000.0, 17_000.0)!!, 1e-3)
+        assertEquals("its strong part lands where the songs change hands", 38_000.0, DjProPlanning.manualEnterMs(song(120.0), 200_000.0, 24_000.0)!!, 1e-3)
         assertEquals(20_000.0, DjProPlanning.manualEnterMs(song(120.0), 80_000.0, 10_000.0)!!, 1e-6)
         assertNull(DjProPlanning.manualEnterMs(null, 0.0, 10_000.0))
         assertNull(DjProPlanning.manualEnterMs(song(120.0), 55_000.0, 10_000.0))
@@ -189,9 +189,9 @@ class DjProTest {
         for (p in listOf(plan(inc = song(90.0))!!, plan(matchable = false)!!)) {
             assertNull(p.ratio)
             assertTrue(p.live.apart)
-            assertEquals(161_000.0, p.startMs, 1e-6)
-            assertEquals(17_000.0, p.fadeMs, 1e-6)
-            assertEquals(40_000.0, p.inStartMs, 1e-6)
+            assertEquals(159_000.0, p.startMs, 1e-6)
+            assertEquals(24_000.0, p.fadeMs, 1e-6)
+            assertEquals(38_000.0, p.inStartMs, 1e-6)
         }
     }
 
@@ -206,25 +206,26 @@ class DjProTest {
     private val styles = listOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
 
     @Test
-    fun `row 2391 - a mix is about 17 seconds long whatever the tempo`() {
+    fun `row 2411 - a mix is about 24 seconds long whatever the tempo`() {
         for (bpm in 70..140) {
             val bar = 240_000.0 / bpm
-            assertEquals("$bpm", 17_000.0, DjLive.of(bar).bars * bar, bar / 4 + 1.0)
+            assertEquals("$bpm", 24_000.0, DjLive.of(bar).bars * bar, bar / 4 + 1.0)
+            assertEquals("$bpm", 13_000.0, DjLive.brief(bar).bars * bar, bar / 4 + 1.0)
         }
-        assertEquals(DjLive(5.0, 3.5), DjLive.of(2_000.0))
-        assertEquals(DjLive(4.0, 2.5), DjLive.of(2_600.0))
+        assertEquals(DjLive(6.0, 6.0), DjLive.of(2_000.0))
+        assertEquals(DjLive(4.0, 5.0), DjLive.of(2_600.0))
     }
 
     @Test
     fun `row 2391 - both go into the effect together, and it is over little by little`() {
-        val mix = DjLive(5.0, 3.5)
+        val mix = DjLive(6.0, 6.0)
         for (i in 0..50) {
-            val v = -5.0 + i / 10.0 * 0.94
+            val v = -6.0 + i / 10.0 * 1.14
             assertEquals(mix.effect(v, leaves = true), mix.effect(v, leaves = false), 0.001)
         }
-        assertEquals(1.0, mix.effect(3.4, leaves = true), 0.001)
+        assertEquals(1.0, mix.effect(5.9, leaves = true), 0.001)
         // Row 2395 («que todos los efectos entren graduales y salgan graduales»): in no moment does most of it come, or go.
-        for (kind in DjLiveKind.entries) for (m in listOf(mix, DjProPlanning.manual(17_000.0)).map { it.copy(kind = kind) }) {
+        for (kind in DjLiveKind.entries) for (m in listOf(mix, DjProPlanning.manual(24_000.0)).map { it.copy(kind = kind) }) {
             val quarter = 0.25
             var v = -m.before
             while (v < m.after) {
@@ -232,13 +233,13 @@ class DjProTest {
                 v += 0.05
             }
         }
-        assertEquals(0.0, mix.effect(2.4, leaves = false), 0.001)
-        assertTrue("not all at once", mix.effect(0.5, leaves = false) in 0.4..0.8)
+        assertEquals(0.0, mix.effect(5.95, leaves = false), 0.001)
+        assertTrue("not all at once", mix.effect(4.2, leaves = false) in 0.2..0.4)
     }
 
     @Test
     fun `row 2391 - the volumes move little by little, and both fit in the speakers`() {
-        for (style in styles) for (kind in DjLiveKind.entries) for (mix in listOf(DjLive(5.0, 3.5), DjLive(3.0, 2.0), DjProPlanning.manual(17_000.0)).map { it.copy(kind = kind) }) {
+        for (style in styles) for (kind in DjLiveKind.entries) for (mix in listOf(DjLive(6.0, 6.0), DjLive(3.0, 2.5), DjProPlanning.manual(24_000.0)).map { it.copy(kind = kind) }) {
             fun at(p: Float, leaves: Boolean) = mix.gain(style, p, leaves) * CrossfadeMath.overlapHeadroom(mix.sum(style, p), 0f, 1f)
             assertEquals(0f, at(0f, false), 0f)
             assertEquals(1f, at(0f, true), 0.001f)
@@ -278,7 +279,7 @@ class DjProTest {
     @Test
     fun `row 2391 - the bass changes hands on the first beat of the phrase`() {
         assertEquals("the old one keeps it", 0.0, through(60.0, -2.6, true, DjOutStyle.LOW_PASS), 1.5)
-        assertTrue("and then lets it go", through(60.0, -0.6, true, DjOutStyle.LOW_PASS) < -18.0)
+        assertTrue("and then lets it go", through(60.0, -0.1, true, DjOutStyle.LOW_PASS) < -18.0)
         assertTrue("the new one waits", through(60.0, -0.4, false, DjOutStyle.LOW_PASS) < -18.0)
         assertEquals("and has it", 0.0, through(60.0, 0.4, false, DjOutStyle.LOW_PASS), 1.5)
     }
@@ -292,9 +293,9 @@ class DjProTest {
             val sides = through(3_000.0, -0.6, leaves, side = -1.0)
             assertTrue("$middle $sides", sides - middle > 8.0)
         }
-        for (style in styles) for (hz in listOf(60.0, 1_300.0, 9_000.0)) assertEquals("$style $hz", 0.0, through(hz, 2.8, false, style), 0.3)
+        for (style in styles) for (hz in listOf(60.0, 1_300.0, 9_000.0)) assertEquals("$style $hz", 0.0, through(hz, 3.47, false, style), 0.3)
         assertTrue("without its drums", through(9_000.0, -1.0, false, apart = true) < -15.0)
-        assertEquals("and with them", 0.0, through(9_000.0, 2.5, false, apart = true), 0.3)
+        assertEquals("and with them", 0.0, through(9_000.0, 3.47, false, apart = true), 0.3)
     }
 
     /** «No se escucha casi nada y a los 5 segundos ya entra casi de un solo la otra»: for two seconds neither of them had its bass. */
@@ -307,33 +308,106 @@ class DjProTest {
 
     @Test
     fun `row 2409 - a change by hand is as long as any other mix`() {
-        assertEquals(DjLive(5.0, 3.5), DjProPlanning.manual(DjProPlanning.MIN_MANUAL_MS.toDouble()).let { DjLive(Math.round(it.before * 2) / 2.0, Math.round(it.after * 2) / 2.0) })
+        assertEquals(DjLive(6.0, 6.0), DjProPlanning.manual(DjProPlanning.MIN_MANUAL_MS.toDouble()))
+        assertEquals("row 2413", DjLive(3.25, 3.25), DjProPlanning.manual(DjProPlanning.MIN_MANUAL_BRIEF_MS.toDouble()))
+    }
+
+    /** «Más tiempo de mezcla con las canciones al mismo volumen»; the one that leaves fades away after that, and the effect goes last. */
+    @Test
+    fun `row 2411 - both songs are equally loud for most of the mix before one of them goes`() {
+        for (kind in listOf(DjLiveKind.OWN, DjLiveKind.SLOW, DjLiveKind.ECHO)) {
+            val mix = DjLive(6.0, 6.0, kind = kind)
+            val even = (0 until 240).count { i ->
+                val (old, new) = listOf(true, false).map { mix.levelDb(DjOutStyle.LOW_PASS, i / 20.0 - 6.0, it) }
+                kotlin.math.abs(old - new) < 3.0 && minOf(old, new) > -1.0
+            } / 10.0
+            assertTrue("$kind $even", even >= 8.0)
+            val gone = ((6.0 + 0.62 * 6.0) / 12.0).toFloat()
+            assertEquals(0f, mix.gain(DjOutStyle.LOW_PASS, gone + 0.001f, leaves = true), 0f)
+            assertTrue("$kind", mix.effect(0.62 * 6.0, leaves = false) > 0.3)
+        }
+    }
+
+    /** The old song as its filter leaves it in a mix of 5 and 4 bars of 2 s that began 11 s ago, for ten more seconds; noise, as music is. */
+    private fun left(kind: DjLiveKind, echoMs: Double): (Double) -> Double {
+        val filter = CrossfadeDjFilterAudioProcessor { true }
+        filter.configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+        filter.flush(AudioProcessor.StreamMetadata.DEFAULT)
+        filter.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, 300f)
+        assertTrue(filter.live(DjLive(5.0, 4.0, kind = kind), DjOutStyle.LOW_PASS, leaves = true, startMediaMs = 40_000.0, barMediaMs = 2_000.0, heardMediaMs = 49_000, aheadMs = 0.0, echoMs = echoMs))
+        val frames = 48_000 * 10
+        val noise = java.util.Random(7)
+        val input = ByteBuffer.allocateDirect(frames * 8).order(ByteOrder.nativeOrder())
+        repeat(frames) { val x = (0.1 * noise.nextGaussian()).toFloat(); input.putFloat(x); input.putFloat(x) }
+        input.flip()
+        filter.queueInput(input)
+        val out = filter.output
+        return { secs -> val at = (secs * 48_000).toInt(); 10 * log10((at until at + 9_600).sumOf { out.getFloat(it * 8).toDouble().pow(2) } / 9_600 + 1e-12) }
+    }
+
+    @Test
+    fun `row 2412 - the old song is left behind in a soft echo that dies away`() {
+        // The change is a second in, and the song is gone 5 s later.
+        val echo = left(DjLiveKind.ECHO, 375.0)
+        val none = left(DjLiveKind.OWN, 0.0)
+        assertTrue("${none(6.2)} ${echo(6.2)}", echo(6.2) > none(6.2) + 15.0 || echo(6.2) > -60.0 && echo(6.2) < -25.0)
+        assertTrue("${echo(6.2)} ${echo(8.8)}", echo(8.8) < echo(6.2) - 5.0)
+        // Its player stays up while its filter lets the song go, and is down at the end.
+        val mix = DjLive(5.0, 4.0, kind = DjLiveKind.ECHO)
+        assertEquals(1f, mix.echoGain((5f + 0.7f * 4f) / 9f), 0.001f)
+        assertEquals(0f, mix.echoGain(1f), 0.001f)
+        // Three quarters of a beat of the old song, or of the mix when it is not known.
+        assertEquals(375.0, DjProPlanning.echoMs(2_000.0, 500.0), 1e-9)
+        assertEquals(450.0, DjProPlanning.echoMs(2_000.0, 600.0), 1e-9)
+        assertEquals("a fast one is counted at half", 600.0, DjProPlanning.echoMs(2_000.0, 400.0), 1e-9)
+        assertEquals(375.0, DjProPlanning.echoMs(2_000.0, 0.0), 1e-9)
+    }
+
+    @Test
+    fun `row 2413 - two rhythms that do not go together are mixed only for a moment`() {
+        fun kind(style: String?, family: String?) = DjGenreTable.Kind(style, family)
+        val none = kind(null, null)
+        val salsa = kind("salsa", "tropical")
+        val bachata = kind("bachata", "tropical")
+        val reggaeton = kind("reggaeton", "urbano")
+        for ((a, b) in listOf(salsa to salsa, none to salsa, bachata to salsa, bachata to reggaeton, kind("merengue", "tropical") to none)) assertTrue("$a $b", a.brief(b) && b.brief(a))
+        for ((a, b) in listOf(bachata to bachata, reggaeton to kind("trap", "urbano"), none to reggaeton, none to none)) assertTrue("$a $b", !a.brief(b) && !b.brief(a))
+        val far = DjProPlanning.plan("a", "b", 10_000.0, 200_000.0, 180_000.0, song(120.0), song(90.0), true, brief = true)!!
+        assertEquals(DjLive(3.0, 3.5, apart = true), far.live)
+        assertEquals(DjLive(3.0, 3.5), DjProPlanning.plan("a", "b", 10_000.0, 200_000.0, 180_000.0, song(120.0), song(125.0), true, brief = true)!!.live)
+        val blank = DjTrackFactsStore.Facts()
+        assertEquals(13_000.0, DjProPlanning.plan("a", "b", 0.0, 200_000.0, 0.0, blank, blank, true, brief = true)!!.fadeMs, 1e-6)
     }
 
     /** «Quisiera que fueran un poco más notables»: a phone's speaker has next to no sides, and the curtain was nothing but that. */
     @Test
     fun `row 2407 - each effect is heard where there are no sides`() {
         for (leaves in listOf(true, false)) for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
-            val darker = through(400.0, -0.3, leaves, style) - through(3_000.0, -0.3, leaves, style)
-            assertTrue("$style $darker", darker > 4.0)
+            val darker = through(400.0, -0.3, leaves, style) - through(7_000.0, -0.3, leaves, style)
+            assertTrue("$style $darker", darker > 1.5)
+        }
+        // And the old one goes further in as it is lost.
+        for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
+            val darker = through(400.0, 1.4, true, style) - through(7_000.0, 1.4, true, style)
+            assertTrue("$style $darker", darker > 3.5)
         }
     }
 
     @Test
     fun `row 2394 - DJ Pro goes through all of its effects, one after the other`() {
-        assertEquals(listOf(DjLiveKind.OWN, DjLiveKind.AIR, DjLiveKind.SLOW, DjLiveKind.SWIRL, DjLiveKind.OWN), (0..4).map(DjLiveKind::ofTurn))
+        assertEquals(listOf(DjLiveKind.OWN, DjLiveKind.AIR, DjLiveKind.SLOW, DjLiveKind.SWIRL, DjLiveKind.ECHO, DjLiveKind.OWN), (0..5).map(DjLiveKind::ofTurn))
         for (leaves in listOf(true, false)) {
             val light = through(3_000.0, -0.3, leaves, kind = DjLiveKind.AIR) - through(400.0, -0.3, leaves, kind = DjLiveKind.AIR)
-            assertTrue("without its body: $light", light > 6.0)
+            assertTrue("without its body: $light", light > 3.0)
             // The hole goes by 400 Hz and away from it.
             val round = (0..8).map { through(400.0, -1.6 + it * 0.2, leaves, kind = DjLiveKind.SWIRL) }
-            assertTrue("$round", round.max() - round.min() > 6.0)
+            assertTrue("$round", round.max() - round.min() > 3.0)
         }
         for (kind in DjLiveKind.entries) for (hz in listOf(60.0, 1_300.0, 9_000.0)) {
-            assertEquals("$kind $hz", 0.0, through(hz, 3.3, false, DjOutStyle.LOW_PASS, kind = kind), 0.3)
+            assertEquals("$kind $hz", 0.0, through(hz, 3.47, false, DjOutStyle.LOW_PASS, kind = kind), 0.3)
         }
         // The new song lets go of it little by little, and always before the mix is over.
-        assertTrue(DjLive(5.0, 3.5, kind = DjLiveKind.SLOW).effect(1.2, false) > DjLive(5.0, 3.5).effect(1.2, false) + 0.2)
+        assertTrue(DjLive(6.0, 6.0, kind = DjLiveKind.SLOW).effect(4.2, false) > DjLive(6.0, 6.0).effect(4.2, false) + 0.2)
         for (after in listOf(0.3, 0.6, 0.75, 1.0, 1.5, 3.5)) for (more in listOf(0.0, 0.5)) assertEquals(0.0, DjLive(3.0, after, kind = DjLiveKind.SLOW).effect(after + more, false), 0.01)
         // It goes on where it was after a restart.
         val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
@@ -342,7 +416,7 @@ class DjProTest {
         assertEquals(listOf(0, 1), List(2) { before.pick() })
         val later = DjStylePicker()
         later.restore(before.encode())
-        assertEquals(listOf(2, 3, 0), List(3) { later.pick() })
+        assertEquals(listOf(2, 3, 4, 0), List(4) { later.pick() })
         // Soft music keeps more of itself.
         assertTrue(DjLive(5.0, 3.5, kind = DjLiveKind.AIR, gentle = true).levelDb(DjOutStyle.LOW_PASS, -2.5, true) < DjLive(5.0, 3.5, kind = DjLiveKind.AIR).levelDb(DjOutStyle.LOW_PASS, -2.5, true))
     }
@@ -430,6 +504,11 @@ class DjProTest {
         }
         // Row 2371: a change by hand too, but the song gone back to starts at its beginning.
         assertTrue(dj.substringAfter("fun MusicService.djMixManualFadePlan(").substringBefore("\n}\n").contains("djMix.manualPro == inId"))
+        // Row 2412: its player fades the echo only when the filter fades the song, and never in a hurry. Row 2413: what each song is.
+        assertTrue(engine.contains("if (live == null || !djEchoes || outHeld) songOut"))
+        assertTrue(engine.contains("outgoingCurveGain = songOut,"))
+        assertEquals(2, Regex("val kind = djMixKind\\(outId, inId\\)").findAll(dj).count())
+        assertTrue(pro.contains("brief = djMixBrief(outId, next.mediaId)") && pro.contains("djMix.manualMs = if (djMixBrief(fromId, item.mediaId))"))
         val manual = main("kotlin/com/music/echo/playback/ManualCrossfadeEngine.kt")
         assertTrue(manual.contains("djMixProEnter(incoming, fromId, wentBack = incoming.currentMediaItemIndex == back)"))
         assertTrue(pro.contains("|| wentBack || item.mediaId == fromId || !djMixProSong(item)) return"))

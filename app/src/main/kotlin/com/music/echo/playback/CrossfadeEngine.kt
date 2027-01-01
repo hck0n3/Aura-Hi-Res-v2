@@ -1639,7 +1639,7 @@ internal fun MusicService.performCrossfadeSwap() {
             if (d == C.TIME_UNSET) null else (d - fp.currentPosition - djFade.leadMs).coerceAtLeast(0L) // row 2405
         }
         // Row 1586: the configured fade, or the stretched blend of a fade-out tier fire (a manual change never stretches).
-        val configured = CrossfadePlanning.automaticBlendMs(crossfadeDurationOf(fadingPlayer).toLong(), fpRemaining, fadeOutTier = fadeOutBlend, roomMs = blendRoomMs(crossfadeDurationOf(fadingPlayer)))
+        var configured = CrossfadePlanning.automaticBlendMs(crossfadeDurationOf(fadingPlayer).toLong(), fpRemaining, fadeOutTier = fadeOutBlend, roomMs = blendRoomMs(crossfadeDurationOf(fadingPlayer)))
             .let { if (manualSwap) manualCrossfadeMs.toLong() else it } // row 2317: the end of a song is mixed longer
         var durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, fpRemaining)
         // Owner 2026-12-17: an outgoing that already started falling during the ready-wait keeps that same ramp.
@@ -1687,6 +1687,8 @@ internal fun MusicService.performCrossfadeSwap() {
         if (djLive != null) durIn = durOut // the two change hands at one moment, also in a mix cut short
         var djLiveOut = false
         var djLiveIn = false
+        var djEchoes = false
+        var hurriedAt = 0f
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1763,6 +1765,7 @@ internal fun MusicService.performCrossfadeSwap() {
                         val d = f.duration
                         if (d == C.TIME_UNSET) null else (d - f.currentPosition).coerceAtLeast(0L)
                     }
+                    if (djOn && djMixManualBrief()) configured = minOf(configured, manualCrossfadeMs.toLong()) // row 2413
                     durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, leftNow)
                     durIn = durInNow() // row 2317
                     // Row 1502: the mix of the two songs really in it, an echo only if the fade reaches the old song's end.
@@ -1786,7 +1789,11 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fadeIn = if (outHeld || leadLeft > 0L) 0f else live?.gain(djFade.style, inP, leaves = false) // row 2405: while it waits it is not heard
                      ?: (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
                     .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2317: sought: it does not wait
-                val fadeOut = live?.gain(djFade.style, outP, leaves = true) ?: shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
+                val songOut = live?.gain(djFade.style, outP, leaves = true) ?: shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
+                // Row 2412: with an echo its filter fades the song, and its player only what is left behind; hurried, all of it at once.
+                if (!crossfadeHurry) hurriedAt = outP
+                val fadeOut = if (live == null || !djEchoes || outHeld) songOut
+                    else live.echoGain(hurriedAt) * if (crossfadeHurry && hurriedAt < 1f) (1f - outP) / (1f - hurriedAt) else 1f
                 val xfHeadroom = live?.let { CrossfadeMath.overlapHeadroom(if (djInReleased) fadeIn + fadeOut else it.sum(djFade.style, maxOf(outP, inP), outGone = outDone), 0f, xfPeak) } ?: shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326
                     ?: CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
@@ -1854,7 +1861,11 @@ internal fun MusicService.performCrossfadeSwap() {
                     val bar = durOut / mix.live.bars
                     if (!djLiveOut) {
                         djLiveOut = true
-                        djOut?.live(mix.live, djFade.style, leaves = true, mix.outStartMs, bar * djMixOutSpeed(), fp?.currentPosition ?: 0L, ManualDjTransition.SINK_LATENCY_MS.toDouble() * djMixOutSpeed())
+                        val placed = djOut?.live(
+                            mix.live, djFade.style, leaves = true, mix.outStartMs, bar * djMixOutSpeed(), fp?.currentPosition ?: 0L,
+                            ManualDjTransition.SINK_LATENCY_MS.toDouble() * djMixOutSpeed(), echoMs = DjProPlanning.echoMs(bar * djMixOutSpeed(), mix.beatMs),
+                        ) == true
+                        djEchoes = placed && mix.live.kind == iad1tya.echo.music.playback.audio.DjLiveKind.ECHO
                     }
                     if (!djLiveIn && !djInReleased && (inElapsed > 0L || leadLeft > 0L && player.isPlaying)) {
                         djLiveIn = true
@@ -1872,7 +1883,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     CrossfadeLyricsPin.shouldRelease(
                         pinned = true,
                         outgoingGone = outDone,
-                        outgoingCurveGain = fadeOut,
+                        outgoingCurveGain = songOut,
                         outgoingDetectedSilent = fp?.let {
                             playerSilenceProcessors[it]?.isCurrentlySilent()
                         } ?: false,

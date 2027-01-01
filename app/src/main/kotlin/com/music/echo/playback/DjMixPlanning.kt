@@ -221,8 +221,8 @@ internal object DjMixPlanning {
     const val ROLL_SPAN_BEATS = 3.5
 }
 
-/** Row 2391: how «DJ Pro» mixes two songs, and where in each (its own media ms) the mix starts. Its bars last what the fade really does. */
-internal class DjProMix(val live: DjLive, val outStartMs: Double, val inStartMs: Double)
+/** Row 2391: how «DJ Pro» mixes two songs, and where in each (its own media ms) the mix starts. Its bars last what the fade really does. [beatMs]: a beat of the old one (row 2412), 0 = unknown. */
+internal class DjProMix(val live: DjLive, val outStartMs: Double, val inStartMs: Double, val beatMs: Double = 0.0)
 
 /** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). Row 1587: [style]. */
 internal class DjFadePlan(

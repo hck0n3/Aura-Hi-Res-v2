@@ -31,10 +31,13 @@ internal class DjProPlan(
 /** Row 2370: the pure decisions of «DJ Pro», the same numbers as in Aura for PC (`crates/player/src/dj/plan.rs`, `pro`). */
 internal object DjProPlanning {
     /** What is left of a mix, in bars before and after the songs change hands, for somebody who jumped near the end of the song. */
-    private val SHORTER = listOf(3.0 to 2.0, 2.0 to 1.0)
+    private val SHORTER = listOf(4.0 to 4.0, 3.0 to 2.5, 2.0 to 1.0)
 
     /** The same for two songs without a beat in common, in bars of [APART_BAR_MS]. */
-    private val APART = listOf(5.0 to 3.5, 3.0 to 2.0, 2.0 to 1.0, 1.5 to 0.75)
+    private val APART = listOf(6.0 to 6.0, 4.0 to 4.0, 3.0 to 2.5, 2.0 to 1.0, 1.5 to 0.75)
+
+    /** Row 2413: the longest of those between two songs that are together only for a moment. */
+    private val APART_BRIEF = 3.25 to 3.25
     const val APART_BAR_MS = 2_000.0
 
     /** Bars in a phrase, and how far from a whole number of bars two ends of a song may be to be counted as one. */
@@ -55,10 +58,13 @@ internal object DjProPlanning {
     const val READY_MS = 3_000.0
 
     /** Row 2409: the least a change by hand lasts: as long as any other mix, or the new song would come in almost at once. */
-    const val MIN_MANUAL_MS = 17_000f
+    const val MIN_MANUAL_MS = 24_000f
+
+    /** Row 2413: the same between two songs that are together only for a moment. */
+    const val MIN_MANUAL_BRIEF_MS = 13_000f
 
     /** Where in one the songs change hands, as in the longest mix ([APART]). */
-    private const val MANUAL_AT = 10.0 / 17.0
+    private const val MANUAL_AT = 0.5
 
     /** A song asked for that is shorter than this starts at its beginning. */
     private const val MANUAL_FROM_MS = 60_000.0
@@ -87,6 +93,13 @@ internal object DjProPlanning {
     /** How a change by hand is played, [fadeMs] long. */
     fun manual(fadeMs: Double): DjLive = (fadeMs / APART_BAR_MS).let { DjLive(MANUAL_AT * it, (1.0 - MANUAL_AT) * it) }
 
+    /** Row 2412: how often the echo of the old song comes back: every three quarters of its beat ([beatMs], 0 = unknown), or of that of the mix. In its media ms. */
+    fun echoMs(barMs: Double, beatMs: Double): Double = 0.75 * when {
+        beatMs <= 0.0 -> barMs / 4.0
+        60_000.0 / beatMs > DjSections.FASTEST -> 2.0 * beatMs
+        else -> beatMs
+    }
+
     /** Where in a song [lengthMs] long (0 = unknown) that nobody has measured it is let in. */
     fun enterMs(lengthMs: Double): Double = if (lengthMs > 0.0) min(ENTER_MS, lengthMs * ENTER_SHARE) else ENTER_MS
 
@@ -102,7 +115,7 @@ internal object DjProPlanning {
      * The mix from [out] ([durationMs] long, at [nowMs]) into [inc] ([nextMs] long, 0 = unknown), or null when there is no longer
      * time for any or the new song is too short. What was not measured is made up for: the new song comes in around its second 30
      * and the old one leaves near its end; with little left of the old one, the mix is as short as it takes. [matchable]: the
-     * new one's tempo may be changed; [both]: the old one's too (row 2397).
+     * new one's tempo may be changed; [both]: the old one's too (row 2397); [brief]: they are together only for a moment (row 2413).
      */
     fun plan(
         outId: String,
@@ -114,6 +127,7 @@ internal object DjProPlanning {
         inc: DjTrackFactsStore.Facts,
         matchable: Boolean,
         both: Boolean = false,
+        brief: Boolean = false,
     ): DjProPlan? {
         val end = min(durationMs - max(0L, out.relTailMs), durationMs - END_HEADROOM_MS)
         val solid = if (out.solidZ >= 0L) durationMs - out.solidZ else if (out.fallsZ > 0L) durationMs - out.fallsZ else end
@@ -132,7 +146,8 @@ internal object DjProPlanning {
         val ratio = if (counted == null || enter == null) null
             else DjBeatPlanning.stretchRatio(60_000.0 / counted.first.beatMs, 60_000.0 / enter.beatMs, both)?.takeIf { matchable || it == 1.0 }
         val bar = counted?.let { 4.0 * it.first.beatMs } ?: APART_BAR_MS
-        val full = DjLive.of(bar)
+        val full = if (brief) DjLive.brief(bar) else DjLive.of(bar)
+        val most = if (brief) APART_BRIEF else APART.first()
         val lengths = listOf(full.before to full.after) + SHORTER.filter { it.first < full.before }
         if (counted != null && enter != null && ratio != null) {
             val (x, phrase) = counted
@@ -151,7 +166,7 @@ internal object DjProPlanning {
         }
         // No beat in common: the old song still leaves when a phrase of it ends.
         val own = if (counted == null) emptyList() else lengths.map { Triple(it, bar, counted.second * bar) }
-        for ((length, barMs, phraseMs) in own + APART.map { Triple(it, APART_BAR_MS, 0.0) }) {
+        for ((length, barMs, phraseMs) in own + (listOf(most) + APART.filter { it.first < most.first }).map { Triple(it, APART_BAR_MS, 0.0) }) {
             val before = length.first * barMs
             val after = length.second * barMs
             val takeoff = inc.takeA.toDouble().takeIf { it > before && lasts(it, before + after) } ?: (enterMs(nextMs) + before)

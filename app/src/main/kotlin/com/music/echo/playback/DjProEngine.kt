@@ -83,6 +83,7 @@ private fun MusicService.djMixProNow(): DjProPlan? {
         // Row 1479, and rule 7: a stretch costs a little of the processor.
         matchable = DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn) && djBeatAllowed(),
         both = djMixBothMove(outId),
+        brief = djMixBrief(outId, next.mediaId),
     )
 }
 
@@ -107,7 +108,8 @@ internal fun MusicService.djMixProEnter(incoming: Player, fromId: String?, wentB
     val facts = djMix.facts[item.mediaId]?.takeIf { it.durationMs == 0L || DjMixPlanning.sameStream(it.durationMs, seconds) }
     // Row 2409: with little left of the old song the mix is shorter, and its strong part comes sooner.
     val left = fadingPlayer?.let { out -> out.duration.takeIf { it != C.TIME_UNSET }?.let { it - out.currentPosition } }
-    val fadeMs = CrossfadePlanning.outgoingFadeDurationMs(maxOf(crossfadeSettingMs, DjProPlanning.MIN_MANUAL_MS).toLong(), left)
+    djMix.manualMs = if (djMixBrief(fromId, item.mediaId)) DjProPlanning.MIN_MANUAL_BRIEF_MS else DjProPlanning.MIN_MANUAL_MS // row 2413
+    val fadeMs = CrossfadePlanning.outgoingFadeDurationMs(maxOf(crossfadeSettingMs, djMix.manualMs).toLong(), left)
     val at = DjProPlanning.manualEnterMs(facts, seconds * 1_000.0, fadeMs.toDouble())?.roundToLong() ?: return
     djMix.manualPro = item.mediaId
     djMix.cameIn = item.mediaId to at

@@ -133,6 +133,9 @@ internal class DjMixState {
     /** Row 2371: the song of the last change by hand, when «DJ Pro» let it in already under way ([djMixProEnter]). */
     var manualPro: String? = null
 
+    /** Row 2413: and the least that change lasts. */
+    var manualMs = DjProPlanning.MIN_MANUAL_MS
+
     /** Row 2371: the song «DJ Pro» let in already under way, and where (ms), until it is sought or left ([djMixHeardMs]). */
     var cameIn: Pair<String, Long>? = null
 
@@ -192,6 +195,11 @@ internal class DjMixState {
                 size > MAX_GENRES
         }
     val genrePending = HashSet<String>()
+
+    /** Row 2413: what music each song is, read with [genreClass] and kept as long. */
+    val kinds: LinkedHashMap<String, DjGenreTable.Kind> = object : LinkedHashMap<String, DjGenreTable.Kind>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DjGenreTable.Kind>?): Boolean = size > MAX_GENRES
+    }
 
     /** Row 1481: how the swap about to run got its incoming player («preloaded» = ready on time); read once. */
     var swapVia: String? = null
@@ -599,12 +607,16 @@ private fun MusicService.djMixLearnGenres(p: Player) {
     if (wanted.isEmpty()) return
     wanted.forEach { djMix.genrePending += it.first }
     scope.launch {
-        val found = withContext(Dispatchers.IO) {
+        val read = withContext(Dispatchers.IO) {
             runCatching { genreStylesOf(this@djMixLearnGenres, wanted) }.getOrNull()
-        }?.mapValues { (_, it) -> DjGenreTable.classOf(it.first, it.second) }
+        }
+        val told = read.orEmpty().any { (id, it) -> it.second != null && id !in djMix.kinds }
+        read?.forEach { (id, it) -> if (it.second != null) djMix.kinds[id] = DjGenreTable.Kind(it.first?.takeIf { s -> MusicStyle.familyOf(s) != null }, it.second) }
+        val found = read?.mapValues { (_, it) -> DjGenreTable.classOf(it.first, it.second) }
         wanted.forEach { djMix.genrePending -= it.first }
         // An unknown reading is not kept: the artist's genre may be learnt minutes later, and the next schedule reads again.
         found?.let { djMix.genreClass.putAll(it.filterValues { cls -> cls != DjGenreTable.GenreClass.UNKNOWN }) }
+        if (told && djMixProOn() && !isCrossfading) runCatching { scheduleCrossfade() } // row 2413: how long their mix lasts depends on it
     }
 }
 
@@ -619,6 +631,28 @@ internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
     id?.let { djMix.genreClass[it] }?.takeIf { it != DjGenreTable.GenreClass.UNKNOWN }
         ?: id?.let { djMix.facts[it] }?.let { DjGenreTable.fromMeasuredTempo(it.bpmZ, it.bpmA) } // row 1598
         ?: DjGenreTable.GenreClass.UNKNOWN
+
+/** Row 2413: whether these two are together only for a moment in a mix of «DJ Pro». */
+internal fun MusicService.djMixBrief(outId: String?, inId: String?): Boolean {
+    fun kind(id: String?) = id?.let { djMix.kinds[it] } ?: DjGenreTable.Kind(null, null)
+    return kind(outId).brief(kind(inId))
+}
+
+/** Row 2413: what the song asked for by hand is was only learnt while it loaded: its mix is short after all. */
+internal fun MusicService.djMixManualBrief(): Boolean {
+    val inId = player.currentMediaItem?.mediaId
+    if (inId == null || djMix.manualPro != inId || !djMixBrief(fadingPlayer?.currentMediaItem?.mediaId, inId)) return false
+    djMix.manualMs = DjProPlanning.MIN_MANUAL_BRIEF_MS
+    return true
+}
+
+/** Row 2412: a beat of the old song in its media ms, the one the two share if they do; 0 = unknown. */
+private fun MusicService.djMixBeatOf(outId: String?, inId: String?, bpm: Float): Double =
+    djMix.beatPlan?.takeIf { it.outId == outId && it.inId == inId }?.outBeatMs ?: if (bpm > 0f) 60_000.0 / bpm else 0.0
+
+/** Rows 2394, 2413: whose turn it is; two rhythms that do not go together are joined by an echo. */
+private fun MusicService.djMixKind(outId: String?, inId: String?): DjLiveKind =
+    if (djMixBrief(outId, inId)) DjLiveKind.ECHO else DjLiveKind.ofTurn(djMix.styles.turn)
 
 /**
  * Row 1588 (loop roll): the beat of the outgoing song the roll starts on, in its media ms, or -1 — only on its measured
@@ -874,7 +908,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDurationOf(fadingPlayer).toLong()) // row 2100
     djMixSaveStyles()
-    val kind = DjLiveKind.ofTurn(djMix.styles.turn) // row 2394
+    val kind = djMixKind(outId, inId) // row 2394
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
@@ -900,7 +934,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         live = pro?.let { plan -> // row 2391
             // On its beat; or, when the mix could not start in time, together with the new song.
             val late = (fadingPlayer?.currentPosition ?: 0L) + leadMs - plan.startMs
-            DjProMix(plan.live.copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition + leadMs * djMixInSpeed().toDouble() else plan.inStartMs)
+            DjProMix(plan.live.copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition + leadMs * djMixInSpeed().toDouble() else plan.inStartMs, djMixBeatOf(outId, inId, outBpm))
         },
         flavor = flavor,
         leadMs = leadMs,
@@ -1019,7 +1053,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = manualCrossfadeMs.toLong()) // row 2100
     djMixSaveStyles()
-    val kind = DjLiveKind.ofTurn(djMix.styles.turn) // row 2394
+    val kind = djMixKind(outId, inId) // row 2394
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
         "manual-dj-mix",
@@ -1036,7 +1070,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         gentle = djMixGentle(outCls, inCls), // row 2398
         live = if (inId != null && djMix.manualPro == inId) DjProMix( // rows 2371, 2391
             DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)),
-            (fadingPlayer?.currentPosition ?: 0L).toDouble(), player.currentPosition.toDouble(),
+            (fadingPlayer?.currentPosition ?: 0L).toDouble(), player.currentPosition.toDouble(), djMixBeatOf(outId, inId, outBpm),
         ) else null,
         style = style, flavor = flavor)
 }

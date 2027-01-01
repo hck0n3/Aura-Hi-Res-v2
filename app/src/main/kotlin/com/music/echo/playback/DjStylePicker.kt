@@ -41,6 +41,20 @@ internal object DjGenreTable {
 
     val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = GenreClass.values().associateWith { CHOSEN }
 
+    /** Row 2413: what music a song is, with the names of MusicStyle; null = not known. */
+    data class Kind(val style: String?, val family: String?) {
+        /**
+         * Whether a DJ keeps the two together only for a moment: salsa and merengue are played by hand and their tempo drifts, and a
+         * change of genre is a change of rhythm (the owner chose it so, 2027-01-01). Each tropical music is a dance of its own.
+         */
+        fun brief(next: Kind): Boolean {
+            fun differ(a: String?, b: String?) = a != null && b != null && a != b
+            return style in PLAYED || next.style in PLAYED || differ(family, next.family) || family == "tropical" && differ(style, next.style)
+        }
+    }
+
+    private val PLAYED = setOf("salsa", "merengue")
+
     /** Styles (MusicStyle ids) that decide on their own, whatever their family says. */
     private val SOFT_STYLES = setOf(
         "balada", "bolero", "bachata", "trova", "fado", "bossa", "mpb", "lofi", "ambient", "lounge", "gospel", "classical",
