@@ -18,6 +18,7 @@ import iad1tya.echo.music.playback.audio.DjKey
 import iad1tya.echo.music.playback.audio.DjMono
 import iad1tya.echo.music.playback.audio.DjSections
 import iad1tya.echo.music.playback.audio.DjTrainedEar
+import iad1tya.echo.music.playback.audio.DjTropicalEar
 import iad1tya.echo.music.playback.waveseek.WaveSeekDecoder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -202,7 +203,10 @@ internal object DjAheadMeasure {
     private const val PRO_HOPS = DjSections.SECS * 100
 
     /** The levels of one end of a song and where in it they start ([fromMs]). */
-    class Side(val bands: DjSections.Bands, val fromMs: Double)
+    class Side(val bands: DjSections.Bands, val fromMs: Double) {
+        /** Row 2416: how much this end is heard as tropical music, 0 to 1; -1 = nobody knows. */
+        fun latin(context: Context): Double = bands.mono?.let { DjTropicalEar.listen(context, it, bands.monoMs) } ?: -1.0
+    }
 
     /** The first 90 s of a song, or its last ones when [durationMs] is given; null when they are not all there. */
     fun proSide(context: Context, s: Source, durationMs: Long = 0L): Side? {

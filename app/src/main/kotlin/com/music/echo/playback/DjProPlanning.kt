@@ -12,7 +12,7 @@ import kotlin.math.round
 /**
  * Row 2370 («DJ Pro»), one mix: the song [outId] leaves at [leaveMs] of it, when a phrase ends, and [inId], let in on its way at
  * [inStartMs], takes off right there with a strong part ([takeoffMs]). [ratio]: how fast the new one plays, null = their beats do
- * not meet. [live]: how it is played (row 2391). Times in ms, media time of each song.
+ * not meet. [live]: how it is played (row 2391), [brief]: as one of two that are together only for a moment (row 2413). Times in ms, media time of each song.
  */
 internal class DjProPlan(
     val outId: String,
@@ -26,6 +26,7 @@ internal class DjProPlan(
     val bpmOut: Double,
     val bpmIn: Double,
     val live: DjLive,
+    val brief: Boolean = false,
 )
 
 /** Row 2370: the pure decisions of «DJ Pro», the same numbers as in Aura for PC (`crates/player/src/dj/plan.rs`, `pro`). */
@@ -137,7 +138,7 @@ internal object DjProPlanning {
             leave - before >= durationMs / 2.0 && nowMs <= leave - before - READY_MS && inStart > 0.0
         fun made(live: DjLive, bar: Double, leave: Double, takeoff: Double, ratio: Double?, bpmOut: Double, bpmIn: Double): DjProPlan {
             val before = live.before * bar
-            return DjProPlan(outId, inId, leave - before, live.bars * bar, takeoff - before * (ratio ?: 1.0), leave, takeoff, ratio, bpmOut, bpmIn, live)
+            return DjProPlan(outId, inId, leave - before, live.bars * bar, takeoff - before * (ratio ?: 1.0), leave, takeoff, ratio, bpmOut, bpmIn, live, brief)
         }
 
         val counted = counted(out, durationMs).second?.let { it to PHRASE }

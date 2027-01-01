@@ -61,11 +61,11 @@ object DjSections {
         internal fun bpmAt(bpm: Double, ms: Double) = bend?.bpm(bpm, ms - DjBeatAnalysis.HALF_MIX_MS, ms + DjBeatAnalysis.HALF_MIX_MS) ?: bpm
     }
 
-    /** [ms]: where the strong part begins. [bpm]: 0 = no steady beat. */
-    class Takeoff(val ms: Double, val bpm: Double, val bent: Boolean = false)
+    /** [ms]: where the strong part begins. [bpm]: 0 = no steady beat. [figure] (row 2416): what its drums draw from there on ([DjRhythm]), "" = unknown. */
+    class Takeoff(val ms: Double, val bpm: Double, val bent: Boolean = false, val figure: String = "")
 
-    /** [solidMs]: until where the music is whole. [phraseMs]: where its last phrase ends, with a beat of [bpm] (0 = none). */
-    class Exit(val solidMs: Double, val bpm: Double, val phraseMs: Double)
+    /** [solidMs]: until where the music is whole. [phraseMs]: where its last phrase ends, with a beat of [bpm] (0 = none). [figure]: of its drums before it. */
+    class Exit(val solidMs: Double, val bpm: Double, val phraseMs: Double, val figure: String = "")
 
     /**
      * An end of a song with its beat found and counted from the first of a bar ([Bands.beat]). Row 2393: one played by hand is looked at
@@ -208,7 +208,7 @@ object DjSections {
                 best = s
             }
         }
-        return if (best < 0) null else Takeoff(b.real(steps.ms(best)), if (beat == null) 0.0 else b.bpmAt(beat.bpm, steps.ms(best)), bent = b.bend != null)
+        return if (best < 0) null else Takeoff(b.real(steps.ms(best)), if (beat == null) 0.0 else b.bpmAt(beat.bpm, steps.ms(best)), bent = b.bend != null, figure = figure(b, beat, steps.ms(best), 0))
     }
 
     /** [b] as [leaving] gives it. */
@@ -218,7 +218,14 @@ object DjSections {
         if (beat == null) return Exit(steps.ms(solid), 0.0, 0.0)
         val first = steps.phrase(start = false)
         val phrase = steps.ms(first + (max(solid, first) - first) / PHRASE * PHRASE)
-        return Exit(b.real(steps.ms(solid)), b.bpmAt(beat.bpm, phrase), b.real(phrase))
+        return Exit(b.real(steps.ms(solid)), b.bpmAt(beat.bpm, phrase), b.real(phrase), figure(b, beat, phrase, -DjRhythm.BARS))
+    }
+
+    /** Row 2416: [ms] is the first of a bar of [b], and the figure starts [bars] after it. */
+    private fun figure(b: Bands, beat: DjBeatAnalysis.Beat?, ms: Double, bars: Int): String {
+        val mono = b.mono ?: return ""
+        val step = 15_000.0 / (beat ?: return "").bpm
+        return DjRhythm.figure(mono.samples, mono.size, mono.rate) { (b.real(ms + (16 * bars + it) * step) + b.monoMs) / 1_000.0 }
     }
 
     /** The levels of the three bands in every bar of a song, or in every step of one without a beat. */

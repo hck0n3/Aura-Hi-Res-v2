@@ -657,7 +657,8 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 ```
 
 EfficientAT: <https://github.com/fschmid56/EfficientAT> at commit `a425fdce92572e602a1d5634799bd9f1f2efa806`, weights from its
-release `v0.0.1` (`mn05_as_mAP_443.pt`), licence MIT. The model was trained on AudioSet (Google); its class labels are not shipped.
+release `v0.0.1` (`mn05_as_mAP_443.pt`), licence MIT. The model was trained on AudioSet (Google); its class labels are not shipped. Two of
+its classes, «Salsa music» and «Music of Latin America», also tell «DJ Pro» which songs are tropical music (registry row 2416).
 
 ```
 MIT License

@@ -61,7 +61,7 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
 
     /** How far into the effect a song is, 0 to 1. Both go in together; the old one stays, and the new one is let go of when that one is all but gone. */
     fun effect(v: Double, leaves: Boolean): Double {
-        val into = TOGETHER * between(0.1, 0.75, (v + before) / before)
+        val into = TOGETHER * between(0.3, 0.98, (v + before) / before)
         val share = v / after
         if (leaves) return into + (1.0 - TOGETHER) * between(-0.05, 0.9 * GONE, share)
         return into * (1.0 - if (kind == DjLiveKind.SLOW) between(GONE, 1.0, share) else between(0.7 * GONE, 0.98, share))
@@ -153,8 +153,8 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         /** What a song is lifted by for the bass it does not have, in dB. */
         private const val LIFT = 2.0
 
-        /** How far into the effect both go while they are heard together: any further and neither is whole. */
-        private const val TOGETHER = 0.6
+        /** Row 2417: how far into the effect both are as they change hands, which is when it is most of all: it grows over the last bars of the phrase. */
+        private const val TOGETHER = 0.75
 
         /** How much later, in bars, the bass of the old song leaves when the beats do not meet. */
         private const val STAYS = 0.9

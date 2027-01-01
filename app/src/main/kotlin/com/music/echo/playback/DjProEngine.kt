@@ -198,7 +198,7 @@ private suspend fun MusicService.djMixMeasureProKept(id: String): Boolean {
     }
     if (!keptA && !keptZ) return false
     val now = djMix.facts[id] ?: return false
-    djMixPut(id, if (keptZ) now.copy(exitBpmZ = 0.0, keptZ = 1) else now.copy(takeBpmA = 0.0, keptA = 1))
+    djMixPut(id, if (keptZ) now.copy(exitBpmZ = 0.0, keptZ = 1, leavesZ = "") else now.copy(takeBpmA = 0.0, keptA = 1, takesA = ""))
     return true
 }
 
@@ -210,6 +210,7 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
     val tried = djMix.proHeads[id] ?: 0L
     var bytes = 0L
     var levels: DjSections.Bands? = null
+    var latin = -1.0
     val found: DjSections.Takeoff? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
             val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).maxByOrNull { DjAheadMeasure.headBytes(it) }
@@ -218,17 +219,18 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
             if (best == null || there < DjAheadMeasure.PRO_HEAD_BYTES || there / 3 * 2 < tried) return@runCatching null
             bytes = there
             val side = DjAheadMeasure.proSide(this@djMixMeasureProHead, best) ?: return@runCatching null
+            latin = side.latin(this@djMixMeasureProHead)
             val bands = DjSections.entering(side.bands)
             val at = DjSections.takeoff(bands)
             levels = bands.levels()
-            DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0, at?.bent == true)
+            DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0, at?.bent == true, at?.figure.orEmpty())
         }.getOrNull()
     }
     if (bytes == 0L) return false
     djMix.proHeads[id] = bytes
-    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, takeBent = if (found.bent) 1 else 0, keptA = 0))
+    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, takeBent = if (found.bent) 1 else 0, keptA = 0, takesA = found.figure, latinA = latin))
     levels?.let { djMix.proHeadBands[id] = it }
-    traceCrossfade("dj-pro-A", "takeMs=${found?.ms?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0}", id = id)
+    traceCrossfade("dj-pro-A", "takeMs=${found?.ms?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0} latin=${(100 * latin).toInt()}", id = id)
     return found != null
 }
 
@@ -238,18 +240,20 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
     if ((known()?.solidZ ?: -1L) != -1L) return false
     var tried = false
     var levels: DjSections.Bands? = null
+    var latin = -1.0
     val found: DjSections.Exit? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
             val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache)
                 .firstOrNull { DjAheadMeasure.hasTail(it, durationMs, DjAheadMeasure.PRO_TAIL_MS) } ?: return@runCatching null
             tried = true
             val side = DjAheadMeasure.proSide(this@djMixMeasureProTail, best, durationMs) ?: return@runCatching null
+            latin = side.latin(this@djMixMeasureProTail)
             val bands = DjSections.leaving(side.bands)
             val at = DjSections.exit(bands)
             levels = bands.levels()
             fun beforeEnd(ms: Double) = (durationMs - side.fromMs - ms).coerceAtLeast(0.0)
             if (at == null) DjSections.Exit(-2.0, 0.0, 0.0)
-            else DjSections.Exit(beforeEnd(at.solidMs), at.bpm, if (at.bpm > 0.0) beforeEnd(at.phraseMs) else 0.0)
+            else DjSections.Exit(beforeEnd(at.solidMs), at.bpm, if (at.bpm > 0.0) beforeEnd(at.phraseMs) else 0.0, at.figure)
         }.getOrNull()
     }
     if (!tried) return false
@@ -259,10 +263,10 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
         val old = known() ?: djMix.facts[id]?.takeIf { it.durationMs == 0L } ?: DjTrackFactsStore.Facts()
         djMixPut(
             id,
-            old.copy(durationMs = durationMs, solidZ = found.solidMs.roundToLong(), exitZ = found.phraseMs.roundToLong(), exitBpmZ = found.bpm, keptZ = 0),
+            old.copy(durationMs = durationMs, solidZ = found.solidMs.roundToLong(), exitZ = found.phraseMs.roundToLong(), exitBpmZ = found.bpm, keptZ = 0, leavesZ = found.figure, latinZ = latin),
         )
         levels?.let { djMix.proTailBands[id] = it }
     }
-    traceCrossfade("dj-pro-Z", "solidMs=${found?.solidMs?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0}", id = id)
+    traceCrossfade("dj-pro-Z", "solidMs=${found?.solidMs?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0} latin=${(100 * latin).toInt()}", id = id)
     return found != null
 }

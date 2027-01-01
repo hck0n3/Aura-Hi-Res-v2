@@ -17,6 +17,7 @@ import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import iad1tya.echo.music.playback.audio.DjEdgeAnalysis
 import iad1tya.echo.music.playback.audio.DjTrainedEar
 import iad1tya.echo.music.playback.audio.DjLiveKind
+import iad1tya.echo.music.playback.audio.DjRhythm
 import iad1tya.echo.music.reco.ArtistStyleMemory
 import iad1tya.echo.music.reco.ArtistTagStyles
 import iad1tya.echo.music.reco.GenreCache
@@ -632,10 +633,10 @@ internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
         ?: id?.let { djMix.facts[it] }?.let { DjGenreTable.fromMeasuredTempo(it.bpmZ, it.bpmA) } // row 1598
         ?: DjGenreTable.GenreClass.UNKNOWN
 
-/** Row 2413: whether these two are together only for a moment in a mix of «DJ Pro». */
+/** Rows 2413, 2416: whether these two are together only for a moment in a mix of «DJ Pro». */
 internal fun MusicService.djMixBrief(outId: String?, inId: String?): Boolean {
     fun kind(id: String?) = id?.let { djMix.kinds[it] } ?: DjGenreTable.Kind(null, null)
-    return kind(outId).brief(kind(inId))
+    return DjRhythm.brief(djMix.facts[outId], kind(outId), djMix.facts[inId], kind(inId))
 }
 
 /** Row 2413: what the song asked for by hand is was only learnt while it loaded: its mix is short after all. */
@@ -652,7 +653,7 @@ private fun MusicService.djMixBeatOf(outId: String?, inId: String?, bpm: Float):
 
 /** Rows 2394, 2413: whose turn it is; two rhythms that do not go together are joined by an echo. */
 private fun MusicService.djMixKind(outId: String?, inId: String?): DjLiveKind =
-    if (djMixBrief(outId, inId)) DjLiveKind.ECHO else DjLiveKind.ofTurn(djMix.styles.turn)
+    if (djMixProOf(outId)?.takeIf { it.inId == inId }?.brief ?: djMixBrief(outId, inId)) DjLiveKind.ECHO else DjLiveKind.ofTurn(djMix.styles.turn)
 
 /**
  * Row 1588 (loop roll): the beat of the outgoing song the roll starts on, in its media ms, or -1 — only on its measured
