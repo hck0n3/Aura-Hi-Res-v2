@@ -1689,6 +1689,7 @@ internal fun MusicService.performCrossfadeSwap() {
             //    freeze the outgoing nor slam the incoming in at mid-level.
             var outElapsed = outStartElapsedMs.coerceIn(0L, durOut)
             var inElapsed = 0L
+            var rideRest = 0.0
             var lastT = android.os.SystemClock.elapsedRealtime()
             var safety = 0L
             var heldMs = 0L // row 1503: the bail below counts from the end of a manual hold
@@ -1701,8 +1702,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 // Row 1590: on a manual change the old song's fade runs while the new one sounds, so a new song that
                 // rebuffers never leaves the old one faded to silence, and an old song starved by the network cannot come
                 // back loud over the new one.
-                if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += dt
-                if (player.isPlaying) inElapsed += dt
+                // Row 2397: both in the old song's own time, which a mix whose tempo moves runs through faster or slower.
+                val moved = dt * djMix.ride + rideRest
+                val step = moved.toLong()
+                rideRest = moved - step
+                if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += step
+                if (player.isPlaying) inElapsed += step
                 // Review of row 1593: a manual change asked during this blend finishes it in about 320 ms (both fades run
                 // to their end) instead of cutting the old song or jumping the new one to full.
                 if (crossfadeHurry && !outHeld) { outElapsed += durOut / 8; inElapsed += durIn / 8 }
@@ -1722,7 +1727,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     )
                 }
                 // Row 1500: a manual change starts its blend once the new song sounds; until then the old one plays as it was.
-                if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed))) {
+                if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed) && !djMixHearing(djOn))) {
                     outHeld = false
                     heldMs = safety
                     // Row 1509: the blend runs at the user's volume (a duck still in force is in both sinks, row 2240).
@@ -1736,7 +1741,8 @@ internal fun MusicService.performCrossfadeSwap() {
                     durOut = CrossfadePlanning.outgoingFadeDurationMs(configured, leftNow)
                     durIn = durInNow() // row 2317
                     // Row 1502: the mix of the two songs really in it, an echo only if the fade reaches the old song's end.
-                    val matched = !outDone && djMixManualCue(djOn) // row 2338
+                    val matched = djMixManualCue(djOn && !outDone) // row 2338
+                    inElapsed = 0L // row 2396: what it played while it was listened to was not heard
                     djFade = djMixManualFadePlan(djOn, tailReached = ManualDjTransition.reachesTail(leftNow, configured), matched = matched, fadeMs = durOut)
                     djShape = djShapeNow() // row 2312
                     djLive = djLiveNow() // row 2391
@@ -1749,6 +1755,8 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fxOutP = if (outHeld || outDone) outP else ((outElapsed + ManualDjTransition.SINK_LATENCY_MS) / durOut.toFloat()).coerceAtMost(1f)
                 val fxInP = if (inElapsed == 0L) 0f else ((inElapsed + ManualDjTransition.SINK_LATENCY_MS) / durIn.toFloat()).coerceAtMost(1f)
                 val live = djLive?.live // row 2391
+                djMix.mixShare = if (outHeld) 0f else maxOf(outP, inP) // row 2397
+                djMix.mixChangeAt = live?.let { (it.before / it.bars).toFloat() } ?: 0.6f
                 val shape = djShape.takeIf { live == null }
                 val fadeIn = live?.gain(djFade.style, inP, leaves = false) ?: (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
                     .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2317: sought: it does not wait

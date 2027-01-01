@@ -225,6 +225,9 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     /** Row 1470: once-per-song measures of this player's audio (read in place, before any filtering). */
     val probe = DjAudioProbe()
 
+    /** Row 2396: what this player just decoded. */
+    val ear = DjEar()
+
     // Audio thread only.
     private var passThrough: ByteBuffer? = null
     private var running = false
@@ -290,6 +293,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val frameBytes = bytesPerSample * channels
         val frames = if (frameBytes > 0) inputBuffer.remaining() / frameBytes else 0
         if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate)
+        if (ear.on && streamTimeKnown) ear.feed(inputBuffer, isFloat, channels, format.sampleRate, streamStartUs + framesSinceFlush * 1_000_000L / format.sampleRate)
         val firstFrame = framesSinceFlush
         framesSinceFlush += frames // row 1588: where the stream is, for a loop roll on the song's beat
         val idle = requested == FilterType.OFF && (!running || wet <= 0.0)

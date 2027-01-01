@@ -1,0 +1,113 @@
+package iad1tya.echo.music.playback
+
+import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.audio.DjEar
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
+
+/** Row 2396: the beat of each song, heard right where they are mixed. */
+class DjHearingTest {
+
+    private val rate = 11_025
+
+    /** [seconds] of a kick every [beatMs] of the song, whose first sample is at [fromMs] of it, in blocks as playback gives them. */
+    private fun DjEar.play(fromMs: Double, seconds: Int, beatMs: Double) {
+        val block = 441
+        for (b in 0 until seconds * rate / block) {
+            val pcm = ByteBuffer.allocateDirect(block * 4).order(ByteOrder.nativeOrder())
+            for (i in 0 until block) {
+                val t = fromMs / 1_000 + (b * block + i) / rate.toDouble()
+                val x = (sin(t * 60.0 * 2 * PI) * exp(-(t % (beatMs / 1_000)) * 14.0) * 28_000.0).toInt().toShort()
+                pcm.putShort(x)
+                pcm.putShort(x)
+            }
+            pcm.flip()
+            feed(pcm, isFloat = false, channels = 2, sampleRate = rate, atUs = (fromMs * 1_000).toLong() + b * block * 1_000_000L / rate)
+        }
+    }
+
+    private fun DjEar.beat(): DjHeardBeat = last()!!.let { h ->
+        DjHeardBeat.of(DjBeatAnalysis.atEdge(h.bassDb, h.hopMs, h.allDb, h.highDb, tail = true)!!, h.endMs - h.bassDb.size * h.hopMs, h.endMs)
+    }
+
+    @Test
+    fun `a song left in the middle is left on its beat`() {
+        val ear = DjEar()
+        ear.play(fromMs = 91_234.0, seconds = 45, beatMs = 500.0)
+        assertEquals(136_234.0, ear.last()!!.endMs, 50.0)
+        val heard = ear.beat()
+        assertEquals(500.0, heard.pulse.beatMs, 1.0)
+        assertTrue("${heard.pulse.anchorMs}", abs(DjBeatPlanning.wrap(heard.pulse.anchorMs, 500.0)) < 20.0)
+        assertTrue("near its end, not where it began to listen", heard.pulse.anchorMs > 134_000.0)
+        assertTrue(heard.near(140_000.0))
+        assertFalse(heard.near(20_000.0))
+    }
+
+    @Test
+    fun `what was heard before a jump is forgotten, and a new speed is no jump`() {
+        val ear = DjEar()
+        assertNull(ear.last())
+        ear.play(fromMs = 10_000.0, seconds = 15, beatMs = 500.0)
+        ear.play(fromMs = 25_005.0, seconds = 1, beatMs = 500.0)
+        assertTrue(ear.last()!!.bassDb.size > 1_550)
+        ear.play(fromMs = 100_000.0, seconds = 5, beatMs = 500.0)
+        assertNull("too little to tell", ear.last())
+        ear.play(fromMs = 105_000.0, seconds = 10, beatMs = 600.0)
+        assertEquals(115_000.0, ear.last()!!.endMs, 50.0)
+    }
+
+    @Test
+    fun `tempos up to fifteen per cent away are matched`() {
+        assertEquals(1.14, DjBeatPlanning.stretchRatio(114.0, 100.0)!!, 1e-9)
+        assertEquals(0.86, DjBeatPlanning.stretchRatio(86.0, 200.0)!!, 1e-9)
+        assertNull(DjBeatPlanning.stretchRatio(120.0, 100.0))
+    }
+
+    @Test
+    fun `when both songs can be moved nearly any two tempos are matched, and each ends at its own`() {
+        for (out in 70..180 step 5) for (inc in 70..180 step 5) {
+            val ratio = DjBeatPlanning.stretchRatio(out.toDouble(), inc.toDouble(), both = true) ?: continue
+            assertEquals("starts as the old song", 1.0, DjBeatPlanning.rideSpeed(ratio, 0.0, 0.6), 1e-9)
+            assertEquals("$out $inc: ends as the new one", 1.0, ratio * DjBeatPlanning.rideSpeed(ratio, 0.95, 0.6), 1e-9)
+            val old = DjBeatPlanning.rideSpeed(ratio, 0.6, 0.6)
+            assertTrue("$out $inc: $old", maxOf(abs(old - 1), abs(ratio * old - 1)) < 0.18)
+            for (i in 1..100) {
+                val step = DjBeatPlanning.rideSpeed(ratio, i / 100.0, 0.6) / DjBeatPlanning.rideSpeed(ratio, (i - 1) / 100.0, 0.6)
+                assertTrue("little by little", abs(step - 1) < 0.027)
+            }
+        }
+        val pairs = (70..180).flatMap { a -> (70..180).map { b -> DjBeatPlanning.stretchRatio(a.toDouble(), b.toDouble(), both = true) != null } }
+        assertTrue("${pairs.count { it }} of ${pairs.size}", pairs.count { it } > 0.8 * pairs.size)
+        assertFalse(DjBeatPlanning.rides(1.03))
+        assertTrue(DjBeatPlanning.rides(1.0 / 1.06))
+    }
+
+    @Test
+    fun `it stays wired`() {
+        fun main(path: String) = listOf("", "app/").map { File(it + "src/main/kotlin/com/music/echo/playback/$path") }.first { it.isFile }.readText()
+        val engine = main("DjMixEngine.kt")
+        assertTrue(engine.contains("djMixListen() // row 2396"))
+        assertTrue(engine.contains("val cued = !onBeat && djMixCue(player.currentPosition.toDouble()) // row 2396"))
+        assertEquals("unmatched is always apart", 2, Regex.fromLiteral("DjPairFit.apart(pair) // row 2338").findAll(engine).count())
+        assertTrue(main("audio/CrossfadeDjFilterAudioProcessor.kt").contains("if (ear.on && streamTimeKnown) ear.feed("))
+        val loop = main("CrossfadeEngine.kt")
+        assertTrue("the mix is told in the old song's own time", loop.contains("val moved = dt * djMix.ride + rideRest"))
+        assertTrue(loop.contains("djMix.mixShare = if (outHeld) 0f else maxOf(outP, inP) // row 2397"))
+        assertTrue("a change undone gives the old song its speed back", engine.contains("if (plan.ride && outP === player) runCatching { outP.playbackParameters = PlaybackParameters.DEFAULT }"))
+        val hearing = main("DjHearing.kt")
+        assertTrue("nobody waits for long", hearing.contains("h.sinceMs < HEAR_MOST_MS) return true"))
+        assertFalse("only from the phone", hearing.contains("RemoteBytes"))
+        val gate = engine.substringAfter("internal fun MusicService.djBeatAllowed(): Boolean {").substringBefore("\n}\n")
+        assertTrue(gate.contains("highPerformanceModeHint") && gate.contains("THERMAL_STATUS_SEVERE"))
+    }
+}

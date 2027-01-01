@@ -104,6 +104,28 @@ internal object DjAheadMeasure {
         }.asCoroutineDispatcher()
     }
 
+    /** Row 2396: for what a mix under way waits for, a few seconds of a song at most. */
+    val nowDispatcher: CoroutineDispatcher by lazy {
+        Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "AuraDjNow").apply { isDaemon = true } }.asCoroutineDispatcher()
+    }
+
+    /** Row 2396: this much of a song is heard around where it is mixed. */
+    const val AROUND_MS = 22_000L
+    private const val AROUND_DEADLINE_MS = 4_000L
+
+    fun around(context: Context, s: Source, fromMs: Long): Reading? =
+        decode(context, s, DjAudioProbe.Mode.INTRO, durationMs = 0L, aroundMs = fromMs)
+
+    /** Whether [AROUND_MS] of a song of [durationMs] are there from [fromMs] on, and its first bytes. */
+    fun hasAround(s: Source, fromMs: Long, durationMs: Long): Boolean {
+        if (s.uri != null) return true
+        val length = length(s)
+        if (length <= 0L || durationMs <= 0L || cachedFrom(s, 0L) <= 0L) return false
+        fun byte(ms: Long) = (length.toDouble() * ms.coerceIn(0L, durationMs) / durationMs).toLong()
+        val from = byte(fromMs - 2_000L)
+        return cachedFrom(s, from) >= byte(fromMs + AROUND_MS + 2_000L) - from
+    }
+
     /** Where the bytes of [mediaId] can be, a download first, keyed as playback keys them. */
     fun sources(mediaId: String, uri: Uri?, downloadCache: Cache, playerCache: Cache): List<Source> {
         if (uri?.scheme == "content" || uri?.scheme == "file") return listOf(Source(null, mediaId, uri))
@@ -162,9 +184,9 @@ internal object DjAheadMeasure {
     private fun cachedFrom(s: Source, position: Long): Long =
         s.cache?.getCachedLength(s.key, position, Long.MAX_VALUE - position)?.coerceAtLeast(0L) ?: 0L
 
-    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false, key: DjKey? = null, mono: DjMono? = null): Reading? {
+    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false, key: DjKey? = null, mono: DjMono? = null, aroundMs: Long = -1L): Reading? {
         val tailMs = if (pro) PRO_TAIL_MS else TAIL_MS
-        val fromMs = if (mode == DjAudioProbe.Mode.TAIL) (durationMs - tailMs).coerceAtLeast(0L) else 0L
+        val fromMs = if (aroundMs >= 0L) aroundMs else if (mode == DjAudioProbe.Mode.TAIL) (durationMs - tailMs).coerceAtLeast(0L) else 0L
         val bytes = s.remote ?: s.cache?.let { CachedBytes(it, s.key, length(s)) }
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -189,11 +211,11 @@ internal object DjAheadMeasure {
             var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             var encoding = AudioFormat.ENCODING_PCM_16BIT
-            val probe = (if (pro) DjAudioProbe(introHops = PRO_HOPS, tailHops = PRO_HOPS) else DjAudioProbe()).apply { arm(mode, withBeats = true) }
+            val probe = (if (pro) DjAudioProbe(introHops = PRO_HOPS, tailHops = PRO_HOPS) else if (aroundMs >= 0L) DjAudioProbe(introHops = (AROUND_MS / DjAudioProbe.HOP_MS).toInt()) else DjAudioProbe()).apply { arm(mode, withBeats = true) }
             var startUs = -1L // the first sample the probe hears; from there on its samples are counted, as playback does
             val info = MediaCodec.BufferInfo()
             var inputDone = false
-            val deadline = SystemClock.elapsedRealtime() + DEADLINE_MS
+            val deadline = SystemClock.elapsedRealtime() + if (aroundMs >= 0L) AROUND_DEADLINE_MS else DEADLINE_MS
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (!inputDone) {
                     val inIndex = decoder.dequeueInputBuffer(TIMEOUT_US)

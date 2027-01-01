@@ -173,10 +173,10 @@ class DjSyncTest {
 
     @Test
     fun `only a pair whose beats cannot meet waits`() {
-        assertFalse(DjPairFit.apart(beatMatched = true, bpmOut = 120.0, bpmIn = 121.0))
-        assertTrue(DjPairFit.apart(beatMatched = false, bpmOut = 120.0, bpmIn = 95.0))
-        assertTrue("never measured: it may well have a beat", DjPairFit.apart(beatMatched = false, bpmOut = null, bpmIn = -1.0))
-        assertFalse("measured, no beat", DjPairFit.apart(beatMatched = false, bpmOut = 120.0, bpmIn = 0.0))
+        assertFalse(DjPairFit.apart(DjPairFit.of(beatMatched = true, bpmOut = 120.0, bpmIn = 121.0)))
+        assertTrue(DjPairFit.apart(DjPairFit.of(beatMatched = false, bpmOut = 120.0, bpmIn = 95.0)))
+        assertTrue("never measured: it may well have a beat", DjPairFit.apart(DjPairFit.of(beatMatched = false, bpmOut = null, bpmIn = -1.0)))
+        assertTrue("none found (row 2396): so may it", DjPairFit.apart(DjPairFit.of(beatMatched = false, bpmOut = 120.0, bpmIn = 0.0)))
         val p = DjStylePicker(Random(3))
         val picks = (0 until 300).map {
             p.next(chosen, hardEnding = false, manual = false, nowMs = it * 200_000L, loopRollPossible = false, energetic = false, fadeMs = 12_000L, apart = true)
@@ -292,7 +292,7 @@ class DjSyncTest {
         assertTrue(fn(dj, "internal fun MusicService.djMixOnSchedule(").contains("djMixMeasureAhead(currentId, triggerDelayMs) // row 2338"))
         val ahead = fn(dj, "private fun MusicService.djMixMeasureAhead(")
         assertTrue(ahead.contains("if (currentId == null || !djMixActive() || _videoMode.value) return"))
-        assertTrue(ahead.contains("if (djMix.factsLoaded && djAnalysisAllowed()) {"))
+        assertTrue(ahead.contains("if (djMix.factsLoaded && djBeatAllowed()) {"))
         assertTrue("the mix is planned again with it", ahead.contains("scheduleCrossfade()"))
         assertTrue(fn(dj, "private suspend fun MusicService.djMixMeasureHead(").let {
             it.contains("djMix.aheadHeads[id] = bytes") && it.contains("if (reading != null && learnt) {")
@@ -310,13 +310,15 @@ class DjSyncTest {
     fun `a change by hand is cued once, when the new song sounds, and only moved while nobody hears it`() {
         val engine = main("CrossfadeEngine.kt")
         val release = engine.substringAfter("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")
-        assertTrue(release.indexOf("djMixManualCue(djOn)") in 0 until release.indexOf("djFade = djMixManualFadePlan("))
+        assertTrue(release.indexOf("djMixManualCue(djOn && !outDone)") in 0 until release.indexOf("djFade = djMixManualFadePlan("))
         assertEquals(1, Regex("djMixManualCue\\(").findAll(engine).count())
-        val cue = fn(main("DjMixEngine.kt"), "internal fun MusicService.djMixManualCue(djOn: Boolean): Boolean {")
+        assertTrue("and while it is listened to, the old one goes on", engine.contains("incomingPlayedMs = inElapsed) && !djMixHearing(djOn))) {"))
+        assertTrue(release.indexOf("djMixManualCue(") < release.indexOf("inElapsed = 0L // row 2396"))
+        val cue = fn(main("DjMixEngine.kt"), "internal fun MusicService.djMixCue(inAt: Double): Boolean {")
         for (gate in listOf(
-            "if (!djOn || inListenRoom || _videoMode.value || !inP.isPlaying || !outP.isPlaying) return false",
-            "if (outP.playbackParameters != PlaybackParameters.DEFAULT || inP.playbackParameters != PlaybackParameters.DEFAULT) return false",
-            "if (!DjMixPlanning.stretchAllowedFormat(inFacts.hiResA, float32ProcessingOn) || !djAnalysisAllowed()) return false",
+            "if (!djMixActive() || inListenRoom || _videoMode.value || !inP.isPlaying || !outP.isPlaying) return false",
+            "if (outP.playbackParameters != PlaybackParameters.DEFAULT || inP.playbackParameters.let { it != PlaybackParameters.DEFAULT && it != djMix.tempoOwned }) return false",
+            "if (!DjMixPlanning.stretchAllowedFormat(djMix.facts[inId]?.hiResA ?: -1, float32ProcessingOn) || !djBeatAllowed()) return false",
         )) {
             assertTrue(gate, cue.contains(gate))
         }

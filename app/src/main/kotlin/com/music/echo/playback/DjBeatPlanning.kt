@@ -3,7 +3,9 @@ package iad1tya.echo.music.playback
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.ln
 
 /**
  * Row 1474 («Transición DJ» profesional, punto 4, beat matching): the pure decisions, kept apart for unit tests.
@@ -12,8 +14,36 @@ import kotlin.math.floor
  * ms of it pass per real ms. The pitch is never changed (media3's Sonic keeps it).
  */
 internal object DjBeatPlanning {
-    /** The incoming song is stretched by at most this share (row 2338: ±10 %, was 8). */
-    const val MAX_STRETCH = 0.10
+    /** Alone, the incoming song is stretched by at most this share (row 2396: ±15 %; row 2338: 10, was 8). */
+    const val MAX_STRETCH = 0.15
+
+    /**
+     * Row 2397 (owner 2027-01-01: «que Aura le baje o le suba la velocidad a las canciones mientras está haciendo la transición para que
+     * todo quede check, como hacen los DJ»): when both songs can be moved, tempos up to this many times apart are matched. The mix starts
+     * at the tempo of the old song and ends at that of the new one: each is at most about 17 % off when both are heard, as they change hands,
+     * and neither when it is alone.
+     */
+    const val RIDE_MOST = 1.35
+
+    /** Nearer than this only the new one is moved, as always. */
+    const val RIDE_FROM = 1.045
+
+    /** The tempo goes from one to the other in steps of about this share: each is a drain of media3's chain (row 1483). */
+    private const val RIDE_STEP = 0.025
+
+    /** Whether the tempo of a mix goes from one song's to the other's, for a new song that starts at [ratio]. */
+    fun rides(ratio: Double): Boolean = abs(ln(ratio)) > ln(RIDE_FROM)
+
+    /**
+     * How fast the old song goes at the share [p] of the mix, for one where the songs change hands at [changeAt]; the new one goes [ratio]
+     * times as fast, which at the end is its own speed.
+     */
+    fun rideSpeed(ratio: Double, p: Double, changeAt: Double): Double {
+        fun part(from: Double, to: Double) = ((p - from) / (to - from)).coerceIn(0.0, 1.0).let { it * it * (3.0 - 2.0 * it) }
+        val steps = ceil(abs(ln(ratio)) / RIDE_STEP).coerceAtLeast(1.0)
+        val way = kotlin.math.round((part(0.05, changeAt) + part(changeAt, 0.93)) / 2.0 * steps) / steps
+        return exp(-ln(ratio) * way)
+    }
 
     /** Closer than this to 1.0 is played at 1.0: no stretch to hear, nothing to ease back. */
     const val MIN_STRETCH = 0.002
@@ -60,15 +90,16 @@ internal object DjBeatPlanning {
 
     /**
      * The stretch that brings [bpmIn] to [bpmOut] (the incoming read at its own tempo, half or double — a beat grid
-     * read at half tempo is the same grid every other beat), or null when none is within [MAX_STRETCH] or either tempo
-     * is unknown. 1.0 when the two already match.
+     * read at half tempo is the same grid every other beat), or null when none is within [MAX_STRETCH] ([RIDE_MOST] when both can be
+     * moved, [both]) or either tempo is unknown. 1.0 when the two already match.
      */
-    fun stretchRatio(bpmOut: Double, bpmIn: Double): Double? {
+    fun stretchRatio(bpmOut: Double, bpmIn: Double, both: Boolean = false): Double? {
         if (bpmOut <= 0.0 || bpmIn <= 0.0) return null
         var best: Double? = null
         for (m in doubleArrayOf(1.0, 2.0, 0.5)) {
             val r = bpmOut / (bpmIn * m)
-            if (abs(r - 1.0) <= MAX_STRETCH && (best == null || abs(r - 1.0) < abs(best - 1.0))) best = r
+            val near = abs(r - 1.0) <= MAX_STRETCH || both && abs(ln(r)) <= ln(RIDE_MOST)
+            if (near && (best == null || abs(ln(r)) < abs(ln(best)))) best = r
         }
         return best?.let { if (abs(it - 1.0) < MIN_STRETCH) 1.0 else it }
     }
@@ -293,4 +324,6 @@ internal class BeatPlan(
     val manual: Boolean = false,
     /** Row 2370: of a mix of «DJ Pro». */
     val pro: Boolean = false,
+    /** Row 2397: the tempo of the mix goes from the old song's to the new one's. */
+    val ride: Boolean = false,
 )

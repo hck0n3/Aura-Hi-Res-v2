@@ -93,7 +93,7 @@ internal object DjProPlanning {
      * The mix from [out] ([durationMs] long, at [nowMs]) into [inc] ([nextMs] long, 0 = unknown), or null when there is no longer
      * time for any or the new song is too short. What was not measured is made up for: the new song comes in around its second 30
      * and the old one leaves near its end; with little left of the old one, the mix is as short as it takes. [matchable]: the
-     * new one's tempo may be changed.
+     * new one's tempo may be changed; [both]: the old one's too (row 2397).
      */
     fun plan(
         outId: String,
@@ -104,6 +104,7 @@ internal object DjProPlanning {
         out: DjTrackFactsStore.Facts,
         inc: DjTrackFactsStore.Facts,
         matchable: Boolean,
+        both: Boolean = false,
     ): DjProPlan? {
         val end = min(durationMs - max(0L, out.relTailMs), durationMs - END_HEADROOM_MS)
         val solid = if (out.solidZ >= 0L) durationMs - out.solidZ else if (out.fallsZ > 0L) durationMs - out.fallsZ else end
@@ -120,7 +121,7 @@ internal object DjProPlanning {
             ?: DjBeatPlanning.pulse(out, durationMs.toLong(), durationMs)?.let { slow(it) to 1.0 }
         val enter = if (counted == null) null else enter(inc, nextMs)
         val ratio = if (counted == null || enter == null) null
-            else DjBeatPlanning.stretchRatio(60_000.0 / counted.first.beatMs, 60_000.0 / enter.beatMs)?.takeIf { matchable || it == 1.0 }
+            else DjBeatPlanning.stretchRatio(60_000.0 / counted.first.beatMs, 60_000.0 / enter.beatMs, both)?.takeIf { matchable || it == 1.0 }
         val bar = counted?.let { 4.0 * it.first.beatMs } ?: APART_BAR_MS
         val full = DjLive.of(bar)
         val lengths = listOf(full.before to full.after) + SHORTER.filter { it.first < full.before }

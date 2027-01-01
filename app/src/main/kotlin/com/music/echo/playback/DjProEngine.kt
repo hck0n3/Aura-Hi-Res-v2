@@ -81,7 +81,8 @@ private fun MusicService.djMixProNow(): DjProPlan? {
         out = out,
         inc = inc,
         // Row 1479, and rule 7: a stretch costs a little of the processor.
-        matchable = DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn) && djAnalysisAllowed(),
+        matchable = DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn) && djBeatAllowed(),
+        both = djMixBothMove(outId),
     )
 }
 
@@ -139,6 +140,7 @@ internal fun MusicService.djMixProDelayMs(plan: DjProPlan): Long {
             alignPeriodMs = 240_000.0 / plan.bpmOut,
             shiftMs = 0L,
             pro = true,
+            ride = djMixBothMove(plan.outId) && DjBeatPlanning.rides(plan.ratio),
         )
     }
     // Row 2338: the new song sounds this much after its trigger.

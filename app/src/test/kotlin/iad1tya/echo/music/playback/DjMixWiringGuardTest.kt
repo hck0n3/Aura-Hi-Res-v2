@@ -132,8 +132,8 @@ class DjMixWiringGuardTest {
         for (gate in listOf(
             "if (!djMixActive() || delayMs < MIN_ALIGN_DELAY_MS) return delayMs",
             "if (p.playbackParameters != PlaybackParameters.DEFAULT || inListenRoom) return delayMs",
-            "val ratio = DjBeatPlanning.stretchRatio(out.bpmZ, inc.bpmA) ?: return delayMs",
-            "if (!djAnalysisAllowed()) return delayMs",
+            "val ratio = DjBeatPlanning.stretchRatio(out.bpmZ, inc.bpmA, both) ?: return delayMs",
+            "if (!djBeatAllowed()) return delayMs",
         )) {
             assertTrue(gate, plan.contains(gate))
         }
@@ -141,7 +141,7 @@ class DjMixWiringGuardTest {
         assertTrue(incoming.contains("PlaybackParameters(plan.ratio.toFloat(), 1f)"))
         assertTrue("a stretch it set is never carried as the user's (row 1482)", incoming.contains("val base = djUserPlaybackParameters(user)"))
         val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
-        assertTrue(tempo.contains("val params = PlaybackParameters(speed.toFloat(), 1f)"))
+        assertTrue(tempo.contains("val params = PlaybackParameters(if (abs(speed - 1.0) < 1e-4) 1f else speed.toFloat(), 1f)"))
         assertTrue("back to 1.0 on a song change", tempo.contains("override fun onMediaItemTransition("))
         assertTrue(tempo.contains("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
         assertTrue(fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {").contains("djMixStartTempo(outId, inId) // row 1474"))

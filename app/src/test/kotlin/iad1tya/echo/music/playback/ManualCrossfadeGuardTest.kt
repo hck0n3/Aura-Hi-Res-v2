@@ -90,8 +90,8 @@ class ManualCrossfadeGuardTest {
         val engine = main("playback/CrossfadeEngine.kt")
         val swap = engine.substringAfter("internal fun MusicService.performCrossfadeSwap() {")
         assertTrue(swap.contains("var outHeld = manualCrossfadeHold\n    manualCrossfadeHold = false"))
-        assertTrue(swap.contains("if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += dt"))
-        assertTrue(swap.contains("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed))) {"))
+        assertTrue(swap.contains("if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += step")) // row 2397: dt at the speed of the old song
+        assertTrue(swap.contains("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed) && !djMixHearing(djOn))) {"))
         assertTrue(swap.contains(") && !ManualDjTransition.holdsThroughIncomingIdle(outHeld, player.playWhenReady, player.playbackState) // row 1500"))
         assertTrue("the change's own transition does not end the incoming sweep", swap.contains("if (djInReleased || outHeld) return"))
         // The natural crossfade never sets the flag.

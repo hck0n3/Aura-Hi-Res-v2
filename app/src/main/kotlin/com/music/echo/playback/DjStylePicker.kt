@@ -124,10 +124,10 @@ internal enum class DjPairFit(val log: String) {
         }
 
         /**
-         * Row 2338: whether the new song's beat has to wait for the old one's to leave: they are not matched, and neither song is
-         * known to have no beat (0). One never measured (null or -1) may well have it.
+         * Row 2338: whether the new song's beat has to wait for the old one's to leave. Row 2396: whenever they are not matched, also
+         * when none was found in one of them: not found is not the same as not there.
          */
-        fun apart(beatMatched: Boolean, bpmOut: Double?, bpmIn: Double?): Boolean = !beatMatched && bpmOut != 0.0 && bpmIn != 0.0
+        fun apart(pair: DjPairFit): Boolean = pair != MATCHED
     }
 }
 
