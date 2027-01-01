@@ -346,16 +346,18 @@ class DjProTest {
     }
 
     @Test
-    fun `row 2412 - the old song is left behind in a soft echo that dies away`() {
+    fun `rows 2412 and 2414 - the old song fades away in a soft echo that goes with it`() {
         // The change is a second in, and the song is gone 5 s later.
         val echo = left(DjLiveKind.ECHO, 375.0)
-        val none = left(DjLiveKind.OWN, 0.0)
-        assertTrue("${none(6.2)} ${echo(6.2)}", echo(6.2) > none(6.2) + 15.0 || echo(6.2) > -60.0 && echo(6.2) < -25.0)
-        assertTrue("${echo(6.2)} ${echo(8.8)}", echo(8.8) < echo(6.2) - 5.0)
-        // Its player stays up while its filter lets the song go, and is down at the end.
+        val none = left(DjLiveKind.ECHO, 0.0)
+        assertTrue("${none(5.0)} ${echo(5.0)}", echo(5.0) > none(5.0) + 3.0)
+        // Left by itself it was too much: never near what the song was, and hardly there when it is gone.
+        for (at in listOf(3.0, 4.0, 5.0, 6.2)) assertTrue("$at ${none(0.5)} ${echo(at)}", echo(at) < none(0.5) - 3.0)
+        assertTrue("${echo(5.0)} ${echo(7.5)}", echo(7.5) < echo(5.0) - 15.0)
+        // Its player stays up while its filter lets the song go, and takes the echo down right after.
         val mix = DjLive(5.0, 4.0, kind = DjLiveKind.ECHO)
-        assertEquals(1f, mix.echoGain((5f + 0.7f * 4f) / 9f), 0.001f)
-        assertEquals(0f, mix.echoGain(1f), 0.001f)
+        assertEquals(1f, mix.echoGain((5f + 0.4f * 4f) / 9f), 0.001f)
+        assertEquals(0f, mix.echoGain((5f + 0.8f * 4f) / 9f), 0.001f)
         // Three quarters of a beat of the old song, or of the mix when it is not known.
         assertEquals(375.0, DjProPlanning.echoMs(2_000.0, 500.0), 1e-9)
         assertEquals(450.0, DjProPlanning.echoMs(2_000.0, 600.0), 1e-9)
