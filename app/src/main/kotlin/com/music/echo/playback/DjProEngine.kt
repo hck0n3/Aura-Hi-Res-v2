@@ -8,6 +8,9 @@ import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import iad1tya.echo.music.playback.audio.DjSections
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -110,12 +113,64 @@ internal fun MusicService.djMixProEnter(incoming: Player, fromId: String?, wentB
     val left = fadingPlayer?.let { out -> out.duration.takeIf { it != C.TIME_UNSET }?.let { it - out.currentPosition } }
     djMix.manualMs = if (djMixBrief(fromId, item.mediaId)) DjProPlanning.MIN_MANUAL_BRIEF_MS else DjProPlanning.MIN_MANUAL_MS // row 2413
     val fadeMs = CrossfadePlanning.outgoingFadeDurationMs(maxOf(crossfadeSettingMs, djMix.manualMs).toLong(), left)
+    djMix.manualFadeMs = fadeMs.toDouble()
     val at = DjProPlanning.manualEnterMs(facts, seconds * 1_000.0, fadeMs.toDouble())?.roundToLong() ?: return
     djMix.manualPro = item.mediaId
     djMix.cameIn = item.mediaId to at
     internalSeek { incoming.seekTo(at) } // row 1180: not a user seek
     traceCrossfade("dj-pro-enter", "startMs=$at measured=${if ((facts?.takeA ?: -1L) >= 0L) 1 else 0}", id = item.mediaId)
 }
+
+/** Row 2421: whether the song [item] of a change by hand was let in without anybody knowing where its rhythm begins. */
+internal fun MusicService.djMixProUnknown(item: MediaItem): Boolean =
+    djMix.factsLoaded && djMix.manualPro == item.mediaId && djBeatAllowed() && (djMix.facts[item.mediaId]?.takeA ?: -1L) == -1L
+
+/**
+ * Row 2421: where that song comes in, from the levels of its start alone ([DjTrainedEar] takes longer, and hears it when it is measured
+ * ahead). -1 = it does not say, or is not at hand.
+ */
+internal suspend fun MusicService.djMixProEntrance(item: MediaItem): Long {
+    val id = item.mediaId
+    val side = withContext(DjAheadMeasure.nowDispatcher) {
+        val job = currentCoroutineContext().job
+        runCatching {
+            djMixSources(id, item.localConfiguration?.uri).maxByOrNull { DjAheadMeasure.headBytes(it) }
+                ?.takeIf { DjAheadMeasure.headBytes(it) >= DjAheadMeasure.PRO_HEAD_BYTES }
+                ?.let { DjAheadMeasure.proSide(this@djMixProEntrance, it, soon = true, going = { job.isActive }) }
+                ?.let { s -> DjSections.takeoff(DjSections.entering(s.bands))?.let { (s.fromMs + it.ms).roundToLong() to s.hiRes } }
+        }.getOrNull()
+    } ?: return -1L
+    djMixKnowFormat(id, side.second)
+    val lengthMs = (item.metadata?.duration ?: 0) * 1_000.0
+    return DjProPlanning.manualEnterMs(DjTrackFactsStore.Facts(takeA = side.first), lengthMs, djMix.manualFadeMs)?.roundToLong() ?: -1L
+}
+
+/**
+ * Row 2420: where the bytes of [id] can be, with what is missing from its stream: the start of a song let in under way never reaches
+ * the phone, and without it nothing of that song could be read, not even its end. Only what a measure asks for is brought, never with
+ * the data saver on or offline; a song that is downloaded needs none. Not on the main thread.
+ */
+internal fun MusicService.djMixSources(id: String, uri: Uri?): List<DjAheadMeasure.Source> {
+    val here = DjAheadMeasure.sources(id, uri, downloadCache, playerCache)
+    if (!djMixProOn() || here.any { it.uri != null } || dataSaverEnabled || PlaybackOfflineSession.isActive || runCatching { downloadCache.isCached(id, 0L, 1L) }.getOrDefault(true)) return here
+    val link = djMatchLink(id) ?: return here
+    val key = "${StreamCacheKeys.PREFIX}$id-${link.getQueryParameter("itag") ?: return here}"
+    val length = link.getQueryParameter("clen")?.toLongOrNull() ?: return here
+    val far = synchronized(djMix.remotes) {
+        djMix.remotes[key] ?: DjAheadMeasure.RemoteBytes(length, REMOTE_PIECE) { from, size ->
+            runCatching { runBlocking { streamPiece(link, from, size) } }.getOrNull()?.takeIf { it.size.toLong() == size }
+        }.also {
+            djMix.remotes[key] = it
+            if (djMix.remotes.size > REMOTES_KEPT) djMix.remotes.remove(djMix.remotes.keys.first())
+        }
+    }
+    if (!far.ready(REMOTE_AGAIN_MS)) return here
+    return here.filter { it.key != key } + DjAheadMeasure.Source(playerCache, key, null, fill = far)
+}
+
+private const val REMOTE_AGAIN_MS = 20_000L
+private const val REMOTE_PIECE = 256L * 1024L
+private const val REMOTES_KEPT = 2
 
 /**
  * Row 2371: how much of [id] was heard when it is at [positionMs]. «Anterior» (rows 988/1505) and the taste (rows 720/1675) read the
@@ -211,14 +266,18 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
     var bytes = 0L
     var levels: DjSections.Bands? = null
     var latin = -1.0
+    var hiRes: Boolean? = null
     val found: DjSections.Takeoff? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
-            val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).maxByOrNull { DjAheadMeasure.headBytes(it) }
+            val best = djMixSources(id, uri).maxByOrNull { DjAheadMeasure.headBytes(it) }
             val there = best?.let { DjAheadMeasure.headBytes(it) } ?: 0L
             // Again only once there is half as much more: what there was did not reach 90 s.
             if (best == null || there < DjAheadMeasure.PRO_HEAD_BYTES || there / 3 * 2 < tried) return@runCatching null
+            val side = DjAheadMeasure.proSide(this@djMixMeasureProHead, best)
+            if (best.fill?.failed == true) return@runCatching null // row 2420: the network, and not the song: another time
             bytes = there
-            val side = DjAheadMeasure.proSide(this@djMixMeasureProHead, best) ?: return@runCatching null
+            if (side == null) return@runCatching null
+            hiRes = side.hiRes
             latin = side.latin(this@djMixMeasureProHead)
             val bands = DjSections.entering(side.bands)
             val at = DjSections.takeoff(bands)
@@ -228,6 +287,7 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
     }
     if (bytes == 0L) return false
     djMix.proHeads[id] = bytes
+    hiRes?.let { djMixKnowFormat(id, it) } // row 2420: without it no mix into this song would be matched
     if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, takeBent = if (found.bent) 1 else 0, keptA = 0, takesA = found.figure, latinA = latin))
     levels?.let { djMix.proHeadBands[id] = it }
     traceCrossfade("dj-pro-A", "takeMs=${found?.ms?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0} latin=${(100 * latin).toInt()}", id = id)
@@ -243,10 +303,12 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
     var latin = -1.0
     val found: DjSections.Exit? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
-            val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache)
+            val best = djMixSources(id, uri)
                 .firstOrNull { DjAheadMeasure.hasTail(it, durationMs, DjAheadMeasure.PRO_TAIL_MS) } ?: return@runCatching null
             tried = true
-            val side = DjAheadMeasure.proSide(this@djMixMeasureProTail, best, durationMs) ?: return@runCatching null
+            val side = DjAheadMeasure.proSide(this@djMixMeasureProTail, best, durationMs)
+            tried = best.fill?.failed != true // row 2420
+            if (side == null) return@runCatching null
             latin = side.latin(this@djMixMeasureProTail)
             val bands = DjSections.leaving(side.bands)
             val at = DjSections.exit(bands)

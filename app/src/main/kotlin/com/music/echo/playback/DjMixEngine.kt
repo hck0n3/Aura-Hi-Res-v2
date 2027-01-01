@@ -136,6 +136,7 @@ internal class DjMixState {
 
     /** Row 2413: and the least that change lasts. */
     var manualMs = DjProPlanning.MIN_MANUAL_MS
+    var manualFadeMs = 0.0 // row 2421: as it was worked out when it came in
 
     /** Row 2371: the song «DJ Pro» let in already under way, and where (ms), until it is sought or left ([djMixHeardMs]). */
     var cameIn: Pair<String, Long>? = null
@@ -143,6 +144,9 @@ internal class DjMixState {
     /** Row 2370: what was tried already of each end ([djMixMeasurePro]). */
     val proHeads = HashMap<String, Long>()
     val proTails = HashSet<String>()
+
+    /** Row 2420: what was read of the last streams to measure them ([djMixSources]). */
+    val remotes = LinkedHashMap<String, DjAheadMeasure.RemoteBytes>()
 
     /** Row 2391: the last starts and ends measured, until both of a song are known ([djMixMeasurePro]). */
     val proHeadBands = lastFew()
@@ -466,13 +470,14 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     var loudMs = -1L // row 2363
     val reading: DjAheadMeasure.Reading? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
-            val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).maxByOrNull { DjAheadMeasure.headBytes(it) }
+            val best = djMixSources(id, uri).maxByOrNull { DjAheadMeasure.headBytes(it) }
             // Again only once there is twice as much: too little of it said nothing.
             val there = best?.let { DjAheadMeasure.headBytes(it) }?.takeIf { it > 0L && it / 2 >= tried }
             if (best == null || there == null) null
             else {
-                bytes = there
-                DjAheadMeasure.head(this@djMixMeasureHead, best)?.also { loudMs = djMixLoudMs(it.result, it.startMs) }
+                val head = DjAheadMeasure.head(this@djMixMeasureHead, best)
+                if (best.fill?.failed != true) bytes = there // row 2420
+                head?.takeIf { bytes > 0L }?.also { loudMs = djMixLoudMs(it.result, it.startMs) }
             }
         }.getOrNull()
     }
@@ -522,11 +527,11 @@ private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.U
     var tried = false
     val reading: DjAheadMeasure.Reading? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
-            val best = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).firstOrNull { DjAheadMeasure.hasTail(it, durationMs) }
+            val best = djMixSources(id, uri).firstOrNull { DjAheadMeasure.hasTail(it, durationMs) }
             if (best == null) null
             else {
                 tried = true
-                DjAheadMeasure.tail(this@djMixMeasureTail, best, durationMs)
+                DjAheadMeasure.tail(this@djMixMeasureTail, best, durationMs).also { tried = best.fill?.failed != true } // row 2420
             }
         }.getOrNull()
     }

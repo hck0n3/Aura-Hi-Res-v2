@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -40,10 +41,18 @@ internal class DjHeardBeat(val pulse: DjBeatPlanning.Pulse, val bent: Boolean, v
 }
 
 /** A change by hand that listens before it mixes: the new song, silent, came in at [atMs]. */
-internal class DjHearing(val incoming: Player, val inId: String, val atMs: Long) {
+internal class DjHearing(val incoming: Player, val inId: String, var atMs: Long) {
     val sinceMs = android.os.SystemClock.elapsedRealtime()
     var job: Job? = null
-    fun inTime() = android.os.SystemClock.elapsedRealtime() - sinceMs < HEAR_MOST_MS
+
+    /** Row 2421: until when it listens, and since when it waits for the new song to load where its rhythm is under way (0 = it does not). */
+    var untilMs = sinceMs + HEAR_MOST_MS
+    var movedMs = 0L
+    fun inTime() = android.os.SystemClock.elapsedRealtime() < untilMs
+
+    /** The new song is where it was left: the user has not moved along it meanwhile. */
+    fun untouched() = incoming.currentPosition - atMs in -100L..(android.os.SystemClock.elapsedRealtime() - sinceMs + 500L)
+    fun loads() = movedMs > 0L && !incoming.isPlaying && incoming.playWhenReady && android.os.SystemClock.elapsedRealtime() - movedMs < LOADS_MOST_MS
 }
 
 /** Nobody waits any more for what was being looked for. */
@@ -54,6 +63,13 @@ internal fun MusicService.djMixStopHearing() {
 
 /** The old song goes on for at most this much longer while the beat of the new one is looked for. */
 private const val HEAR_MOST_MS = 2_500L
+
+/** Row 2421: and this much more while where the rhythm of a song nobody has measured begins is looked for, and then while it loads there. */
+private const val ENTRANCE_MOST_MS = 6_000L
+private const val LOADS_MOST_MS = 4_000L
+
+/** How long a search that is given up takes to stop. */
+private const val STOPS_MS = 500L
 
 private const val HEAR_AGAIN_MS = 200L
 private const val HEAR_AHEAD_AGAIN_MS = 1_500L
@@ -109,7 +125,7 @@ private suspend fun MusicService.djMixHearOld(p: Player) {
 }
 
 /** Whether the speed of the song [id] can be changed (row 1479), when it was not known yet. */
-private fun MusicService.djMixKnowFormat(id: String, hiRes: Boolean) {
+internal fun MusicService.djMixKnowFormat(id: String, hiRes: Boolean) {
     if (!djMix.factsLoaded) return // never before the saved ones
     val old = djMix.facts[id] ?: DjTrackFactsStore.Facts()
     if (old.hiResA < 0) djMixPut(id, old.copy(hiResA = if (hiRes) 1 else 0))
@@ -121,8 +137,9 @@ private class DjAround(val reading: DjAheadMeasure.Reading?)
 /** Reads the song [item] from [fromMs] on, or null while that is not on the phone. Not on the main thread. */
 private fun MusicService.djMixAround(item: MediaItem, fromMs: Long, lengthMs: Long): DjAround? {
     val uri: Uri? = item.localConfiguration?.uri
-    val source = DjAheadMeasure.sources(item.mediaId, uri, downloadCache, playerCache).firstOrNull { DjAheadMeasure.hasAround(it, fromMs, lengthMs) } ?: return null
-    return DjAround(DjAheadMeasure.around(this, source, fromMs))
+    val source = djMixSources(item.mediaId, uri).firstOrNull { DjAheadMeasure.hasAround(it, fromMs, lengthMs) } ?: return null
+    val reading = DjAheadMeasure.around(this, source, fromMs)
+    return if (reading == null && source.fill?.failed == true) null else DjAround(reading)
 }
 
 /** The beat of [reading]: that of its levels or, row 2401, the one of who [heard] it. */
@@ -169,17 +186,26 @@ internal fun MusicService.djMixHearing(djOn: Boolean): Boolean {
     val inP = player
     val item = inP.currentMediaItem ?: return false
     djMix.hearing?.takeIf { it.incoming === inP && it.inId == item.mediaId }?.let { h ->
-        if (h.job?.isActive == true && h.inTime()) return true
+        if (h.untouched() && (h.job?.isActive == true && h.inTime() || h.loads())) return true
         h.job?.cancel()
         return false
     }
     djMixStopHearing()
     val left = outP.lengthMs().let { if (it > 0L) it - outP.currentPosition else Long.MAX_VALUE }
     if (left < manualCrossfadeMs + HEAR_MOST_MS) return false // the old song would end before the mix does
-    if (!djOn || !outP.isPlaying || !djMixCanMatch(outP, inP) || djMix.facts[item.mediaId]?.hiResA == 1) return false
+    if (!djOn || !outP.isPlaying) return false
+    fun matches() = djMixCanMatch(outP, inP) && djMix.facts[item.mediaId]?.hiResA != 1
+    val enters = left >= manualCrossfadeMs + HEAR_MOST_MS + ENTRANCE_MOST_MS + LOADS_MOST_MS && djMixProUnknown(item)
+    if (!enters && !matches()) return false
     val h = DjHearing(inP, item.mediaId, inP.currentPosition)
     djMix.hearing = h
+    if (enters) h.untilMs += ENTRANCE_MOST_MS + STOPS_MS
     h.job = scope.launch {
+        if (enters) {
+            djMixFindEntrance(h, item)
+            h.untilMs = android.os.SystemClock.elapsedRealtime() + HEAR_MOST_MS
+            if (!matches()) return@launch
+        }
         // Row 2401: at once, so that both are first known from their levels, for when there is no time for more.
         val new = launch { while (isActive && h.inTime() && !djMixHeardNew(h.inId, h.atMs, inP.lengthMs()) && !djMixHearNew(item, h.atMs, inP.lengthMs())) delay(HEAR_AGAIN_MS) }
         djMixHearOld(outP)
@@ -187,6 +213,19 @@ internal fun MusicService.djMixHearing(djOn: Boolean): Boolean {
         if (outId == null || djMixPulseAt(outId, outP.lengthMs(), outP.currentPosition.toDouble()) == null) new.cancel()
     }
     return true
+}
+
+/** Row 2421: the silent new song is moved to where its rhythm is under way, as soon as its start says where; the old one plays on meanwhile. */
+private suspend fun MusicService.djMixFindEntrance(h: DjHearing, item: MediaItem) {
+    val at = withTimeoutOrNull(ENTRANCE_MOST_MS) { djMixProEntrance(item) } ?: -1L
+    val p = h.incoming
+    val moves = at >= 0L && djMix.hearing === h && player === p && p.currentMediaItem?.mediaId == h.inId && h.untouched()
+    traceCrossfade("dj-pro-entrance", "atMs=$at moved=${if (moves) 1 else 0} waitMs=${android.os.SystemClock.elapsedRealtime() - h.sinceMs}", id = h.inId)
+    if (!moves) return
+    h.atMs = at
+    h.movedMs = android.os.SystemClock.elapsedRealtime()
+    djMix.cameIn = h.inId to at
+    internalSeek { p.seekTo(at) } // row 1180: not a user seek
 }
 
 /**
