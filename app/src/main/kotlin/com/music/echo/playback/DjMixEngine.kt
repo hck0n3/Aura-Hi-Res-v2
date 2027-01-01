@@ -651,9 +651,15 @@ internal fun MusicService.djMixManualBrief(): Boolean {
 private fun MusicService.djMixBeatOf(outId: String?, inId: String?, bpm: Float): Double =
     djMix.beatPlan?.takeIf { it.outId == outId && it.inId == inId }?.outBeatMs ?: if (bpm > 0f) 60_000.0 / bpm else 0.0
 
-/** Rows 2394, 2413: whose turn it is; two rhythms that do not go together are joined by an echo. */
-private fun MusicService.djMixKind(outId: String?, inId: String?): DjLiveKind =
-    if (djMixProOf(outId)?.takeIf { it.inId == inId }?.brief ?: djMixBrief(outId, inId)) DjLiveKind.ECHO else DjLiveKind.ofTurn(djMix.styles.turn)
+/**
+ * Rows 2394, 2413: whose turn it is; two rhythms that do not go together are joined by an echo. Row 2416: as it was decided when the mix
+ * was given its length, whatever was learnt since.
+ */
+private fun MusicService.djMixKind(outId: String?, inId: String?, manual: Boolean = false): DjLiveKind {
+    val brief = if (manual) djMix.manualMs == DjProPlanning.MIN_MANUAL_BRIEF_MS
+    else djMixProOf(outId)?.takeIf { it.inId == inId }?.brief ?: djMixBrief(outId, inId)
+    return if (brief) DjLiveKind.ECHO else DjLiveKind.ofTurn(djMix.styles.turn)
+}
 
 /**
  * Row 1588 (loop roll): the beat of the outgoing song the roll starts on, in its media ms, or -1 — only on its measured
@@ -1054,7 +1060,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = manualCrossfadeMs.toLong()) // row 2100
     djMixSaveStyles()
-    val kind = djMixKind(outId, inId) // row 2394
+    val kind = djMixKind(outId, inId, manual = true) // row 2394
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
         "manual-dj-mix",

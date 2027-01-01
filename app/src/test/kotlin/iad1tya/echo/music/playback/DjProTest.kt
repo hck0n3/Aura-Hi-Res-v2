@@ -509,7 +509,8 @@ class DjProTest {
         // Row 2412: its player fades the echo only when the filter fades the song, and never in a hurry. Row 2413: what each song is.
         assertTrue(engine.contains("if (live == null || !djEchoes || outHeld) songOut"))
         assertTrue(engine.contains("outgoingCurveGain = songOut,"))
-        assertEquals(2, Regex("val kind = djMixKind\\(outId, inId\\)").findAll(dj).count())
+        assertEquals(1, Regex("val kind = djMixKind\\(outId, inId\\)").findAll(dj).count())
+        assertEquals("row 2416: by hand, as long as it was given", 1, Regex("val kind = djMixKind\\(outId, inId, manual = true\\)").findAll(dj).count())
         assertTrue(pro.contains("brief = djMixBrief(outId, next.mediaId)") && pro.contains("djMix.manualMs = if (djMixBrief(fromId, item.mediaId))"))
         val manual = main("kotlin/com/music/echo/playback/ManualCrossfadeEngine.kt")
         assertTrue(manual.contains("djMixProEnter(incoming, fromId, wentBack = incoming.currentMediaItemIndex == back)"))
