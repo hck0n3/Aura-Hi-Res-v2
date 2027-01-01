@@ -403,7 +403,8 @@ private fun MusicService.djMixMeasureAhead(currentId: String?, triggerDelayMs: L
     djMix.aheadJob = scope.launch {
         delay(AHEAD_FIRST_MS)
         while (android.os.SystemClock.elapsedRealtime() < stopAt) {
-            if (player !== p || !p.isPlaying || p.currentMediaItem?.mediaId != currentId || isCrossfading || !djMixActive()) return@launch
+            // Row 2410: also while the mix into this song goes on, or whoever skips again soon would find the next one not measured.
+            if (player !== p || !p.isPlaying || p.currentMediaItem?.mediaId != currentId || !djMixActive()) return@launch
             if (djMix.factsLoaded && djBeatAllowed()) {
                 val index = CrossfadePlanning.crossfadeTargetIndex(p.repeatMode == Player.REPEAT_MODE_ONE, p.currentMediaItemIndex, p.nextMediaItemIndex)
                 val next = if (index == C.INDEX_UNSET || index >= p.mediaItemCount) null else p.getMediaItemAt(index)
