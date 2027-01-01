@@ -178,7 +178,7 @@ class DjProTest {
     @Test
     fun `row 2371 - a song asked for by hand comes in under way`() {
         assertEquals(30_000.0, DjProPlanning.manualEnterMs(null, 200_000.0, 10_000.0)!!, 1e-6)
-        assertEquals("its strong part lands where the songs change hands", 46_000.0, DjProPlanning.manualEnterMs(song(120.0), 200_000.0, 10_000.0)!!, 1e-3)
+        assertEquals("its strong part lands where the songs change hands", 40_000.0, DjProPlanning.manualEnterMs(song(120.0), 200_000.0, 17_000.0)!!, 1e-3)
         assertEquals(20_000.0, DjProPlanning.manualEnterMs(song(120.0), 80_000.0, 10_000.0)!!, 1e-6)
         assertNull(DjProPlanning.manualEnterMs(null, 0.0, 10_000.0))
         assertNull(DjProPlanning.manualEnterMs(song(120.0), 55_000.0, 10_000.0))
@@ -224,7 +224,7 @@ class DjProTest {
         }
         assertEquals(1.0, mix.effect(3.4, leaves = true), 0.001)
         // Row 2395 («que todos los efectos entren graduales y salgan graduales»): in no moment does most of it come, or go.
-        for (kind in DjLiveKind.entries) for (m in listOf(mix, DjProPlanning.manual(10_000.0)).map { it.copy(kind = kind) }) {
+        for (kind in DjLiveKind.entries) for (m in listOf(mix, DjProPlanning.manual(17_000.0)).map { it.copy(kind = kind) }) {
             val quarter = 0.25
             var v = -m.before
             while (v < m.after) {
@@ -238,7 +238,7 @@ class DjProTest {
 
     @Test
     fun `row 2391 - the volumes move little by little, and both fit in the speakers`() {
-        for (style in styles) for (kind in DjLiveKind.entries) for (mix in listOf(DjLive(5.0, 3.5), DjLive(3.0, 2.0), DjProPlanning.manual(10_000.0)).map { it.copy(kind = kind) }) {
+        for (style in styles) for (kind in DjLiveKind.entries) for (mix in listOf(DjLive(5.0, 3.5), DjLive(3.0, 2.0), DjProPlanning.manual(17_000.0)).map { it.copy(kind = kind) }) {
             fun at(p: Float, leaves: Boolean) = mix.gain(style, p, leaves) * CrossfadeMath.overlapHeadroom(mix.sum(style, p), 0f, 1f)
             assertEquals(0f, at(0f, false), 0f)
             assertEquals(1f, at(0f, true), 0.001f)
@@ -295,6 +295,19 @@ class DjProTest {
         for (style in styles) for (hz in listOf(60.0, 1_300.0, 9_000.0)) assertEquals("$style $hz", 0.0, through(hz, 2.8, false, style), 0.3)
         assertTrue("without its drums", through(9_000.0, -1.0, false, apart = true) < -15.0)
         assertEquals("and with them", 0.0, through(9_000.0, 2.5, false, apart = true), 0.3)
+    }
+
+    /** «No se escucha casi nada y a los 5 segundos ya entra casi de un solo la otra»: for two seconds neither of them had its bass. */
+    @Test
+    fun `row 2409 - two songs whose beats cannot meet leave no hole between them`() {
+        val both = (-12..12).map { it / 8.0 }.map { v -> listOf(true, false).sumOf { 10.0.pow(through(60.0, v, it, DjOutStyle.LOW_PASS, apart = true) / 10) } }
+        assertTrue("$both", both.all { 10 * log10(it) > -6.0 })
+        assertTrue("and the old one lets it go", through(60.0, 0.6, true, DjOutStyle.LOW_PASS, apart = true) < -18.0)
+    }
+
+    @Test
+    fun `row 2409 - a change by hand is as long as any other mix`() {
+        assertEquals(DjLive(5.0, 3.5), DjProPlanning.manual(DjProPlanning.MIN_MANUAL_MS.toDouble()).let { DjLive(Math.round(it.before * 2) / 2.0, Math.round(it.after * 2) / 2.0) })
     }
 
     /** «Quisiera que fueran un poco más notables»: a phone's speaker has next to no sides, and the curtain was nothing but that. */

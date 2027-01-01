@@ -54,8 +54,11 @@ internal object DjProPlanning {
     /** Nearer than this, there is no time left to get a mix ready. */
     const val READY_MS = 3_000.0
 
-    /** Where in a change by hand the songs change hands: whoever asks for a song wants it soon. */
-    private const val MANUAL_AT = 0.4
+    /** Row 2409: the least a change by hand lasts: as long as any other mix, or the new song would come in almost at once. */
+    const val MIN_MANUAL_MS = 17_000f
+
+    /** Where in one the songs change hands, as in the longest mix ([APART]). */
+    private const val MANUAL_AT = 10.0 / 17.0
 
     /** A song asked for that is shorter than this starts at its beginning. */
     private const val MANUAL_FROM_MS = 60_000.0

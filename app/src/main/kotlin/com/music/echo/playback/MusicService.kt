@@ -364,7 +364,11 @@ class MusicService :
 
     /** Row 2318: the length of a mix the user asks for by changing the song. */
     internal val manualCrossfadeMs: Float
-        get() = if (djMixActive()) maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS) else crossfadeSettingMs
+        get() = when {
+            djMixProOn() -> maxOf(crossfadeSettingMs, DjProPlanning.MIN_MANUAL_MS) // row 2409
+            djMixActive() -> maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS)
+            else -> crossfadeSettingMs
+        }
 
     /** Row 2318: how much longer than [ms] a blend may stretch to the end of the file; DJ mixes all last the same (row 2364). */
     internal fun blendRoomMs(ms: Float): Long = if (djMixActive()) 0L else CrossfadePlanning.stretchRoomMs(ms.toLong())

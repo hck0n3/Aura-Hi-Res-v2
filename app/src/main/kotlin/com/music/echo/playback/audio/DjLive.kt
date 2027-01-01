@@ -74,12 +74,18 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         if (kind.byStyle) return 0.0
         val q = effect(v, leaves)
         if (kind == DjLiveKind.SWIRL) return (if (gentle) 2.0 else 1.4) * q * q
-        val bass = if (leaves) 1.0 - between(-1.9, -0.7, v) else between(-0.5, 0.7, v)
+        val bass = if (leaves) 1.0 - between(-1.9, -0.7, bassBar(v)) else between(-0.5, 0.7, v)
         return if (gentle) 5.6 * full(q) * bass + 3.5 * q * q * (1.0 - bass) else 6.0 * full(q) * bass + 3.4 * q * q * (1.0 - bass)
     }
 
+    /**
+     * Row 2409: the bar that the old song's bass leaves by. With no beat in common it stays until the new one brings its own, or both
+     * would go without for two seconds.
+     */
+    fun bassBar(v: Double): Double = if (apart) v - STAYS else v
+
     /** How much of its bass the new song has: it rises into the first beat of the phrase; with no beat to land on, over a bar. */
-    fun bassIn(v: Double): Double = if (apart) between(-0.5, 0.5, v) else between(-0.25, 0.03, v)
+    fun bassIn(v: Double): Double = if (apart) between(-1.2, 0.0, v) else between(-0.25, 0.03, v)
 
     /** What the voices of a song step back by, in dB. */
     fun voiceDb(v: Double, leaves: Boolean): Double =
@@ -98,9 +104,9 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
             style == DjOutStyle.SPACE -> 2.0
             else -> 5.8
         }
-        if (v < 0.0) return taken * effect(v, true) - 2.0 * between(0.3, 1.0, way) + lift(LIFT_OLD, v) + more
+        if (v < 0.0) return taken * effect(v, true) - 2.0 * between(0.3, 1.0, way) + lift(LIFT_OLD, bassBar(v)) + more
         val share = v / after
-        return along(LOST, share) + (taken - 2.0 - LOST[0]) * (1.0 - between(0.0, 0.2, share)) + lift(LIFT_OLD, v) + more
+        return along(LOST, share) + (taken - 2.0 - LOST[0]) * (1.0 - between(0.0, 0.2, share)) + lift(LIFT_OLD, bassBar(v)) + more
     }
 
     /** The last of the old song, and the very first moment of the new one, as a gain. */
@@ -118,7 +124,7 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
     fun sum(style: DjOutStyle, p: Float, outGone: Boolean = false): Float {
         val v = v(p.toDouble())
         fun gain(leaves: Boolean) = power(levelDb(style, v, leaves)) * edge(v, leaves)
-        val old = if (outGone) 0.0 else gain(true) * (1.0 - (1.0 - THIN) * between(-1.7, -0.5, v))
+        val old = if (outGone) 0.0 else gain(true) * (1.0 - (1.0 - THIN) * between(-1.7, -0.5, bassBar(v)))
         val new = gain(false) * (THIN + (1.0 - THIN) * bassIn(v))
         return cbrt(min(old, 1.0).pow(3) + min(new, 1.0).pow(3)).toFloat()
     }
@@ -137,6 +143,8 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         private val RISE = doubleArrayOf(-17.0, -15.2, -9.8, -6.2, -4.4, -3.4, -2.4, -1.7, -1.4, -1.4, -0.4)
 
         /** What each song is lifted by around the change, in dB by bars from it, for the bass that is missing there. */
+        /** How much later, in bars, the bass of the old song leaves when the beats do not meet. */
+        private const val STAYS = 0.9
         private val LIFT_OLD = doubleArrayOf(-2.2, 0.0, -1.75, 0.8, -1.25, 2.2, -0.75, 3.5, -0.25, 2.9, 0.25, 2.1, 1.0, 1.8, 2.0, 1.5)
         private val LIFT_NEW = doubleArrayOf(-3.0, 1.8, -2.0, 2.4, -1.25, 3.2, -0.75, 2.6, -0.25, 1.3, 0.0, 0.6)
 
@@ -269,11 +277,11 @@ class DjLiveFx(
         if (live.kind == DjLiveKind.AIR) DjTone.air(coef, q, live.gentle, sampleRate)
         else if (live.kind == DjLiveKind.SWIRL) DjTone.swirl(coef, q, live.gentle, at, sampleRate)
         // The bass: the old song's leaves little by little, and the new one's comes on the beat.
-        if (leaves) shelf(coef[BASS], 30.0 * (230.0 / 30.0).pow(DjLive.between(-1.7, -0.5, at)), -24.0 * DjLive.between(-1.9, -1.5, at), high = false)
+        if (leaves) shelf(coef[BASS], 30.0 * (230.0 / 30.0).pow(DjLive.between(-1.7, -0.5, live.bassBar(at))), -24.0 * DjLive.between(-1.9, -1.5, live.bassBar(at)), high = false)
         else shelf(coef[BASS], 190.0, -24.0 * (1.0 - live.bassIn(at)), high = false)
         peak(coef[VOICE], 1_300.0, 1.8, live.voiceDb(at, leaves))
         if (live.apart) {
-            val open = DjLive.between(-0.75, 0.75, at).let { if (leaves) 1.0 - it else it }
+            val open = if (leaves) 1.0 - DjLive.between(-0.5, 1.5, at) else DjLive.between(-1.5, 0.5, at)
             val hz = NO_DRUMS_HZ * (20_000.0 / NO_DRUMS_HZ).pow(open)
             for (s in DRUMS..DRUMS + 1) lowPass(coef[s], hz)
         }
