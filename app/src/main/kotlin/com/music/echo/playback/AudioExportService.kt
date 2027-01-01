@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -39,6 +40,9 @@ import com.antonkarpenko.ffmpegkit.ReturnCode
 import com.music.innertube.YouTube
 import dagger.hilt.android.AndroidEntryPoint
 import iad1tya.echo.music.R
+import iad1tya.echo.music.cloud.CloudAudioFiles
+import iad1tya.echo.music.cloud.CloudLibraryStore
+import iad1tya.echo.music.cloud.CloudShare
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.constants.ExportingSongIdsKey
 import iad1tya.echo.music.constants.ExportedFileUrisKey
@@ -54,6 +58,7 @@ import androidx.room.withTransaction
 import iad1tya.echo.music.reco.GenreCache
 import iad1tya.echo.music.utils.YTPlayerUtils
 import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.isCloudMediaId
 import androidx.datastore.preferences.core.edit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -671,6 +676,10 @@ class AudioExportService : Service() {
         artworkUrl: String,
         targetDirectoryUri: String,
     ) {
+        if (songId.isCloudMediaId()) {
+            exportCloudSong(songId, songTitle, targetDirectoryUri)
+            return
+        }
         val safeTitle = sanitizeTitle(songTitle.ifBlank { songId })
         addExportingSongId(songId)
         // P9: hold temp-file references outside runCatching so they can be cleaned up on BOTH the
@@ -992,6 +1001,72 @@ class AudioExportService : Service() {
         }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /**
+     * Owner 2027-01-01: a song of the user's cloud is saved as the file the cloud has (MP3, FLAC…), never converted and never
+     * asked to YouTube, in the same folder and with the same name as every other export. Row 2414.
+     */
+    private suspend fun exportCloudSong(songId: String, songTitle: String, targetDirectoryUri: String) {
+        val safeTitle = sanitizeTitle(songTitle.ifBlank { "song" })
+        addExportingSongId(songId)
+        var failed = false
+        var tempFileRef: File? = null
+        var outputRef: DocumentFile? = null
+        runCatching {
+            val fileName = CloudLibraryStore.read(this).files.firstOrNull { it.id == songId }?.fileName
+                ?: error("Not in the cloud index")
+            val extension = CloudAudioFiles.extensionOf(fileName)
+            val tempFile = File.createTempFile("export_source_", ".cloud", cacheDir).also { tempFileRef = it }
+            updateExportProgress(songId, 0, getString(R.string.export_processing_audio))
+            var lastProgress = 0
+            val whole = CloudShare.copySong(this, songId, tempFile) { copied, total ->
+                val progress = ((copied * 90L) / total).toInt().coerceIn(0, 90)
+                if (progress > lastProgress) {
+                    lastProgress = progress
+                    updateExportProgress(songId, progress, getString(R.string.export_processing_audio))
+                }
+            }
+            if (!whole) error("The cloud did not give the file")
+            updateExportProgress(songId, 90, getString(R.string.export_writing_file))
+            val destinationDir = DocumentFile.fromTreeUri(this, Uri.parse(targetDirectoryUri))
+                ?: error("Export directory unavailable")
+            // The type the phone itself gives that extension: with any other one the folder adds a second extension.
+            val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+            val outputFile = destinationDir.createFile(mimeType, if (extension.isEmpty()) safeTitle else "$safeTitle.$extension")
+                ?: error("Unable to create output file")
+            outputRef = outputFile
+            tempFile.inputStream().use { input ->
+                contentResolver.openOutputStream(outputFile.uri, "w")?.use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                } ?: error("Unable to open output stream")
+            }
+            outputRef = null
+            addExportedSongId(songId)
+            persistExportedFileUri(songId, outputFile.uri.toString())
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) {
+                Log.w(TAG, "Cloud export cancelled")
+            } else {
+                failed = true
+                Log.e(TAG, "Cloud export failed: ${throwable.javaClass.simpleName}")
+                if (batchTotal <= 1) {
+                    runCatching {
+                        withContext(NonCancellable + Dispatchers.Main) {
+                            Toast.makeText(this@AudioExportService, R.string.cloud_export_failed, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        // A file left half written is not a song.
+        outputRef?.let { half -> runCatching { half.delete() } }
+        tempFileRef?.delete()
+        withContext(NonCancellable) {
+            removeExportingSongId(songId)
+        }
+        finishJob(failed)
     }
 
     /** Where an export notification takes you: the library the exported copy lands in. */

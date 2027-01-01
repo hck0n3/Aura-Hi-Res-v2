@@ -957,6 +957,46 @@ fun SongMenu(
             )
         }
 
+        // Row 2414: a cloud song is saved as the file the cloud has, where every other export goes.
+        if (enableExportAsMp3 && isCloudTrack) {
+            item { Spacer(modifier = Modifier.height(12.dp)) }
+            item {
+                Material3MenuGroup(
+                    items = listOf(
+                        Material3MenuItemData(
+                            title = { Text(text = stringResource(if (isExporting) R.string.exporting else R.string.export_cloud_original)) },
+                            description = { Text(text = stringResource(R.string.export_cloud_original_desc)) },
+                            icon = {
+                                if (isExporting) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(painter = painterResource(R.drawable.file_export), contentDescription = null)
+                                }
+                            },
+                            onClick = {
+                                if (!isExporting) {
+                                    ActionLog.tap(ActionId.SONGMENU_EXPORT)
+                                    ensureMp3Folder { directoryUri ->
+                                        onDismiss()
+                                        AudioExportService.start(
+                                            context = context,
+                                            songId = song.id,
+                                            songTitle = song.song.title,
+                                            songArtist = song.artists.joinToString(", ") { it.name },
+                                            songAlbum = song.song.albumName ?: "",
+                                            artworkUrl = song.song.thumbnailUrl ?: "",
+                                            targetDirectoryUri = directoryUri,
+                                            exportAsVideo = false,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    )
+                )
+            }
+        }
+
         // Row 893: neither «Compartir» (no phone file) nor «Exportar» (a YouTube export) works for a cloud song.
         // Owner 2026-12-21: a phone file has nothing to export, and its «Compartir» is already in the grid above.
         if (enableExportAsMp3 && !isCloudTrack) {
