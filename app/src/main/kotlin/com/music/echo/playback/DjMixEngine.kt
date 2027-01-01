@@ -15,6 +15,7 @@ import iad1tya.echo.music.playback.MusicService.Companion.TAG
 import iad1tya.echo.music.playback.audio.DjAudioProbe
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import iad1tya.echo.music.playback.audio.DjEdgeAnalysis
+import iad1tya.echo.music.playback.audio.DjTrainedEar
 import iad1tya.echo.music.playback.audio.DjLiveKind
 import iad1tya.echo.music.reco.ArtistStyleMemory
 import iad1tya.echo.music.reco.ArtistTagStyles
@@ -313,6 +314,7 @@ private fun MusicService.djMixAnalyseBeats(armed: DjMixState.Armed, bass: FloatA
             runCatching { DjBeatAnalysis.atEdge(bass, r.hopMs, r.allDb, r.highDb, tail = armed.mode == DjAudioProbe.Mode.TAIL) }.getOrNull()
         }
         val old = djMix.facts[armed.id] ?: DjTrackFactsStore.Facts()
+        if ((if (armed.mode == DjAudioProbe.Mode.INTRO) old.earA else old.earZ) == 1) return@launch // row 2401
         val bar = if (beat?.bar == true) 1 else 0
         val bent = if (beat?.bent == true) 1 else 0 // row 2393
         val f = when {
@@ -401,8 +403,8 @@ private fun MusicService.djMixMeasureAhead(currentId: String?, triggerDelayMs: L
                 val uri = p.currentMediaItem?.localConfiguration?.uri
                 val durationMs = p.duration
                 val work = djMix.aheadWork?.takeIf { it.isActive } ?: scope.async {
+                    val pro = djMixMeasurePro(currentId, uri, durationMs, next) // row 2370; first (row 2401): what it hears is also the two ends
                     val head = next?.let { djMixMeasureHead(it) } == true
-                    val pro = djMixMeasurePro(currentId, uri, durationMs, next) // row 2370
                     (djMixMeasureTail(currentId, uri, durationMs) || head || pro).also { if (it) djMix.aheadLearnt = true }
                 }.also { djMix.aheadWork = it }
                 work.await()
@@ -434,10 +436,13 @@ internal fun MusicService.djMixFallsEarlierMs(id: String?, triggerMs: Long): Lon
     return DjMixPlanning.fallsEarlierMs(triggerMs, player.duration, f.fallsZ, crossfadeDuration.toLong()).coerceAtMost(roomMs.coerceAtLeast(0L))
 }
 
+/** Row 2401: nothing more to find out of a tempo ([bpm]) than what is known: [DjTrainedEar] heard it ([ear]), or cannot here. */
+private fun djMixBeatKnown(bpm: Double?, ear: Int?): Boolean = (bpm ?: -1.0) >= 0.0 && (ear == 1 || !DjTrainedEar.works)
+
 /** Row 2338: true when something new is known of how [item] starts. */
 private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     val id = item.mediaId
-    if (id.isEmpty() || (djMix.facts[id]?.bpmA ?: -1.0) >= 0.0 && (djMix.facts[id]?.loudA ?: -1L) >= 0L) return false // row 2363
+    if (id.isEmpty() || djMix.facts[id].let { djMixBeatKnown(it?.bpmA, it?.earA) && (it?.loudA ?: -1L) >= 0L }) return false // row 2363
     val uri = item.localConfiguration?.uri
     val tried = djMix.aheadHeads[id] ?: 0L
     var bytes = 0L
@@ -464,7 +469,7 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     if (reading != null && learnt) {
         val r = reading.result
         val old = djMix.facts[id] ?: DjTrackFactsStore.Facts()
-        if (old.bpmA >= 0.0) return loudLearnt // it played meanwhile
+        if (old.bpmA >= 0.0 && (old.earA == 1 || !reading.trained)) return loudLearnt // it played meanwhile
         djMixPut(
             id,
             old.copy(
@@ -472,6 +477,7 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
                 beatA = reading.beat?.let { (reading.startMs + it.firstBeatMs).roundToLong() } ?: -1L,
                 barA = if (reading.beat?.bar == true) 1 else 0,
                 bentA = if (reading.beat?.bent == true) 1 else 0,
+                earA = if (reading.trained) 1 else 0,
                 hiResA = if (old.hiResA >= 0) old.hiResA else if (r.floatInput || r.sampleRate > 48_000) 1 else 0,
             ),
         )
@@ -491,7 +497,7 @@ private fun djMixLoudMs(r: DjAudioProbe.Result, startMs: Double): Long {
 private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.Uri?, durationMs: Long): Boolean {
     if (durationMs == C.TIME_UNSET || durationMs <= 0L || id in djMix.aheadTails) return false
     fun known() = djMix.facts[id]?.takeIf { TailSilenceHintStore.durationMatches(it.durationMs, durationMs) }
-    if ((known()?.bpmZ ?: -1.0) >= 0.0 && (known()?.fallsZ ?: -1L) >= 0L) return false
+    if (known().let { djMixBeatKnown(it?.bpmZ, it?.earZ) && (it?.fallsZ ?: -1L) >= 0L }) return false
     var tried = false
     val reading: DjAheadMeasure.Reading? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
@@ -509,7 +515,7 @@ private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.U
         val r = reading.result
         // The start was measured on no duration (the head alone does not say it), or on this one: another version's is dropped.
         val old = known() ?: djMix.facts[id]?.takeIf { it.durationMs == 0L } ?: DjTrackFactsStore.Facts()
-        if (old.bpmZ >= 0.0) { // row 2392: only this was missing
+        if (old.bpmZ >= 0.0 && (old.earZ == 1 || !reading.trained)) { // row 2392: only this was missing
             if (old.fallsZ < 0L && r.fallsMs >= 0L) djMixPut(id, old.copy(durationMs = durationMs, fallsZ = r.fallsMs))
             return r.fallsMs > 0L
         }
@@ -527,6 +533,7 @@ private suspend fun MusicService.djMixMeasureTail(id: String, uri: android.net.U
                 else (beforeEnd + DjBeatPlanning.lastBeatBeforeEndMs(reading.beat, bass.size, r.hopMs, r.endAfterLastHopMs)).roundToLong().coerceAtLeast(0L),
                 barZ = if (reading.beat?.bar == true) 1 else 0,
                 bentZ = if (reading.beat?.bent == true) 1 else 0,
+                earZ = if (reading.trained) 1 else 0,
             ),
         )
     }

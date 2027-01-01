@@ -17,6 +17,7 @@ import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import iad1tya.echo.music.playback.audio.DjKey
 import iad1tya.echo.music.playback.audio.DjMono
 import iad1tya.echo.music.playback.audio.DjSections
+import iad1tya.echo.music.playback.audio.DjTrainedEar
 import iad1tya.echo.music.playback.waveseek.WaveSeekDecoder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -32,8 +33,42 @@ import java.util.concurrent.Executors
  */
 internal object DjAheadMeasure {
 
-    /** [startMs]: where in the song the measure starts. [beat]: from it, null when it has none. */
-    class Reading(val result: DjAudioProbe.Result, val beat: DjBeatAnalysis.Beat?, val startMs: Double)
+    /** [startMs]: where in the song the measure starts. [beat]: from it, null when it has none; [trained] (row 2401): [DjTrainedEar] heard it. */
+    class Reading(val result: DjAudioProbe.Result, val beat: DjBeatAnalysis.Beat?, val startMs: Double, internal val mono: DjMono? = null, internal val key: String = "", val trained: Boolean = false) {
+        /** Row 2401: where the levels start in [mono]: a tail keeps its last ones. */
+        internal fun levelsMs(tail: Boolean): Double =
+            if (tail) result.measuredMs - result.endAfterLastHopMs - (result.bassDb?.size ?: 0) * result.hopMs else 0.0
+
+        /** Row 2401: its beats as [DjTrainedEar] hears them, in ms of its levels; null when it cannot. Never twice the same stretch. */
+        fun heard(context: Context, tail: Boolean, soon: Boolean = false): DjTrainedEar.Heard? {
+            val sound = mono?.takeIf { it.size > 0 } ?: return null
+            val from = startMs + levelsMs(tail)
+            val to = minOf(from + (result.bassDb?.size ?: 0) * result.hopMs, startMs + sound.size * 1_000.0 / sound.rate)
+            val known = synchronized(lastHeard) { lastHeard.firstOrNull { it.key == key && it.fromMs <= from + 50.0 && it.toMs >= to - 50.0 } }
+                ?: DjTrainedEar.listen(context, sound.samples, sound.size, sound.rate, soon)
+                    ?.let { Known(key, startMs, startMs + sound.size * 1_000.0 / sound.rate, it) }
+                    ?.also {
+                        synchronized(lastHeard) {
+                            lastHeard.addLast(it)
+                            if (lastHeard.size > LAST_HEARD) lastHeard.removeFirst()
+                        }
+                    }
+                ?: return null
+            return known.heard.part(from - known.fromMs, to - known.fromMs)
+        }
+    }
+
+    /** The same with its beat: that of its levels or, row 2401, the one of who [heard] it. */
+    private fun Reading.withBeat(tail: Boolean, heard: DjTrainedEar.Heard?): Reading {
+        val bass = result.bassDb ?: return this
+        return Reading(result, DjBeatAnalysis.atEdge(bass, result.hopMs, result.allDb, result.highDb, tail, heard), startMs, mono, key, trained = heard != null)
+    }
+
+    /** Row 2401: the last stretches heard: «DJ Pro» looks at more of the same ends. */
+    private class Known(val key: String, val fromMs: Double, val toMs: Double, val heard: DjTrainedEar.Heard)
+
+    private val lastHeard = ArrayDeque<Known>()
+    private const val LAST_HEARD = 6
 
     /** Where a song's bytes are: [key] in [cache], a file at [uri], or (row 2366) [remote] on the network. */
     class Source(val cache: Cache?, val key: String, val uri: Uri?, val remote: MediaDataSource? = null)
@@ -44,7 +79,7 @@ internal object DjAheadMeasure {
     fun ends(context: Context, s: Source, durationMs: Long = 0L): Ends? {
         val key = DjKey()
         val mode = if (durationMs > 0L) DjAudioProbe.Mode.TAIL else DjAudioProbe.Mode.INTRO
-        val r = decode(context, s, mode, durationMs, key = key) ?: return null
+        val r = decode(context, s, mode, durationMs, key = key)?.withBeat(tail = mode == DjAudioProbe.Mode.TAIL, heard = null) ?: return null
         // A start cut short (bytes that are missing) does not say what the song is, and this is kept for good.
         if (mode == DjAudioProbe.Mode.INTRO && (r.result.bassDb?.size ?: 0) < DjAudioProbe.INTRO_BEAT_HOPS) return null
         return Ends(key.key(), r.beat?.bpm ?: 0.0)
@@ -110,11 +145,12 @@ internal object DjAheadMeasure {
     }
 
     /** Row 2396: this much of a song is heard around where it is mixed. */
-    const val AROUND_MS = 22_000L
+    const val AROUND_MS = 15_000L
     private const val AROUND_DEADLINE_MS = 4_000L
 
+    /** Its beat is that of its levels: what [DjTrainedEar] hears in it takes longer ([Reading.heard]). */
     fun around(context: Context, s: Source, fromMs: Long): Reading? =
-        decode(context, s, DjAudioProbe.Mode.INTRO, durationMs = 0L, aroundMs = fromMs)
+        decode(context, s, DjAudioProbe.Mode.INTRO, durationMs = 0L, aroundMs = fromMs)?.withBeat(tail = false, heard = null)
 
     /** Whether [AROUND_MS] of a song of [durationMs] are there from [fromMs] on, and its first bytes. */
     fun hasAround(s: Source, fromMs: Long, durationMs: Long): Boolean {
@@ -151,10 +187,11 @@ internal object DjAheadMeasure {
     internal fun tailByte(length: Long, durationMs: Long, tailMs: Long = TAIL_MS): Long =
         (length - (length.toDouble() * tailMs * 1.2 / durationMs).toLong()).coerceAtLeast(0L)
 
-    fun head(context: Context, s: Source): Reading? = decode(context, s, DjAudioProbe.Mode.INTRO, durationMs = 0L)
+    fun head(context: Context, s: Source): Reading? =
+        decode(context, s, DjAudioProbe.Mode.INTRO, durationMs = 0L)?.let { it.withBeat(tail = false, heard = it.heard(context, tail = false)) }
 
     fun tail(context: Context, s: Source, durationMs: Long): Reading? =
-        decode(context, s, DjAudioProbe.Mode.TAIL, durationMs)
+        decode(context, s, DjAudioProbe.Mode.TAIL, durationMs)?.let { it.withBeat(tail = true, heard = it.heard(context, tail = true)) }
 
     /** Row 2370 («DJ Pro»): the last 90 s of a song (a little more, as [TAIL_MS]), and the least of its start to try the first 90. */
     const val PRO_TAIL_MS = DjSections.SECS * 1_000L + 2_000L
@@ -167,15 +204,14 @@ internal object DjAheadMeasure {
     /** The first 90 s of a song, or its last ones when [durationMs] is given; null when they are not all there. */
     fun proSide(context: Context, s: Source, durationMs: Long = 0L): Side? {
         val tail = durationMs > 0L
-        val mono = DjMono()
-        val r = decode(context, s, if (tail) DjAudioProbe.Mode.TAIL else DjAudioProbe.Mode.INTRO, durationMs, pro = true, mono = mono) ?: return null
+        val r = decode(context, s, if (tail) DjAudioProbe.Mode.TAIL else DjAudioProbe.Mode.INTRO, durationMs, pro = true) ?: return null
         val bass = r.result.bassDb ?: return null
         val all = r.result.allDb ?: return null
         val high = r.result.highDb ?: return null
         if (bass.size < PRO_HOPS - 100) return null
         val endMs = r.startMs + r.result.measuredMs - r.result.endAfterLastHopMs // of the last hop kept
         val fromMs = if (tail) endMs - bass.size * r.result.hopMs else r.startMs
-        return Side(DjSections.Bands(all, bass, high, r.result.hopMs, mono, monoMs = fromMs - r.startMs), fromMs)
+        return Side(DjSections.Bands(all, bass, high, r.result.hopMs, r.mono, monoMs = fromMs - r.startMs, heard = r.heard(context, tail)), fromMs)
     }
 
     private fun length(s: Source): Long = s.cache?.let { ContentMetadata.getContentLength(it.getContentMetadata(s.key)) } ?: -1L
@@ -184,8 +220,9 @@ internal object DjAheadMeasure {
     private fun cachedFrom(s: Source, position: Long): Long =
         s.cache?.getCachedLength(s.key, position, Long.MAX_VALUE - position)?.coerceAtLeast(0L) ?: 0L
 
-    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false, key: DjKey? = null, mono: DjMono? = null, aroundMs: Long = -1L): Reading? {
+    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false, key: DjKey? = null, aroundMs: Long = -1L): Reading? {
         val tailMs = if (pro) PRO_TAIL_MS else TAIL_MS
+        val mono = if (key != null) null else DjMono(if (aroundMs >= 0L) AROUND_MS / 1_000.0 else if (mode == DjAudioProbe.Mode.TAIL) tailMs / 1_000.0 + 1.0 else if (pro) DjSections.SECS.toDouble() else DjAudioProbe.INTRO_BEAT_HOPS / 100.0)
         val fromMs = if (aroundMs >= 0L) aroundMs else if (mode == DjAudioProbe.Mode.TAIL) (durationMs - tailMs).coerceAtLeast(0L) else 0L
         val bytes = s.remote ?: s.cache?.let { CachedBytes(it, s.key, length(s)) }
         val extractor = MediaExtractor()
@@ -249,7 +286,7 @@ internal object DjAheadMeasure {
                     block.limit(info.offset + info.size)
                     probe.feed(block, encoding == AudioFormat.ENCODING_PCM_FLOAT, channels, sampleRate)
                     key?.feed(block, encoding == AudioFormat.ENCODING_PCM_FLOAT, channels, sampleRate) // row 2366
-                    mono?.feed(block, encoding == AudioFormat.ENCODING_PCM_FLOAT, channels, sampleRate) // row 2391
+                    mono?.feed(block, encoding == AudioFormat.ENCODING_PCM_FLOAT, channels, sampleRate) // rows 2391, 2401
                 }
                 decoder.releaseOutputBuffer(outIndex, false)
                 val ended = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
@@ -262,9 +299,7 @@ internal object DjAheadMeasure {
             if (mode == DjAudioProbe.Mode.TAIL && r.measuredMs < minOf(tailMs, durationMs) - 5_000L) return null
             val bass = r.bassDb ?: return null
             if (bass.size < DjBeatAnalysis.MIN_HOPS) return null
-            if (pro) return Reading(r, null, startMs = startUs / 1_000.0)
-            val beat = DjBeatAnalysis.atEdge(bass, r.hopMs, r.allDb, r.highDb, tail = mode == DjAudioProbe.Mode.TAIL)
-            return Reading(r, beat, startMs = startUs / 1_000.0)
+            return Reading(r, null, startUs / 1_000.0, mono, s.key)
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }

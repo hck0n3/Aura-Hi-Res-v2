@@ -42,8 +42,8 @@ object DjSections {
     private val ENTER_SPANS = listOf(15 to 90, 30 to 75, 45 to 85, 20 to 60)
     private val EXIT_SPANS = listOf(0 to 90, 30 to 90, 45 to 85, 30 to 70)
 
-    /** The levels of the three bands (dBFS), hop by hop, all as long. [mono]: the same stretch as sound, which starts [monoMs] before them. */
-    class Bands(val all: FloatArray, val bass: FloatArray, val high: FloatArray, val hopMs: Double, val mono: DjMono? = null, val monoMs: Double = 0.0) {
+    /** The levels of the three bands (dBFS), hop by hop, all as long. [mono]: the same stretch as sound, which starts [monoMs] before them. [heard]: its beats (row 2401). */
+    class Bands(val all: FloatArray, val bass: FloatArray, val high: FloatArray, val hopMs: Double, val mono: DjMono? = null, val monoMs: Double = 0.0, val heard: DjTrainedEar.Heard? = null) {
         internal val list = listOf(all, bass, high)
 
         /** Row 2393: these are the levels of a stretch made even; the sound is as it was played. */
@@ -77,7 +77,7 @@ object DjSections {
 
     private fun counted(b: Bands, spans: List<Pair<Int, Int>>): Bands {
         fun hop(secs: Int) = (secs * 1_000.0 / b.hopMs).toInt()
-        val pulse = DjBeatAnalysis.pulse(b.all, b.bass, b.high, b.hopMs, spans.map { (from, to) -> hop(from) until hop(to) }) ?: return b
+        val pulse = DjBeatAnalysis.pulse(b.all, b.bass, b.high, b.hopMs, spans.map { (from, to) -> hop(from) until hop(to) }, b.heard) ?: return b
         val bend = pulse.bend
         val even = if (bend == null) b else Bands(bend.even(b.all), bend.even(b.bass), bend.even(b.high), b.hopMs, b.mono, b.monoMs).also { it.bend = bend }
         even.beat = count(even, pulse.beat)
@@ -86,7 +86,13 @@ object DjSections {
 
     /** The beats counted from the first of a bar, at a speed between 70 and 140 of them a minute. */
     internal fun count(b: Bands, beat: DjBeatAnalysis.Beat): DjBeatAnalysis.Beat {
+        if (beat.bar && beat.bpm <= FASTEST) return beat // row 2401
         var step = 60_000.0 / beat.bpm
+        if (beat.bar) {
+            // Two of its bars make one: which of the two comes first is all there is to tell.
+            val (one, _) = one(b, 2.0 * step, beat.firstBeatMs)
+            return DjBeatAnalysis.Beat(beat.bpm / 2.0, beat.firstBeatMs + one / 2 * 2 * 2.0 * step, true, beat.confidence)
+        }
         val first = beat.firstBeatMs.mod(step)
         val firsts = mutableListOf(first)
         if (beat.bpm > FASTEST) {
@@ -295,10 +301,14 @@ object DjSections {
 }
 
 /** Row 2391: one end of a song in one channel, at about 11 kHz, for the notes of its beats. */
-class DjMono {
-    private var samples = ShortArray(0)
-    private var size = 0
-    private var rate = 0.0
+class DjMono(private val seconds: Double = MOST_SECS) {
+    /** Row 2401: the sound itself, [size] samples at [rate] Hz. */
+    var samples = ShortArray(0)
+        private set
+    var size = 0
+        private set
+    var rate = 0.0
+        private set
     private var step = 0
     private var sum = 0.0
     private var held = 0
@@ -308,7 +318,7 @@ class DjMono {
         if (step == 0) {
             step = (sampleRate / RATE).roundToInt().coerceAtLeast(1)
             rate = sampleRate.toDouble() / step
-            samples = ShortArray((MOST_SECS * rate).toInt())
+            samples = ShortArray((seconds * rate).toInt())
             val length = (NOTE_SECS * rate).toInt()
             shape = DoubleArray(length) { 0.5 - 0.5 * cos(2.0 * PI * it / length) }
         }

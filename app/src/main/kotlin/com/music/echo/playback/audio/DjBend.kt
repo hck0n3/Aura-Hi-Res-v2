@@ -11,7 +11,18 @@ import kotlin.math.sqrt
  * Row 2393: where a stretch of a song played by hand was at every hop, had its beat never moved. The ones who play it slow down and
  * speed up a little, and then no single tempo holds for a minute. The same numbers as in Aura for PC (`crates/player/src/dj/beats.rs`).
  */
-class DjBend private constructor(private val at: DoubleArray, private val hopMs: Double) {
+class DjBend private constructor(private val at: DoubleArray, private val hopMs: Double, first: Double, period: Double) {
+    /** Row 2401: where the first beat of the stretch made even falls and how long each is, in ms. */
+    val firstMs = first * hopMs
+    val beatMs = period * hopMs
+
+    /** Row 2401: where what was at [ms] is in the stretch made even. */
+    fun evenMs(ms: Double): Double {
+        val x = ms / hopMs
+        val i = at.binarySearch(x).let { if (it >= 0) it + 1 else -it - 1 }.coerceIn(1, at.size - 1)
+        return (i - 1 + (x - at[i - 1]) / (at[i] - at[i - 1])) * hopMs
+    }
+
     /** Where it was, in ms, what is at [ms] of the stretch made even. */
     fun real(ms: Double): Double {
         val x = ms / hopMs
@@ -56,13 +67,18 @@ class DjBend private constructor(private val at: DoubleArray, private val hopMs:
         /** [onset]: the strokes of all the drums, hop by hop. Whether the beat is clear enough is told from the stretch made even. */
         fun follow(onset: DoubleArray, hopMs: Double): DjBend? {
             val beats = beats(onset, hopMs) ?: return null
+            return of(DoubleArray(beats.size) { beats[it].toDouble() }, onset.size, hopMs)
+        }
+
+        /** Row 2401: from where every beat of a stretch of [hops] was heard, in hops. */
+        fun of(beats: DoubleArray, hops: Int, hopMs: Double): DjBend? {
             // Nobody plays every stroke in its place: a beat is where the ones around it say.
             val last = beats.size - 1
             val even = DoubleArray(beats.size) { line(beats, max(0, it - AROUND), min(last, it + AROUND), it.toDouble()) }
             val off = DoubleArray(beats.size) { abs(beats[it] - even[it]) }.apply { sort() }
             if (off[last / 2] > MOST_OFF) return null
             val period = (even[last] - even[0]) / last
-            val at = DoubleArray(onset.size) { hop ->
+            val at = DoubleArray(hops) { hop ->
                 val beat = (hop - even[0]) / period
                 val i = min(max(beat, 0.0).toInt(), last - 1)
                 when {
@@ -71,11 +87,11 @@ class DjBend private constructor(private val at: DoubleArray, private val hopMs:
                     else -> even[i] + (beat - i) * (even[i + 1] - even[i])
                 }
             }
-            return DjBend(at, hopMs)
+            return DjBend(at, hopMs, even[0], period)
         }
 
         /** The line through some of [beats], at [x]. */
-        private fun line(beats: IntArray, from: Int, to: Int, x: Double): Double {
+        private fun line(beats: DoubleArray, from: Int, to: Int, x: Double): Double {
             val middle = (from + to) / 2.0
             var mean = 0.0
             for (i in from..to) mean += beats[i]

@@ -74,11 +74,12 @@ object DjBeatAnalysis {
 
     /**
      * Row 2393: the beat of the first of [spans], in hops, that has one. One that slows down and speeds up is followed ([DjBend]), when
-     * that tells it clearly better.
+     * that tells it clearly better. [heard] (row 2401): the same stretch as somebody who knows heard it, who is believed.
      */
-    fun pulse(allDb: FloatArray, bassDb: FloatArray, highDb: FloatArray, hopMs: Double, spans: List<IntRange> = listOf(bassDb.indices)): Pulse? {
+    fun pulse(allDb: FloatArray, bassDb: FloatArray, highDb: FloatArray, hopMs: Double, spans: List<IntRange> = listOf(bassDb.indices), heard: DjTrainedEar.Heard? = null): Pulse? {
         val n = minOf(allDb.size, bassDb.size, highDb.size)
         if (n < MIN_HOPS || hopMs <= 0.0) return null
+        if (heard != null) return heard.pulse(spans, n, hopMs)
         fun find(all: FloatArray, bass: FloatArray, high: FloatArray, span: IntRange): Beat? {
             val from = span.first.coerceIn(0, n)
             val to = (span.last + 1).coerceIn(from, n)
@@ -103,9 +104,9 @@ object DjBeatAnalysis {
      * the first ones or, with [tail], those before the end of its music ([Beat.firstBeatMs] is the last of them), or before, when it
      * goes down by itself and is left sooner (row 2392).
      */
-    fun atEdge(bassDb: FloatArray, hopMs: Double, allDb: FloatArray?, highDb: FloatArray?, tail: Boolean): Beat? {
+    fun atEdge(bassDb: FloatArray, hopMs: Double, allDb: FloatArray?, highDb: FloatArray?, tail: Boolean, heard: DjTrainedEar.Heard? = null): Beat? {
         if (allDb == null || highDb == null || allDb.size < bassDb.size || highDb.size < bassDb.size) return analyse(bassDb, hopMs = hopMs)
-        val pulse = pulse(allDb, bassDb, highDb, hopMs) ?: return null
+        val pulse = pulse(allDb, bassDb, highDb, hopMs, heard = heard) ?: return null
         val beat = pulse.beat
         val bend = pulse.bend ?: return beat
         if (!tail) return Beat(bend.bpm(beat.bpm, beat.firstBeatMs, beat.firstBeatMs + 2.0 * HALF_MIX_MS), bend.real(beat.firstBeatMs), beat.bar, beat.confidence, bent = true)
