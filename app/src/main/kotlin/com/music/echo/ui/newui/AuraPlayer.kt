@@ -3642,7 +3642,7 @@ private fun AuraPlayerShape(
                         onDismissRequest = { djHintVisible = false },
                     ) {
                         Text(
-                            text = stringResource(R.string.crossfade_dj_speaker_hint),
+                            text = stringResource(if (iad1tya.echo.music.constants.DJ_PRO_OFFERED) R.string.crossfade_dj_speaker_hint else R.string.crossfade_dj_speaker_hint_one),
                             style = AuraType.MiniArtist,
                             color = AuraPalette.OnGround,
                             maxLines = 2,

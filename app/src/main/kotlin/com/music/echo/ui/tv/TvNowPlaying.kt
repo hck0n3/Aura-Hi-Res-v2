@@ -338,7 +338,8 @@ private fun TvNowPlaying(
     var infoOpen by rememberSaveable { mutableStateOf(false) }
     var djOpen by remember { mutableStateOf(false) } // row 2376
     val djTransition by rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, false)
-    val djPro by rememberPreference(iad1tya.echo.music.constants.CrossfadeDjProKey, false)
+    val djProSaved by rememberPreference(iad1tya.echo.music.constants.CrossfadeDjProKey, false)
+    val djPro = djProSaved && iad1tya.echo.music.constants.DJ_PRO_OFFERED // row 2399
     val showVideo = videoMode && !videoUrl.isNullOrEmpty()
     // Until the video's first frame (the phone player's rule, row 148) the photo stays over the picture: turning video on, or
     // the next video of a list, never shows black or the last frame frozen. A warm decoder may have drawn before the listener.
@@ -653,7 +654,7 @@ private fun TvNowPlaying(
                     },
                 )
                 Spacer(Modifier.weight(1f))
-                TvDjButton(transition = djTransition, pro = djPro, onClick = { ActionLog.tap(ActionId.TV_PLR_DJ); djOpen = true }) // row 2376
+                TvDjButton(transition = djTransition || djProSaved, pro = djPro, onClick = { ActionLog.tap(ActionId.TV_PLR_DJ); djOpen = true }) // row 2376
                 TvPillButton(
                     text = stringResource(R.string.lyrics),
                     icon = AuraIcons.Lyrics,

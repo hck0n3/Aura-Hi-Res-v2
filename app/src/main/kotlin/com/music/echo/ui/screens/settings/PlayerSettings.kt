@@ -125,11 +125,12 @@ fun PlayerSettings(
         defaultValue = false
     )
     // Rows 2370/2371: «DJ Pro» (default OFF) is the other way of mixing: one on, the other off.
-    val (crossfadeDjPro, saveCrossfadeDjPro) = rememberPreference(
+    val (crossfadeDjProSaved, saveCrossfadeDjPro) = rememberPreference(
         iad1tya.echo.music.constants.CrossfadeDjProKey,
         defaultValue = false
     )
-    val crossfadeDj = crossfadeDjSaved && !crossfadeDjPro
+    val crossfadeDjPro = crossfadeDjProSaved && iad1tya.echo.music.constants.DJ_PRO_OFFERED // row 2399
+    val crossfadeDj = (crossfadeDjSaved || crossfadeDjProSaved) && !crossfadeDjPro
     val onCrossfadeDjChange: (Boolean) -> Unit = { on -> saveCrossfadeDj(on); saveCrossfadeDjPro(false) }
     val onCrossfadeDjProChange: (Boolean) -> Unit = { on -> saveCrossfadeDjPro(on); saveCrossfadeDj(false) }
     // Row 902: «Modo Fidelidad» (Ajustes ▸ Sonido) pauses the crossfade and the soft start; both rows say so.
@@ -641,7 +642,7 @@ fun PlayerSettings(
                     },
                     onClick = { onCrossfadeDjChange(!crossfadeDj) }
                 ))
-                add(Material3SettingsItem(
+                if (iad1tya.echo.music.constants.DJ_PRO_OFFERED) add(Material3SettingsItem(
                     icon = painterResource(R.drawable.graphic_eq),
                     title = { Text(stringResource(R.string.crossfade_dj_pro)) },
                     description = { Text(stringResource(R.string.crossfade_dj_pro_desc)) },

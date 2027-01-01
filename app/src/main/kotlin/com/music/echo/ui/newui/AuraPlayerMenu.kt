@@ -1035,8 +1035,9 @@ internal fun AuraDjSlab() {
     // Owner 2026-12-18: «Transición DJ» at hand in the speaker's sheet; the same preference as Ajustes ▸ Reproductor (row 1180).
     // Row 2371: and «DJ Pro» with it. Only one of them is ever on.
     val (djSaved, saveDj) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjTransitionKey, false)
-    val (djPro, saveDjPro) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjProKey, false)
-    val djTransition = djSaved && !djPro
+    val (djProSaved, saveDjPro) = rememberPreference(iad1tya.echo.music.constants.CrossfadeDjProKey, false)
+    val djPro = djProSaved && iad1tya.echo.music.constants.DJ_PRO_OFFERED // row 2399
+    val djTransition = (djSaved || djProSaved) && !djPro
     val onDjTransitionChange: (Boolean) -> Unit = { on -> saveDj(on); saveDjPro(false) }
     val onDjProChange: (Boolean) -> Unit = { on -> saveDjPro(on); saveDj(false) }
     val djProLabel = stringResource(R.string.crossfade_dj_pro)
@@ -1052,7 +1053,7 @@ internal fun AuraDjSlab() {
                     AuraSwitch(checked = djTransition, onCheckedChange = onDjTransitionChange, contentDescription = djLabel)
                 },
             )
-            row(
+            if (iad1tya.echo.music.constants.DJ_PRO_OFFERED) row(
                 icon = AuraIcons.Music,
                 label = djProLabel,
                 iconTint = if (djPro) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.75f),

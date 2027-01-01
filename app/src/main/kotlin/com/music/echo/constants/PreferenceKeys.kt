@@ -560,6 +560,12 @@ val CrossfadeCurveKey = intPreferencesKey("crossfadeCurve")
 val CrossfadeDjTransitionKey = booleanPreferencesKey("crossfadeDjTransition")
 /** Row 2370 («DJ Pro»): the automatic mixes of «Transición DJ» made as a live DJ does. Every read default: OFF. */
 val CrossfadeDjProKey = booleanPreferencesKey("crossfadeDjPro")
+/**
+ * Row 2399 (owner 2027-01-01: «lanza la estable pero sin el DJ pro todavía»): «DJ Pro» is only in the betas. In a stable version it
+ * is nowhere to be seen; who left it on in a beta keeps the value and has «Transición DJ» on meanwhile, which they can switch off.
+ */
+val DJ_PRO_OFFERED = djProOfferedIn(iad1tya.echo.music.BuildConfig.VERSION_NAME)
+fun djProOfferedIn(version: String): Boolean = '-' in version
 /** Owner 2026-12-18 («desactivada por default … para todos los usuarios en la futura actualización»): one-shot, see App. */
 val CrossfadeDjOff20261218AppliedKey = booleanPreferencesKey("crossfade_dj_off_20261218_applied")
 /** Owner 2026-12-18: the one-time bubble under the player's speaker («Transición DJ» is there) was shown. */

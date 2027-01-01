@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.CrossfadeDjProKey
 import iad1tya.echo.music.constants.CrossfadeDjTransitionKey
+import iad1tya.echo.music.constants.DJ_PRO_OFFERED
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -34,7 +35,8 @@ import iad1tya.echo.music.utils.rememberPreference
 @Composable
 internal fun TvDjMenu(onDismiss: () -> Unit) {
     val (djSaved, saveDj) = rememberPreference(CrossfadeDjTransitionKey, false)
-    val (djPro, saveDjPro) = rememberPreference(CrossfadeDjProKey, false)
+    val (djProSaved, saveDjPro) = rememberPreference(CrossfadeDjProKey, false)
+    val djPro = djProSaved && DJ_PRO_OFFERED // row 2399
     TvMenuPanel(visible = true, onDismiss = onDismiss, centred = true, width = TvDjMenuWidth, content = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -43,14 +45,14 @@ internal fun TvDjMenu(onDismiss: () -> Unit) {
                 color = TvColors.OnGround,
                 modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
             )
-            TvDjRow(stringResource(R.string.crossfade_dj_transition), stringResource(R.string.tv_dj_transition_line), djSaved && !djPro) { on ->
+            TvDjRow(stringResource(R.string.crossfade_dj_transition), stringResource(R.string.tv_dj_transition_line), (djSaved || djProSaved) && !djPro) { on ->
                 ActionLog.tap(ActionId.TV_PLR_DJ_TRANSITION); saveDj(on); saveDjPro(false)
             }
-            TvDjRow(stringResource(R.string.crossfade_dj_pro), stringResource(R.string.tv_dj_pro_line), djPro) { on ->
+            if (DJ_PRO_OFFERED) TvDjRow(stringResource(R.string.crossfade_dj_pro), stringResource(R.string.tv_dj_pro_line), djPro) { on ->
                 ActionLog.tap(ActionId.TV_PLR_DJ_PRO); saveDjPro(on); saveDj(false)
             }
             Text(
-                text = stringResource(R.string.tv_dj_one),
+                text = stringResource(if (DJ_PRO_OFFERED) R.string.tv_dj_one else R.string.tv_dj_when),
                 style = TvType.CardSubtitle,
                 color = TvColors.OnGroundMuted,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 4.dp),

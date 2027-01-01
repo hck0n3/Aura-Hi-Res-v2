@@ -13,7 +13,7 @@ class TvDjMenuGuardTest {
     @Test
     fun `the TV player has its own button and one mode turns the other off`() {
         val player = tv("TvNowPlaying.kt")
-        assertTrue(player.contains("TvDjButton(transition = djTransition, pro = djPro,"))
+        assertTrue(player.contains("TvDjButton(transition = djTransition || djProSaved, pro = djPro,"))
         assertTrue(player.contains("if (djOpen) TvDjMenu(onDismiss = { djOpen = false })"))
         assertTrue("the video's controls stay while it is open", player.contains("infoOpen || djOpen ||"))
         val menu = tv("TvDjMenu.kt")

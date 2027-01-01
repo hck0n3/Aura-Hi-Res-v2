@@ -4631,7 +4631,7 @@ class MusicService :
         combine(
             dataStore.data.map { it[AudioOffload] ?: false }.distinctUntilChanged(),
             dataStore.data.map { p ->
-                ((p[CrossfadeEnabledKey] ?: false) || (p[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false)) to
+                ((p[CrossfadeEnabledKey] ?: false) || (iad1tya.echo.music.constants.DJ_PRO_OFFERED && (p[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false))) to
                     (p[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false)
             }.distinctUntilChanged(),
             dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.distinctUntilChanged(),
@@ -4737,7 +4737,7 @@ class MusicService :
                     // UX (the swap still blends what already sounds) but the collector stops arming the
                     // preload job, exactly like preloadUpcomingItems does.
                     // Row 2371: «DJ Pro» mixes at the end of a song by itself, whatever «Transición suave» says.
-                    ((prefs[CrossfadeEnabledKey] ?: false) || (prefs[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false)) &&
+                    ((prefs[CrossfadeEnabledKey] ?: false) || (iad1tya.echo.music.constants.DJ_PRO_OFFERED && (prefs[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false))) &&
                         !(prefs[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false) &&
                         !(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false) &&
                         // Row 902: «Modo Fidelidad» never blends two tracks (FidelityMode.Stage.CROSSFADE).
@@ -4772,7 +4772,7 @@ class MusicService :
                 crossfadeDjHint = on // row 1180
                 if (changed && playerInitialized.value && !isCrossfading) scheduleCrossfade() // row 2317: the song that plays ends with the new length
             }
-        dataStore.data.map { it[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false }
+        dataStore.data.map { (it[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false) && iad1tya.echo.music.constants.DJ_PRO_OFFERED } // row 2399
             .distinctUntilChanged()
             .collect(scope) { on ->
                 val changed = on != crossfadeDjProHint
