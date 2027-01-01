@@ -13,7 +13,11 @@ import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.sqrt
 
-/** Row 2394: what a mix of «DJ Pro» puts both songs into. The owner chose these by ear too, and no others. */
+/**
+ * Row 2394: what a mix of «DJ Pro» puts both songs into. The owner chose these by ear too. Row 2418 (the owner, 2027-01-01: «quiero todos
+ * los mismos efectos que tiene el DJ normal agregarlos aquí más los que ya tenemos … que haya variedad y que no se sienta repetitivo»):
+ * and those of the «Transición DJ», each as it sounds there.
+ */
 enum class DjLiveKind(val log: String) {
     /** The effect of the mix, held softly. */
     OWN("own"),
@@ -28,14 +32,38 @@ enum class DjLiveKind(val log: String) {
     SWIRL("swirl"),
 
     /** Row 2412: the effect of the mix, and the old song goes away in a soft echo of itself. */
-    ECHO("echo");
+    ECHO("echo"),
+
+    /** Row 2418: the effect of the mix on the old song alone, whole, as a «Transición DJ» plays it. */
+    CLASSIC("classic");
 
     /** It is played by the [DjOutStyle] of the mix. */
     val byStyle: Boolean get() = this == OWN || this == SLOW || this == ECHO
 
+    /** Row 2418: what it is in a mix of two rhythms that do not go together (row 2413), that always has the echo: there is no time in it for a whole effect. */
+    val inBrief: DjLiveKind get() = if (this == AIR || this == SWIRL) this else ECHO
+
     companion object {
-        /** One after the other, so that no two mixes in a row are alike. */
-        fun ofTurn(turn: Int): DjLiveKind = entries[turn.mod(entries.size)]
+        const val TURNS = 18
+
+        /**
+         * One after the other, with the effect of the mix that goes with each: no two mixes in a row are alike, and it takes two rounds
+         * of nine for one to come back just as it was (row 2418).
+         */
+        fun ofTurn(turn: Int): Pair<DjLiveKind, DjOutStyle> {
+            val second = turn.mod(TURNS) >= 9
+            return when (turn.mod(9)) {
+                0 -> CLASSIC to DjOutStyle.LOW_PASS
+                1 -> AIR to DjOutStyle.CURTAIN
+                2 -> CLASSIC to DjOutStyle.SPACE
+                3 -> OWN to if (second) DjOutStyle.LOW_PASS else DjOutStyle.WAVE
+                4 -> SWIRL to DjOutStyle.SPACE
+                5 -> CLASSIC to DjOutStyle.CURTAIN
+                6 -> ECHO to if (second) DjOutStyle.SPACE else DjOutStyle.LOW_PASS
+                7 -> CLASSIC to DjOutStyle.WAVE
+                else -> SLOW to if (second) DjOutStyle.CURTAIN else DjOutStyle.SPACE
+            }
+        }
     }
 }
 
@@ -53,14 +81,25 @@ enum class DjLiveKind(val log: String) {
  * Everything is told by `v`: the bars since the songs change hands, negative before. The two are together for [before] and [after]
  * bars. [apart]: their beats cannot meet: the new one waits without its drums, and the old one leaves without them (row 2395).
  */
-data class DjLive(val before: Double, val after: Double, val apart: Boolean = false, val kind: DjLiveKind = DjLiveKind.OWN, val gentle: Boolean = false) {
+data class DjLive(val before: Double, val after: Double, val apart: Boolean = false, val kind: DjLiveKind = DjLiveKind.OWN, val gentle: Boolean = false, val echoes: Boolean = false) {
     val bars: Double get() = before + after
+
+    /** Whether the old song goes away in an echo of itself (row 2412), whatever they are in (row 2418). */
+    val rings: Boolean get() = echoes || kind == DjLiveKind.ECHO
+
+    /**
+     * Row 2418, [DjLiveKind.CLASSIC]: how far along its effect the old song is at the bar [v], as in a «Transición DJ»: the songs change
+     * hands half way, and it ends with the old song.
+     */
+    internal fun classic(v: Double): Double = (v / classicBars) + 0.5
+    internal val classicBars: Double get() = 2.2 * GONE * after
 
     /** Where the share [p] of the mix is. */
     fun v(p: Double): Double = p * bars - before
 
     /** How far into the effect a song is, 0 to 1. Both go in together; the old one stays, and the new one is let go of when that one is all but gone. */
     fun effect(v: Double, leaves: Boolean): Double {
+        if (kind == DjLiveKind.CLASSIC) return 0.0
         val into = TOGETHER * between(0.3, 0.98, (v + before) / before)
         val share = v / after
         if (leaves) return into + (1.0 - TOGETHER) * between(-0.05, 0.9 * GONE, share)
@@ -73,7 +112,7 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
      * song with nearly all of it down there, a bossa or a jazz trio, would be gone for three bars.
      */
     private fun takenDb(v: Double, leaves: Boolean): Double {
-        if (kind.byStyle) return 0.0
+        if (kind != DjLiveKind.AIR && kind != DjLiveKind.SWIRL) return 0.0
         val q = effect(v, leaves)
         if (kind == DjLiveKind.SWIRL) return (if (gentle) 2.0 else 1.4) * q * q
         val bass = if (leaves) 1.0 - between(-1.9, -0.7, bassBar(v)) else between(-0.5, 0.7, v)
@@ -104,7 +143,8 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
             else -> 5.8
         }
         val back = taken * effect(v, leaves) + takenDb(v, leaves)
-        if (leaves) return back + LIFT * between(-1.7, -0.5, bassBar(v)) - 26.0 * between(0.0, GONE, v / after)
+        // Row 2418: a whole effect takes the song away by itself, and has to be heard as it does.
+        if (leaves) return back + LIFT * between(-1.7, -0.5, bassBar(v)) - (if (kind == DjLiveKind.CLASSIC) 9.0 else 26.0) * between(0.0, GONE, v / after)
         return back + LIFT * (1.0 - bassIn(v)) - 20.0 * (1.0 - between(-0.05, RISEN, (v + before) / before))
     }
 
@@ -199,11 +239,18 @@ class DjLiveFx(
     private var left = 0 // frames until the next turn of the knobs
     private val hall = if (live.kind.byStyle && style == DjOutStyle.SPACE) DjHall(sampleRate, channels) else null
     private val dark = live.kind.byStyle && style in DARKENS // row 2407: a phone has no sides to speak of for the curtain, and hardly a hall
-    private val turns = !live.kind.byStyle // row 2394
+    private val turns = live.kind == DjLiveKind.AIR || live.kind == DjLiveKind.SWIRL // row 2394
+
+    // Row 2418: the effect of a «Transición DJ», whole: its low-pass and what it leaves behind.
+    private val classic = leaves && live.kind == DjLiveKind.CLASSIC
+    private val sweep = if (classic && (style == DjOutStyle.LOW_PASS || style == DjOutStyle.SPACE)) DjLowPass(channels, 2) else null
+    private val tail = if (classic && (style == DjOutStyle.SPACE || channels == 2 && (style == DjOutStyle.CURTAIN || style == DjOutStyle.WAVE))) {
+        DjTail(style, sampleRate, channels, (live.classicBars * barFrames).toLong().coerceAtLeast(1L), 1L, 1)
+    } else null
     private val curtain = live.kind.byStyle && style == DjOutStyle.CURTAIN && channels == 2
 
     // Row 2412: the old song goes around in it, a little lower and darker each time.
-    private val echoes = leaves && live.kind == DjLiveKind.ECHO
+    private val echoes = leaves && live.rings
     private val line = FloatArray(if (echoes && echoMs > 0.0) (echoMs * sampleRate / 1_000.0).toInt().coerceAtLeast(1) * channels else 0)
     private val damp = 1.0 - exp(-2.0 * PI * ECHO_TO_HZ / sampleRate)
     private val worn = DoubleArray(channels)
@@ -220,6 +267,7 @@ class DjLiveFx(
     private val step = DoubleArray(GAINS)
     private val next = DoubleArray(GAINS)
     private var started = false
+    private var swept = false
 
     init {
         highPass(coef[ECHO], ECHO_FROM_HZ)
@@ -244,6 +292,7 @@ class DjLiveFx(
         left--
         v += 1.0 / barFrames
         for (i in 0 until GAINS) now[i] += step[i]
+        tail?.frame(live.classic(v).toFloat())
         if (curtain) {
             val middle = (block[at] + block[at + 1]) / 2.0 * now[MIDDLE]
             val side = (block[at] - block[at + 1]) / 2.0 * now[SIDES]
@@ -251,7 +300,12 @@ class DjLiveFx(
             block[at + 1] = middle - side
         }
         for (c in 0 until channels) {
-            var x = block[at + c]
+            val song = block[at + c]
+            var x = song
+            if (sweep != null) {
+                if (!swept) sweep.prime(c, x.toFloat())
+                x = sweep.process(c, x.toFloat()).toDouble()
+            }
             if (dark || turns) for (s in 0..2) x = biquad(c, s, x)
             x = biquad(c, BASS, x)
             x = biquad(c, VOICE, x)
@@ -260,9 +314,11 @@ class DjLiveFx(
                 x += now[CLOSED] * (muffled - x)
             }
             if (hall != null) x = x * now[DRY] + hall.process(c, (x * now[SEND]).toFloat())
+            if (tail != null) x = tail.process(c, x.toFloat(), song.toFloat()).toDouble()
             x *= now[GAIN]
             block[at + c] = if (line.isEmpty()) x else x + echo(c, x * now[SENT])
         }
+        swept = true
         if (line.isNotEmpty()) lineAt = (lineAt + channels) % line.size
     }
 
@@ -301,6 +357,11 @@ class DjLiveFx(
         }
         if (live.kind == DjLiveKind.AIR) DjTone.air(coef, q, live.gentle, sampleRate)
         else if (live.kind == DjLiveKind.SWIRL) DjTone.swirl(coef, q, live.gentle, at, sampleRate)
+        if (sweep != null) {
+            // As in Aura for PC (`low_pass` in `graph.rs`): sharper as it closes, from 8 to 2 kHz.
+            val down = if (style == DjOutStyle.SPACE) DjLive.between(0.2, 0.85, live.classic(at)) else DjLive.between(0.25, 0.85, live.classic(at))
+            sweep.set(20_000.0 * 0.01.pow(down), 0.7071 + 0.8929 * ((down - 0.19897) / 0.30103).coerceIn(0.0, 1.0), sampleRate)
+        }
         // The bass: the old song's leaves little by little, and the new one's comes on the beat.
         if (leaves) shelf(coef[BASS], 30.0 * (230.0 / 30.0).pow(DjLive.between(-1.7, -0.5, live.bassBar(at))), -24.0 * DjLive.between(-1.9, -1.5, live.bassBar(at)), high = false)
         else shelf(coef[BASS], 190.0, -24.0 * (1.0 - live.bassIn(at)), high = false)

@@ -652,13 +652,14 @@ private fun MusicService.djMixBeatOf(outId: String?, inId: String?, bpm: Float):
     djMix.beatPlan?.takeIf { it.outId == outId && it.inId == inId }?.outBeatMs ?: if (bpm > 0f) 60_000.0 / bpm else 0.0
 
 /**
- * Rows 2394, 2413: whose turn it is; two rhythms that do not go together are joined by an echo. Row 2416: as it was decided when the mix
- * was given its length, whatever was learnt since.
+ * Rows 2394, 2413: whose turn it is, and whether the old song goes in an echo; two rhythms that do not go together are joined by one.
+ * Row 2416: as it was decided when the mix was given its length, whatever was learnt since.
  */
-private fun MusicService.djMixKind(outId: String?, inId: String?, manual: Boolean = false): DjLiveKind {
+private fun MusicService.djMixKind(outId: String?, inId: String?, manual: Boolean = false): Pair<DjLiveKind, Boolean> {
     val brief = if (manual) djMix.manualMs == DjProPlanning.MIN_MANUAL_BRIEF_MS
     else djMixProOf(outId)?.takeIf { it.inId == inId }?.brief ?: djMixBrief(outId, inId)
-    return if (brief) DjLiveKind.ECHO else DjLiveKind.ofTurn(djMix.styles.turn)
+    val (kind, _) = DjLiveKind.ofTurn(djMix.styles.turn)
+    return (if (brief) kind.inBrief else kind) to brief
 }
 
 /**
@@ -912,10 +913,11 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         pair = pair,
         fadeMs = crossfadeDurationOf(fadingPlayer).toLong(), // row 2312
         apart = apart,
+        pro = crossfadeDjProHint, // row 2418
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = crossfadeDurationOf(fadingPlayer).toLong()) // row 2100
     djMixSaveStyles()
-    val kind = djMixKind(outId, inId) // row 2394
+    val (kind, echoes) = djMixKind(outId, inId) // row 2394
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
@@ -941,7 +943,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         live = pro?.let { plan -> // row 2391
             // On its beat; or, when the mix could not start in time, together with the new song.
             val late = (fadingPlayer?.currentPosition ?: 0L) + leadMs - plan.startMs
-            DjProMix(plan.live.copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition + leadMs * djMixInSpeed().toDouble() else plan.inStartMs, djMixBeatOf(outId, inId, outBpm))
+            DjProMix(plan.live.copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls), echoes = echoes), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition + leadMs * djMixInSpeed().toDouble() else plan.inStartMs, djMixBeatOf(outId, inId, outBpm))
         },
         flavor = flavor,
         leadMs = leadMs,
@@ -1057,10 +1059,11 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         pair = pair,
         fadeMs = manualCrossfadeMs.toLong(), // rows 2312, 2317
         apart = apart,
+        pro = crossfadeDjProHint, // row 2418
     )
     val flavor = djMix.styles.flavorFor(style, bpm = outBpm, fadeOutMs = manualCrossfadeMs.toLong()) // row 2100
     djMixSaveStyles()
-    val kind = djMixKind(outId, inId, manual = true) // row 2394
+    val (kind, echoes) = djMixKind(outId, inId, manual = true) // row 2394
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
         "manual-dj-mix",
@@ -1076,7 +1079,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         apart = apart,
         gentle = djMixGentle(outCls, inCls), // row 2398
         live = if (inId != null && djMix.manualPro == inId) DjProMix( // rows 2371, 2391
-            DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)),
+            DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls), echoes = echoes),
             (fadingPlayer?.currentPosition ?: 0L).toDouble(), player.currentPosition.toDouble(), djMixBeatOf(outId, inId, outBpm),
         ) else null,
         style = style, flavor = flavor)

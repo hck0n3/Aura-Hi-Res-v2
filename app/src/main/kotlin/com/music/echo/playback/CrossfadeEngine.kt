@@ -1865,7 +1865,7 @@ internal fun MusicService.performCrossfadeSwap() {
                             mix.live, djFade.style, leaves = true, mix.outStartMs, bar * djMixOutSpeed(), fp?.currentPosition ?: 0L,
                             ManualDjTransition.SINK_LATENCY_MS.toDouble() * djMixOutSpeed(), echoMs = DjProPlanning.echoMs(bar * djMixOutSpeed(), mix.beatMs),
                         ) == true
-                        djEchoes = placed && mix.live.kind == iad1tya.echo.music.playback.audio.DjLiveKind.ECHO
+                        djEchoes = placed && mix.live.rings
                     }
                     if (!djLiveIn && !djInReleased && (inElapsed > 0L || leadLeft > 0L && player.isPlaying)) {
                         djLiveIn = true

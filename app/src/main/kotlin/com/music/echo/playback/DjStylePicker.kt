@@ -235,11 +235,17 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         pair: DjPairFit = DjPairFit.UNKNOWN,
         fadeMs: Long = Long.MAX_VALUE,
         apart: Boolean = false,
+        pro: Boolean = false,
     ): DjOutStyle {
         val rapid = manual && lastManualAtMs != Long.MIN_VALUE && nowMs - lastManualAtMs in 0 until RAPID_MANUAL_MS
         if (manual) lastManualAtMs = nowMs
         val n = count++
-        turn = (turn + 1) % TURNS
+        if (pro) { // row 2418: one after the other: there are enough of them for none to feel repeated
+            turn = (turn + 1) % TURNS
+            val own = iad1tya.echo.music.playback.audio.DjLiveKind.ofTurn(turn).second
+            val room = own !in iad1tya.echo.music.playback.audio.DjTail.STYLES || fadeMs >= iad1tya.echo.music.playback.audio.DjMixShape.SHOW_MIN_MS
+            return (if (own in eligible && room) own else DjOutStyle.LOW_PASS).also { remember(it, n) }
+        }
         val candidates = eligible.filter { s ->
             (s != DjOutStyle.DECKS || !apart) && // row 2338: its turntable starts over the old beat
                 (s != DjOutStyle.LOOP_ROLL || loopRollPossible) &&
@@ -279,11 +285,15 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
                 break
             }
         }
+        remember(pick, n)
+        return pick
+    }
+
+    private fun remember(pick: DjOutStyle, n: Int) {
         history.addLast(pick)
         while (history.size > HISTORY) history.removeFirst()
         lastAt[pick] = n
         if (tierOf(pick) == Tier.SHOW) lastShowAt = n
-        return pick
     }
 
     /**
@@ -354,7 +364,7 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
 
     companion object {
         val TIER_WEIGHT = mapOf(Tier.BASE to 1.0, Tier.ACCENT to 1.0, Tier.SHOW to 1.0) // row 2317 (showy 0.6 before): all evenly
-        private val TURNS = iad1tya.echo.music.playback.audio.DjLiveKind.entries.size
+        private val TURNS = iad1tya.echo.music.playback.audio.DjLiveKind.TURNS
         const val NO_REPEAT = 3 // row 2312
         const val HISTORY = 6
 
