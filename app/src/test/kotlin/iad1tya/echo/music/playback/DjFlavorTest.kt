@@ -170,7 +170,7 @@ class DjFlavorTest {
         val dj = main("playback/DjMixEngine.kt")
         assertEquals(2, Regex("""val flavor = djMix\.styles\.flavorFor\(style, bpm = outBpm, fadeOutMs = (crossfadeDurationOf\(fadingPlayer\)|manualCrossfadeMs)\.toLong\(\)\) // row 2100""").findAll(dj).count())
         assertEquals("each fade: the echo's delay and the tape's (row 2317)", 4, Regex("""DjMixPlanning\.echoDelayMs\(bpm = outBpm, beats = flavor\.echoBeats\)""").findAll(dj).count())
-        assertTrue(dj.contains("flavor = flavor,\n    )"))
+        assertTrue(dj.contains("flavor = flavor,\n        leadMs = leadMs,\n    )"))
         assertTrue(dj.contains("style = style, flavor = flavor)"))
         assertEquals(2, Regex("""flavor=\$\{iad1tya\.echo\.music\.playback\.audio\.DjFlavor\.ALL\.indexOf\(flavor\)\}""").findAll(dj).count())
 

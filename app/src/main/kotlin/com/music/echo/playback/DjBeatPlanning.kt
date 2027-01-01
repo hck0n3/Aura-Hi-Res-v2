@@ -73,6 +73,16 @@ internal object DjBeatPlanning {
 
     /** Row 2338: and by this one at the first check, when the incoming song is hardly heard yet: up to 240 ms are pulled in. */
     const val NUDGE_QUIET_SHARE = 0.06
+
+    /** Row 2405: how long the incoming song plays unheard to be put on the beat, when it is looked at, and how much its speed moves. */
+    const val LEAD_MS = 2_000L
+    const val LEAD_CHECK_MS = 700L
+    const val SILENT_SHARE = 0.35
+    const val LEAD_LEAST_MS = 300L
+
+    /** Row 2405: further than this from where it should be, the new song is moved there first. */
+    const val LEAD_OFF_MS = 250L
+
     const val NUDGE_QUIET_MAX_MS = 4_000L
 
     /**
@@ -158,6 +168,23 @@ internal object DjBeatPlanning {
         val share = -errorMs / durationMs
         if (abs(share) > most + 1e-9) return null // too far off to pull in during the blend
         return Pair(1.0 + share, durationMs.toLong())
+    }
+
+    /** Row 2405: the same while the incoming song is not heard at all: quickly, as no one hears its speed. */
+    fun silentNudge(errorMs: Double, leadMs: Long): Pair<Double, Long>? {
+        // What is changed now is heard once the audio track has played what it holds. The rest, if any, goes as always.
+        val most = leadMs - LEAD_CHECK_MS - (PHASE_READINGS - 1) * PHASE_READING_GAP_MS - ManualDjTransition.SINK_LATENCY_MS
+        if (abs(errorMs) < PHASE_OK_MS || most < LEAD_LEAST_MS) return null
+        return Pair(1.0 - (if (errorMs > 0) SILENT_SHARE else -SILENT_SHARE), (abs(errorMs) / SILENT_SHARE).toLong().coerceAtMost(most))
+    }
+
+    /**
+     * Row 2405: where the incoming song starts to play, in its own ms, to be heard from [inStartMs] on after [LEAD_MS] in silence.
+     * A song without that much before it is heard from the first bar (of [barMs]) that leaves it.
+     */
+    fun silentStartMs(inStartMs: Double, ratio: Double, barMs: Double): Double {
+        val at = inStartMs - LEAD_MS * ratio
+        return if (at >= 0.0) at else at + ceil(-at / barMs) * barMs
     }
 
     /** The next tempo on the way back from [speed] to 1.0 (1.0 itself once within one step). */
@@ -326,4 +353,7 @@ internal class BeatPlan(
     val pro: Boolean = false,
     /** Row 2397: the tempo of the mix goes from the old song's to the new one's. */
     val ride: Boolean = false,
+    /** Row 2405: how long the new song plays unheard first, and where in the old one it is to be heard. */
+    val leadMs: Long = 0L,
+    val outStartMs: Double = 0.0,
 )

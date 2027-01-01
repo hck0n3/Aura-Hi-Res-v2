@@ -74,6 +74,31 @@ class DjBeatPlanningTest {
     }
 
     @Test
+    fun `row 2405, a song not heard yet is put on the beat well before it is heard`() {
+        assertNull(DjBeatPlanning.silentNudge(5.0, DjBeatPlanning.LEAD_MS))
+        assertNull("no time for it", DjBeatPlanning.silentNudge(100.0, 1_400L))
+        for (error in listOf(121.0, -208.0, 300.0)) {
+            val (factor, ms) = DjBeatPlanning.silentNudge(error, DjBeatPlanning.LEAD_MS)!!
+            if (error < 220.0) assertEquals("all of it goes", -error, (factor - 1.0) * ms, 1.0)
+            val done = DjBeatPlanning.LEAD_CHECK_MS + (DjBeatPlanning.PHASE_READINGS - 1) * DjBeatPlanning.PHASE_READING_GAP_MS + ms
+            assertTrue("$error is done at $done", done + ManualDjTransition.SINK_LATENCY_MS <= DjBeatPlanning.LEAD_MS)
+        }
+    }
+
+    @Test
+    fun `row 2405, the time unheard comes before the start, or is made up with whole bars`() {
+        assertEquals(30_229.0 - 2_000 * .9448, DjBeatPlanning.silentStartMs(30_229.0, .9448, 2_181.8), 1e-6)
+        val bar = 2_000.0
+        for (start in listOf(0.0, 300.0, 1_999.0)) for (ratio in listOf(.9, 1.0, 1.12)) {
+            val at = DjBeatPlanning.silentStartMs(start, ratio, bar)
+            val bars = (at + DjBeatPlanning.LEAD_MS * ratio - start) / bar
+            assertTrue("it exists: $at", at in 0.0..bar)
+            assertEquals("on the same beat of the bar", Math.rint(bars), bars, 1e-9)
+            assertTrue("no more bars than needed", at < bar && bars <= 2.0)
+        }
+    }
+
+    @Test
     fun `the tempo goes back to 1 in steps of at most 2 percent`() {
         var s = 1.072f
         var steps = 0

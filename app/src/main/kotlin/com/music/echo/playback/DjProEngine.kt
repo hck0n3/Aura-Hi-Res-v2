@@ -125,6 +125,9 @@ internal fun MusicService.djMixHeardMs(p: Player = player): Long = djMixHeardMs(
 
 /** From [djMixAlignedDelayMs]: how long until the mix [plan] starts, and how its beats meet. */
 internal fun MusicService.djMixProDelayMs(plan: DjProPlan): Long {
+    // Row 2405: also when their beats are only matched as it starts ([djMixCue]).
+    val leadMs = djMixLeadFor(plan.outId, plan.inId, fits = plan.startMs - player.currentPosition >= 2 * DjBeatPlanning.LEAD_MS && plan.inStartMs >= DjBeatPlanning.LEAD_MS * (plan.ratio ?: 1.0))
+    if (!djMix.noLead) djMix.proLeadMs = leadMs
     if (plan.ratio != null) {
         djMix.beatPlan = BeatPlan(
             outId = plan.outId,
@@ -141,17 +144,19 @@ internal fun MusicService.djMixProDelayMs(plan: DjProPlan): Long {
             shiftMs = 0L,
             pro = true,
             ride = djMixBothMove(plan.outId) && DjBeatPlanning.rides(plan.ratio),
+            leadMs = leadMs,
+            outStartMs = plan.startMs,
         )
     }
     // Row 2338: the new song sounds this much after its trigger.
-    return (plan.startMs - djMix.startLagMs - player.currentPosition).roundToLong().coerceAtLeast(0L)
+    return (plan.startMs - leadMs - djMix.startLagMs - player.currentPosition).roundToLong().coerceAtLeast(0L)
 }
 
 /** From [djMixOnFadeStart]: the plan of this pair, or null when the mix did not start where it was planned. */
-internal fun MusicService.djMixProHandover(outId: String?, inId: String?): DjProPlan? {
+internal fun MusicService.djMixProHandover(outId: String?, inId: String?, leadMs: Long): DjProPlan? {
     val plan = djMixProOf(outId)?.takeIf { it.inId == inId } ?: return null
-    if (djMix.preparedPro === plan) djMix.cameIn = plan.inId to plan.inStartMs.roundToLong()
-    val offMs = (fadingPlayer?.currentPosition ?: return null) - plan.startMs
+    if (djMix.preparedPro === plan) djMix.cameIn = plan.inId to (djMix.lead?.takeIf { it.inId == plan.inId }?.startMs ?: plan.inStartMs.roundToLong())
+    val offMs = (fadingPlayer?.currentPosition ?: return null) + leadMs - plan.startMs
     val ok = djMix.preparedPro === plan && abs(offMs) <= (if (plan.ratio != null) DjProPlanning.LATE_MS else DjProPlanning.LATE_APART_MS)
     traceCrossfade(
         "dj-pro",

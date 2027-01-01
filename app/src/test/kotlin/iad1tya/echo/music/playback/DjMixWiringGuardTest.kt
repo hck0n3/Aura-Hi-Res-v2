@@ -140,11 +140,11 @@ class DjMixWiringGuardTest {
         val incoming = fn(dj, "internal fun MusicService.djMixIncomingParameters(")
         assertTrue(incoming.contains("PlaybackParameters(plan.ratio.toFloat(), 1f)"))
         assertTrue("a stretch it set is never carried as the user's (row 1482)", incoming.contains("val base = djUserPlaybackParameters(user)"))
-        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?, leadMs: Long = 0L) {")
         assertTrue(tempo.contains("val params = PlaybackParameters(if (abs(speed - 1.0) < 1e-4) 1f else speed.toFloat(), 1f)"))
         assertTrue("back to 1.0 on a song change", tempo.contains("override fun onMediaItemTransition("))
         assertTrue(tempo.contains("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
-        assertTrue(fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {").contains("djMixStartTempo(outId, inId) // row 1474"))
+        assertTrue(fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {").contains("djMixStartTempo(outId, inId, leadMs) // row 1474"))
         // Measured once per song: a drain mid-song (any speed change) is not the song's end.
         assertTrue(dj.contains("if (armed.mode == DjAudioProbe.Mode.TAIL && r.measuredMs < armed.expectMinMs) return"))
         // The DJ filter goes on through the drain media3 makes for each speed change.
@@ -159,7 +159,7 @@ class DjMixWiringGuardTest {
         assertTrue(retire.contains("if (DjMixPlanning.drainedTrailing(speedDrained, trailingUs, f?.relTailMs ?: -1L)) -1L else trailingUs"))
         // Checked before the DJ switch: a stretch from before it was turned off still drained the chain.
         assertTrue(retire.indexOf("drainedTrailing(") < retire.indexOf("if (!djMixActive() || f == null || id == null) return trailing"))
-        assertTrue(fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {").contains("djMix.speedChanged[inP] = plan.inId // row 1475"))
+        assertTrue(fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?, leadMs: Long = 0L) {").contains("djMix.speedChanged[inP] = plan.inId // row 1475"))
         // Only a non-negative reading reaches the tail memory (-1 = nothing to store).
         assertTrue(fn(engine, "internal fun MusicService.cleanupCrossfade() {").contains("if (trailingUs >= 0) {"))
     }
@@ -173,7 +173,7 @@ class DjMixWiringGuardTest {
 
     @Test
     fun `row 1477 - the transition after a stretched one is planned again once the tempo is back at 1`() {
-        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?, leadMs: Long = 0L) {")
         val reschedule = tempo.indexOf("if (eased && inP === player && !isCrossfading) runCatching { scheduleCrossfade() }")
         assertTrue(reschedule > tempo.indexOf("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
         assertTrue(tempo.contains("if (next == 1f) {\n                    eased = true"))
@@ -204,7 +204,7 @@ class DjMixWiringGuardTest {
     fun `row 1481 - a late incoming player is not beat-matched, and an offset too large to pull in drops the stretch`() {
         val swap = fn(engine, "internal fun MusicService.beginCrossfadeSwap(")
         assertTrue(swap.indexOf("djMix.swapVia = via // row 1481") in 0 until swap.indexOf("performCrossfadeSwap()"))
-        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?, leadMs: Long = 0L) {")
         assertTrue(tempo.contains("val onTime = djMix.swapVia == \"preloaded\""))
         assertTrue(tempo.contains("if (plan == null || !onTime || (!stretched && plan.ratio != 1.0) || outP == null) {"))
         assertTrue(tempo.contains("} else if (aligned == 0) {"))
@@ -225,7 +225,7 @@ class DjMixWiringGuardTest {
 
     @Test
     fun `row 1483 - the way back to 1 starts once the outgoing beat is no longer heard`() {
-        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {")
+        val tempo = fn(dj, "private fun MusicService.djMixStartTempo(outId: String?, inId: String?, leadMs: Long = 0L) {")
         val wait = tempo.indexOf("while (isCrossfading && fadingPlayer === outP && outP.volume >= DjBeatPlanning.EASE_START_OUT_VOLUME * outStartVolume) delay(250L)")
         assertTrue(wait > 0 && wait < tempo.indexOf("val next = DjBeatPlanning.easeStep(inP.playbackParameters.speed)"))
         assertTrue(tempo.contains("delay(DjBeatPlanning.EASE_STEP_MS)"))

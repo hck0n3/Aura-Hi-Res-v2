@@ -309,6 +309,25 @@ class DjSyncTest {
     }
 
     @Test
+    fun `row 2405, the new song is not heard until it is on the beat`() {
+        val engine = main("CrossfadeEngine.kt")
+        assertTrue("also while a change by hand waits", engine.contains("val fadeIn = if (outHeld || leadLeft > 0L) 0f else live?.gain("))
+        assertTrue(engine.contains("(d - fp.currentPosition - djFade.leadMs).coerceAtLeast(0L) // row 2405"))
+        val dj = main("DjMixEngine.kt")
+        assertTrue("the mix stays where it was planned", dj.contains("return (delayMs + shiftMs - leadMs).coerceAtLeast(0L)"))
+        assertTrue(main("DjProEngine.kt").contains("return (plan.startMs - leadMs - djMix.startLagMs - player.currentPosition)"))
+        assertTrue("a player already prepared keeps what it was given", fn(dj, "internal fun MusicService.djMixLeadFor(").let {
+            it.indexOf("secondaryPlayer != null ->") in 0 until it.indexOf("fits ->")
+        })
+        assertTrue("with its silence and its soft start skipped too", dj.contains("djMixSilentStart(incomingId, djMixLeadSkipMs(incomingId, itemSeconds) + djMixSoftStartMs("))
+        val left = fn(dj, "private fun MusicService.djMixLeadLeftMs(")
+        assertTrue("a DJ Pro mix whose beats are matched as it starts waits too", left.contains("it === djMix.pro && it.ratio == null"))
+        assertTrue("never over a silence", left.indexOf("isCurrentlySilent() == true) return 0L") in 0 until left.indexOf("val left ="))
+        assertTrue("an old song that stops does not leave it unheard", engine.contains("fp.playbackState == Player.STATE_IDLE || fp.playbackState == Player.STATE_ENDED ||"))
+        assertTrue("the old song stays whole meanwhile", engine.contains("val holdUntilMs = maxOf(djMixProHoldMs(), djMixLeadHoldMs())"))
+    }
+
+    @Test
     fun `a change by hand is cued once, when the new song sounds, and only moved while nobody hears it`() {
         val engine = main("CrossfadeEngine.kt")
         val release = engine.substringAfter("if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(").substringBefore("traceCrossfade(\"manual-blend\"")

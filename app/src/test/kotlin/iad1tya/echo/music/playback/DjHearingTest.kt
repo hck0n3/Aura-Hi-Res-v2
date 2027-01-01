@@ -97,7 +97,7 @@ class DjHearingTest {
         fun main(path: String) = listOf("", "app/").map { File(it + "src/main/kotlin/com/music/echo/playback/$path") }.first { it.isFile }.readText()
         val engine = main("DjMixEngine.kt")
         assertTrue(engine.contains("djMixListen() // row 2396"))
-        assertTrue(engine.contains("val cued = !onBeat && djMixCue(player.currentPosition.toDouble()) // row 2396"))
+        assertTrue(engine.contains("val cued = !onBeat && djMixCue((heardFrom ?: player.currentPosition).toDouble()) // row 2396"))
         assertEquals("unmatched is always apart", 2, Regex.fromLiteral("DjPairFit.apart(pair) // row 2338").findAll(engine).count())
         assertTrue(main("audio/CrossfadeDjFilterAudioProcessor.kt").contains("if (ear.on && streamTimeKnown) ear.feed("))
         val loop = main("CrossfadeEngine.kt")

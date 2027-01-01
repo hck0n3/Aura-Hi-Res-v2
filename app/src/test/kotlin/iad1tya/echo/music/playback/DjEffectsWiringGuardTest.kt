@@ -59,7 +59,7 @@ class DjEffectsWiringGuardTest {
         assertTrue(fn(dj, "internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =").contains("?: DjGenreTable.GenreClass.UNKNOWN"))
         assertTrue(dj.contains("DjGenreTable.fromMeasuredTempo(it.bpmZ, it.bpmA) } // row 1598"))
         assertTrue(dj.contains("if (djMixActive()) djMixLearnGenres(p) // row 1588"))
-        val roll = fn(dj, "private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeMs: Long): Double {")
+        val roll = fn(dj, "private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeMs: Long, leadMs: Long = 0L): Double {")
         assertTrue(roll.contains("if (fp.playbackParameters != PlaybackParameters.DEFAULT) return -1.0"))
         assertTrue(roll.contains("TailSilenceHintStore.durationMatches(f.durationMs, dur)"))
     }

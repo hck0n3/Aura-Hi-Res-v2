@@ -782,7 +782,11 @@ internal fun MusicService.onTailSilenceDetected() {
         is CrossfadePlanning.TailDecision.Recheck -> {
             // Row 1586: the fade-out tier's start lands on the beat grid when one is planned (row 1474, ≤ half a bar,
             // which its window's margin absorbs); the other tiers recheck as before.
+            val armed = djMix.beatPlan?.takeIf { it.leadMs > 0L } // row 2405: what the trigger already armed goes by
+            djMix.noLead = true // its window is counted to the mix itself
             val recheckMs = if (fadeOutNow) djMixAlignedDelayMs(tier.delayMs) else tier.delayMs
+            djMix.noLead = false
+            if (armed != null) djMix.beatPlan = armed
             tailQuietRecheckJob?.cancel()
             tailQuietRecheckJob = scope.launch {
                 delay(recheckMs)
@@ -957,7 +961,7 @@ internal fun MusicService.startEarlyOutgoingFade(targetMediaId: String?) {
         earlyLeft,
     )
     val outPlayer = player
-    val holdUntilMs = djMixProHoldMs() // row 2370
+    val holdUntilMs = maxOf(djMixProHoldMs(), djMixLeadHoldMs()) // rows 2370, 2405
     earlyOutJob = scope.launch {
         val curve = try { dataStore.get(CrossfadeCurveKey, 4) } catch (e: Exception) { 4 }
         val startVolume = if (playerVolumeInitialized) { if (isMuted.value) 0f else playerVolume.value } else outPlayer.volume
@@ -1041,7 +1045,7 @@ internal fun MusicService.beginCrossfadeSwap(
 
     // Owner 2026-12-17: an outgoing already falling since the fade was due keeps that same ramp through the swap.
     earlyOutHandover = earlyOutJob?.isActive == true && earlyOutMediaId == player.currentMediaItem?.mediaId &&
-        (earlyOutProgress > 0f || djMixProOf(earlyOutMediaId) == null) // row 2370: still whole, nothing to go on from
+        (earlyOutProgress > 0f || djMixProOf(earlyOutMediaId) == null && djMixLeadHoldMs() == 0L) // row 2370: still whole, nothing to go on from
     djMix.swapVia = via // row 1481: a beat match holds only for an incoming player that was ready on time
     performCrossfadeSwap()
     earlyOutHandover = false
@@ -1630,7 +1634,7 @@ internal fun MusicService.performCrossfadeSwap() {
         // (pure decision in CrossfadePlanning.outgoingFadeDurationMs, characterization-locked).
         val fpRemaining = fadingPlayer?.let { fp ->
             val d = fp.duration
-            if (d == C.TIME_UNSET) null else (d - fp.currentPosition).coerceAtLeast(0L)
+            if (d == C.TIME_UNSET) null else (d - fp.currentPosition - djFade.leadMs).coerceAtLeast(0L) // row 2405
         }
         // Row 1586: the configured fade, or the stretched blend of a fade-out tier fire (a manual change never stretches).
         val configured = CrossfadePlanning.automaticBlendMs(crossfadeDurationOf(fadingPlayer).toLong(), fpRemaining, fadeOutTier = fadeOutBlend, roomMs = blendRoomMs(crossfadeDurationOf(fadingPlayer)))
@@ -1667,12 +1671,13 @@ internal fun MusicService.performCrossfadeSwap() {
         var inSounded = false
         var heldFor = player.currentMediaItem?.mediaId // row 2396
         // Row 1588: the tape stop or loop roll of this fade was handed to the outgoing filter (once).
+        var leadLeft = djFade.leadMs // row 2405: the new song plays unheard until it is on the beat
         var djFxFired = false
         var djSpinFired = false // row 2317: and the start of the new song's turntable to the incoming one
         // Row 2312: this mix's own volumes, so its effect is heard; null keeps the crossfade's curve (also for a leaving song
         // that was already falling). Planned again when a held manual change is released.
         fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null
-            else djFade.shape(durOut, durIn, positionMs = fadingPlayer?.currentPosition ?: 0L, fading = fadesByItself)
+            else djFade.shape(durOut, durIn, positionMs = (fadingPlayer?.currentPosition ?: 0L) + djFade.leadMs, fading = fadesByItself)
         var djShape = djShapeNow()
         // Row 2391: a mix of «DJ Pro» has its own laws, for both songs from the start to the end.
         fun djLiveNow() = djFade.live?.takeIf { djOn && !outHeld && outDurMs == null && durOut >= DjMixShape.MIN_OVERLAP * durIn }
@@ -1710,8 +1715,15 @@ internal fun MusicService.performCrossfadeSwap() {
                 val moved = dt * djMix.ride + rideRest
                 val step = moved.toLong()
                 rideRest = moved - step
+                if (leadLeft > 0L) {
+                    if (crossfadeHurry || djInReleased || fp == null || fp.playbackState == Player.STATE_IDLE || fp.playbackState == Player.STATE_ENDED ||
+                        ManualDjTransition.outgoingParkedAtEnd(fp.playWhenReady, fp.currentPosition, fp.duration.takeIf { it != C.TIME_UNSET })
+                    ) leadLeft = 0L
+                    else if (fp.isPlaying || player.isPlaying) leadLeft = (leadLeft - step).coerceAtLeast(0L)
+                } else {
                 if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += step
                 if (player.isPlaying) inElapsed += step
+                }
                 // Row 2396: another song asked for while the old one is held has not sounded yet.
                 if (outHeld && player.currentMediaItem?.mediaId != heldFor) {
                     heldFor = player.currentMediaItem?.mediaId
@@ -1763,13 +1775,14 @@ internal fun MusicService.performCrossfadeSwap() {
                 val outP = if (outDone) 1f else (outElapsed / durOut.toFloat()).coerceAtMost(1f)
                 val inP = (inElapsed / durIn.toFloat()).coerceAtMost(1f)
                 // Row 2312: what the DJ filters change now is heard once the audio track has played what it holds.
-                val fxOutP = if (outHeld || outDone) outP else ((outElapsed + ManualDjTransition.SINK_LATENCY_MS) / durOut.toFloat()).coerceAtMost(1f)
-                val fxInP = if (inElapsed == 0L) 0f else ((inElapsed + ManualDjTransition.SINK_LATENCY_MS) / durIn.toFloat()).coerceAtMost(1f)
+                val fxOutP = if (outHeld || outDone) outP else ((outElapsed - leadLeft + ManualDjTransition.SINK_LATENCY_MS) / durOut.toFloat()).coerceIn(0f, 1f)
+                val fxInP = if (inElapsed == 0L && leadLeft == 0L) 0f else ((inElapsed - leadLeft + ManualDjTransition.SINK_LATENCY_MS) / durIn.toFloat()).coerceIn(0f, 1f)
                 val live = djLive?.live // row 2391
                 if (!crossfadeHurry) djMix.mixShare = if (outHeld) 0f else maxOf(outP, inP) // row 2397: hurried, the new song eases back by itself
                 djMix.mixChangeAt = live?.let { (it.before / it.bars).toFloat() } ?: 0.6f
                 val shape = djShape.takeIf { live == null }
-                val fadeIn = live?.gain(djFade.style, inP, leaves = false) ?: (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
+                val fadeIn = if (outHeld || leadLeft > 0L) 0f else live?.gain(djFade.style, inP, leaves = false) // row 2405: while it waits it is not heard
+                     ?: (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)
                     .let { if (djSpinFired && djInReleased) maxOf(it, crossfadeGains(curve, inP).first) else it } // row 2317: sought: it does not wait
                 val fadeOut = live?.gain(djFade.style, outP, leaves = true) ?: shape?.outGain(outP) ?: CrossfadeMath.softLanding(crossfadeGains(curve, outP).second, outP) // row 1597
                 val xfHeadroom = live?.let { CrossfadeMath.overlapHeadroom(if (djInReleased) fadeIn + fadeOut else it.sum(djFade.style, maxOf(outP, inP), outGone = outDone), 0f, xfPeak) } ?: shape?.let { CrossfadeMath.overlapHeadroom(it.sum(fadeOut, outP, fadeIn, if (djInReleased) 1f else inP), 0f, xfPeak) } // row 2326
@@ -1800,7 +1813,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     if (djFade.style == DjOutStyle.REVERB) djOut?.reverb(DjMixCurves.reverbOutAmount(fxOutP))
                     if (shape != null && djFade.style.echo) djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.ECHO_CUT)) // row 2312
                     if (shape != null && djFade.style == DjOutStyle.REVERB) djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.REVERB_CUT))
-                    if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) { // row 2312: it follows the mix by itself
+                    if (!djFxFired && !outHeld && leadLeft == 0L && djFade.style in DjOutFx.STYLES) { // row 2312: it follows the mix by itself
                         djFxFired = true
                         djOut?.outFx(
                             djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS,
@@ -1841,7 +1854,7 @@ internal fun MusicService.performCrossfadeSwap() {
                         djLiveOut = true
                         djOut?.live(mix.live, djFade.style, leaves = true, mix.outStartMs, bar * djMixOutSpeed(), fp?.currentPosition ?: 0L, ManualDjTransition.SINK_LATENCY_MS.toDouble() * djMixOutSpeed())
                     }
-                    if (!djLiveIn && !djInReleased && inElapsed > 0L) {
+                    if (!djLiveIn && !djInReleased && (inElapsed > 0L || leadLeft > 0L && player.isPlaying)) {
                         djLiveIn = true
                         djIn?.live(mix.live, djFade.style, leaves = false, mix.inStartMs, bar * djMixInSpeed(), player.currentPosition, ManualDjTransition.SINK_LATENCY_MS.toDouble() * djMixInSpeed())
                     }

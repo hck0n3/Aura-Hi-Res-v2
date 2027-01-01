@@ -117,6 +117,13 @@ internal class DjMixState {
     /** Row 1474: the beat-matched blend planned for the coming transition, or null. */
     var beatPlan: BeatPlan? = null
 
+    /** Row 2405: how the incoming player was prepared to be put on the beat unheard, or null. */
+    var lead: DjLead? = null
+    var noLead = false // the plan being made starts at once
+    var proLeadMs = 0L // of [pro]
+
+    class DjLead(val outId: String, val inId: String, val ms: Long, val startMs: Long, val heardMs: Long, val outStartMs: Double)
+
     /** Row 2370: the coming mix, or the one under way, when it is one of «DJ Pro» ([djMixPlanPro]). */
     var pro: DjProPlan? = null
 
@@ -613,14 +620,15 @@ internal fun MusicService.djMixGenreOf(id: String?): DjGenreTable.GenreClass =
  * grid (a steady 60–200 BPM, the last beat known, on this very stream), at its natural tempo (the roll is placed by the
  * processor's media time) and inside the fade ([DjMixPlanning.loopRollStartMs]).
  */
-private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeMs: Long): Double {
+private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeMs: Long, leadMs: Long = 0L): Double {
     val fp = fadingPlayer ?: return -1.0
     val dur = fp.duration.takeIf { it != C.TIME_UNSET } ?: return -1.0
     if (f == null || f.bpmZ !in 60.0..200.0 || f.beatZ < 0L || !TailSilenceHintStore.durationMatches(f.durationMs, dur)) return -1.0
     if (fp.playbackParameters != PlaybackParameters.DEFAULT) return -1.0
-    val left = (dur - fp.currentPosition).coerceAtLeast(0L)
+    val from = fp.currentPosition + leadMs // row 2405
+    val left = (dur - from).coerceAtLeast(0L)
     return DjMixPlanning.loopRollStartMs(
-        positionMs = fp.currentPosition,
+        positionMs = from,
         durOutMs = CrossfadePlanning.outgoingFadeDurationMs(fadeMs, left),
         anchorMs = (dur - f.beatZ).toDouble(),
         beatMs = 60_000.0 / f.bpmZ,
@@ -631,13 +639,57 @@ private fun MusicService.djMixLoopRollStartMs(f: DjTrackFactsStore.Facts?, fadeM
 /** From [prepareSecondaryPlayer]: where the incoming song starts (past a measured leading digital silence), or 0. */
 internal fun MusicService.djMixIncomingStartMs(incomingId: String?, itemSeconds: Int?): Long {
     djMix.preparedPro = djMix.pro?.takeIf { it.outId == player.currentMediaItem?.mediaId && it.inId == incomingId } // row 2370
+    djMix.lead = null // row 2405
     djMix.preparedPro?.let {
-        traceCrossfade("dj-lead", "startMs=${it.inStartMs.roundToLong()} pro=1", id = it.inId)
-        return it.inStartMs.roundToLong()
+        val heard = it.inStartMs.roundToLong()
+        val at = heard - (djMix.proLeadMs * (it.ratio ?: 1.0)).roundToLong()
+        if (at < heard) djMix.lead = DjMixState.DjLead(it.outId, it.inId, djMix.proLeadMs, at, heard, it.startMs)
+        traceCrossfade("dj-lead", "startMs=$at pro=1", id = it.inId)
+        return at
     }
-    val start = djMixLeadSkipMs(incomingId, itemSeconds) + djMixSoftStartMs(player.currentMediaItem?.mediaId, incomingId)
+    val start = djMixSilentStart(incomingId, djMixLeadSkipMs(incomingId, itemSeconds) + djMixSoftStartMs(player.currentMediaItem?.mediaId, incomingId))
     if (start > 0L) traceCrossfade("dj-lead", "startMs=$start", id = incomingId ?: "?")
     return start
+}
+
+/** Row 2405: [inStartMs], or where the song starts to play unheard to be on the beat by then, when the coming mix is planned so. */
+private fun MusicService.djMixSilentStart(inId: String?, inStartMs: Long): Long {
+    val plan = djMix.beatPlan?.takeIf { it.leadMs > 0L && it.inId == inId && it.outId == player.currentMediaItem?.mediaId && it.inStartMs == inStartMs } ?: return inStartMs
+    val at = DjBeatPlanning.silentStartMs(inStartMs.toDouble(), plan.ratio, 4 * plan.inBeatMediaMs)
+    djMix.lead = DjMixState.DjLead(plan.outId, plan.inId, plan.leadMs, at.roundToLong(), (at + plan.leadMs * plan.ratio).roundToLong(), plan.outStartMs)
+    return at.roundToLong()
+}
+
+/** Row 2405: how long before its mix the new song starts: what the player already prepared for it was given, if there is one. */
+internal fun MusicService.djMixLeadFor(outId: String, inId: String, fits: Boolean): Long = when {
+    djMix.noLead -> 0L
+    secondaryPlayer != null -> djMix.lead?.takeIf { it.outId == outId && it.inId == inId }?.ms ?: 0L
+    fits -> DjBeatPlanning.LEAD_MS
+    else -> 0L
+}
+
+/** Row 2405: until where the old song stays whole while the new one, which starts before it is heard, loads; 0 = it does not wait. */
+internal fun MusicService.djMixLeadHoldMs(): Long =
+    djMix.lead?.takeIf { secondaryPlayer != null && it.outId == player.currentMediaItem?.mediaId }?.outStartMs?.roundToLong() ?: 0L
+
+/**
+ * Row 2405 — from [djMixOnFadeStart]: how long the new song is not to be heard yet. One that had to be waited for, or a jump of the
+ * old one, leaves less: the new one is moved to where it would be by now. Never over a silence, nor ahead of the plan.
+ */
+private fun MusicService.djMixLeadLeftMs(outId: String?, inId: String?): Long {
+    val lead = djMix.lead?.takeIf { it.outId == outId && it.inId == inId } ?: return 0L
+    val plan = djMix.beatPlan?.takeIf { it.outId == outId && it.inId == inId && it.leadMs > 0L }
+    if (plan == null && djMix.preparedPro?.takeIf { it === djMix.pro && it.ratio == null } == null) return 0L
+    val outP = fadingPlayer ?: return 0L
+    if (playerSilenceProcessors[outP]?.isCurrentlySilent() == true) return 0L
+    val left = ((plan?.outStartMs ?: lead.outStartMs) - outP.currentPosition).roundToLong()
+    if (left !in DjBeatPlanning.LEAD_LEAST_MS..lead.ms + DjBeatPlanning.LEAD_OFF_MS) return 0L
+    if (djMix.swapVia != "preloaded" || abs(left - lead.ms) > DjBeatPlanning.LEAD_OFF_MS) {
+        if (plan == null) return 0L // it is moved when its beat is looked for
+        internalSeek { player.seekTo((lead.heardMs - left * plan.ratio).roundToLong().coerceAtLeast(0L)) } // row 1180: not a user seek
+        djMix.swapVia = "preloaded" // it is where a ready one would be
+    }
+    return left
 }
 
 /**
@@ -680,7 +732,7 @@ private fun MusicService.djMixSoftStartMs(outId: String?, inId: String?): Long =
     djMix.softStart?.takeIf { it.outId == outId && it.inId == inId && !djMixSoftStartGone() }?.ms ?: 0L
 
 /** Row 2363: the player prepared past a soft start is no longer for a DJ mix: a plain crossfade starts the song at its beginning. */
-internal fun MusicService.djMixSoftStartGone(): Boolean = (djMix.preparedPro != null && djMix.preparedPro !== djMix.pro) || (djMix.softStart?.ms ?: 0L) > 0L && // row 2370
+internal fun MusicService.djMixSoftStartGone(): Boolean = (djMix.preparedPro != null && djMix.preparedPro !== djMix.pro) || ((djMix.softStart?.ms ?: 0L) > 0L || (djMix.lead?.startMs ?: 0L) > 0L) && // rows 2370, 2405
     (!djMixActive() || inListenRoom || djUserPlaybackParameters(player.playbackParameters) != PlaybackParameters.DEFAULT)
 
 /** From [prepareSecondaryPlayer], before it decodes: measure the incoming song's lead silence if it never was. */
@@ -770,6 +822,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     }
     val outId = fadingPlayer?.currentMediaItem?.mediaId
     val inId = player.currentMediaItem?.mediaId
+    val leadMs = djMixLeadLeftMs(outId, inId) // row 2405
     val trimDb = DjMixPlanning.incomingTrimDb(
         outLoudnessDb = outId?.let { loudnessHintCache[it] },
         inLoudnessDb = inId?.let { loudnessHintCache[it] },
@@ -784,15 +837,18 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     // ending always leaves on an echo); a loop roll only where the outgoing beat grid places one inside the fade.
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)
-    val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDurationOf(fadingPlayer).toLong())
+    val rollMs = djMixLoopRollStartMs(outFacts, crossfadeDurationOf(fadingPlayer).toLong(), leadMs)
     // Owner 2026-12-21: how the two beats meet — matched only as djMixStartTempo will run it: the plan of this pair, arrived on
     // time, and the incoming player really at the planned tempo (a preload made before the plan, or refused by it, is not).
     val outBpm = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA).toFloat() // row 2101
-    val onBeat = djMix.beatPlan?.let { plan ->
+    // Row 2405: prepared to play unheard first, and there is no time for that: it is heard from where it was to be.
+    val heardFrom = djMix.lead?.takeIf { it.outId == outId && it.inId == inId && leadMs == 0L }?.heardMs
+    val onBeat = heardFrom == null && djMix.beatPlan?.let { plan ->
         plan.outId == outId && plan.inId == inId &&
             (plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)
     } == true && djMix.swapVia == "preloaded"
-    val cued = !onBeat && djMixCue(player.currentPosition.toDouble()) // row 2396
+    val cued = !onBeat && djMixCue((heardFrom ?: player.currentPosition).toDouble()) // row 2396
+    if (!cued && heardFrom != null) internalSeek { player.seekTo(heardFrom) } // row 1180: not a user seek
     djMixTraceBeats(matched = onBeat || cued)
     val pair = DjPairFit.of(
         beatMatched = onBeat || cued,
@@ -821,8 +877,8 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
             "flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
-    val pro = djMixProHandover(outId, inId) // row 2370
-    djMixStartTempo(outId, inId) // row 1474
+    val pro = djMixProHandover(outId, inId, leadMs) // row 2370
+    djMixStartTempo(outId, inId, leadMs) // row 1474
     val roll = style == iad1tya.echo.music.playback.audio.DjOutStyle.LOOP_ROLL
     return DjFadePlan(
         incomingTrimDb = trimDb,
@@ -838,10 +894,11 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         gentle = djMixGentle(outCls, inCls), // row 2398
         live = pro?.let { plan -> // row 2391
             // On its beat; or, when the mix could not start in time, together with the new song.
-            val late = (fadingPlayer?.currentPosition ?: 0L) - plan.startMs
-            DjProMix(plan.live.copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition.toDouble() else plan.inStartMs)
+            val late = (fadingPlayer?.currentPosition ?: 0L) + leadMs - plan.startMs
+            DjProMix(plan.live.copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition + leadMs * djMixInSpeed().toDouble() else plan.inStartMs)
         },
         flavor = flavor,
+        leadMs = leadMs,
     )
 }
 
@@ -1164,6 +1221,8 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
         roomMs = phraseRoomMs,
     ).takeIf { delayMs + shift - it >= MIN_ALIGN_DELAY_MS } ?: 0L
     shift -= phraseEarly
+    // Row 2405: also with the time it plays unheard, the start must be ahead of now.
+    val leadMs = djMixLeadFor(outId, inId, fits = delayMs + shift - DjBeatPlanning.LEAD_MS >= MIN_ALIGN_DELAY_MS)
     val shiftMs = (shift - djMix.startLagMs).roundToLong() // row 2338: the new song sounds this much after its trigger
     djMix.beatPlan = BeatPlan(
         outId = outId,
@@ -1180,8 +1239,10 @@ internal fun MusicService.djMixAlignedDelayMs(delayMs: Long): Long {
         shiftMs = shiftMs,
         phraseEarlyMs = phraseEarly,
         ride = both && DjBeatPlanning.rides(ratio),
+        leadMs = leadMs,
+        outStartMs = t0 + shift,
     )
-    return delayMs + shiftMs
+    return (delayMs + shiftMs - leadMs).coerceAtLeast(0L)
 }
 
 /** Row 2397: how often the tempo of a mix is looked at, and how far off the beat is pulled in at once. */
@@ -1210,7 +1271,7 @@ fun MusicService.djUserPlaybackParameters(params: PlaybackParameters): PlaybackP
 internal fun MusicService.djMixIncomingParameters(incomingId: String?, startMs: Long, user: PlaybackParameters): PlaybackParameters {
     val base = djUserPlaybackParameters(user)
     val plan = djMix.beatPlan ?: return base
-    if (plan.inId != incomingId || plan.inStartMs != startMs || base != PlaybackParameters.DEFAULT || plan.ratio == 1.0) return base
+    if (plan.inId != incomingId || (djMix.lead?.startMs ?: plan.inStartMs) != startMs || base != PlaybackParameters.DEFAULT || plan.ratio == 1.0) return base
     if (!djMixActive() || inListenRoom || float32ProcessingOn) return base // row 1479
     val stretched = PlaybackParameters(plan.ratio.toFloat(), 1f)
     djMix.tempoOwned = stretched
@@ -1223,7 +1284,7 @@ internal fun MusicService.djMixIncomingParameters(incomingId: String?, startMs: 
  * Stops (and gives the song back its 1.0 at once) on a song change; stops without touching anything once the tempo is
  * no longer the one it set (the user's dialog, Listen Together, «Modo Fidelidad»). Never inside the fade loop.
  */
-private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
+private fun MusicService.djMixStartTempo(outId: String?, inId: String?, leadMs: Long = 0L) {
     djMix.tempoJob?.cancel()
     djMix.tempoJob = null
     djMix.ride = 1.0
@@ -1278,10 +1339,11 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
     inP.addListener(songChange)
     djMix.tempoJob = scope.launch {
         try {
-            delay(DjBeatPlanning.PHASE_CHECK_MS)
+            delay(if (leadMs > 0L) DjBeatPlanning.LEAD_CHECK_MS else DjBeatPlanning.PHASE_CHECK_MS) // row 2405
             var waits = 0
             while (!inP.isPlaying && waits++ < 20) delay(150L) // row 2396: it may have to load where it goes back to
             var errMs = Double.NaN
+            var firstMs = Double.NaN // row 2405
             var aligned = 0
             var checks = 0
             fun mixing() = owns() && inP === player && fadingPlayer === outP && inP.isPlaying && outP.isPlaying
@@ -1316,10 +1378,11 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                 }
                 if (!mixing()) break
                 errMs = readings.sorted()[DjBeatPlanning.PHASE_READINGS / 2]
+                if (checks == 0) firstMs = errMs
                 val okMs = if (checks == 0) DjBeatPlanning.PHASE_OK_MS else DjBeatPlanning.PHASE_STAY_MS
                 if (checks == 0 && plan.manual) djMix.cueLagMs = DjBeatPlanning.learnLag(djMix.cueLagMs, errMs)
                 if (checks == 0 && !plan.manual) djMix.startLagMs = DjBeatPlanning.learnLag(djMix.startLagMs, errMs)
-                val nudge = DjBeatPlanning.nudge(errMs, quiet = checks == 0, okMs) ?: DjBeatPlanning.nudge(errMs, quiet = true, okMs) // row 2338
+                val nudge = (if (checks == 0 && leadMs > 0L) DjBeatPlanning.silentNudge(errMs, leadMs) else null) ?: DjBeatPlanning.nudge(errMs, quiet = checks == 0, okMs) ?: DjBeatPlanning.nudge(errMs, quiet = true, okMs) // row 2338
                     ?: if (plan.ride) DjBeatPlanning.nudge(errMs.coerceIn(-RIDE_PULL_MS, RIDE_PULL_MS), quiet = true, okMs) else null // the rest at the next check
                 aligned = if (nudge != null || abs(errMs) < okMs) 1 else 0
                 if (nudge != null) {
@@ -1337,7 +1400,7 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                 checks++
                 delay(ManualDjTransition.SINK_LATENCY_MS + DjBeatPlanning.PHASE_AGAIN_MS)
             }
-            traceCrossfade("dj-beat-phase", "errMs=${if (errMs.isNaN()) "na" else fmt(errMs, 0)} aligned=$aligned checks=$checks", id = plan.inId)
+            traceCrossfade("dj-beat-phase", "errMs=${if (errMs.isNaN()) "na" else fmt(errMs, 0)} aligned=$aligned checks=$checks firstMs=${if (firstMs.isNaN()) "na" else fmt(firstMs, 0)} leadMs=$leadMs", id = plan.inId)
             // Row 1483: from the moment the outgoing beat is no longer heard (bounded by the fade itself).
             while (isCrossfading && fadingPlayer === outP && outP.volume >= DjBeatPlanning.EASE_START_OUT_VOLUME * outStartVolume) delay(250L)
             ride?.cancel()

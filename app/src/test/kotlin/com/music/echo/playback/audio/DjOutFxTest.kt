@@ -237,7 +237,7 @@ class DjOutFxTest {
         val engine = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
         assertTrue("off: the crossfade's own volumes", engine.contains("fun djShapeNow() = if (!djOn || outHeld || outDurMs != null) null"))
         val out = engine.substringAfter("if (djOn) {\n                    djOut?.sweep(").substringBefore("if (!djInReleased) {")
-        assertTrue(out.contains("if (!djFxFired && !outHeld && djFade.style in DjOutFx.STYLES) {"))
+        assertTrue(out.contains("if (!djFxFired && !outHeld && leadLeft == 0L && djFade.style in DjOutFx.STYLES) {"))
         assertTrue(out.contains("atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS"))
         assertTrue(out.contains("djOut?.cutSource(DjMixShape.cutShare(fxOutP, DjMixShape.ECHO_CUT))"))
         // Row 2317: only the change of turntables touches the new song, and a manual change keeps the crossfade's length.
