@@ -64,6 +64,7 @@ import iad1tya.echo.music.ui.utils.rememberMp3ExportFolderAccess
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
@@ -173,6 +174,8 @@ fun AuraDownloadSheet(
         if (songs.size == 1) database.playlistNamesContaining(songs[0].id) else kotlinx.coroutines.flow.flowOf(emptyList<String>())
     }.collectAsState(initial = emptyList())
     val videoItems = remember(songs) { songs.filter { it.isVideo } }
+    // Row 2415: a song of the user's cloud is saved as the file the cloud has, never as an MP3 of it.
+    val cloudOnly = remember(songs) { songs.isNotEmpty() && songs.all { it.id.isCloudMediaId() } }
     // One song: probe its video for real, like the old chooser. A list: the songs flagged as video are the ones offered.
     val availability = rememberExportVideoAvailability(
         songId = if (single) songs[0].id else "",
@@ -283,7 +286,7 @@ fun AuraDownloadSheet(
                         val id = songs[0].id
                         val modes = buildList {
                             if (offlineState == Download.STATE_COMPLETED) add(stringResource(R.string.download_mode_offline))
-                            if (id in exportedSongIds.split(",")) add(stringResource(R.string.download_mode_mp3))
+                            if (id in exportedSongIds.split(",")) add(stringResource(if (cloudOnly) R.string.export_cloud_original else R.string.download_mode_mp3))
                             if (id in exportedVideoIds.split(",")) add(stringResource(R.string.download_mode_video))
                         }
                         if (modes.isNotEmpty()) {
@@ -320,8 +323,8 @@ fun AuraDownloadSheet(
                     if (enableExportAsMp3) {
                         DownloadSheetRow(
                             icon = AuraIcons.Export,
-                            title = stringResource(R.string.export_as_mp3),
-                            description = stringResource(R.string.export_as_mp3_desc),
+                            title = stringResource(if (cloudOnly) R.string.export_cloud_original else R.string.export_as_mp3),
+                            description = stringResource(if (cloudOnly) R.string.export_cloud_original_desc else R.string.export_as_mp3_desc),
                             onClick = { ActionLog.tap(ActionId.DLSHEET_MP3); chooseFormat(ExportFormat.Mp3) },
                         )
                         if (videoItems.isNotEmpty()) {
@@ -345,7 +348,7 @@ fun AuraDownloadSheet(
 
                 DownloadSheetStep.Scope -> {
                     val pool = scopeItems(chosen)
-                    SheetHeader(title = formatTitle(chosen), subtitle = title)
+                    SheetHeader(title = formatTitle(chosen, cloudOnly), subtitle = title)
                     DownloadSheetRow(
                         icon = AuraIcons.Check,
                         title = stringResource(R.string.download_sheet_all, pool.size),
@@ -369,7 +372,7 @@ fun AuraDownloadSheet(
 
                 DownloadSheetStep.Pick -> {
                     val pool = scopeItems(chosen)
-                    SheetHeader(title = formatTitle(chosen), subtitle = title)
+                    SheetHeader(title = formatTitle(chosen, cloudOnly), subtitle = title)
                     SelectAllBar(
                         allSelected = pool.isNotEmpty() && picked.size == pool.size,
                         selected = picked.size,
@@ -512,10 +515,10 @@ private fun AlreadyDownloadedNotice(modes: String, lists: List<String>) {
 private const val MAX_LISTS_SHOWN = 4
 
 @Composable
-private fun formatTitle(format: ExportFormat): String = stringResource(
+private fun formatTitle(format: ExportFormat, cloudOnly: Boolean): String = stringResource(
     when (format) {
         ExportFormat.Offline -> R.string.download_offline_only
-        ExportFormat.Mp3 -> R.string.export_as_mp3
+        ExportFormat.Mp3 -> if (cloudOnly) R.string.export_cloud_original else R.string.export_as_mp3
         ExportFormat.Video -> R.string.export_as_video
     },
 )

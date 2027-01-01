@@ -118,40 +118,8 @@ object CloudShare {
         val name = record.fileName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().ifEmpty { "song" }
         val target = File(dir, name)
         val part = File(dir, "$name.part")
-        val caches = EntryPointAccessors.fromApplication(context, Caches::class.java)
-        val downloads = caches.downloadCache()
-        val listen = caches.playerCache()
         return try {
-            val onPhone = CloudPlayback.isComplete(downloads, songId) || CloudPlayback.isComplete(listen, songId)
-            val uri = if (onPhone) {
-                // Never opened: every byte comes from the cache under the song's id.
-                Uri.parse(songId)
-            } else {
-                when (val t = CloudStreams.target(context, songId, direct = false)) {
-                    is CloudStreams.Target.Ready -> Uri.parse(t.url)
-                    else -> return null
-                }
-            }
-            val source = if (onPhone) {
-                CloudPlayback.cacheChain(downloads, listen).createDataSource()
-            } else {
-                CloudLoopbackDataSource.Factory(forPlayer = false).createDataSource()
-            }
-            try {
-                source.open(DataSpec.Builder().setUri(uri).setKey(songId).build())
-                FileOutputStream(part).use { out ->
-                    val buffer = ByteArray(BUFFER)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = source.read(buffer, 0, buffer.size)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                    }
-                }
-            } finally {
-                runCatching { source.close() }
-            }
-            if (part.length() <= 0L || !part.renameTo(target)) {
+            if (!copySong(context, songId, part) || !part.renameTo(target)) {
                 part.delete()
                 return null
             }
@@ -163,6 +131,54 @@ object CloudShare {
             part.delete()
             Timber.tag(TAG).w("cloud: share not prepared (%s)", e.javaClass.simpleName)
             null
+        }
+    }
+
+    /**
+     * Writes cloud song [songId]'s own bytes into [target], from the phone when whole there, else from the cloud. False when
+     * the cloud can't be asked or the copy is not whole; a read that breaks throws.
+     */
+    internal suspend fun copySong(
+        context: Context,
+        songId: String,
+        target: File,
+        onProgress: (copied: Long, total: Long) -> Unit = { _, _ -> },
+    ): Boolean {
+        val caches = EntryPointAccessors.fromApplication(context.applicationContext, Caches::class.java)
+        val downloads = caches.downloadCache()
+        val listen = caches.playerCache()
+        val onPhone = CloudPlayback.isComplete(downloads, songId) || CloudPlayback.isComplete(listen, songId)
+        val uri = if (onPhone) {
+            // Never opened: every byte comes from the cache under the song's id.
+            Uri.parse(songId)
+        } else {
+            when (val t = CloudStreams.target(context, songId, direct = false)) {
+                is CloudStreams.Target.Ready -> Uri.parse(t.url)
+                else -> return false
+            }
+        }
+        val source = if (onPhone) {
+            CloudPlayback.cacheChain(downloads, listen).createDataSource()
+        } else {
+            CloudLoopbackDataSource.Factory(forPlayer = false).createDataSource()
+        }
+        try {
+            val total = source.open(DataSpec.Builder().setUri(uri).setKey(songId).build())
+            var copied = 0L
+            FileOutputStream(target).use { out ->
+                val buffer = ByteArray(BUFFER)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n = source.read(buffer, 0, buffer.size)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    copied += n
+                    if (total > 0) onProgress(copied, total)
+                }
+            }
+            return copied > 0 && (total <= 0 || copied == total)
+        } finally {
+            runCatching { source.close() }
         }
     }
 
