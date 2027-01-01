@@ -84,6 +84,17 @@ class DjProTest {
     }
 
     @Test
+    fun `row 2419 - a song takes off soon after its own rhythm has begun`() {
+        for (begins in listOf(0.0, 9.2, 25.2, 41.2)) {
+            val song = bands(first = 2) { t -> if (t < begins - 0.001) -30f else -12f }
+            for (b in listOf(DjSections.count(song, beat), null)) {
+                val after = DjSections.takeoff(song, b)!!.ms / 1_000.0 - begins
+                assertTrue("$begins: $after", after in DjSections.TAKEOFF_AFTER - 1.0..DjSections.TAKEOFF_AFTER + 9.0)
+            }
+        }
+    }
+
+    @Test
     fun `a song leaves when a phrase ends`() {
         val song = bands { t -> if (t >= 80.2) -40f else if (((t - 0.2) / 16.0).toInt() % 2 == 1) -10f else -15f }
         val exit = DjSections.exit(song, DjSections.count(song, beat))!!
@@ -173,6 +184,17 @@ class DjProTest {
         assertNull("the last seconds are for the usual mix", plan(nowMs = 193_000.0))
         assertTrue("a short song gives up less", plan(nextMs = 100_000.0)!!.inStartMs in 20_000.0..30_000.0)
         assertNull(plan(nextMs = 55_000.0))
+    }
+
+    @Test
+    fun `row 2419 - a song strong from its first seconds waits for a later phrase, not for second 30`() {
+        val p = plan(inc = song(125.0, takeMs = 3_000L))!!
+        assertTrue("${p.inStartMs}", p.inStartMs in 0.0..7_680.0)
+        assertEquals("a phrase of it", 0.0, (p.takeoffMs - 3_000.0).mod(7_680.0), 1e-6)
+        val apart = plan(inc = song(90.0, takeMs = 3_000L))!!
+        assertNull(apart.ratio)
+        assertTrue("${apart.inStartMs}", apart.inStartMs in 0.0..2_000.0)
+        assertTrue(DjProPlanning.manualEnterMs(song(120.0, takeMs = 3_000L), 200_000.0, 24_000.0)!! in 0.0..2_000.0)
     }
 
     @Test

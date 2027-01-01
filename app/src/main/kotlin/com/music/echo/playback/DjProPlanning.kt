@@ -108,9 +108,19 @@ internal object DjProPlanning {
     fun manualEnterMs(inc: DjTrackFactsStore.Facts?, lengthMs: Double, fadeMs: Double): Double? {
         if (lengthMs < MANUAL_FROM_MS) return null
         val before = MANUAL_AT * fadeMs
-        val takeoff = inc?.takeA?.toDouble() ?: -1.0
-        return if (takeoff > before && lengthMs - takeoff >= PLAY_MS) takeoff - before else enterMs(lengthMs)
+        val takeoff = inc?.takeA?.takeIf { it >= 0L }?.let { later(it.toDouble(), before, LATER_MS) }
+        return if (takeoff != null && lengthMs - takeoff >= PLAY_MS) takeoff - before else enterMs(lengthMs)
     }
+
+    /**
+     * Row 2419: where a song takes off when [beforeMs] of it are to be heard until then: at [takeoffMs], or, when that comes too soon
+     * for it, as many phrases later as it takes.
+     */
+    private fun later(takeoffMs: Double, beforeMs: Double, phraseMs: Double): Double =
+        takeoffMs + max(0.0, ceil((beforeMs - takeoffMs) / phraseMs + 1e-3)) * phraseMs
+
+    /** The phrase of a song without a beat: it has none to wait for. */
+    private const val LATER_MS = 1_000.0
 
     /**
      * The mix from [out] ([durationMs] long, at [nowMs]) into [inc] ([nextMs] long, 0 = unknown), or null when there is no longer
@@ -170,7 +180,7 @@ internal object DjProPlanning {
         for ((length, barMs, phraseMs) in own + (listOf(most) + APART.filter { it.first < most.first }).map { Triple(it, APART_BAR_MS, 0.0) }) {
             val before = length.first * barMs
             val after = length.second * barMs
-            val takeoff = inc.takeA.toDouble().takeIf { it > before && lasts(it, before + after) } ?: (enterMs(nextMs) + before)
+            val takeoff = inc.takeA.takeIf { it >= 0L }?.let { later(it.toDouble(), before, LATER_MS) }?.takeIf { lasts(it, before + after) } ?: (enterMs(nextMs) + before)
             if (!lasts(takeoff, before + after)) continue
             val whole = min(end - after, solid - after)
             val leave = listOf(min(whole, durationMs - LEAVE_MS - after + phraseMs / 2.0), whole, end - after)
@@ -211,7 +221,7 @@ internal object DjProPlanning {
 
     private fun enter(f: DjTrackFactsStore.Facts, lengthMs: Double): Enter? {
         val y = counted(f, f.durationMs.toDouble()).first
-        if (y != null && (lengthMs <= 0.0 || lengthMs - y.anchorMs >= PLAY_MS)) return Enter(y.beatMs) { y.anchorMs }
+        if (y != null && (lengthMs <= 0.0 || lengthMs - y.anchorMs >= PLAY_MS)) return Enter(y.beatMs) { later(y.anchorMs, it, 4.0 * PHRASE * y.beatMs) }
         val at = enterMs(lengthMs)
         val near = DjBeatPlanning.pulse(f, lengthMs.toLong(), at)?.let(::slow) ?: return null
         val bar = 4.0 * near.beatMs

@@ -2,7 +2,6 @@ package iad1tya.echo.music.playback.audio
 
 import java.nio.ByteBuffer
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.max
@@ -26,10 +25,15 @@ object DjSections {
     /** Faster than this, a song is counted at half its beat. */
     const val FASTEST = 140.0
 
-    /** Where a new song may take off, in seconds of it, and where it is best. */
-    private const val TAKEOFF_FROM = 36.0
-    private const val TAKEOFF_TO = 72.0
-    private const val TAKEOFF_BEST = 46.0
+    /**
+     * Row 2419: how long after its rhythm has begun a new song takes off at the soonest, in seconds: it is let in about half a mix
+     * before, and its drums play by then. And how much later than that it still may.
+     */
+    internal const val TAKEOFF_AFTER = 14.0
+    private const val TAKEOFF_ROOM = 16.0
+
+    /** Row 2419: how much quieter than most of the time each band may be once the rhythm of a song has begun. */
+    private const val BEGUN_DB = 5.0
 
     /** How much quieter than the song is most of the time its music may be, to still be whole. */
     private const val WHOLE_DB = 6.0
@@ -194,15 +198,21 @@ object DjSections {
         val steps = Steps(b, beat)
         val phrase = steps.phrase(start = true)
         val body = steps.body
+        // Row 2419: counted from where the rhythm of this song begins, and not from the same second in all of them.
+        val begun = (0..(steps.size - steps.around)).firstOrNull { steps.strong(it) }?.let { steps.ms(it) } ?: 0.0
+        val starts = (steps.around..(steps.size - steps.around)).filter { !steps.bars || it % PHRASE == phrase }
+        fun late(s: Int) = steps.ms(s) >= begun + TAKEOFF_AFTER * 1_000.0
+        // The last one, when it begins too near the end of what was measured.
+        val first = starts.firstOrNull { late(it) && steps.strong(it) } ?: starts.firstOrNull { late(it) } ?: starts.lastOrNull() ?: return null
         var best = -1
         var top = Double.NEGATIVE_INFINITY
-        for (s in steps.around..(steps.size - steps.around)) {
-            val secs = steps.ms(s) / 1_000.0
-            if (steps.bars && s % PHRASE != phrase || secs !in TAKEOFF_FROM..TAKEOFF_TO) continue
+        for (s in starts) {
+            val after = (steps.ms(s) - steps.ms(first)) / 1_000.0
+            if (after !in 0.0..TAKEOFF_ROOM) continue
             val rise = steps.change(s).sum() / 3.0
             val weak = max(0.0, body - steps.mean(s, s + steps.around)[0])
             val back = if (steps.bars) steps.back(s) / 2.0 else 0.0
-            val score = rise + back - 1.5 * weak - 0.2 * abs(secs - TAKEOFF_BEST)
+            val score = rise + back - 1.5 * weak - 0.2 * after
             if (score >= top) {
                 top = score
                 best = s
@@ -263,6 +273,14 @@ object DjSections {
                 for (i in from until end) sum += db[i][band]
                 sum / max(1, end - from)
             }
+        }
+
+        private val usual by lazy { DoubleArray(3) { band -> common(DoubleArray(size) { db[it][band] }) } }
+
+        /** Row 2419: whether its rhythm plays from [step] on: its bass, its highs and all of it stay about as strong as most of the time. */
+        fun strong(step: Int): Boolean {
+            val half = around / 2
+            return listOf(step, step + half).all { from -> mean(from, from + half).let { now -> (0 until 3).all { now[it] >= usual[it] - BEGUN_DB } } }
         }
 
         /** How much every band changes at a step, against the way it was before. */

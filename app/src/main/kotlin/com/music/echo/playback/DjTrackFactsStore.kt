@@ -80,7 +80,7 @@ object DjTrackFactsStore {
     const val BEAT_VERSION = 4 // row 2393: a beat that moves
 
     /** Row 2391: the same for what «DJ Pro» measures (`pv=`): an older reading is measured again once. */
-    const val PRO_VERSION = 5 // row 2416: which rhythm it is
+    const val PRO_VERSION = 6 // row 2419: where its own rhythm begins
 
     /**
      * Row 2101 review: two tempos of the older analysis that are neither the same (within 4 %) nor one double the other — the
