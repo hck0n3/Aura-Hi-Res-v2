@@ -73,6 +73,14 @@ enum class DjOutStyle(val log: String, val echo: Boolean, val incomingHighPass: 
 
     /** «Ola de mar»: a wave of the sea covers it, and leaves the new one when it goes back. */
     WAVE("wave", echo = false, incomingHighPass = false),
+
+    // Row 2398: the two effects of «DJ Pro» ([DjLiveKind]), here over the leaving song only ([DjOutFx]).
+
+    /** «Aire»: the leaving song loses its body and turns light, until it is gone. */
+    AIR("air", echo = false, incomingHighPass = false),
+
+    /** «Remolino»: a slow turn goes round it. */
+    SWIRL("swirl", echo = false, incomingHighPass = false),
 }
 
 /** Row 1587: the outgoing and incoming filter settings of each [DjOutStyle] at a fade progress (pure, unit-tested). */

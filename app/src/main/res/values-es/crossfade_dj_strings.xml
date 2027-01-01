@@ -2,7 +2,7 @@
 <resources>
     <!-- Fila 1180: «Transición DJ», bajo los ajustes de la transición suave. -->
     <string name="crossfade_dj_transition">Transición DJ</string>
-    <string name="crossfade_dj_transition_desc">La canción que termina sale con un efecto de DJ (filtro de graves, espacio, telón u ola de mar) que cambia de una canción a otra, mientras la siguiente entra sin graves, y al mismo ritmo cuando las dos lo permiten. Al final de una canción, las dos canciones suenan juntas un buen rato, en una mezcla de unos 16 segundos que se ajusta al ritmo de la que entra. También actúa al cambiar de canción a mano.</string>
+    <string name="crossfade_dj_transition_desc">La canción que termina sale con un efecto de DJ (filtro de graves, espacio, telón, ola de mar, aire o remolino) que cambia de una canción a otra, mientras la siguiente entra sin graves, y al mismo ritmo cuando las dos lo permiten. Al final de una canción, las dos canciones suenan juntas un buen rato, en una mezcla de unos 16 segundos que se ajusta al ritmo de la que entra. También actúa al cambiar de canción a mano.</string>
     <!-- Fila 2370: «DJ Pro». -->
     <string name="crossfade_dj_pro">DJ Pro</string>
     <string name="crossfade_dj_pro_desc">Mezcla como un DJ en vivo. La canción que termina sale al acabar una frase y la siguiente entra ya empezada: las dos se mezclan poco a poco dentro del mismo efecto, y la nueva toma los bajos justo cuando la otra se va. Se salta el comienzo de cada canción, unos 30 segundos, también al cambiarla a mano (Anterior la pone desde el principio). Al encenderlo se apaga la Transición DJ.</string>
@@ -13,4 +13,6 @@
     <string name="tv_dj_transition_line">Une el final de una canción con el comienzo de la siguiente.</string>
     <string name="tv_dj_pro_line">Las canciones entran ya empezadas, como en un mix en vivo.</string>
     <string name="tv_dj_one">Solo una a la vez. Se oye al cambiar de canción.</string>
+    <string name="crossfade_dj_speaker_hint_one">Aquí activas o desactivas la Transición DJ</string>
+    <string name="tv_dj_when">Se oye al cambiar de canción.</string>
 </resources>

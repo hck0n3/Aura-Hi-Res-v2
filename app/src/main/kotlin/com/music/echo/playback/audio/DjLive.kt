@@ -254,18 +254,8 @@ class DjLiveFx(
             for (s in 0..1) shelf(coef[s], hz * 1.34, 20.0 * log10(1.0 - wet) / 2.0, high = true)
             peak(coef[2], hz * 0.8, 0.8, 20.0 * log10(1.0 - wet + wet * (if (low) 1.778 else 1.585)))
         }
-        if (live.kind == DjLiveKind.AIR) {
-            val hz = 180.0 * (if (live.gentle) 600.0 / 180.0 else 5.0).pow(q)
-            val wet = (if (live.gentle) 0.55 else 0.8) * DjLive.full(q)
-            for (s in 0..1) shelf(coef[s], 0.593 * hz, 9.3 * log10(1.0 - wet), high = false)
-            peak(coef[2], 1.351 * hz, 0.437, 3.378 * wet)
-        } else if (live.kind == DjLiveKind.SWIRL) {
-            val hz = 900.0 * 2.0.pow(1.7 * sin(PI * at))
-            val wet = (if (live.gentle) 0.7 else 0.95) * q
-            peak(coef[0], 0.575 * hz, 0.5, 20.0 * log10(1.0 - 0.956 * wet))
-            peak(coef[1], 1.579 * hz, 0.903, 3.029 * wet)
-            shelf(coef[2], 8.617 * hz, 20.0 * log10(1.0 - 0.851 * wet), high = true)
-        }
+        if (live.kind == DjLiveKind.AIR) DjTone.air(coef, q, live.gentle, sampleRate)
+        else if (live.kind == DjLiveKind.SWIRL) DjTone.swirl(coef, q, live.gentle, at, sampleRate)
         // The bass: the old song's leaves little by little, and the new one's comes on the beat.
         if (leaves) shelf(coef[BASS], 30.0 * (230.0 / 30.0).pow(DjLive.between(-1.7, -0.5, at)), -24.0 * DjLive.between(-1.9, -1.5, at), high = false)
         else shelf(coef[BASS], 190.0, -24.0 * (1.0 - live.bassIn(at)), high = false)
@@ -298,35 +288,11 @@ class DjLiveFx(
         return y
     }
 
-    private fun turnOf(hz: Double): Double = 2.0 * PI * min(hz, sampleRate * 0.45) / sampleRate
+    private fun turnOf(hz: Double): Double = DjTone.turnOf(hz, sampleRate)
 
-    /** RBJ cookbook shelves of slope 1; 0 dB gives the identity. */
-    private fun shelf(k: DoubleArray, hz: Double, db: Double, high: Boolean) {
-        val w = turnOf(hz)
-        val a = 10.0.pow(db / 40.0)
-        val cos = kotlin.math.cos(w) * (if (high) -1.0 else 1.0)
-        val edge = 2.0 * sqrt(a) * sin(w) / 2.0 * sqrt(2.0)
-        val turn = if (high) -1.0 else 1.0
-        val a0 = (a + 1.0) + (a - 1.0) * cos + edge
-        k[0] = a * ((a + 1.0) - (a - 1.0) * cos + edge) / a0
-        k[1] = turn * 2.0 * a * ((a - 1.0) - (a + 1.0) * cos) / a0
-        k[2] = a * ((a + 1.0) - (a - 1.0) * cos - edge) / a0
-        k[3] = turn * -2.0 * ((a - 1.0) + (a + 1.0) * cos) / a0
-        k[4] = ((a + 1.0) + (a - 1.0) * cos - edge) / a0
-    }
+    private fun shelf(k: DoubleArray, hz: Double, db: Double, high: Boolean) = DjTone.shelf(k, hz, db, high, sampleRate)
 
-    /** RBJ cookbook peak, [octaves] wide; 0 dB gives the identity. */
-    private fun peak(k: DoubleArray, hz: Double, octaves: Double, db: Double) {
-        val w = turnOf(hz)
-        val a = 10.0.pow(db / 40.0)
-        val alpha = sin(w) * sinh(LN2 / 2.0 * octaves * w / sin(w))
-        val a0 = 1.0 + alpha / a
-        k[0] = (1.0 + alpha * a) / a0
-        k[1] = -2.0 * kotlin.math.cos(w) / a0
-        k[2] = (1.0 - alpha * a) / a0
-        k[3] = k[1]
-        k[4] = (1.0 - alpha / a) / a0
-    }
+    private fun peak(k: DoubleArray, hz: Double, octaves: Double, db: Double) = DjTone.peak(k, hz, octaves, db, sampleRate)
 
     private fun lowPass(k: DoubleArray, hz: Double) {
         val w = turnOf(hz)
@@ -344,7 +310,7 @@ class DjLiveFx(
         const val NO_DRUMS_HZ = 1_600.0
 
         /** The filters are set again every this many frames. */
-        private const val TURN = 128
+        private const val TURN = DjTone.TURN
         private const val STAGES = 7
         private const val BASS = 3
         private const val VOICE = 4
@@ -356,10 +322,66 @@ class DjLiveFx(
         private const val MIDDLE = 3
         private const val SIDES = 4
         private const val CLOSED = 5
-        private const val LN2 = 0.6931471805599453
 
         /** How far the chain's clock may be from what the player reports (as [DjOutFx]). */
         private const val CLOCK_AHEAD_MS = 5_000.0
         private const val CLOCK_BEHIND_MS = 200.0
+    }
+}
+
+/** Row 2398: the sound of «Aire» and «Remolino», the same in a mix of «DJ Pro» ([DjLiveFx]) and in a «Transición DJ» ([DjOutFx]). */
+internal object DjTone {
+    /** The filters are set again every this many frames. */
+    const val TURN = 128
+    private const val LN2 = 0.6931471805599453
+
+    /** How much of the effect is there at [p] of a «Transición DJ»: it comes in little by little, and the song is lost inside it. */
+    fun into(p: Float): Float = 0.6f * DjMixCurves.smoothstep((p - 0.1f) / 0.45f) + 0.4f * DjMixCurves.smoothstep((p - 0.25f) / 0.45f)
+
+    /** Thinned out from the bass up, in the first three filters of [coef]; [q], 0 to 1, how much. */
+    fun air(coef: Array<DoubleArray>, q: Double, gentle: Boolean, sampleRate: Int) {
+        val hz = 180.0 * (if (gentle) 600.0 / 180.0 else 5.0).pow(q)
+        val wet = (if (gentle) 0.55 else 0.8) * DjLive.full(q)
+        for (s in 0..1) shelf(coef[s], 0.593 * hz, 9.3 * log10(1.0 - wet), high = false, sampleRate)
+        peak(coef[2], 1.351 * hz, 0.437, 3.378 * wet, sampleRate)
+    }
+
+    /** The hole that goes round once every two bars ([v], in bars), what rises over it and the shelf above both. */
+    fun swirl(coef: Array<DoubleArray>, q: Double, gentle: Boolean, v: Double, sampleRate: Int) {
+        val hz = 900.0 * 2.0.pow(1.7 * sin(PI * v))
+        val wet = (if (gentle) 0.7 else 0.95) * q
+        peak(coef[0], 0.575 * hz, 0.5, 20.0 * log10(1.0 - 0.956 * wet), sampleRate)
+        peak(coef[1], 1.579 * hz, 0.903, 3.029 * wet, sampleRate)
+        shelf(coef[2], 8.617 * hz, 20.0 * log10(1.0 - 0.851 * wet), high = true, sampleRate)
+    }
+
+    fun turnOf(hz: Double, sampleRate: Int): Double = 2.0 * PI * min(hz, sampleRate * 0.45) / sampleRate
+
+    /** RBJ cookbook shelves of slope 1; 0 dB gives the identity. */
+    fun shelf(k: DoubleArray, hz: Double, db: Double, high: Boolean, sampleRate: Int) {
+        val w = turnOf(hz, sampleRate)
+        val a = 10.0.pow(db / 40.0)
+        val cos = kotlin.math.cos(w) * (if (high) -1.0 else 1.0)
+        val edge = 2.0 * sqrt(a) * sin(w) / 2.0 * sqrt(2.0)
+        val turn = if (high) -1.0 else 1.0
+        val a0 = (a + 1.0) + (a - 1.0) * cos + edge
+        k[0] = a * ((a + 1.0) - (a - 1.0) * cos + edge) / a0
+        k[1] = turn * 2.0 * a * ((a - 1.0) - (a + 1.0) * cos) / a0
+        k[2] = a * ((a + 1.0) - (a - 1.0) * cos - edge) / a0
+        k[3] = turn * -2.0 * ((a - 1.0) + (a + 1.0) * cos) / a0
+        k[4] = ((a + 1.0) + (a - 1.0) * cos - edge) / a0
+    }
+
+    /** RBJ cookbook peak, [octaves] wide; 0 dB gives the identity. */
+    fun peak(k: DoubleArray, hz: Double, octaves: Double, db: Double, sampleRate: Int) {
+        val w = turnOf(hz, sampleRate)
+        val a = 10.0.pow(db / 40.0)
+        val alpha = sin(w) * sinh(LN2 / 2.0 * octaves * w / sin(w))
+        val a0 = 1.0 + alpha / a
+        k[0] = (1.0 + alpha * a) / a0
+        k[1] = -2.0 * kotlin.math.cos(w) / a0
+        k[2] = (1.0 - alpha * a) / a0
+        k[3] = k[1]
+        k[4] = (1.0 - alpha / a) / a0
     }
 }

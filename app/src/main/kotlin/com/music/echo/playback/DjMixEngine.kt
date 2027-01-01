@@ -827,6 +827,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         apart = apart,
+        gentle = djMixGentle(outCls, inCls), // row 2398
         live = pro?.let { plan -> // row 2391
             // On its beat; or, when the mix could not start in time, together with the new song.
             val late = (fadingPlayer?.currentPosition ?: 0L) - plan.startMs
@@ -848,6 +849,7 @@ private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = 
     val out = mutableSetOf<DjOutStyle>()
     if (filter?.stereo != true) out += setOf(DjOutStyle.PAN, DjOutStyle.CURTAIN, DjOutStyle.WAVE) // row 2360: they work with the sides
     if (filter?.knowsStreamTime != true) out += DjOutStyle.LOOP_ROLL
+    if (crossfadeDjProHint) out += DjGenreTable.CHOSEN - DjGenreTable.CHOSEN_PRO // row 2398: it plays them in its own way
     // Row 2317: their volumes need the leaving song nearly whole ([DjFadePlan.shape]).
     val left = fadingPlayer?.let { p -> p.duration.takeIf { it != C.TIME_UNSET }?.let { it - p.currentPosition } }
     if (left != null && left < DjMixShape.MIN_OVERLAP * fadeMs) out += DjTail.STYLES
@@ -932,6 +934,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),
         apart = apart,
+        gentle = djMixGentle(outCls, inCls), // row 2398
         live = if (inId != null && djMix.manualPro == inId) DjProMix( // rows 2371, 2391
             DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart, kind = kind, gentle = djMixGentle(outCls, inCls)),
             (fadingPlayer?.currentPosition ?: 0L).toDouble(), player.currentPosition.toDouble(),

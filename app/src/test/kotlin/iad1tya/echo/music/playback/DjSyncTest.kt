@@ -119,7 +119,7 @@ class DjSyncTest {
 
     private val chosen = setOf(
         DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO,
-        DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, DjOutStyle.CURTAIN, DjOutStyle.WAVE,
+        DjOutStyle.BRAKE_ECHO, DjOutStyle.DECKS, DjOutStyle.CURTAIN, DjOutStyle.WAVE, DjOutStyle.AIR, DjOutStyle.SWIRL,
     )
 
     // A 200 s song in bars of 2 s from 0.3 s on, to its end.
@@ -216,6 +216,8 @@ class DjSyncTest {
             DjMixShape.of(DjOutStyle.BRAKE_ECHO, 16_000L)!! to -1.8f,
             DjMixShape.of(DjOutStyle.DECKS, 16_000L)!! to -1f,
             long to -3.5f,
+            DjMixShape.of(DjOutStyle.AIR, 16_000L)!! to 2.2f, // row 2398: what the effect takes is given back
+            DjMixShape.of(DjOutStyle.SWIRL, 16_000L)!! to 2f,
         )) {
             assertEquals("whole as the mix starts", 1f, shape.level(0f), 0f)
             assertEquals(db, 20f * kotlin.math.log10(shape.level(0.8f)), 0.01f)

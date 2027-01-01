@@ -244,6 +244,8 @@ internal class DjFadePlan(
     val apart: Boolean = false,
     /** Row 2391: this mix is one of «DJ Pro». */
     val live: DjProMix? = null,
+    /** Row 2398: one of the two is soft music, or nobody knows: [DjOutStyle.AIR] and [DjOutStyle.SWIRL] take less. */
+    val gentle: Boolean = false,
 ) {
     /**
      * Row 2312: the volumes of this mix ([DjMixShape]), [durOut] long and starting at [positionMs] of the leaving song, or null

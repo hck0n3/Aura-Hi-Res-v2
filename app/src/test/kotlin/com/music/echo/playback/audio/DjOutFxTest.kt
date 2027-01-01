@@ -54,6 +54,28 @@ class DjOutFxTest {
     }
 
     @Test
+    fun `row 2398 - air and a swirl come little by little over the leaving song, and less over soft music`() {
+        fun heard(style: DjOutStyle, hz: Double, gentle: Boolean): List<Float> {
+            val fx = DjOutFx(style, rate, 2, 16_000L, leadMs = 0L, beatMs = 500.0, beatMediaMs = 500.0, gentle = gentle)
+            if (fx.needsPlacing) fx.place(0.0)
+            val out = FloatArray(16 * rate) { i -> fx.process(0, 0.25f * tone(hz, i)).also { _ -> fx.process(1, 0f) } }
+            return (0 until 160).map { db(rms(out, it / 160f, (it + 1) / 160f) / 0.17678f) }
+        }
+        for (style in listOf(DjOutStyle.AIR, DjOutStyle.SWIRL)) {
+            val hz = if (style == DjOutStyle.AIR) 120.0 else 900.0
+            val way = heard(style, hz, gentle = false)
+            assertEquals("$style whole as the mix starts: $way", 0f, way.take(16).average().toFloat(), 0.1f)
+            assertTrue("$style hardly begun at a fifth: $way", way.subList(16, 32).min() > -3f)
+            assertTrue("$style taken by the end: $way", way.takeLast(60).min() < -8f)
+            for (i in 1 until way.size) assertTrue("$style steps at $i: $way", abs(way[i] - way[i - 1]) < if (style == DjOutStyle.SWIRL) 12f else 4f)
+            assertTrue("$style soft music keeps more", heard(style, hz, gentle = true).takeLast(60).average() > way.takeLast(60).average() + 1f)
+        }
+        // A tenth in and nearly half the mix to be there whole, and never let go of: the song is lost inside it.
+        assertEquals(0f, DjTone.into(0.1f), 0f)
+        assertEquals(1f, DjTone.into(0.7f), 1e-6f)
+    }
+
+    @Test
     fun `the old radio keeps the voice and loses the bass and the treble`() {
         fun kept(hz: Double) = db(rms(render(DjOutStyle.RADIO, hz)[0], 0.4f, 0.9f) / 0.35355f)
         assertTrue("voice ${kept(1_200.0)}", kept(1_200.0) > -2f)
@@ -185,7 +207,7 @@ class DjOutFxTest {
 
     @Test
     fun `row 2326 - both songs are heard together for half of the mix before the effect takes the old one away`() {
-        val chosen = listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP) + DjTail.STYLES
+        val chosen = listOf(DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.TAPE_STOP, DjOutStyle.AIR, DjOutStyle.SWIRL) + DjTail.STYLES
         for (style in chosen) {
             val end = DjMixCurves.TAPE_STOP_AT * 16_000.0 + DjFlavor.tapeStopMs(DjFlavor.fit(DjFlavor.STANDARD, 16_000L))
             val shape = DjMixShape.of(style, 16_000L, fxEndMs = end)!!

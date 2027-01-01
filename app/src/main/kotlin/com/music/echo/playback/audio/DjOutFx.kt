@@ -30,6 +30,8 @@ class DjOutFx(
     latencyMs: Long = 0L,
     /** Row 2317: between the repeats of a tape echo. */
     tapeMs: Double = 375.0,
+    /** Row 2398: less is taken by [DjOutStyle.AIR] and [DjOutStyle.SWIRL], as in [DjLive]. */
+    private val gentle: Boolean = false,
 ) {
     private val fadeFrames = (fadeMs.coerceAtLeast(1L) * speed * sampleRate / 1_000.0).toLong().coerceAtLeast(1L)
     private val firstFrame = (leadMs * speed * sampleRate / 1_000.0).toLong()
@@ -101,6 +103,11 @@ class DjOutFx(
             DjOutStyle.GATE -> x * gate
             DjOutStyle.RISER -> x + if (amount > 0f) amount * biquad(c, STAGES - 1, white()).toFloat() else 0f
             DjOutStyle.BACKSPIN -> spin(c, x)
+            DjOutStyle.AIR, DjOutStyle.SWIRL -> {
+                var y = x.toDouble()
+                for (s in 0..2) y = biquad(c, s, y)
+                y.toFloat()
+            }
             else -> x
         }
     }
@@ -135,6 +142,11 @@ class DjOutFx(
                 }
                 if (n % 64L == 0L && q <= 1.05f) band(coef[STAGES - 1], RISER_FROM_HZ * RISER_SPAN.pow(q.coerceIn(0f, 1f)))
             }
+            DjOutStyle.AIR, DjOutStyle.SWIRL -> if ((n - firstFrame) % DjTone.TURN == 0L) { // row 2398
+                val q = comeIn(1f) * DjTone.into(p).toDouble()
+                // In bars of the song that leaves, as in «DJ Pro»; those of most music when nobody knows.
+                if (style == DjOutStyle.AIR) DjTone.air(coef, q, gentle, sampleRate) else DjTone.swirl(coef, q, gentle, n.toDouble() / (4L * gateBeat), sampleRate)
+            }
             DjOutStyle.BACKSPIN -> {
                 if (spinAt < 0 && p >= DjMixShape.BACKSPIN_AT) spinAt = 0 else if (spinAt >= 0) spinAt++
                 if (spinAt < 0 && ++write >= lineFrames) write = 0
@@ -144,7 +156,7 @@ class DjOutFx(
     }
 
     /** In a short mix the effect starts already along its way: never at once. */
-    private fun comeIn(): Float = ((n - firstFrame) / (0.05f * sampleRate)).coerceIn(0f, 1f)
+    private fun comeIn(seconds: Float = 0.05f): Float = ((n - firstFrame) / (seconds * sampleRate)).coerceIn(0f, 1f)
 
     /** Half beats at first, quarters from [DjMixShape.GATE_FASTER] on, each heard for its first half. */
     private fun gateOpen(): Boolean {
@@ -234,7 +246,7 @@ class DjOutFx(
         /** The styles this class plays. */
         val STYLES = setOf(
             DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN, DjOutStyle.GATE, DjOutStyle.RISER, DjOutStyle.BACKSPIN,
-        ) + DjTail.STYLES + DjOutStyle.CURTAIN
+        ) + DjTail.STYLES + DjOutStyle.CURTAIN + DjOutStyle.AIR + DjOutStyle.SWIRL
         /** How far the chain's clock may be from what the player reports (as [DjVarispeed]). */
         private const val CLOCK_AHEAD_MS = 5_000.0
         private const val CLOCK_BEHIND_MS = 200.0

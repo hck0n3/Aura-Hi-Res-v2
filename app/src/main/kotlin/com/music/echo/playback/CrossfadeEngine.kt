@@ -1802,7 +1802,7 @@ internal fun MusicService.performCrossfadeSwap() {
                             djFade.style, fadeMs = durOut, atMs = outElapsed + ManualDjTransition.SINK_LATENCY_MS,
                             latencyMs = ManualDjTransition.SINK_LATENCY_MS, beatMs = djFade.beatMs, beatMediaMs = djFade.beatMediaMs,
                             heardMediaMs = fp?.currentPosition ?: 0L, speed = djMixOutSpeed(),
-                            tapeMs = djFade.tapeMs,
+                            tapeMs = djFade.tapeMs, gentle = djFade.gentle,
                         )
                     }
                     if (!djFxFired && !outHeld && djFade.style == DjOutStyle.TAPE_STOP && fxOutP >= DjMixCurves.TAPE_STOP_AT) {

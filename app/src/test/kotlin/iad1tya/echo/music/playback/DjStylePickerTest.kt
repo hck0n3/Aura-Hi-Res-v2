@@ -50,7 +50,7 @@ class DjStylePickerTest {
 
     @Test
     fun `rows 2313 to 2360 - every kind of music plays only the effects the owner chose, all of them, evenly`() {
-        val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
+        val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE, DjOutStyle.AIR, DjOutStyle.SWIRL) // row 2398
         for (out in GenreClass.values()) for (inc in GenreClass.values()) {
             assertEquals("$out+$inc", chosen, DjGenreTable.withEffect(DjGenreTable.eligible(out, inc)))
         }
@@ -58,7 +58,7 @@ class DjStylePickerTest {
             val picks = run(DjStylePicker(Random(seed)), 1_200, chosen, energetic = true)
             for (style in chosen) {
                 val share = picks.count { it == style } / 1_200.0
-                assertTrue("$style $share (seed $seed)", share in 0.17..0.33)
+                assertTrue("$style $share (seed $seed)", share in 0.11..0.23)
             }
             for (i in 1 until picks.size) assertNotEquals("seed $seed at $i", picks[i - 1], picks[i])
         }
@@ -67,7 +67,7 @@ class DjStylePickerTest {
         val quick = (0 until 40).map { p.next(chosen, hardEnding = false, manual = true, nowMs = it * 1_000L, loopRollPossible = false) }
         for (i in 1 until quick.size) assertNotEquals("$i", quick[i - 1], quick[i])
         for (i in 2 until quick.size) assertEquals("at $i: $quick", 3, quick.subList(i - 2, i + 1).toSet().size)
-        for (i in 0..quick.size - 12) assertEquals("at $i: $quick", chosen, quick.subList(i, i + 12).toSet())
+        for (i in 0..quick.size - 24) assertEquals("at $i: $quick", chosen, quick.subList(i, i + 24).toSet())
         assertTrue("no turntable stop while skipping: $quick", quick.drop(1).none { DjStylePicker.tierOf(it) == Tier.SHOW })
     }
 

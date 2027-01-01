@@ -31,7 +31,13 @@ internal object DjGenreTable {
      * Row 2360 (owner 2026-12-30, after hearing the seven of row 2317 with their names): no echoes, no brakes and no turntables;
      * the curtain and the wave, from a third sample.
      */
-    val CHOSEN = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
+    val CHOSEN_PRO = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
+
+    /**
+     * Row 2398 (owner 2027-01-01: «Al DJ normal que tenemos agrega los nuevos efectos que tiene DJ pro»): and those of «DJ Pro», which
+     * plays them in its own way ([iad1tya.echo.music.playback.audio.DjLiveKind]) and keeps the four above.
+     */
+    val CHOSEN = CHOSEN_PRO + setOf(DjOutStyle.AIR, DjOutStyle.SWIRL)
 
     val ELIGIBLE: Map<GenreClass, Set<DjOutStyle>> = GenreClass.values().associateWith { CHOSEN }
 
@@ -380,7 +386,8 @@ internal class DjStylePicker(private val random: kotlin.random.Random = kotlin.r
         const val ENERGETIC_CLEAN_FACTOR = 0.5
 
         fun tierOf(s: DjOutStyle): Tier = when (s) {
-            DjOutStyle.LOW_PASS, DjOutStyle.CLEAN, DjOutStyle.HIGH_PASS, DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN -> Tier.BASE
+            DjOutStyle.LOW_PASS, DjOutStyle.CLEAN, DjOutStyle.HIGH_PASS, DjOutStyle.RADIO, DjOutStyle.JET, DjOutStyle.PAN,
+            DjOutStyle.AIR, DjOutStyle.SWIRL -> Tier.BASE // row 2398
             DjOutStyle.ECHO, DjOutStyle.REVERB, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.GATE,
             DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.CURTAIN, DjOutStyle.WAVE -> Tier.ACCENT
             DjOutStyle.LOOP_ROLL, DjOutStyle.TAPE_STOP, DjOutStyle.RISER, DjOutStyle.BACKSPIN,

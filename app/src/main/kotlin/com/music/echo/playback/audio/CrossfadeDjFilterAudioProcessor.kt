@@ -158,14 +158,14 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
      */
     fun outFx(
         style: DjOutStyle, fadeMs: Long, atMs: Long, latencyMs: Long, beatMs: Double, beatMediaMs: Double, heardMediaMs: Long, speed: Float,
-        tapeMs: Double,
+        tapeMs: Double, gentle: Boolean = false,
     ) {
         val f = inputAudioFormat
         if (f.sampleRate > 0 && f.channelCount > 0) {
             outFx = DjOutFx(
                 style, f.sampleRate, f.channelCount, fadeMs, leadMs = atMs, beatMs = beatMs, beatMediaMs = beatMediaMs,
                 heardMediaMs = heardMediaMs.toDouble(), speed = speed, latencyMs = latencyMs,
-                tapeMs = tapeMs,
+                tapeMs = tapeMs, gentle = gentle,
             )
         }
     }

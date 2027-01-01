@@ -2,7 +2,7 @@
 <resources>
     <!-- Row 1180: «Transición DJ», under the crossfade settings. -->
     <string name="crossfade_dj_transition">DJ transition</string>
-    <string name="crossfade_dj_transition_desc">The song that ends leaves on a DJ effect (low-pass filter, space, curtain or ocean wave) that changes from song to song, while the next one comes in without its bass, on the beat when both tempos allow it. At the end of a song the two songs play together for a while in a mix of about 16 seconds that follows the beat of the one coming in. It also works when you change songs by hand.</string>
+    <string name="crossfade_dj_transition_desc">The song that ends leaves on a DJ effect (low-pass filter, space, curtain, ocean wave, air or swirl) that changes from song to song, while the next one comes in without its bass, on the beat when both tempos allow it. At the end of a song the two songs play together for a while in a mix of about 16 seconds that follows the beat of the one coming in. It also works when you change songs by hand.</string>
     <!-- Row 2370: «DJ Pro». -->
     <string name="crossfade_dj_pro">DJ Pro</string>
     <string name="crossfade_dj_pro_desc">Mixes like a live DJ. The song that ends leaves when a phrase of it ends, and the next one comes in already under way: both blend little by little inside the same effect, and the new one takes the bass right as the other goes. It skips the beginning of each song, about 30 seconds, also when you change songs by hand (Previous starts it from the beginning). Turning it on turns the DJ transition off.</string>
@@ -13,4 +13,6 @@
     <string name="tv_dj_transition_line">Joins the end of a song with the beginning of the next one.</string>
     <string name="tv_dj_pro_line">Songs come in already under way, as in a live mix.</string>
     <string name="tv_dj_one">Only one at a time. You hear it when the song changes.</string>
+    <string name="crossfade_dj_speaker_hint_one">Turn the DJ transition on or off here</string>
+    <string name="tv_dj_when">You hear it when the song changes.</string>
 </resources>

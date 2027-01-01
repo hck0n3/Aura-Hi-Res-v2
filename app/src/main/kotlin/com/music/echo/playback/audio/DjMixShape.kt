@@ -137,7 +137,7 @@ data class DjMixShape(
 
         /** Row 2343: and its voice: the low-pass and the room take it before the drums. */
         fun voiceGone(style: DjOutStyle, brakeEnd: Float): Float = when (style) {
-            DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.WAVE -> 0.61f // row 2362: WAVE and CURTAIN (were 0.68)
+            DjOutStyle.LOW_PASS, DjOutStyle.LOW_PASS_ECHO, DjOutStyle.SPACE, DjOutStyle.TAPE_ECHO, DjOutStyle.WAVE, DjOutStyle.AIR, DjOutStyle.SWIRL -> 0.61f // row 2362: WAVE and CURTAIN (were 0.68)
             DjOutStyle.CURTAIN -> 0.64f
             else -> drumsGone(style, brakeEnd)
         }
@@ -202,6 +202,9 @@ data class DjMixShape(
             DjOutStyle.DECKS -> DjMixShape(0.8f, 1f, 0f, DjSpinUp.SPIN_AT, 0.64f, cutAt = 0.78f, levelDb = -1f, levelAt = 0.15f) // rows 2345 and 2359 (was -1.8)
             // Row 2360: the effect is over the new song, which waits until it has had its say.
             DjOutStyle.CURTAIN -> DjMixShape(0.56f, 1f, 0.75f, 0.48f, 0.76f, cutAt = 0.4f, underAt = 0.3f, tailFall = 0.35f, levelDb = -1f, levelAt = 0.32f)
+            // Row 2398: what the effect takes from the leaving song is given back.
+            DjOutStyle.AIR -> together(0.68f, 1f, 0.62f, cutAt = 0.68f).copy(levelDb = 2.2f, levelAt = 0.36f)
+            DjOutStyle.SWIRL -> together(0.68f, 1f, 0.62f, cutAt = 0.68f).copy(levelDb = 2f, levelAt = 0.4f)
             DjOutStyle.WAVE -> DjMixShape(0.8f, 1f, 0.6f, 0.5f, 0.74f, cutAt = 0.52f, underAt = 0.3f, tailFall = 0.65f) // row 2365: these three to the end, little by little
         }
 
