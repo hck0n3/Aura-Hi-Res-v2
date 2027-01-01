@@ -22,16 +22,16 @@ enum class DjLiveKind(val log: String) {
     /** The effect of the mix, held softly. */
     OWN("own"),
 
-    /** Both lose their body and turn light, and it comes back with the new one. */
+    /** The old song loses its body and turns light (row 2423: only that one). */
     AIR("air"),
 
     /** The effect of the mix, let go of a little more slowly by the new song. */
     SLOW("slow"),
 
-    /** A slow turn that goes round both. */
+    /** A slow turn that goes round the old song, for its last two bars (row 2423). */
     SWIRL("swirl"),
 
-    /** Row 2412: the effect of the mix, and the old song goes away in a soft echo of itself. */
+    /** Row 2412: the effect of the mix on the old song, which goes away in a soft echo of its last two beats (row 2423). */
     ECHO("echo"),
 
     /** Row 2418: the effect of the mix on the old song alone, whole, as a «Transición DJ» plays it. */
@@ -101,10 +101,17 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
     /** Where the share [p] of the mix is. */
     fun v(p: Double): Double = p * bars - before
 
-    /** How far into the effect a song is, 0 to 1. Both go in together; the old one stays, and the new one is let go of when that one is all but gone. */
+    /** Row 2423: the new song is in the effect as well, and is let go of when the old one is all but gone. These two endings the owner asked to keep. */
+    private val shared: Boolean get() = kind == DjLiveKind.OWN || kind == DjLiveKind.SLOW
+
+    /**
+     * How far into the effect a song is, 0 to 1. Row 2423 (the owner, 2027-01-01: «dónde va el efecto en la transición»): as a live DJ has
+     * it, over the last phrase of the old song and on that one alone; the new one is clean unless the effect is [shared].
+     */
     fun effect(v: Double, leaves: Boolean): Double {
-        if (kind == DjLiveKind.CLASSIC) return 0.0
-        val into = TOGETHER * between(0.3, 0.98, (v + before) / before)
+        if (kind == DjLiveKind.CLASSIC || !(leaves || shared)) return 0.0
+        val from = if (kind == DjLiveKind.SWIRL) max(1.0 - ROUND / before, 0.3) else 0.3
+        val into = TOGETHER * between(from, 0.98, (v + before) / before)
         val share = v / after
         if (leaves) return into + (1.0 - TOGETHER) * between(-0.05, 0.9 * GONE, share)
         return into * (1.0 - if (kind == DjLiveKind.SLOW) between(GONE, 1.0, share) else between(0.7 * GONE, 0.98, share))
@@ -156,8 +163,9 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
     internal fun edge(v: Double, leaves: Boolean): Double =
         (if (leaves) (GONE * after - v) / (0.15 * after) else (v + before) / 0.15).coerceIn(0.0, 1.0)
 
-    /** Row 2412, [DjLiveKind.ECHO]: how much of the old song goes into the echo. */
-    internal fun sent(v: Double): Double = between(-0.05, 0.25, v / after)
+    /** Row 2412, [DjLiveKind.ECHO]: how much of the old song goes into the echo: from its last two beats before the songs change hands (row 2423), and not
+     * all of it while that one is still loud. */
+    internal fun sent(v: Double): Double = 0.6 * between(-0.5, 0.0, v) + 0.4 * between(0.0, 0.5, v / after)
 
     /** Row 2412: the volume of the old song's player while its filter takes the song away and leaves its echo ([DjLiveFx]). */
     fun echoGain(p: Float): Float = (1.0 - between(0.4, 0.8, v(p.toDouble()) / after)).toFloat()
@@ -211,6 +219,9 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
 
         /** How much later, in bars, the bass of the old song leaves when the beats do not meet. */
         private const val STAYS = 0.9
+
+        /** Row 2423: for how many bars before the change a [DjLiveKind.SWIRL] goes round. */
+        private const val ROUND = 2.0
 
         /** For two songs whose bars last [barMs] when they are together. */
         fun of(barMs: Double): DjLive = lasting(LONG_MS, if (barMs <= 2_400.0) 6.0 else 4.0, barMs)

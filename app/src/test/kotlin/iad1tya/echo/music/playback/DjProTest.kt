@@ -376,8 +376,26 @@ class DjProTest {
             assertTrue("$kind $even", even >= 8.0)
             val gone = ((6.0 + 0.62 * 6.0) / 12.0).toFloat()
             assertEquals(0f, mix.gain(DjOutStyle.LOW_PASS, gone + 0.001f, leaves = true), 0f)
-            assertTrue("$kind", mix.effect(0.62 * 6.0, leaves = false) > 0.3)
+            assertTrue("$kind", kind == DjLiveKind.ECHO || mix.effect(0.62 * 6.0, leaves = false) > 0.3)
         }
+    }
+
+    /** «Dónde va el efecto en la transición»: over the last phrase of the song that goes, and on that one alone. */
+    @Test
+    fun `row 2423 - each effect has its moment`() {
+        for (kind in DjLiveKind.entries) {
+            val mix = DjLive(6.0, 6.0, kind = kind)
+            val shared = kind == DjLiveKind.OWN || kind == DjLiveKind.SLOW
+            for (i in 0..120) { val v = i / 10.0 - 6.0; if (!shared) assertEquals("$kind $v", 0.0, mix.effect(v, leaves = false), 0.0) }
+            assertEquals("$kind", 0.0, mix.effect(-4.3, leaves = true), 0.01)
+            if (shared) assertTrue("both endings stay", mix.effect(3.0, leaves = false) > 0.5)
+        }
+        val swirl = DjLive(6.0, 6.0, kind = DjLiveKind.SWIRL)
+        assertEquals(0.0, swirl.effect(-2.0, leaves = true), 0.0)
+        assertEquals(0.75, swirl.effect(-0.1, leaves = true), 0.01)
+        val echo = DjLive(6.0, 6.0, kind = DjLiveKind.ECHO)
+        assertEquals("not before its last two beats", 0.0, echo.sent(-0.5), 0.0)
+        assertEquals(0.6, echo.sent(0.0), 0.001)
     }
 
     /** The old song as its filter leaves it in a mix of 5 and 4 bars of 2 s that began 11 s ago, for ten more seconds; noise, as music is. */
@@ -483,10 +501,10 @@ class DjProTest {
         }
         for (leaves in listOf(true, false)) {
             val light = through(3_000.0, -0.3, leaves, kind = DjLiveKind.AIR) - through(400.0, -0.3, leaves, kind = DjLiveKind.AIR)
-            assertTrue("without its body: $light", light > 3.0)
+            assertTrue("only the old one without its body: $light", if (leaves) light > 3.0 else light < 3.0)
             // The hole goes by 400 Hz and away from it.
             val round = (0..8).map { through(400.0, -1.6 + it * 0.2, leaves, kind = DjLiveKind.SWIRL) }
-            assertTrue("$round", round.max() - round.min() > 3.0)
+            if (leaves) assertTrue("$round", round.max() - round.min() > 3.0)
         }
         for (kind in DjLiveKind.entries) for (hz in listOf(60.0, 1_300.0, 9_000.0)) {
             assertEquals("$kind $hz", 0.0, through(hz, 3.47, false, DjOutStyle.LOW_PASS, kind = kind), 0.3)
