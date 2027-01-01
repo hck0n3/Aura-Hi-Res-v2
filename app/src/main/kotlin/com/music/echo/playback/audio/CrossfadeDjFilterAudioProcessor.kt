@@ -199,6 +199,12 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     val stereo: Boolean get() = inputAudioFormat.channelCount == 2
     val knowsStreamTime: Boolean get() = streamTimeKnown
 
+    /** Row 2406: on a float route: to move its speed would start the audio track again, with a gap. */
+    val onFloat: Boolean get() = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+
+    /** Row 2406, from the sink: the float this song comes in as is made of its 16 bits («Procesado en 32 bits»): it is no hi-res. */
+    @Volatile var from16Bit = false
+
     /** Row 2312: the song itself taken away (0 to 1) from under its echo or reverb, which go on with what they hold. */
     fun cutSource(share: Float) {
         sourceCut = share.coerceIn(0f, 1f)
@@ -292,7 +298,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         val channels = format.channelCount
         val frameBytes = bytesPerSample * channels
         val frames = if (frameBytes > 0) inputBuffer.remaining() / frameBytes else 0
-        if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate)
+        if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate, floatSource = isFloat && !from16Bit) // row 2406
         if (ear.on && streamTimeKnown) ear.feed(inputBuffer, isFloat, channels, format.sampleRate, streamStartUs + framesSinceFlush * 1_000_000L / format.sampleRate)
         val firstFrame = framesSinceFlush
         framesSinceFlush += frames // row 1588: where the stream is, for a loop roll on the song's beat

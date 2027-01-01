@@ -398,6 +398,8 @@ internal fun MusicService.scheduleCrossfade() {
             )
         } ?: "sleep-after-song".takeIf { secondaryPlayer != null && sleepTimerEndsWithSong(player.currentMediaItem?.mediaId) }
             ?: "dj-start".takeIf { secondaryPlayer != null && djMixSoftStartGone() } // row 2363
+            // Row 2406: made on the 32-bit route before the DJ was turned on, where its speed cannot be changed.
+            ?: "dj-format".takeIf { crossfadeDjHint && secondaryPlayer?.let { playerDjFilters[it] }?.let { it.onFloat && it.from16Bit } == true }
         val keepPreload = secondaryPlayer != null && dropReason == null
         if (dropReason != null) {
             // Row 1260: why the buffered incoming player is thrown away, and how close to the fade (ids/numbers only).

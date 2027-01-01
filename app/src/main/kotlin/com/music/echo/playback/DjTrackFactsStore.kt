@@ -97,7 +97,7 @@ object DjTrackFactsStore {
             .take(CAP)
             .joinToString("\n") { (id, f) ->
                 "$id\tdur=${f.durationMs}\tlead=${f.leadMs}\trel=${f.relTailMs}\thard=${f.hard}\tfallsZ=${f.fallsZ}" +
-                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiResA=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tbentA=${f.bentA}\tbentZ=${f.bentZ}\ttakeBent=${f.takeBent}\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tearA=${f.earA}\tearZ=${f.earZ}\tbv=$BEAT_VERSION"
+                    "\tbpmA=${bpm(f.bpmA)}\tbeatA=${f.beatA}\tbarA=${f.barA}\tbpmZ=${bpm(f.bpmZ)}\tbeatZ=${f.beatZ}\tbarZ=${f.barZ}\thiRes=${f.hiResA}\tloudA=${f.loudA}\ttakeA=${f.takeA}\ttakeBpmA=${bpm(f.takeBpmA)}\tsolidZ=${f.solidZ}\texitZ=${f.exitZ}\texitBpmZ=${bpm(f.exitBpmZ)}\tkeptA=${f.keptA}\tkeptZ=${f.keptZ}\tpv=$PRO_VERSION\tbentA=${f.bentA}\tbentZ=${f.bentZ}\ttakeBent=${f.takeBent}\tkeyA=${f.keyA}\tkeyZ=${f.keyZ}\tpaceA=${bpm(f.paceA)}\tpaceZ=${bpm(f.paceZ)}\tearA=${f.earA}\tearZ=${f.earZ}\tbv=$BEAT_VERSION"
             }
 
     fun decode(text: String): Map<String, Facts> {
@@ -128,7 +128,8 @@ object DjTrackFactsStore {
                     "bpmZ" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(bpmZ = it.coerceIn(-1.0, 400.0)) }
                     "beatZ" -> value.toLongOrNull()?.let { f = f.copy(beatZ = it.coerceAtLeast(-1L)) }
                     "barZ" -> value.toIntOrNull()?.let { f = f.copy(barZ = it.coerceIn(0, 1)) }
-                    "hiResA" -> value.toIntOrNull()?.let { f = f.copy(hiResA = it.coerceIn(-1, 1)) }
+                    "hiRes" -> value.toIntOrNull()?.let { f = f.copy(hiResA = it.coerceIn(-1, 1)) }
+                    "hiResA" -> if (value == "0") f = f.copy(hiResA = 0) // row 2406: its 1 was also said of any song heard with «Procesado en 32 bits»
                     "loudA" -> value.toLongOrNull()?.let { f = f.copy(loudA = it.coerceAtLeast(-1L)) }
                     "takeA" -> value.toLongOrNull()?.let { f = f.copy(takeA = it.coerceAtLeast(-2L)) }
                     "takeBpmA" -> value.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { f = f.copy(takeBpmA = it.coerceIn(0.0, 400.0)) }

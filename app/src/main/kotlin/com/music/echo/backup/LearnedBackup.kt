@@ -77,11 +77,11 @@ object LearnedBackup {
     private const val DJ_FACTS_FILE = "dj_track_facts.tsv"
 
     /**
-     * Fields of [DJ_FACTS_FILE] that belong to the phone that measured them, not to the song: `hiResA` says whether this
+     * Fields of [DJ_FACTS_FILE] that belong to the phone that measured them, not to the song: `hiRes` (`hiResA` until row 2406) says whether this
      * phone's decoder hands the song over as float or above 48 kHz (row 1479). A backup restored on another phone drops
      * them, so they are measured again there (a missing field reads as «not measured»); everything else is the song's own.
      */
-    private val DEVICE_FIELDS = listOf("hiResA=")
+    private val DEVICE_FIELDS = listOf("hiRes=", "hiResA=")
 
     internal fun withoutDeviceFields(text: String): String =
         text.lineSequence().joinToString("\n") { line ->

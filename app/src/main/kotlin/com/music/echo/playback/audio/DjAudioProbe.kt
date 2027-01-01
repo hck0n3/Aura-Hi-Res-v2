@@ -107,10 +107,10 @@ class DjAudioProbe(
     fun wants(): Boolean = mode != Mode.OFF || armGeneration != seenGeneration
 
     /** Audio thread: the input block, read in place (its position and limit are left as they are). */
-    fun feed(buffer: ByteBuffer, isFloat: Boolean, channels: Int, rate: Int) {
+    fun feed(buffer: ByteBuffer, isFloat: Boolean, channels: Int, rate: Int, floatSource: Boolean = isFloat) {
         if (armGeneration != seenGeneration) {
             start(rate)
-            floatInput = isFloat
+            floatInput = floatSource
         }
         if (mode == Mode.OFF || channels <= 0 || rate <= 0) return
         if (rate != sampleRate) {

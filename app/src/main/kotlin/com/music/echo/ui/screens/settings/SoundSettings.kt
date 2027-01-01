@@ -352,7 +352,7 @@ fun SoundSettings(
                             Text(
                                 "El ecualizador y la salida trabajan en coma flotante de 32 bits también con audio de " +
                                     "16 bits (Opus, AAC, MP3), como ya pasa con el Hi-Res. Se aplica desde la siguiente " +
-                                    "canción. Vuelve a 16 bits si cambias tempo o tono y en Escuchar juntos. Sin " +
+                                    "canción. Vuelve a 16 bits si cambias tempo o tono, en Escuchar juntos y con la Transición DJ o DJ Pro. Sin " +
                                     "efecto en equipos de gama baja. Solo se nota con una salida de más de 16 bits " +
                                     "(DAC USB, LDAC de 24 bits)."
                             )
@@ -379,7 +379,7 @@ fun SoundSettings(
                                 if (float32Processing) {
                                     "Dither triangular con modelado de ruido al convertir a 16 bits. Con «Procesado en 32 bits» " +
                                         "activado solo actúa cuando la salida vuelve a 16 bits: si cambias tempo o tono, en " +
-                                        "Escuchar juntos o en equipos de gama baja."
+                                        "Escuchar juntos, con la Transición DJ o DJ Pro, o en equipos de gama baja."
                                 } else {
                                     "Dither triangular con modelado de ruido al convertir a 16 bits: pasajes suaves y colas de " +
                                         "reverb más limpios. Actúa cuando la salida es de 16 bits (lo normal con Opus, AAC y " +

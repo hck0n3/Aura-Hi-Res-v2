@@ -255,7 +255,7 @@ class LearnedBackupGuardTest {
         // Review 2026-12-21: hiResA depends on the phone's decoder (row 1479); restored on another phone it would let a
         // hi-res song be stretched onto the 16-bit chain. Dropped, it is measured again there; the song's own facts stay.
         val line = "dQw4w9WgXcQ\tdur=200000\tlead=640\tbpmA=120.0000\thiResA=0\tbarZ=1"
-        val out = LearnedBackup.withoutDeviceFields("$line\nabc\thiResA=1\n")
+        val out = LearnedBackup.withoutDeviceFields("$line\thiRes=0\nabc\thiResA=1\n")
         assertEquals("dQw4w9WgXcQ\tdur=200000\tlead=640\tbpmA=120.0000\tbarZ=1\nabc\n", out)
         val decoded = iad1tya.echo.music.playback.DjTrackFactsStore.decode(out)
         assertEquals(-1, decoded.getValue("dQw4w9WgXcQ").hiResA)
@@ -266,7 +266,7 @@ class LearnedBackupGuardTest {
         File(pending, "files/dj_track_facts.tsv").writeText("$line\n")
         val dest = tempDir()
         assertEquals(1, LearnedBackup.applyPending(pending, File(tempDir(), "shared_prefs"), dest))
-        assertFalse(File(dest, "dj_track_facts.tsv").readText().contains("hiResA"))
+        assertFalse(File(dest, "dj_track_facts.tsv").readText().contains("hiRes"))
     }
 
     @Test

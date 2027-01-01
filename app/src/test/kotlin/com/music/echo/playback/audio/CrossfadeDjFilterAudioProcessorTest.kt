@@ -431,6 +431,19 @@ class CrossfadeDjFilterAudioProcessorTest {
     }
 
     @Test
+    fun `row 2406 - a 16-bit song made float by Aura is not taken for Hi-Res`() {
+        for (from16 in listOf(true, false)) {
+            val dj = CrossfadeDjFilterAudioProcessor { true }
+            dj.from16Bit = from16
+            dj.configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+            dj.flush(AudioProcessor.StreamMetadata.DEFAULT)
+            dj.probe.arm(DjAudioProbe.Mode.INTRO)
+            dj.queueInput(block(C.ENCODING_PCM_FLOAT, DoubleArray(4_800) { 0.25 }))
+            assertEquals(!from16, dj.probe.result!!.floatInput)
+        }
+    }
+
+    @Test
     fun `inside a media3 pipeline after the float converter, bypass and filter both work`() {
         val dj = CrossfadeDjFilterAudioProcessor { true }
         val pipeline = AudioProcessingPipeline(ImmutableList.of<AudioProcessor>(ToFloatPcmAudioProcessor(), dj))

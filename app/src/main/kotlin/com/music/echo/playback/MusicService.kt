@@ -1131,8 +1131,11 @@ class MusicService :
     // the PLAYBACK thread at every configure (= every new track), never per buffer. Starts at the shared
     // default so a configure that beats the DataStore's first emission gets exactly what the switch shows.
     @Volatile private var float32ProcessingHint: Boolean = iad1tya.echo.music.constants.Float32ProcessingDefault
-    /** Row 1479: «Procesado en 32 bits», for DjMixEngine (a stretch would take such a song off its float route). */
-    internal val float32ProcessingOn: Boolean get() = float32ProcessingHint
+    /**
+     * «Procesado en 32 bits» as it is applied. Row 2406: never with a DJ mix on, which has to move the speed of the songs: that only
+     * exists in media3's 16-bit chain (row 1479), and every 16-bit song goes through it from its start. Hi-res keeps its float route.
+     */
+    internal val float32ProcessingOn: Boolean get() = float32ProcessingHint && !crossfadeDjHint
     // Row 902: «Modo Fidelidad» (FidelityModeKey). Written on Main by applyFidelityMode, read on the playback
     // thread by the sink's configure. safeVolumePrefHint is the user's own Safe Volume switch, kept apart from
     // safeVolumeEnabledHint, which Fidelidad forces off without touching the stored preference.
@@ -15303,7 +15306,7 @@ class MusicService :
                 // state cannot be read, assume a room: the int16 chain is the conservative answer.
                 // Row 902: «Modo Fidelidad» keeps 16-bit tracks 16-bit (a 16-bit bit-perfect mixer must match them).
                 val float16Allowed: () -> Boolean = {
-                    float32ProcessingHint && !fidelityModeHint &&
+                    float32ProcessingHint && !fidelityModeHint && !crossfadeDjHint && // row 2406: see float32ProcessingOn
                         !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }
                 // Row 903: hi-res may leave float for Sonic when tempo/pitch are moved — never under «Modo
@@ -15501,6 +15504,7 @@ class MusicService :
                                     eqProcessor,
                                 ),
                             )
+                            djFilter.from16Bit = takeover16 // row 2406
                             val outFormat = try {
                                 built.configure(
                                     androidx.media3.common.audio.AudioProcessor.AudioFormat(inputFormat),

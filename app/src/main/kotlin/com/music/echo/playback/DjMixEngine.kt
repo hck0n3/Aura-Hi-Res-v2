@@ -449,7 +449,7 @@ private fun djMixBeatKnown(bpm: Double?, ear: Int?): Boolean = (bpm ?: -1.0) >= 
 /** Row 2338: true when something new is known of how [item] starts. */
 private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     val id = item.mediaId
-    if (id.isEmpty() || djMix.facts[id].let { djMixBeatKnown(it?.bpmA, it?.earA) && (it?.loudA ?: -1L) >= 0L }) return false // row 2363
+    if (id.isEmpty() || djMix.facts[id].let { djMixBeatKnown(it?.bpmA, it?.earA) && (it?.loudA ?: -1L) >= 0L && (it?.hiResA ?: -1) >= 0 }) return false // rows 2363, 2406
     val uri = item.localConfiguration?.uri
     val tried = djMix.aheadHeads[id] ?: 0L
     var bytes = 0L
@@ -476,7 +476,11 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
     if (reading != null && learnt) {
         val r = reading.result
         val old = djMix.facts[id] ?: DjTrackFactsStore.Facts()
-        if (old.bpmA >= 0.0 && (old.earA == 1 || !reading.trained)) return loudLearnt // it played meanwhile
+        val hiRes = if (old.hiResA >= 0) old.hiResA else if (r.floatInput || r.sampleRate > 48_000) 1 else 0
+        if (old.bpmA >= 0.0 && (old.earA == 1 || !reading.trained)) { // it played meanwhile, or only this was missing (row 2406)
+            if (old.hiResA < 0) djMixPut(id, old.copy(hiResA = hiRes))
+            return loudLearnt || old.hiResA < 0
+        }
         djMixPut(
             id,
             old.copy(
@@ -485,7 +489,7 @@ private suspend fun MusicService.djMixMeasureHead(item: MediaItem): Boolean {
                 barA = if (reading.beat?.bar == true) 1 else 0,
                 bentA = if (reading.beat?.bent == true) 1 else 0,
                 earA = if (reading.trained) 1 else 0,
-                hiResA = if (old.hiResA >= 0) old.hiResA else if (r.floatInput || r.sampleRate > 48_000) 1 else 0,
+                hiResA = hiRes,
             ),
         )
     }
@@ -954,8 +958,9 @@ private fun MusicService.djMixPlayable(styles: Set<DjOutStyle>, fadeMs: Float = 
 /** Row 2312: how fast the outgoing song is played (read only: its effects are timed in what is heard). */
 internal fun MusicService.djMixOutSpeed(): Float = fadingPlayer?.playbackParameters?.speed?.takeIf { it > 0f } ?: 1f
 
-/** Row 2397: whether the speed of the old song can be changed too: not on a float route, where it would lose it (row 1479). */
-internal fun MusicService.djMixBothMove(outId: String): Boolean = djMix.facts[outId]?.hiResA == 0
+/** Row 2397: whether the speed of the old song can be changed too: not on a float route, where it would lose it (row 1479), nor if it began on one (row 2406). */
+internal fun MusicService.djMixBothMove(outId: String): Boolean = djMix.facts[outId]?.hiResA == 0 &&
+    listOfNotNull(player, fadingPlayer).none { it.currentMediaItem?.mediaId == outId && playerDjFilters[it]?.onFloat == true }
 
 /** Row 2317: and the incoming one (read only). */
 internal fun MusicService.djMixInSpeed(): Float = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f

@@ -57,7 +57,7 @@ class DjMixWiringGuardTest {
         assertTrue(cleanup.contains("val trailingUs = djMixOnRetire(fp, playerSilenceProcessors[fp]?.trailingSilenceUsOrNegative() ?: -1L) // row 1470"))
         assertTrue(cleanup.indexOf("djMixOnRetire(") < cleanup.indexOf("storeTailHint(fp.currentMediaItem?.mediaId"))
         // The probe reads the input in place in both routes, ends with the stream and forgets a seeked song.
-        assertTrue(processor.contains("if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate)"))
+        assertTrue(processor.contains("if (probe.wants()) probe.feed(inputBuffer, isFloat, channels, format.sampleRate, floatSource = isFloat && !from16Bit)"))
         assertTrue(processor.contains("override fun onQueueEndOfStream() {\n        probe.onEndOfStream()"))
         assertTrue(processor.contains("probe.onFlush()"))
         val allowed = fn(dj, "internal fun MusicService.djAnalysisAllowed(): Boolean {")
@@ -188,6 +188,18 @@ class DjMixWiringGuardTest {
         assertTrue(fn(dj, "internal fun MusicService.djMixIncomingParameters(").contains("if (!djMixActive() || inListenRoom || float32ProcessingOn) return base // row 1479"))
         assertTrue(dj.contains("it.copy(hiResA = if (r.floatInput || r.sampleRate > 48_000) 1 else 0)"))
         assertTrue(service.contains("internal val float32ProcessingOn: Boolean get() = float32ProcessingHint"))
+    }
+
+    @Test
+    fun `row 2406 - with a DJ mix on, 32-bit processing leaves the 16-bit songs where their speed can be moved`() {
+        assertTrue(service.contains("internal val float32ProcessingOn: Boolean get() = float32ProcessingHint && !crossfadeDjHint"))
+        val gate = service.substringAfter("val float16Allowed: () -> Boolean = {").substringBefore("}.getOrDefault(true)")
+        assertTrue(gate.contains("!crossfadeDjHint &&"))
+        // One that began on the float route before the DJ mix was turned on is no hi-res, and its speed is left alone.
+        assertTrue(service.contains("djFilter.from16Bit = takeover16"))
+        assertTrue(dj.contains("playerDjFilters[it]?.onFloat == true"))
+        // A song known from before is read again only for what is missing.
+        assertTrue(dj.contains("(it?.loudA ?: -1L) >= 0L && (it?.hiResA ?: -1) >= 0 }) return false"))
     }
 
     @Test

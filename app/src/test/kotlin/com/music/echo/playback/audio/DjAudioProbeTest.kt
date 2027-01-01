@@ -116,5 +116,10 @@ class DjAudioProbeTest {
         f.feed(buf, isFloat = true, channels = 2, rate = 96_000)
         assertEquals(96_000, f.result!!.sampleRate)
         assertTrue(f.result!!.floatInput)
+        // Row 2406: float made of 16 bits by «Procesado en 32 bits».
+        buf.rewind()
+        f.arm(DjAudioProbe.Mode.INTRO)
+        f.feed(buf, isFloat = true, channels = 2, rate = 96_000, floatSource = false)
+        assertTrue(!f.result!!.floatInput)
     }
 }

@@ -23,6 +23,14 @@ class DjTrackFactsStoreTest {
     }
 
     @Test
+    fun `row 2406 - what was called hi-res only for being heard with 32-bit processing is asked again`() {
+        fun hiRes(field: String) = DjTrackFactsStore.decode("abc\tdur=1000\t$field").getValue("abc").hiResA
+        assertEquals(-1, hiRes("hiResA=1"))
+        assertEquals(0, hiRes("hiResA=0"))
+        assertEquals(1, hiRes("hiRes=1"))
+    }
+
+    @Test
     fun `ids that would break the format are not written, and the file is bounded`() {
         val many = (0 until 500).associate { "id$it" to DjTrackFactsStore.Facts(leadMs = 1L) } + ("a\tb" to DjTrackFactsStore.Facts())
         val text = DjTrackFactsStore.encode(many)
