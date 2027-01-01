@@ -111,13 +111,13 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
         private const val EDGE_SECONDS = 0.03f
         private const val TAPE_FEEDBACK = 0.84f
         private const val BRAKE_TAPE_FEEDBACK = 0.7f
-        private const val SPACE_HALL = 0.62f
+        private const val SPACE_HALL = 0.8f // row 2407
         private const val TAPE_RETURN = 1.4f
         private const val TAPE_HALL = 0.4f
         private const val BRAKE_TAPE = 0.7f
         private const val BRAKE_HALL = 0.8f
         private const val DECK_HALL = 0.8f
-        private const val CURTAIN_HALL = 0.45f
+        private const val CURTAIN_HALL = 0.6f // row 2407
         private const val WAVE_HALL = 0.5f
     }
 }

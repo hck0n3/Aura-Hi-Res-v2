@@ -41,7 +41,8 @@ enum class DjLiveKind(val log: String) {
  * (2026-12-31: «Me quedo con la anterior siempre. Es la que mejor hizo este trabajo»): its numbers are not to be touched without
  * asking. The same ones as in Aura for PC (`crates/player/src/dj/live.rs`). Row 2395 (the owner, 2027-01-01, having heard it in the
  * app: «no entran graduales y eso no me gusta … que todos los efectos entren graduales y salgan graduales»): the effect comes in over
- * the whole way to the change, and the new song comes out of it over bars, not within one.
+ * the whole way to the change, and the new song comes out of it over bars, not within one. Row 2407 (the owner, the same day:
+ * «quisiera que fueran un poco más notables los efectos»): more of each, as heard on a phone's speaker, at the same level.
  *
  * Everything is told by `v`: the bars since the songs change hands, negative before. The two are together for [before] and [after]
  * bars. [apart]: their beats cannot meet: the new one waits without its drums, and the old one leaves without them (row 2395).
@@ -74,7 +75,7 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         val q = effect(v, leaves)
         if (kind == DjLiveKind.SWIRL) return (if (gentle) 2.0 else 1.4) * q * q
         val bass = if (leaves) 1.0 - between(-1.9, -0.7, v) else between(-0.5, 0.7, v)
-        return if (gentle) 4.3 * full(q) * bass + 2.0 * q * q * (1.0 - bass) else 4.5 * full(q) * bass + 2.2 * q * q * (1.0 - bass)
+        return if (gentle) 5.6 * full(q) * bass + 3.5 * q * q * (1.0 - bass) else 6.0 * full(q) * bass + 3.4 * q * q * (1.0 - bass)
     }
 
     /** How much of its bass the new song has: it rises into the first beat of the phrase; with no beat to land on, over a bar. */
@@ -92,9 +93,10 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         // What the effect takes from it is given back.
         val taken = when {
             !kind.byStyle -> 0.0
-            style == DjOutStyle.LOW_PASS -> 2.2
-            style == DjOutStyle.WAVE -> 1.8
-            else -> 4.6
+            style == DjOutStyle.LOW_PASS -> 2.6
+            style == DjOutStyle.WAVE -> 2.2
+            style == DjOutStyle.SPACE -> 2.0
+            else -> 5.8
         }
         if (v < 0.0) return taken * effect(v, true) - 2.0 * between(0.3, 1.0, way) + lift(LIFT_OLD, v) + more
         val share = v / after
@@ -189,7 +191,7 @@ class DjLiveFx(
     private var v = -live.before
     private var left = 0 // frames until the next turn of the knobs
     private val hall = if (live.kind.byStyle && style == DjOutStyle.SPACE) DjHall(sampleRate, channels) else null
-    private val dark = live.kind.byStyle && (style == DjOutStyle.LOW_PASS || style == DjOutStyle.WAVE)
+    private val dark = live.kind.byStyle && style in DARKENS // row 2407: a phone has no sides to speak of for the curtain, and hardly a hall
     private val turns = !live.kind.byStyle // row 2394
     private val curtain = live.kind.byStyle && style == DjOutStyle.CURTAIN && channels == 2
 
@@ -247,9 +249,19 @@ class DjLiveFx(
         val q = live.effect(at, leaves)
         if (dark) {
             val low = style == DjOutStyle.LOW_PASS
-            val sway = if (low) 0.0 else 0.8 * min(2.0 * q, 1.0) * sin(PI * at)
-            val hz = if (low) 15_000.0 * (1.0 / 15.0).pow(q) else 14_000.0 * (11.0 / 140.0).pow(q) * 2.0.pow(sway)
-            val wet = (if (low) 0.6 else 0.45) * DjLive.full(q)
+            val sway = if (style != DjOutStyle.WAVE) 0.0 else 0.8 * min(2.0 * q, 1.0) * sin(PI * at)
+            val hz = when (style) {
+                DjOutStyle.LOW_PASS -> 15_000.0 * (1.1 / 15.0).pow(q)
+                DjOutStyle.CURTAIN -> 15_000.0 * (1.0 / 15.0).pow(q)
+                DjOutStyle.SPACE -> 15_000.0 * (1.6 / 15.0).pow(q)
+                else -> 14_000.0 * (11.0 / 140.0).pow(q) * 2.0.pow(sway)
+            }
+            val wet = DjLive.full(q) * when (style) {
+                DjOutStyle.LOW_PASS -> 0.8
+                DjOutStyle.CURTAIN -> 0.7
+                DjOutStyle.SPACE -> 0.5
+                else -> 0.6
+            }
             // A shelf is half way down where the filter it stands for is all but closed.
             for (s in 0..1) shelf(coef[s], hz * 1.34, 20.0 * log10(1.0 - wet) / 2.0, high = true)
             peak(coef[2], hz * 0.8, 0.8, 20.0 * log10(1.0 - wet + wet * (if (low) 1.778 else 1.585)))
@@ -266,10 +278,10 @@ class DjLiveFx(
             for (s in DRUMS..DRUMS + 1) lowPass(coef[s], hz)
         }
         next[GAIN] = DjLive.power(max(0.0, live.levelDb(style, at, leaves)))
-        next[DRY] = 1.0 - (if (leaves) 0.45 else 0.5) * q
-        next[SEND] = q * (if (leaves) 0.7 else 0.75)
-        next[MIDDLE] = 1.0 - 0.42 * q
-        next[SIDES] = 1.0 + 0.95 * q
+        next[DRY] = 1.0 - (if (leaves) 0.5 else 0.55) * q
+        next[SEND] = q * (if (leaves) 0.85 else 0.9)
+        next[MIDDLE] = 1.0 - 0.5 * q
+        next[SIDES] = 1.0 + 1.3 * q
         next[CLOSED] = if (leaves) DjLive.between(-1.5, -0.75, at) else 1.0 - DjLive.between(0.75, 1.0, at)
         if (!started) next.copyInto(now)
         started = true
@@ -309,6 +321,8 @@ class DjLiveFx(
         /** How muffled a song waits, or leaves, whose beat cannot meet the other's: heard, but not the brightest of its drums. */
         const val NO_DRUMS_HZ = 1_600.0
 
+        private val DARKENS = setOf(DjOutStyle.LOW_PASS, DjOutStyle.WAVE, DjOutStyle.CURTAIN, DjOutStyle.SPACE)
+
         /** The filters are set again every this many frames. */
         private const val TURN = DjTone.TURN
         private const val STAGES = 7
@@ -340,8 +354,8 @@ internal object DjTone {
 
     /** Thinned out from the bass up, in the first three filters of [coef]; [q], 0 to 1, how much. */
     fun air(coef: Array<DoubleArray>, q: Double, gentle: Boolean, sampleRate: Int) {
-        val hz = 180.0 * (if (gentle) 600.0 / 180.0 else 5.0).pow(q)
-        val wet = (if (gentle) 0.55 else 0.8) * DjLive.full(q)
+        val hz = 180.0 * ((if (gentle) 800.0 else 1_100.0) / 180.0).pow(q)
+        val wet = (if (gentle) 0.72 else 0.88) * DjLive.full(q)
         for (s in 0..1) shelf(coef[s], 0.593 * hz, 9.3 * log10(1.0 - wet), high = false, sampleRate)
         peak(coef[2], 1.351 * hz, 0.437, 3.378 * wet, sampleRate)
     }
@@ -349,7 +363,7 @@ internal object DjTone {
     /** The hole that goes round once every two bars ([v], in bars), what rises over it and the shelf above both. */
     fun swirl(coef: Array<DoubleArray>, q: Double, gentle: Boolean, v: Double, sampleRate: Int) {
         val hz = 900.0 * 2.0.pow(1.7 * sin(PI * v))
-        val wet = (if (gentle) 0.7 else 0.95) * q
+        val wet = (if (gentle) 0.82 else 0.95) * q
         peak(coef[0], 0.575 * hz, 0.5, 20.0 * log10(1.0 - 0.956 * wet), sampleRate)
         peak(coef[1], 1.579 * hz, 0.903, 3.029 * wet, sampleRate)
         shelf(coef[2], 8.617 * hz, 20.0 * log10(1.0 - 0.851 * wet), high = true, sampleRate)

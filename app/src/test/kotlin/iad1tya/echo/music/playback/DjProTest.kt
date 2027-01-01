@@ -297,6 +297,15 @@ class DjProTest {
         assertEquals("and with them", 0.0, through(9_000.0, 2.5, false, apart = true), 0.3)
     }
 
+    /** «Quisiera que fueran un poco más notables»: a phone's speaker has next to no sides, and the curtain was nothing but that. */
+    @Test
+    fun `row 2407 - each effect is heard where there are no sides`() {
+        for (leaves in listOf(true, false)) for (style in listOf(DjOutStyle.LOW_PASS, DjOutStyle.CURTAIN, DjOutStyle.WAVE)) {
+            val darker = through(400.0, -0.3, leaves, style) - through(3_000.0, -0.3, leaves, style)
+            assertTrue("$style $darker", darker > 4.0)
+        }
+    }
+
     @Test
     fun `row 2394 - DJ Pro goes through all of its effects, one after the other`() {
         assertEquals(listOf(DjLiveKind.OWN, DjLiveKind.AIR, DjLiveKind.SLOW, DjLiveKind.SWIRL, DjLiveKind.OWN), (0..4).map(DjLiveKind::ofTurn))
