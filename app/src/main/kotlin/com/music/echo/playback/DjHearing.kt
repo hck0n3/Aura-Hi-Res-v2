@@ -217,7 +217,9 @@ internal fun MusicService.djMixHearAhead(sec: Player, item: MediaItem?, startMs:
                 if (!djMixCanMatch(player, sec)) return@launch
                 djMixHearOld(player)
             }
-            delay(HEAR_OLD_AGAIN_MS)
+            // Row 2408: after a jump near its end, what was heard of it is too little the first time, and its next turn was after the mix.
+            val known = player.currentMediaItem?.let { djMixPulseAt(it.mediaId, player.lengthMs(), player.currentPosition.toDouble()) } != null
+            delay(if (known) HEAR_OLD_AGAIN_MS else HEAR_AHEAD_AGAIN_MS)
         }
     }
 }

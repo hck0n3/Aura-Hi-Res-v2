@@ -106,6 +106,7 @@ class DjHearingTest {
         assertTrue("a change undone gives the old song its speed back, little by little", main("ManualCrossfadeEngine.kt").contains("djMixComeBack(back) // rows 2396, 2397") && engine.contains("DjBeatPlanning.easeStep(back.playbackParameters.speed)"))
         val hearing = main("DjHearing.kt")
         assertTrue("nobody waits for long", hearing.contains("h.job?.isActive == true && h.inTime()) return true") && hearing.contains("while (isActive && h.inTime()"))
+        assertTrue("row 2408: looked for again before the mix, not after it", hearing.contains("delay(if (known) HEAR_OLD_AGAIN_MS else HEAR_AHEAD_AGAIN_MS)"))
         assertFalse("only from the phone", hearing.contains("RemoteBytes"))
         val gate = engine.substringAfter("internal fun MusicService.djBeatAllowed(): Boolean {").substringBefore("\n}\n")
         assertTrue(gate.contains("highPerformanceModeHint") && gate.contains("THERMAL_STATUS_SEVERE"))
