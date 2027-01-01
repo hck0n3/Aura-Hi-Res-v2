@@ -17,7 +17,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Rows 2401 and 2402: what is done with what the trained ear hears. The model itself needs a phone. */
+/** Rows 2401 to 2403: what is done with what the trained ear hears. The model itself needs a phone. */
 class DjTrainedEarTest {
 
     /** The [ones] as the model says them: what each 20 ms are like the first of a bar. */
@@ -96,6 +96,12 @@ class DjTrainedEarTest {
         }
         assertEquals("no beat is clearly the one, and the third is the likeliest all the same", 1_200.0, bar(-3.0, -4.0, -0.5, -4.0)!!, 1.0)
         assertNull("two that are as likely: nobody knows", bar(2.0, -4.0, 1.8, -4.0))
+    }
+
+    @Test
+    fun `what is not compressed is read as it is`() {
+        assertFalse(DjAheadMeasure.givesFloat("audio/raw"))
+        assertTrue(listOf("audio/opus", "audio/mp4a-latm", "audio/flac", "audio/mpeg").all(DjAheadMeasure::givesFloat))
     }
 
     @Test

@@ -214,6 +214,9 @@ internal object DjAheadMeasure {
         return Side(DjSections.Bands(all, bass, high, r.result.hopMs, r.mono, monoMs = fromMs - r.startMs, heard = r.heard(context, tail)), fromMs)
     }
 
+    /** Row 2403: what is not compressed (WAV) has no decoder: asked for float, its samples were read two at a time, at twice its tempo. */
+    internal fun givesFloat(mime: String): Boolean = mime != MediaFormat.MIMETYPE_AUDIO_RAW
+
     private fun length(s: Source): Long = s.cache?.let { ContentMetadata.getContentLength(it.getContentMetadata(s.key)) } ?: -1L
 
     /** How many bytes are there in a row from [position]. */
@@ -240,7 +243,7 @@ internal object DjAheadMeasure {
                 extractor.seekTo(fromMs * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             }
             // As playback asks for it: a decoder that has float gives float, and the song is on the float route (row 1479).
-            format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
+            if (givesFloat(mime)) format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
             decoder.configure(format, null, null, 0)

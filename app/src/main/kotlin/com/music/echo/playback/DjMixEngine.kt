@@ -793,6 +793,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
             (plan.ratio == 1.0 || djMix.tempoOwned?.let { player.playbackParameters == it } == true)
     } == true && djMix.swapVia == "preloaded"
     val cued = !onBeat && djMixCue(player.currentPosition.toDouble()) // row 2396
+    djMixTraceBeats(matched = onBeat || cued)
     val pair = DjPairFit.of(
         beatMatched = onBeat || cued,
         bpmOut = outFacts?.bpmZ, // row 2101 review: the near readings only (a fallback reading made almost every pair a clash)
@@ -842,6 +843,33 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         },
         flavor = flavor,
     )
+}
+
+/** Row 2403: what the log the user shares says of a mix as it starts: the beat heard in each song, and how they meet or why they do not. */
+private fun MusicService.djMixTraceBeats(matched: Boolean) {
+    val outP = fadingPlayer
+    val outId = outP?.currentMediaItem?.mediaId ?: return
+    val inId = player.currentMediaItem?.mediaId ?: return
+    fun pulse(p: Player, id: String) = djMixPulseAt(id, p.duration.takeIf { it != C.TIME_UNSET } ?: 0L, p.currentPosition.toDouble())
+    val out = pulse(outP, outId)
+    val inc = pulse(player, inId)
+    fun say(p: Player, id: String, pulse: DjBeatPlanning.Pulse?): String {
+        val here = djMix.heard[id]?.takeIf { it.near(p.currentPosition.toDouble()) }
+        val ear = here?.trained ?: djMix.facts[id].let { it?.earA == 1 || it?.earZ == 1 }
+        return "bpm:${fmt(pulse?.let { 60_000.0 / it.beatMs } ?: 0.0)},one:${if (pulse?.bar == true) 1 else 0},heard:${if (here != null) 1 else 0},trained:${if (ear) 1 else 0},atMs:${p.currentPosition}"
+    }
+    val plan = djMix.beatPlan?.takeIf { matched && it.outId == outId && it.inId == inId }
+    val why = when {
+        matched -> "matched"
+        !djMixActive() || inListenRoom || _videoMode.value -> "not-here"
+        !DjMixPlanning.stretchAllowedFormat(djMix.facts[inId]?.hiResA ?: -1, float32ProcessingOn) -> "format"
+        !djBeatAllowed() -> "hot-or-saving"
+        out == null -> "no-beat-old"
+        inc == null -> "no-beat-new"
+        DjBeatPlanning.stretchRatio(60_000.0 / out.beatMs, 60_000.0 / inc.beatMs, djMixBothMove(outId)) == null -> "too-far"
+        else -> "no-time-or-own-speed"
+    }
+    traceCrossfade("dj-beats", "in=$inId old=${say(outP, outId, out)} new=${say(player, inId, inc)} speed=${fmt(plan?.ratio ?: 1.0, 4)} both=${if (plan?.ride == true) 1 else 0} why=$why", id = outId)
 }
 
 /** Row 2394: whether one of the two songs is soft music, as far as is known. */
@@ -907,6 +935,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     // manual change is rarely on the outgoing grid's last beats); the echo of an abrupt ending only when the fade reaches it.
     val outCls = djMixGenreOf(outId)
     val inCls = djMixGenreOf(inId)
+    djMixTraceBeats(matched)
     // Owner 2026-12-21: without a match two steady tempos clash.
     val outBpm = DjMixPlanning.steadyTempo(outFacts?.bpmZ, outFacts?.bpmA).toFloat() // row 2101
     val pair = DjPairFit.of(beatMatched = matched,
