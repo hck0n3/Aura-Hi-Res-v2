@@ -1029,6 +1029,8 @@ class MusicService :
     internal val playerEqProcessors = mutableMapOf<ExoPlayer, CustomEqualizerAudioProcessor>()
     // Row 1180: «Transición DJ» filter per player (weak keys: a released player needs no teardown). Main thread only.
     internal val playerDjFilters = java.util.WeakHashMap<Player, iad1tya.echo.music.playback.audio.CrossfadeDjFilterAudioProcessor>()
+    // Row 2404: the last mix as it was heard, only in the builds that offer «DJ Pro» (betas).
+    internal val djTape by lazy { djMixTape() }
     // Row 1180: the «Transición DJ» switch (default ON), read where a fade arms the filters (main thread).
     @Volatile internal var crossfadeDjHint: Boolean = false
     // Row 2370: «DJ Pro» (default OFF; DjProEngine.kt), only on top of «Transición DJ».
@@ -7133,6 +7135,7 @@ class MusicService :
                 runCatching { it.release() }
             }
             secondaryPlayer = null
+            djTape?.discard() // row 2404
         }
 
         // LAST instant the outgoing queue is still reachable — the next line drops it. A playlist -> album
@@ -15309,6 +15312,7 @@ class MusicService :
                 val hiResTempoAllowed: () -> Boolean = {
                     !fidelityModeHint && !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }
+                val tapeOutput = djTape?.let { iad1tya.echo.music.playback.audio.DjTapeOutput.Provider(this@MusicService, it) } // row 2404
                 val delegateSink = DefaultAudioSink
                     .Builder(this@MusicService)
                     .setEnableFloatOutput(!lowEnd)
@@ -15322,7 +15326,8 @@ class MusicService :
                             normProcessor,
                             limiterProcessor
                         )
-                    ).build()
+                    ).apply { tapeOutput?.let { setAudioOutputProvider(it) } }
+                    .build()
                 // SINK-LEVEL silence tap: DefaultAudioSink routes the hi-res FLOAT pipeline AROUND the
                 // custom processor chain (bytecode-verified), so on 24-bit content the silence detector was
                 // never fed — long silent tails on the owner's Lossless path kept producing dead gaps. This
@@ -15346,6 +15351,9 @@ class MusicService :
                 // 16-bit path pays) — and hand the sink float, exactly what its own toFloatPcm would have
                 // produced. Nothing is downsampled: 24-bit ints are exact in a float32 mantissa.
                 object : androidx.media3.exoplayer.audio.ForwardingAudioSink(delegateSink) {
+                    /** Row 2404: the sink only asks a provider that is media3's own. */
+                    override fun getAudioCapabilities() = tapeOutput?.capabilities ?: super.getAudioCapabilities()
+
                     private var tapEncoding = C.ENCODING_INVALID
                     private var tapSampleRate = 0
                     private var tapChannels = 0

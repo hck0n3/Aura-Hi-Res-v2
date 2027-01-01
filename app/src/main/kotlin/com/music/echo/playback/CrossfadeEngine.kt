@@ -422,6 +422,7 @@ internal fun MusicService.scheduleCrossfade() {
             // Inside the if — an unconditional null here ORPHANED the kept player (nulled without
             // release, rebuilt from scratch anyway): the exact leak this block exists to prevent.
             secondaryPlayer = null
+            djTape?.discard() // row 2404
             djMix.softStart = null // row 2363
             djMixPlanPro() // row 2370: nothing is prepared any more
         }
@@ -1234,6 +1235,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // Row 1180 (review): the incoming filter is set before the player decodes anything, so it is filtered from its
     // first sample — the audio media3 queues ahead of the swap included.
     if (crossfadeDjHint && !fidelityModeHint) {
+        djTape?.start() // row 2404
         playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
         playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f)) // row 1471: its bass held back from the first sample
         playerDjFilters[sec]?.voice(DjMixShape.VOICE_CUT_DB) // row 2343: and its voice
@@ -1547,6 +1549,7 @@ internal fun MusicService.performCrossfadeSwap() {
     val djOn = crossfadeDjHint && !fidelityModeHint
     val djOut = fadingPlayer?.let { playerDjFilters[it] }
     val djIn = playerDjFilters[player]
+    if (djOn && !outHeld) djTape?.mixing() // row 2404
     if (!djOn) {
         djOut?.stop()
         djIn?.stop()
@@ -1736,6 +1739,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 // Row 1500: a manual change starts its blend once the new song sounds; until then the old one plays as it was.
                 if (outHeld && (outDone || ManualDjTransition.releasesHeldOutgoing(incomingPlayedMs = inElapsed) && !djMixHearing(djOn))) {
                     outHeld = false
+                    if (djOn) djTape?.mixing() // row 2404: not before, a held change can still be undone
                     heldMs = safety
                     // Row 1509: the blend runs at the user's volume (a duck still in force is in both sinks, row 2240).
                     if (playerVolumeInitialized) startVolume = if (isMuted.value) 0f else playerVolume.value
@@ -1877,6 +1881,7 @@ internal fun MusicService.performCrossfadeSwap() {
             crossfadeHurry = false
             djOut?.stop()
             djIn?.stop()
+            djTape?.over() // row 2404
             runCatching { djInPlayer.removeListener(djReleaseListener) }
             if (manualHold?.incoming === djInPlayer) manualHold = null
             runCatching {

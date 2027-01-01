@@ -41,6 +41,7 @@ import iad1tya.echo.music.ui.newui.AuraPanel
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.component.dialPlates
+import iad1tya.echo.music.playback.lastDjMix
 import iad1tya.echo.music.utils.AppLogger
 import iad1tya.echo.music.utils.DiagnosticHeader
 import kotlinx.coroutines.Dispatchers
@@ -287,11 +288,14 @@ private fun shareAllLogs(context: Context) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", shareFile)
         // Share the .txt as a FILE attachment. Including EXTRA_TEXT made most apps paste the whole log
         // as a message instead of attaching the document, so only the stream (file) is provided.
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_STREAM, uri)
+        // Row 2404: with the last mix of the DJ, in the builds that keep it.
+        val mix = lastDjMix(context)?.let { FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", it) }
+        val intent = Intent(if (mix == null) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+            type = if (mix == null) "text/plain" else "*/*"
+            if (mix == null) putExtra(Intent.EXTRA_STREAM, uri)
+            else putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(uri, mix))
             putExtra(Intent.EXTRA_SUBJECT, shareFile.name)
-            clipData = android.content.ClipData.newRawUri(shareFile.name, uri)
+            clipData = android.content.ClipData.newRawUri(shareFile.name, uri).apply { mix?.let { addItem(android.content.ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, null))
@@ -307,14 +311,23 @@ private fun logFileName(): String =
 private fun saveAllLogsToDownloads(context: Context, name: String): Boolean = runCatching {
     val text = AppLogger.buildFullShareBundle(context, reason = "saved log")
     if (text.isBlank()) return false
+    // Row 2404: with the last mix of the DJ beside it, in the builds that keep it.
+    lastDjMix(context)?.let { mix ->
+        saveToDownloads(context, name.removeSuffix(".txt") + "-mezcla.wav", "audio/x-wav") { out -> mix.inputStream().use { it.copyTo(out) } }
+    }
+    saveToDownloads(context, name, "text/plain") { it.write(text.toByteArray()) }
+}.getOrDefault(false)
+
+@androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
+private fun saveToDownloads(context: Context, name: String, mime: String, write: (java.io.OutputStream) -> Unit): Boolean = runCatching {
     val resolver = context.contentResolver
     val values = android.content.ContentValues().apply {
         put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-        put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
+        put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
         put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
     }
     val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-    val written = runCatching { resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null }.getOrDefault(false)
+    val written = runCatching { resolver.openOutputStream(uri)?.use(write) != null }.getOrDefault(false)
     if (!written) {
         resolver.delete(uri, null, null)
         return false

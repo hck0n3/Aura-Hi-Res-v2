@@ -213,6 +213,7 @@ object AppLogger {
                 backupFile(context).delete()
                 crashFile(context).delete()
                 exitReasonsFile(context).delete()
+                logFile(context).resolveSibling(iad1tya.echo.music.playback.audio.DjMixTape.FILE_NAME).delete() // row 2404
                 // Reset the import watermark TOO. Android still holds ~16 exit records; without this
                 // reset, deleting the file destroyed the only copy of the data this feature exists to
                 // capture, permanently and with no confirmation. Re-importing on the next launch is

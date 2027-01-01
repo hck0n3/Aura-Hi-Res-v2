@@ -93,8 +93,12 @@ class SpeakerVolumeCapWiringGuardTest {
         assertTrue(controller.contains("val systemOnSpeaker = systemRouteIsSpeaker()"))
         assertTrue(controller.contains("runCatching { am.getAudioDevicesForAttributes(MEDIA_ATTRIBUTES).firstOrNull()?.type }.getOrNull()"))
         assertTrue(controller.contains(".setUsage(AudioAttributes.USAGE_MEDIA)"))
-        // Review 3: no wrap of the sink's output provider, no per-track route reader.
-        assertFalse(service.contains("setAudioOutputProvider("))
+        // Review 3: no per-track route reader. Row 2404: the one wrap of the sink's output provider, in betas, keeps the DJ's
+        // last mix and knows nothing of the route.
+        assertEquals(1, service.split("setAudioOutputProvider(").size - 1)
+        assertTrue(service.contains("tapeOutput?.let { setAudioOutputProvider(it) }"))
+        val tape = source("app/src/main/kotlin/com/music/echo/playback/audio/DjTapeOutput.kt")
+        listOf("outing", "referredDevice", "AudioDevice", "SpeakerVolumeCap").forEach { assertFalse(it, tape.contains(it)) }
         assertFalse(service.contains("OwnAudioRoute"))
         // Unknown route (Android 12 and older): the connected outputs by the row 919 priority, minus HFP-only SCO.
         assertTrue(controller.contains("val candidates = outputs.filter { it.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO }"))

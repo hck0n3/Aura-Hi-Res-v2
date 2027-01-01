@@ -166,6 +166,7 @@ internal fun MusicService.tryManualCrossfade(newQueue: Boolean, action: () -> Un
 private fun MusicService.buildManualIncomingPlayer(out: ExoPlayer): ExoPlayer {
     val sec = createExoPlayer(isSecondary = true)
     if (crossfadeDjHint && !fidelityModeHint) {
+        djTape?.start() // row 2404
         playerDjFilters[sec]?.sweep(CrossfadeDjFilterAudioProcessor.FilterType.HIGH_PASS, CrossfadeDjSweep.highPassCutoffHz(0f))
         playerDjFilters[sec]?.bassShelf(DjMixCurves.incomingBassShelfDb(0f)) // row 1471
         playerDjFilters[sec]?.voice(DjMixShape.VOICE_CUT_DB) // row 2343
