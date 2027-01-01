@@ -1,8 +1,14 @@
-# Aura Hi-Res v2.0.81-beta11 — Más efectos en DJ Pro y mezclas sin hueco
+# Aura Hi-Res v2.0.81-beta12 — DJ al mismo ritmo
 
 Sobre la 2.0.80. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 11 — lo nuevo
+## Beta 12 — lo nuevo
+
+- 1. **DJ al mismo ritmo:** Aura escucha el ritmo de las dos canciones donde se mezclan, también al cambiarlas a mano.
+- 2. **La velocidad se acomoda sola:** durante la transición las dos cambian un poco de velocidad, y la que queda vuelve a la suya poco a poco.
+- 3. **Efectos graduales:** los efectos de la Transición DJ y de DJ Pro entran y salen poco a poco.
+
+## Beta 11
 
 - 1. **DJ Pro con cuatro efectos:** se van turnando el rápido de siempre, Aire, el lento y Remolino.
 - 2. **Sin hueco al final:** si una canción baja de volumen poco a poco, la mezcla empieza antes.
