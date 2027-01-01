@@ -1,8 +1,18 @@
-# Aura Hi-Res v2.0.82-beta3 — DJ a su ritmo y con efectos más notables
+# Aura Hi-Res v2.0.82-beta4 — DJ Pro mezcla más tiempo y suma un eco
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 3 — lo nuevo
+## Beta 4 — lo nuevo
+
+Todo esto es de DJ Pro. La Transición DJ de siempre no cambia.
+
+- 1. **Mezcla más larga:** las dos canciones suenan juntas al mismo volumen más tiempo, en mezclas de 24 segundos, también con «Siguiente». Después la anterior se desvanece y el efecto se suelta poco a poco.
+- 2. **Eco suave:** es el quinto efecto y se turna con los demás.
+- 3. **Según el género:** en salsa, merengue y cambios de género la mezcla es más corta, de 13 segundos, con eco.
+- 4. **Entra donde empieza el ritmo:** Aura lo encuentra antes, y usa menos el segundo 30 de siempre.
+- 5. **Sin hueco:** cuando los dos ritmos no se pueden igualar, el volumen ya no se cae a mitad de la mezcla.
+
+## Beta 3
 
 - 1. **Ritmo del DJ:** las canciones se igualan también con «Procesado en 32 bits» encendido.
 - 2. **Efectos más notables:** los efectos entre canciones se oyen más, también en el parlante del teléfono.
