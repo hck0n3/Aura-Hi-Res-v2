@@ -383,8 +383,8 @@ internal fun MusicService.djMixOnSchedule(currentId: String?, triggerDelayMs: Lo
 }
 
 /** Row 2338: from the schedule of a song's mix: its first try, the ones after it, and how long before the mix it stops planning. */
-private const val AHEAD_FIRST_MS = 6_000L
-private const val AHEAD_AGAIN_MS = 15_000L
+private const val AHEAD_FIRST_MS = 3_000L // row 2410
+private const val AHEAD_AGAIN_MS = 5_000L
 private const val AHEAD_STOP_MS = 20_000L
 
 /**

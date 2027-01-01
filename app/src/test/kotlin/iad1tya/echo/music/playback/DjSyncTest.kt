@@ -302,7 +302,7 @@ class DjSyncTest {
         assertTrue("where the music ends is used at once", main("CrossfadeEngine.kt").contains("?: targetMediaId?.let { djMixMeasuredTailMs(it) } // row 2338"))
         assertTrue(fn(dj, "private suspend fun MusicService.djMixMeasureTail(").contains("djMix.aheadTails += id"))
         val measure = main("DjAheadMeasure.kt")
-        assertTrue(measure.contains("Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)"))
+        assertTrue("row 2410", measure.contains("Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE)"))
         assertFalse("never the network", measure.contains("http", ignoreCase = true) || measure.contains("OkHttp"))
         assertTrue(measure.contains("WaveSeekDecoder.CacheMediaDataSource(")) // a cache-only source (null upstream)
         assertTrue(main("waveseek/WaveSeekDecoder.kt").contains("CacheDataSource(cache, /* upstream = */ null, /* flags = */ 0)"))

@@ -129,11 +129,14 @@ internal object DjAheadMeasure {
     private const val DEADLINE_MS = 30_000L
     private const val TIMEOUT_US = 10_000L
 
-    /** One thread, at the lowest priority, as [WaveSeekDecoder]. */
+    /**
+     * One thread. Row 2410: just over background. From there down Android keeps a thread on its slowest cores while the screen is off:
+     * a song took up to a minute, or ran into [DEADLINE_MS], and the mix was made without it.
+     */
     val dispatcher: CoroutineDispatcher by lazy {
         Executors.newSingleThreadExecutor { runnable ->
             Thread({
-                Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE)
                 runnable.run()
             }, "AuraDjAhead").apply { isDaemon = true }
         }.asCoroutineDispatcher()
