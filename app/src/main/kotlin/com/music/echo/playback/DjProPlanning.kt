@@ -45,6 +45,12 @@ internal object DjProPlanning {
     private const val ENTER_MS = 30_000.0
     private const val ENTER_SHARE = 0.25
 
+    /**
+     * Row 2400 (owner 2027-01-01: «que en el modo DJ pro la canción finalice 20 segundos antes»): about this much of the end of the
+     * old song is not played: the mix is over by then, give or take half a phrase. Whoever jumped later than that gets one all the same.
+     */
+    private const val LEAVE_MS = 20_000.0
+
     /** Nearer than this, there is no time left to get a mix ready. */
     const val READY_MS = 3_000.0
 
@@ -132,8 +138,9 @@ internal object DjProPlanning {
                 val takeoff = enter.takeoffMs(before * bar * ratio)
                 if (!lasts(takeoff, live.bars * bar)) continue
                 // At the end of a phrase while the music is still whole, or later when that has gone by.
-                for (latest in listOf(min(end - after * bar, solid - after * bar + 100.0), end - after * bar)) for (grain in listOf(phrase, 1.0)) {
-                    val leave = onGrid(latest, x.anchorMs, grain * bar)
+                val whole = min(end - after * bar, solid - after * bar + 100.0)
+                for (latest in listOf(null, whole, end - after * bar)) for (grain in listOf(phrase, 1.0)) {
+                    val leave = onGrid(latest ?: min(whole, durationMs - LEAVE_MS - after * bar + grain * bar / 2.0), x.anchorMs, grain * bar)
                     if (!fits(leave, before * bar, takeoff - before * bar * ratio)) continue
                     return made(live, bar, leave, takeoff, ratio, 60_000.0 / x.beatMs, 60_000.0 / enter.beatMs)
                 }
@@ -146,7 +153,8 @@ internal object DjProPlanning {
             val after = length.second * barMs
             val takeoff = inc.takeA.toDouble().takeIf { it > before && lasts(it, before + after) } ?: (enterMs(nextMs) + before)
             if (!lasts(takeoff, before + after)) continue
-            val leave = listOf(min(end - after, solid - after), end - after)
+            val whole = min(end - after, solid - after)
+            val leave = listOf(min(whole, durationMs - LEAVE_MS - after + phraseMs / 2.0), whole, end - after)
                 .map { if (phraseMs > 0.0 && counted != null) onGrid(it, counted.first.anchorMs, phraseMs) else it }
                 .firstOrNull { fits(it, before, takeoff - before) } ?: continue
             return made(DjLive(length.first, length.second, apart = true), barMs, leave, takeoff, null, counted?.let { 60_000.0 / it.first.beatMs } ?: 0.0, inc.takeBpmA)

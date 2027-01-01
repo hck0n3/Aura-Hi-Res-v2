@@ -119,9 +119,9 @@ class DjProTest {
 
     @Test
     fun `the old song leaves at the end of a phrase and the new one takes off there`() {
-        // Bars of 2 s; phrases end 5 s before the end, with too little after it, and every 8 s.
+        // Bars of 2 s; phrases end 5 s before the end and every 8 s: the one that leaves it over nearest to 20 s before its end (row 2400).
         val p = plan()!!
-        assertEquals(177_000.0, p.startMs, 1e-6)
+        assertEquals(161_000.0, p.startMs, 1e-6)
         assertEquals(17_000.0, p.fadeMs, 1e-6)
         assertEquals(DjLive(5.0, 3.5), p.live)
         assertEquals(0.96, p.ratio!!, 1e-9)
@@ -145,7 +145,7 @@ class DjProTest {
     fun `row 2371 - without its measures the new song comes in at its second 30`() {
         val none = DjTrackFactsStore.Facts()
         val p = plan(out = none, inc = none, nextMs = 0.0)!!
-        assertEquals(182_750.0, p.startMs, 1e-6)
+        assertEquals(163_000.0, p.startMs, 1e-6)
         assertEquals(17_000.0, p.fadeMs, 1e-6)
         assertEquals(30_000.0, p.inStartMs, 1e-6)
         assertNull(p.ratio)
@@ -189,7 +189,7 @@ class DjProTest {
         for (p in listOf(plan(inc = song(90.0))!!, plan(matchable = false)!!)) {
             assertNull(p.ratio)
             assertTrue(p.live.apart)
-            assertEquals(177_000.0, p.startMs, 1e-6)
+            assertEquals(161_000.0, p.startMs, 1e-6)
             assertEquals(17_000.0, p.fadeMs, 1e-6)
             assertEquals(40_000.0, p.inStartMs, 1e-6)
         }
