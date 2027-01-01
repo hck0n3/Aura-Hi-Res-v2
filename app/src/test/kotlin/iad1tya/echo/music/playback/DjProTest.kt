@@ -223,8 +223,17 @@ class DjProTest {
             assertEquals(mix.effect(v, leaves = true), mix.effect(v, leaves = false), 0.001)
         }
         assertEquals(1.0, mix.effect(3.4, leaves = true), 0.001)
-        assertEquals(0.0, mix.effect(2.0, leaves = false), 0.001)
-        assertTrue("not all at once", mix.effect(0.5, leaves = false) in 0.1..0.4)
+        // Row 2395 («que todos los efectos entren graduales y salgan graduales»): in no moment does most of it come, or go.
+        for (kind in DjLiveKind.entries) for (m in listOf(mix, DjProPlanning.manual(10_000.0)).map { it.copy(kind = kind) }) {
+            val quarter = 0.25
+            var v = -m.before
+            while (v < m.after) {
+                for (leaves in listOf(true, false)) assertEquals("$kind $v", m.effect(v, leaves), m.effect(v + quarter, leaves), if (v < 0.0) 0.26 else 0.24)
+                v += 0.05
+            }
+        }
+        assertEquals(0.0, mix.effect(2.4, leaves = false), 0.001)
+        assertTrue("not all at once", mix.effect(0.5, leaves = false) in 0.4..0.8)
     }
 
     @Test
@@ -253,15 +262,15 @@ class DjProTest {
         filter.flush(AudioProcessor.StreamMetadata.DEFAULT)
         filter.sweep(CrossfadeDjFilterAudioProcessor.FilterType.LOW_PASS, 300f) // not heard any more
         val live = DjLive(5.0, 3.5, apart, kind)
-        filter.live(live, style, leaves, startMediaMs = 40_000.0, barMediaMs = 2_000.0, heardMediaMs = (40_000 + (v + 5.0 - 0.5) * 2_000).toLong(), aheadMs = 500.0)
-        val frames = 48_000
+        filter.live(live, style, leaves, startMediaMs = 40_000.0, barMediaMs = 2_000.0, heardMediaMs = (40_000 + (v + 5.0) * 2_000).toLong() - 1_750, aheadMs = 500.0)
+        val frames = 72_000 // it takes over in the first second (row 2395)
         val input = ByteBuffer.allocateDirect(frames * 8).order(ByteOrder.nativeOrder())
         repeat(frames) { i -> val x = (0.1 * sin(2 * PI * hz * i / 48_000)).toFloat(); input.putFloat(x); input.putFloat((x * side).toFloat()) }
         input.flip()
         filter.queueInput(input)
         val out = filter.output
         var power = 0.0
-        val from = frames / 2 - 2_400
+        val from = 60_000 - 2_400
         for (i in from until from + 4_800) power += out.getFloat(i * 8).toDouble().pow(2)
         return 10 * log10(power / 4_800 / (0.1 * 0.1 / 2)) - 20 * log10(maxOf(1.0, 10.0.pow(live.levelDb(style, v, leaves) / 20)))
     }
@@ -295,14 +304,14 @@ class DjProTest {
             val light = through(3_000.0, -0.3, leaves, kind = DjLiveKind.AIR) - through(400.0, -0.3, leaves, kind = DjLiveKind.AIR)
             assertTrue("without its body: $light", light > 6.0)
             // The hole goes by 400 Hz and away from it.
-            val round = (0..8).map { through(400.0, -2.6 + it * 0.25, leaves, kind = DjLiveKind.SWIRL) }
-            assertTrue("$round", round.max() - round.min() > 8.0)
+            val round = (0..8).map { through(400.0, -1.6 + it * 0.2, leaves, kind = DjLiveKind.SWIRL) }
+            assertTrue("$round", round.max() - round.min() > 6.0)
         }
         for (kind in DjLiveKind.entries) for (hz in listOf(60.0, 1_300.0, 9_000.0)) {
             assertEquals("$kind $hz", 0.0, through(hz, 3.3, false, DjOutStyle.LOW_PASS, kind = kind), 0.3)
         }
         // The new song lets go of it little by little, and always before the mix is over.
-        assertTrue(DjLive(5.0, 3.5, kind = DjLiveKind.SLOW).effect(0.5, false) > DjLive(5.0, 3.5).effect(0.5, false) + 0.2)
+        assertTrue(DjLive(5.0, 3.5, kind = DjLiveKind.SLOW).effect(1.2, false) > DjLive(5.0, 3.5).effect(1.2, false) + 0.2)
         for (after in listOf(0.3, 0.6, 0.75, 1.0, 1.5, 3.5)) for (more in listOf(0.0, 0.5)) assertEquals(0.0, DjLive(3.0, after, kind = DjLiveKind.SLOW).effect(after + more, false), 0.01)
         // It goes on where it was after a restart.
         val chosen = setOf(DjOutStyle.LOW_PASS, DjOutStyle.SPACE, DjOutStyle.CURTAIN, DjOutStyle.WAVE)
@@ -331,7 +340,7 @@ class DjProTest {
         filter.queueInput(input)
         val out = filter.output
         fun level(fromMs: Int) = (fromMs * 48 until (fromMs + 100) * 48).maxOf { out.getShort(it * 2).toInt() }
-        assertTrue("${level(1_800)}", level(1_800) < 600)
+        assertTrue("${level(1_400)}", level(1_400) < 600)
         assertTrue("${level(2_150)}", level(2_150) > 2_500)
     }
 

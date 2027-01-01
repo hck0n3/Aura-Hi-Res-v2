@@ -55,12 +55,12 @@ internal class DjTail(private val style: DjOutStyle, sampleRate: Int, channels: 
             }
             DjOutStyle.BRAKE_ECHO -> send = rise(p, LONG_BRAKE_AT, 0.15f)
             DjOutStyle.CURTAIN -> {
-                send = rise(p, 0.32f, 0.2f)
-                curtain!!.middle = fall(p, 0.32f, 0.26f)
+                send = rise(p, 0.26f, 0.26f) // row 2395 (was 0.32)
+                curtain!!.middle = fall(p, 0.26f, 0.32f)
                 curtain.sides = 1f + send
             }
             DjOutStyle.WAVE -> {
-                send = rise(p, 0.35f, 0.15f)
+                send = rise(p, 0.28f, 0.22f) // row 2395 (was 0.35)
                 back = 1f - rise(p, 0.66f, 0.34f) // row 2365 (were 0.6, 0.3 and 0.26: the song went from under the sea at once)
                 dry = fall(p, 0.5f, 0.44f)
                 wave!!.frame(p)
@@ -228,7 +228,7 @@ internal class DjWave(private val sampleRate: Int, private val channels: Int) {
         if (frames++ % STEP != 0L) return
         val down = DjMixCurves.smoothstep((p - 0.32f) / 0.38f)
         depth.set(18_000.0 * (900.0 / 18_000.0).pow(down.toDouble()), 0.8, sampleRate)
-        sway = DjMixCurves.smoothstep((p - 0.32f) / 0.18f)
+        sway = DjMixCurves.smoothstep((p - 0.28f) / 0.22f) // row 2395 (was 0.32)
         tap = ((12.0 + 5.0 * sin(PI * frames / sampleRate)) * sampleRate / 1_000.0).toFloat()
         val rising = p < TOP
         val t = (if (rising) (p - FROM) / (TOP - FROM) else (TO - p) / (TO - TOP)).coerceIn(0f, 1f)

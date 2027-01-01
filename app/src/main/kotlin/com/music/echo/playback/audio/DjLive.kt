@@ -39,10 +39,12 @@ enum class DjLiveKind(val log: String) {
  * Row 2391: how «DJ Pro» mixes two songs, as a DJ does live: both go into one effect little by little, the new one takes the bass and
  * the lead on the first beat of a phrase, and the old one is lost inside the effect. The owner chose this mix by ear among many
  * (2026-12-31: «Me quedo con la anterior siempre. Es la que mejor hizo este trabajo»): its numbers are not to be touched without
- * asking. The same ones as in Aura for PC (`crates/player/src/dj/live.rs`).
+ * asking. The same ones as in Aura for PC (`crates/player/src/dj/live.rs`). Row 2395 (the owner, 2027-01-01, having heard it in the
+ * app: «no entran graduales y eso no me gusta … que todos los efectos entren graduales y salgan graduales»): the effect comes in over
+ * the whole way to the change, and the new song comes out of it over bars, not within one.
  *
  * Everything is told by `v`: the bars since the songs change hands, negative before. The two are together for [before] and [after]
- * bars. [apart]: their beats cannot meet, and the new one waits without its drums.
+ * bars. [apart]: their beats cannot meet: the new one waits without its drums, and the old one leaves without them (row 2395).
  */
 data class DjLive(val before: Double, val after: Double, val apart: Boolean = false, val kind: DjLiveKind = DjLiveKind.OWN, val gentle: Boolean = false) {
     val bars: Double get() = before + after
@@ -53,11 +55,13 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
     /** How far into the effect a song is, 0 to 1. Both go in together; the old one stays. */
     fun effect(v: Double, leaves: Boolean): Double {
         val way = (v + before) / before
-        val into = 0.6 * between(0.0, 0.22, way) + 0.4 * between(0.15, 0.97, way)
+        val into = 0.6 * between(0.0, 0.8, way) + 0.4 * between(0.2, 0.97, way)
         if (leaves) return into
         val free = (0.8 * after).coerceIn(0.4, 2.0)
-        if (kind == DjLiveKind.OWN) return into * (1.0 - 0.72 * between(-0.06, 0.35, v) - 0.28 * between(0.3, free, v))
-        return into * (1.0 - 0.72 * between(-0.06, min(0.9, after), v) - 0.28 * min(free + 0.6, after).let { between(min(0.6, it / 2.0), it, v) })
+        val slow = kind != DjLiveKind.OWN
+        val most = if (slow) 0.6 else 0.75
+        val end = min(free + if (slow) 1.1 else 0.4, after)
+        return into * (1.0 - most * between(-0.15, min(if (slow) 2.1 else 1.5, after), v) - (1.0 - most) * between(min(0.6, end / 2.0), end, v))
     }
 
     /**
@@ -70,8 +74,11 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         val q = effect(v, leaves)
         if (kind == DjLiveKind.SWIRL) return (if (gentle) 2.0 else 1.4) * q * q
         val bass = if (leaves) 1.0 - between(-1.9, -0.7, v) else between(-0.5, 0.7, v)
-        return if (gentle) 4.3 * sqrt(q) * bass + 2.0 * q * q * (1.0 - bass) else 4.5 * sqrt(q) * bass + 2.2 * q * q * (1.0 - bass)
+        return if (gentle) 4.3 * full(q) * bass + 2.0 * q * q * (1.0 - bass) else 4.5 * full(q) * bass + 2.2 * q * q * (1.0 - bass)
     }
+
+    /** How much of its bass the new song has: it rises into the first beat of the phrase; with no beat to land on, over a bar. */
+    fun bassIn(v: Double): Double = if (apart) between(-0.5, 0.5, v) else between(-0.25, 0.03, v)
 
     /** What the voices of a song step back by, in dB. */
     fun voiceDb(v: Double, leaves: Boolean): Double =
@@ -110,7 +117,7 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         val v = v(p.toDouble())
         fun gain(leaves: Boolean) = power(levelDb(style, v, leaves)) * edge(v, leaves)
         val old = if (outGone) 0.0 else gain(true) * (1.0 - (1.0 - THIN) * between(-1.7, -0.5, v))
-        val new = gain(false) * (THIN + (1.0 - THIN) * between(-0.03, 0.03, v))
+        val new = gain(false) * (THIN + (1.0 - THIN) * bassIn(v))
         return cbrt(min(old, 1.0).pow(3) + min(new, 1.0).pow(3)).toFloat()
     }
 
@@ -138,6 +145,9 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         }
 
         internal fun power(db: Double): Double = 10.0.pow(db / 20.0)
+
+        /** How much of what an effect does is there at [q]: a little at a time, never most of it at once. */
+        internal fun full(q: Double): Double = sin(PI / 2.0 * q.coerceIn(0.0, 1.0))
 
         internal fun between(from: Double, to: Double, x: Double): Double =
             ((x - from) / (to - from)).coerceIn(0.0, 1.0).let { it * it * (3.0 - 2.0 * it) }
@@ -222,7 +232,7 @@ class DjLiveFx(
             if (dark || turns) for (s in 0..2) x = biquad(c, s, x)
             x = biquad(c, BASS, x)
             x = biquad(c, VOICE, x)
-            if (live.apart && !leaves) {
+            if (live.apart) {
                 val muffled = biquad(c, DRUMS + 1, biquad(c, DRUMS, x))
                 x += now[CLOSED] * (muffled - x)
             }
@@ -239,14 +249,14 @@ class DjLiveFx(
             val low = style == DjOutStyle.LOW_PASS
             val sway = if (low) 0.0 else 0.8 * min(2.0 * q, 1.0) * sin(PI * at)
             val hz = if (low) 15_000.0 * (1.0 / 15.0).pow(q) else 14_000.0 * (11.0 / 140.0).pow(q) * 2.0.pow(sway)
-            val wet = (if (low) 0.6 else 0.45) * min(4.0 * q, 1.0)
+            val wet = (if (low) 0.6 else 0.45) * DjLive.full(q)
             // A shelf is half way down where the filter it stands for is all but closed.
             for (s in 0..1) shelf(coef[s], hz * 1.34, 20.0 * log10(1.0 - wet) / 2.0, high = true)
             peak(coef[2], hz * 0.8, 0.8, 20.0 * log10(1.0 - wet + wet * (if (low) 1.778 else 1.585)))
         }
         if (live.kind == DjLiveKind.AIR) {
             val hz = 180.0 * (if (live.gentle) 600.0 / 180.0 else 5.0).pow(q)
-            val wet = (if (live.gentle) 0.55 else 0.8) * min(4.0 * q, 1.0)
+            val wet = (if (live.gentle) 0.55 else 0.8) * DjLive.full(q)
             for (s in 0..1) shelf(coef[s], 0.593 * hz, 9.3 * log10(1.0 - wet), high = false)
             peak(coef[2], 1.351 * hz, 0.437, 3.378 * wet)
         } else if (live.kind == DjLiveKind.SWIRL) {
@@ -258,10 +268,11 @@ class DjLiveFx(
         }
         // The bass: the old song's leaves little by little, and the new one's comes on the beat.
         if (leaves) shelf(coef[BASS], 30.0 * (230.0 / 30.0).pow(DjLive.between(-1.7, -0.5, at)), -24.0 * DjLive.between(-1.9, -1.5, at), high = false)
-        else shelf(coef[BASS], 190.0, -24.0 * (1.0 - DjLive.between(-0.03, 0.03, at)), high = false)
+        else shelf(coef[BASS], 190.0, -24.0 * (1.0 - live.bassIn(at)), high = false)
         peak(coef[VOICE], 1_300.0, 1.8, live.voiceDb(at, leaves))
-        if (live.apart && !leaves) {
-            val hz = NO_DRUMS_HZ * (20_000.0 / NO_DRUMS_HZ).pow(DjLive.between(-0.5, 0.5, at))
+        if (live.apart) {
+            val open = DjLive.between(-0.75, 0.75, at).let { if (leaves) 1.0 - it else it }
+            val hz = NO_DRUMS_HZ * (20_000.0 / NO_DRUMS_HZ).pow(open)
             for (s in DRUMS..DRUMS + 1) lowPass(coef[s], hz)
         }
         next[GAIN] = DjLive.power(max(0.0, live.levelDb(style, at, leaves)))
@@ -269,7 +280,7 @@ class DjLiveFx(
         next[SEND] = q * (if (leaves) 0.7 else 0.75)
         next[MIDDLE] = 1.0 - 0.42 * q
         next[SIDES] = 1.0 + 0.95 * q
-        next[CLOSED] = 1.0 - DjLive.between(0.5, 0.75, at)
+        next[CLOSED] = if (leaves) DjLive.between(-1.5, -0.75, at) else 1.0 - DjLive.between(0.75, 1.0, at)
         if (!started) next.copyInto(now)
         started = true
         for (i in 0 until GAINS) step[i] = (next[i] - now[i]) / TURN
@@ -329,7 +340,7 @@ class DjLiveFx(
     }
 
     companion object {
-        /** How muffled a song waits whose beat cannot meet the other's: heard, but not the brightest of its drums. */
+        /** How muffled a song waits, or leaves, whose beat cannot meet the other's: heard, but not the brightest of its drums. */
         const val NO_DRUMS_HZ = 1_600.0
 
         /** The filters are set again every this many frames. */

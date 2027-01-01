@@ -196,7 +196,9 @@ class DjOutFxTest {
                 minOf(o, i) > 0.5f * maxOf(o, i) && i > 0.5f
             }
             assertTrue("$style: ${together / 10f} s", together >= 75)
-            assertEquals("$style: nothing is filtered yet", CrossfadeDjSweep.LOW_PASS_START_HZ, DjOutStyles.outgoingCutoffHz(style, DjOutStyles.shapedSweep(style, 0.34f)), 1f)
+            // Row 2395: by then its sweep has begun, so little by little that only the very top is touched.
+            val hz = DjOutStyles.outgoingCutoffHz(style, DjOutStyles.shapedSweep(style, 0.34f))
+            assertTrue("$style: hardly filtered yet: $hz", hz > 10_000f)
         }
         assertEquals("no echo yet", 0f, DjMixCurves.echoOutAmount(0.44f, shaped = true), 0f)
     }

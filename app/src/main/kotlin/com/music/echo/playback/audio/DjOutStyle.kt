@@ -99,11 +99,14 @@ object DjOutStyles {
      * they are.
      */
     fun shapedSweep(style: DjOutStyle, p: Float): Float = when (style) {
-        DjOutStyle.LOW_PASS -> (p - 0.4f) / 0.55f
+        DjOutStyle.LOW_PASS -> eased((p - 0.25f) / 0.6f)
         DjOutStyle.LOW_PASS_ECHO -> (p - 0.4f) / (0.85f * LOW_PASS_ECHO_SHARE)
-        DjOutStyle.SPACE -> (p - 0.35f) / (0.6f * SPACE_SHARE)
+        DjOutStyle.SPACE -> eased((p - 0.2f) / 0.65f) / SPACE_SHARE
         else -> p * 1.5f
     }.coerceIn(0f, 1f)
+
+    /** Row 2395: the sweep that darkens a song little by little from the first moment: [CrossfadeDjSweep.lowPassCutoffHz] begins at its fastest. */
+    private fun eased(x: Float): Float = 1f - kotlin.math.sqrt(1f - DjMixCurves.smoothstep(x))
 
     /** The outgoing cutoff at its sweep progress [p] (the row-1256 mapped progress). */
     fun outgoingCutoffHz(style: DjOutStyle, p: Float): Float = when (style) {

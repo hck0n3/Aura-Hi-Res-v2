@@ -264,6 +264,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
     private var echoIndex = 0 // write position, frames
     private var reverbMix = 0.0 // row 1588: the applied reverb amount, 0..1
     private var cutMix = 0.0 // row 2312: the applied [sourceCut]
+    private var liveMix = 0.0 // row 2395: how much of [liveFx] is heard, over what was set before it came
     private var liftMix = 1.0 // row 2358: the applied [liftGain]
     private var echoFeedback = DjMixCurves.ECHO_FEEDBACK.toDouble() // row 2100: this block's echo repeats
     private var streamStartUs = 0L // row 1588: the media time of the first frame after the last flush
@@ -323,6 +324,7 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         inputBuffer.order(ByteOrder.nativeOrder())
         val start = inputBuffer.position()
         if (!running) {
+            if (wet >= 1.0 && liveFx != null) liveMix = 1.0 // row 2395: a flush in the middle of its mix
             for (c in 0 until channels) prime(c, read(inputBuffer, start + c * bytesPerSample, isFloat), type)
             resetLimiter()
             liftMix = liftGain.toDouble() // row 2358
@@ -361,6 +363,8 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
         if (fx != null && fx.needsPlacing) fx.place(if (streamTimeKnown) (streamStartUs + firstFrame * 1_000_000L / format.sampleRate) / 1_000.0 else null)
         val live = liveFx?.takeIf { it.matches(format.sampleRate, channels) } // row 2391
         if (live != null && live.needsPlacing) live.place(if (streamTimeKnown) (streamStartUs + firstFrame * 1_000_000L / format.sampleRate) / 1_000.0 else null)
+        if (live == null) liveMix = 0.0 // row 2395
+        val liveStep = 1.0 / (LIVE_SECONDS * format.sampleRate)
         val spin = fx?.takeIf { it.style == DjOutStyle.BACKSPIN } // before the filters, like the tape stop
         val turntable = spinUp?.takeIf { it.matches(format.sampleRate, channels) }
         val cutTarget = if (echoOn || reverbOn) sourceCut.toDouble() else 0.0
@@ -385,7 +389,11 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
                     pos += bytesPerSample
                 }
                 live.process(wetBlock, i)
+                // Row 2395: what the audio track held when the mix began was heard without it: it takes over little by little.
+                val share = DjLive.between(0.0, 1.0, liveMix)
+                if (liveMix < 1.0) liveMix += liveStep
                 for (c in 0 until channels) {
+                    if (share < 1.0) wetBlock[i] = process(c, dryBlock[i]).let { it + share * (wetBlock[i] - it) }
                     peakDry = maxOf(peakDry, abs(dryBlock[i]))
                     peakWet = maxOf(peakWet, abs(wetBlock[i]))
                     i++
@@ -746,6 +754,9 @@ class CrossfadeDjFilterAudioProcessor(private val armed: () -> Boolean) : BaseAu
 
         /** Row 2312: how fast the song leaves its echo or reverb alone, and how much louder the repeats are then. */
         const val CUT_SECONDS = 0.1
+
+        /** Row 2395: how long [live] takes to take over. */
+        const val LIVE_SECONDS = 1.0
 
         /** Row 2358: the lift moves over its whole range in this. */
         const val LIFT_SECONDS = 0.1
