@@ -4,13 +4,14 @@ Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Beta 4 — lo nuevo
 
-Todo esto es de DJ Pro. La Transición DJ de siempre no cambia.
+Los cinco primeros son de DJ Pro. La Transición DJ de siempre no cambia.
 
 - 1. **Mezcla más larga:** las dos canciones suenan juntas al mismo volumen más tiempo, en mezclas de 24 segundos, también con «Siguiente». Después la anterior se desvanece y el efecto se suelta poco a poco.
 - 2. **Eco suave:** es el quinto efecto y se turna con los demás.
 - 3. **Según el género:** en salsa, merengue y cambios de género la mezcla es más corta, de 13 segundos, con eco.
 - 4. **Entra donde empieza el ritmo:** Aura lo encuentra antes, y usa menos el segundo 30 de siempre.
 - 5. **Sin hueco:** cuando los dos ritmos no se pueden igualar, el volumen ya no se cae a mitad de la mezcla.
+- 6. **Guarda el archivo de tu nube:** al descargar una canción de tu nube puedes guardarla en tu carpeta tal como está, en MP3, FLAC o el formato que tenga.
 
 ## Beta 3
 
