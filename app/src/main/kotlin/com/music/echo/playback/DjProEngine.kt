@@ -105,7 +105,10 @@ internal fun MusicService.djMixProEnter(incoming: Player, fromId: String?, wentB
     if (incoming.currentPosition > 0L) return
     val seconds = item.metadata?.duration ?: 0
     val facts = djMix.facts[item.mediaId]?.takeIf { it.durationMs == 0L || DjMixPlanning.sameStream(it.durationMs, seconds) }
-    val at = DjProPlanning.manualEnterMs(facts, seconds * 1_000.0, manualCrossfadeMs.toDouble())?.roundToLong() ?: return
+    // Row 2409: with little left of the old song the mix is shorter, and its strong part comes sooner.
+    val left = fadingPlayer?.let { out -> out.duration.takeIf { it != C.TIME_UNSET }?.let { it - out.currentPosition } }
+    val fadeMs = CrossfadePlanning.outgoingFadeDurationMs(maxOf(crossfadeSettingMs, DjProPlanning.MIN_MANUAL_MS).toLong(), left)
+    val at = DjProPlanning.manualEnterMs(facts, seconds * 1_000.0, fadeMs.toDouble())?.roundToLong() ?: return
     djMix.manualPro = item.mediaId
     djMix.cameIn = item.mediaId to at
     internalSeek { incoming.seekTo(at) } // row 1180: not a user seek

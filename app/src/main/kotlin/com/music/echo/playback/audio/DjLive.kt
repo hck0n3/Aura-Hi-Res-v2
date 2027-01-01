@@ -142,9 +142,10 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         /** The level of the new one until the change, in dB, for every tenth of the way there. */
         private val RISE = doubleArrayOf(-17.0, -15.2, -9.8, -6.2, -4.4, -3.4, -2.4, -1.7, -1.4, -1.4, -0.4)
 
-        /** What each song is lifted by around the change, in dB by bars from it, for the bass that is missing there. */
         /** How much later, in bars, the bass of the old song leaves when the beats do not meet. */
         private const val STAYS = 0.9
+
+        /** What each song is lifted by around the change, in dB by bars from it, for the bass that is missing there. */
         private val LIFT_OLD = doubleArrayOf(-2.2, 0.0, -1.75, 0.8, -1.25, 2.2, -0.75, 3.5, -0.25, 2.9, 0.25, 2.1, 1.0, 1.8, 2.0, 1.5)
         private val LIFT_NEW = doubleArrayOf(-3.0, 1.8, -2.0, 2.4, -1.25, 3.2, -0.75, 2.6, -0.25, 1.3, 0.0, 0.6)
 

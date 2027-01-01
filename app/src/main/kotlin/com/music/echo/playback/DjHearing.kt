@@ -55,8 +55,6 @@ internal fun MusicService.djMixStopHearing() {
 /** The old song goes on for at most this much longer while the beat of the new one is looked for. */
 private const val HEAR_MOST_MS = 2_500L
 
-/** With less than this left of the old song there is no time to look for it: a change by hand takes about ten seconds. */
-private const val HEAR_LEFT_MS = 12_500L
 private const val HEAR_AGAIN_MS = 200L
 private const val HEAR_AHEAD_AGAIN_MS = 1_500L
 private const val HEAR_OLD_AGAIN_MS = 10_000L
@@ -177,7 +175,7 @@ internal fun MusicService.djMixHearing(djOn: Boolean): Boolean {
     }
     djMixStopHearing()
     val left = outP.lengthMs().let { if (it > 0L) it - outP.currentPosition else Long.MAX_VALUE }
-    if (left < HEAR_LEFT_MS) return false
+    if (left < manualCrossfadeMs + HEAR_MOST_MS) return false // the old song would end before the mix does
     if (!djOn || !outP.isPlaying || !djMixCanMatch(outP, inP) || djMix.facts[item.mediaId]?.hiResA == 1) return false
     val h = DjHearing(inP, item.mediaId, inP.currentPosition)
     djMix.hearing = h

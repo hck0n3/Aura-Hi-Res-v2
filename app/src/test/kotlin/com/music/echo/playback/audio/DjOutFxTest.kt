@@ -248,7 +248,7 @@ class DjOutFxTest {
         assertTrue(service.contains("!djMixActive() -> crossfadeSettingMs"))
         assertEquals("the switch and Fidelity Mode plan the end of the song that plays again", 2, Regex("!isCrossfading\\) scheduleCrossfade\\(\\) // row 2317").findAll(service).count())
         assertTrue(service.contains("djMixActive() -> maxOf(crossfadeSettingMs, DjMixPlanning.MIN_MANUAL_MIX_MS)"))
-        assertTrue("row 2409", service.contains("djMixProOn() -> maxOf(crossfadeSettingMs, DjProPlanning.MIN_MANUAL_MS)"))
+        assertTrue("row 2409", Regex("djMix\\.manualPro\\?.* -> maxOf\\(crossfadeSettingMs, DjProPlanning\\.MIN_MANUAL_MS\\)").containsMatchIn(service))
         val schedule = engine.substringAfter("fun MusicService.scheduleCrossfade() {")
         assertTrue("the length is planned before it is read", schedule.indexOf("djMixPlanLength()") in 0 until schedule.indexOf("crossfadeDuration"))
         assertTrue("a late mix rises in what is left", engine.contains("maxOf(if (outDurMs != null) earlyLeftMs else durOut, crossfadeSettingMs.toLong()).coerceAtMost(configured)"))
