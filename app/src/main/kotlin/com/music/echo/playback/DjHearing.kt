@@ -42,10 +42,20 @@ internal class DjHeardBeat(val pulse: DjBeatPlanning.Pulse, val bent: Boolean) {
 internal class DjHearing(val incoming: Player, val inId: String, val atMs: Long) {
     val sinceMs = android.os.SystemClock.elapsedRealtime()
     var job: Job? = null
+    fun inTime() = android.os.SystemClock.elapsedRealtime() - sinceMs < HEAR_MOST_MS
+}
+
+/** Nobody waits any more for what was being looked for. */
+internal fun MusicService.djMixStopHearing() {
+    djMix.hearing?.job?.cancel()
+    djMix.hearing = null
 }
 
 /** The old song goes on for at most this much longer while the beat of the new one is looked for. */
 private const val HEAR_MOST_MS = 2_500L
+
+/** With less than this left of the old song there is no time to look for it: a change by hand takes about ten seconds. */
+private const val HEAR_LEFT_MS = 12_500L
 private const val HEAR_AGAIN_MS = 200L
 private const val HEAR_AHEAD_AGAIN_MS = 1_500L
 private const val HEAR_OLD_AGAIN_MS = 10_000L
@@ -58,8 +68,9 @@ private const val EAR_BEHIND_MS = 250.0
 internal const val HEAR_BACK_MS = 400L
 
 private fun MusicService.djMixCanMatch(outP: Player, inP: Player): Boolean {
-    fun own(p: Player) = p.playbackParameters == PlaybackParameters.DEFAULT || p.playbackParameters == djMix.tempoOwned
-    return djMixActive() && !inListenRoom && !_videoMode.value && !float32ProcessingOn && djBeatAllowed() && own(outP) && own(inP)
+    val inOwn = inP.playbackParameters.let { it == PlaybackParameters.DEFAULT || it == djMix.tempoOwned }
+    return djMixActive() && !inListenRoom && !_videoMode.value && !float32ProcessingOn && djBeatAllowed() &&
+        outP.playbackParameters == PlaybackParameters.DEFAULT && inOwn
 }
 
 private fun Player.lengthMs(): Long = duration.takeIf { it != C.TIME_UNSET } ?: currentMediaItem?.metadata?.duration?.times(1_000L)?.coerceAtLeast(0L) ?: 0L
@@ -90,6 +101,7 @@ private suspend fun MusicService.djMixHearOld(p: Player) {
 
 /** Whether the speed of the song [id] can be changed (row 1479), when it was not known yet. */
 private fun MusicService.djMixKnowFormat(id: String, hiRes: Boolean) {
+    if (!djMix.factsLoaded) return // never before the saved ones
     val old = djMix.facts[id] ?: DjTrackFactsStore.Facts()
     if (old.hiResA < 0) djMixPut(id, old.copy(hiResA = if (hiRes) 1 else 0))
 }
@@ -124,11 +136,13 @@ internal fun MusicService.djMixHearing(djOn: Boolean): Boolean {
     val inP = player
     val item = inP.currentMediaItem ?: return false
     djMix.hearing?.takeIf { it.incoming === inP && it.inId == item.mediaId }?.let { h ->
-        if (h.job?.isActive == true && android.os.SystemClock.elapsedRealtime() - h.sinceMs < HEAR_MOST_MS) return true
+        if (h.job?.isActive == true && h.inTime()) return true
         h.job?.cancel()
         return false
     }
-    djMix.hearing = null
+    djMixStopHearing()
+    val left = outP.lengthMs().let { if (it > 0L) it - outP.currentPosition else Long.MAX_VALUE }
+    if (left < HEAR_LEFT_MS) return false
     if (!djOn || !outP.isPlaying || !djMixCanMatch(outP, inP) || djMix.facts[item.mediaId]?.hiResA == 1) return false
     val h = DjHearing(inP, item.mediaId, inP.currentPosition)
     djMix.hearing = h
@@ -136,7 +150,7 @@ internal fun MusicService.djMixHearing(djOn: Boolean): Boolean {
         djMixHearOld(outP)
         val outId = outP.currentMediaItem?.mediaId ?: return@launch
         if (djMixPulseAt(outId, outP.lengthMs(), outP.currentPosition.toDouble()) == null) return@launch
-        while (isActive && !djMixHeardNew(h.inId, h.atMs, inP.lengthMs()) && !djMixHearNew(item, h.atMs, inP.lengthMs())) delay(HEAR_AGAIN_MS)
+        while (isActive && h.inTime() && !djMixHeardNew(h.inId, h.atMs, inP.lengthMs()) && !djMixHearNew(item, h.atMs, inP.lengthMs())) delay(HEAR_AGAIN_MS)
     }
     return true
 }
@@ -147,19 +161,26 @@ internal fun MusicService.djMixHearing(djOn: Boolean): Boolean {
  */
 internal fun MusicService.djMixHearAhead(sec: Player, item: MediaItem?, startMs: Long) {
     djMix.hearAheadJob?.cancel()
-    djMix.hearing = null
+    djMixStopHearing()
     if (item == null || !djMixActive()) return
     djMix.hearAheadJob = scope.launch {
         fun waiting() = isActive && secondaryPlayer === sec && !isCrossfading
         delay(HEAR_AHEAD_AGAIN_MS)
         while (waiting()) {
+            if (!player.isPlaying) {
+                delay(HEAR_AHEAD_AGAIN_MS)
+                continue
+            }
             val length = item.metadata?.duration?.times(1_000L)?.coerceAtLeast(0L) ?: 0L
             if (djMix.beatPlan?.inId == item.mediaId || !djMixCanMatch(player, sec)) return@launch
             if (djMixHeardNew(item.mediaId, startMs, length) || djMixHearNew(item, startMs, length)) break
             delay(HEAR_AHEAD_AGAIN_MS)
         }
         while (waiting() && djMixPulseAt(item.mediaId, 0L, startMs.toDouble()) != null) {
-            djMixHearOld(player)
+            if (player.isPlaying) {
+                if (!djMixCanMatch(player, sec)) return@launch
+                djMixHearOld(player)
+            }
             delay(HEAR_OLD_AGAIN_MS)
         }
     }

@@ -420,6 +420,7 @@ internal fun MusicService.revertManualCrossfade(why: String): Boolean {
             }
         }.onFailure { Timber.tag(TAG).e(it, "Manual crossfade: queue edits not carried over") }
     }
+    djMixComeBack(back) // rows 2396, 2397
     traceCrossfade("manual-revert", "why=$why edits=${if (carry != null) 1 else 0}", id = back.currentMediaItem?.mediaId ?: "?")
     job?.cancel()
     scope.launch {

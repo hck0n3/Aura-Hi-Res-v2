@@ -1662,6 +1662,7 @@ internal fun MusicService.performCrossfadeSwap() {
         val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f
         // Row 1503: whether the new song of a manual change sounded at all before this job ends.
         var inSounded = false
+        var heldFor = player.currentMediaItem?.mediaId // row 2396
         // Row 1588: the tape stop or loop roll of this fade was handed to the outgoing filter (once).
         var djFxFired = false
         var djSpinFired = false // row 2317: and the start of the new song's turntable to the incoming one
@@ -1708,6 +1709,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 rideRest = moved - step
                 if (!outHeld && (if (manualSwap) fp?.playWhenReady == true && player.isPlaying else fp?.isPlaying == true)) outElapsed += step
                 if (player.isPlaying) inElapsed += step
+                // Row 2396: another song asked for while the old one is held has not sounded yet.
+                if (outHeld && player.currentMediaItem?.mediaId != heldFor) {
+                    heldFor = player.currentMediaItem?.mediaId
+                    inElapsed = 0L
+                    inSounded = false
+                }
                 // Review of row 1593: a manual change asked during this blend finishes it in about 320 ms (both fades run
                 // to their end) instead of cutting the old song or jumping the new one to full.
                 if (crossfadeHurry && !outHeld) { outElapsed += durOut / 8; inElapsed += durIn / 8 }
@@ -1747,7 +1754,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     djShape = djShapeNow() // row 2312
                     djLive = djLiveNow() // row 2391
                     if (djLive != null) durIn = durOut
-                    traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inElapsed > 0L) 1 else 0} durOutMs=$durOut leftMs=${leftNow ?: -1}")
+                    traceCrossfade("manual-blend", "heldMs=$safety inSounds=${if (inSounded) 1 else 0} durOutMs=$durOut leftMs=${leftNow ?: -1}")
                 }
                 val outP = if (outDone) 1f else (outElapsed / durOut.toFloat()).coerceAtMost(1f)
                 val inP = (inElapsed / durIn.toFloat()).coerceAtMost(1f)
@@ -1755,7 +1762,7 @@ internal fun MusicService.performCrossfadeSwap() {
                 val fxOutP = if (outHeld || outDone) outP else ((outElapsed + ManualDjTransition.SINK_LATENCY_MS) / durOut.toFloat()).coerceAtMost(1f)
                 val fxInP = if (inElapsed == 0L) 0f else ((inElapsed + ManualDjTransition.SINK_LATENCY_MS) / durIn.toFloat()).coerceAtMost(1f)
                 val live = djLive?.live // row 2391
-                djMix.mixShare = if (outHeld) 0f else maxOf(outP, inP) // row 2397
+                if (!crossfadeHurry) djMix.mixShare = if (outHeld) 0f else maxOf(outP, inP) // row 2397: hurried, the new song eases back by itself
                 djMix.mixChangeAt = live?.let { (it.before / it.bars).toFloat() } ?: 0.6f
                 val shape = djShape.takeIf { live == null }
                 val fadeIn = live?.gain(djFade.style, inP, leaves = false) ?: (shape?.inGain(inP) ?: crossfadeGains(curve, inP).first)

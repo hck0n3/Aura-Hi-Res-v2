@@ -104,7 +104,7 @@ class DjEar {
         if (n < DjBeatAnalysis.MIN_HOPS) return null
         fun copy(ring: FloatArray) = FloatArray(n) { ring[(until - n + it) % SLOTS] }
         val heard = Heard(copy(all), copy(bass), copy(high), hopUs / 1_000.0, (fromUs + until * hopUs) / 1_000.0, hiRes)
-        return heard.takeIf { stretch == s && hops - until < SLOTS - HOPS }
+        return heard.takeIf { stretch == s && hops - until in 0 until SLOTS - HOPS }
     }
 
     private companion object {

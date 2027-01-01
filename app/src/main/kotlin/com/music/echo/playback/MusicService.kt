@@ -5165,6 +5165,8 @@ class MusicService :
                         if (useSmallBuffer) 400 else 700,
                         if (useSmallBuffer) 1_500 else 2_000,
                     )
+                    // Row 2396: a change by hand goes back to where the new song came in once its beat is found, without loading it again.
+                    .setBackBuffer(4_000, false)
                     // 64MB byte ceiling guards against OOM with multiple pre-loaded/crossfade players,
                     // but prioritizeTimeOverSizeThresholds(true) lets the TIME buffer win so the min/max
                     // duration is actually honored for hi-res streams instead of being clipped to the byte cap.

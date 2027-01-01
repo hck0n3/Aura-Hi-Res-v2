@@ -162,6 +162,9 @@ internal class DjMixState {
      * (the fade loop tells). Everything in the mix is told in the old song's own time, so the loop's clock goes at this speed.
      */
     var ride = 1.0
+
+    /** Row 2397: the old song of a mix whose tempo moves, and the speed it was given. */
+    var ridden: Pair<Player, PlaybackParameters>? = null
     var mixShare = 0f
     var mixChangeAt = 0.6f
 
@@ -979,14 +982,48 @@ internal fun MusicService.djMixCue(inAt: Double): Boolean {
 internal fun MusicService.djMixManualCue(djOn: Boolean): Boolean {
     val inP = player
     val heard = djMix.hearing?.takeIf { it.incoming === inP && it.inId == inP.currentMediaItem?.mediaId }
-    djMix.hearing = null
-    val from = heard?.atMs ?: inP.currentPosition
+    djMixStopHearing()
+    // Not when the user has moved along it meanwhile.
+    val played = heard?.let { android.os.SystemClock.elapsedRealtime() - it.sinceMs } ?: 0L
+    val from = heard?.atMs?.takeIf { inP.currentPosition - it in -100L..played + 500L } ?: inP.currentPosition
     if (djOn && djMixCue(from.toDouble())) {
         djMixStartTempo(fadingPlayer?.currentMediaItem?.mediaId, inP.currentMediaItem?.mediaId)
         return true
     }
-    if (inP.currentPosition - from > HEAR_BACK_MS) internalSeek { inP.seekTo(from) } // row 1180: not a user seek
+    if (fadingPlayer?.isPlaying == true && inP.currentPosition - from > HEAR_BACK_MS) internalSeek { inP.seekTo(from) } // row 1180: not a user seek
     return false
+}
+
+/**
+ * From [revertManualCrossfade]: the old song of a change by hand stays after all. What was looked for and the tempo of the new one are
+ * given up, and [back] goes back to its own speed little by little, as any song that stays (row 2397).
+ */
+internal fun MusicService.djMixComeBack(back: Player) {
+    djMixStopHearing()
+    val ridden = djMix.ridden?.takeIf { it.first === back && it.second == back.playbackParameters }?.second
+    djMix.ridden = null
+    val theirs = djMix.tempoOwned == null || djMix.tempoOwned != fadingPlayer?.playbackParameters
+    if (ridden == null && theirs) return
+    djMix.tempoJob?.cancel()
+    djMix.tempoOwned = ridden?.takeIf { it != PlaybackParameters.DEFAULT }
+    if (djMix.tempoOwned == null) return
+    val id = back.currentMediaItem?.mediaId ?: return
+    djMix.tempoJob = scope.launch {
+        while (player === back && back.playbackParameters == djMix.tempoOwned) {
+            delay(DjBeatPlanning.EASE_STEP_MS)
+            if (player !== back || back.playbackParameters != djMix.tempoOwned) break
+            val same = back.currentMediaItem?.mediaId == id
+            val next = if (same) DjBeatPlanning.easeStep(back.playbackParameters.speed) else 1f
+            back.currentMediaItem?.mediaId?.let { djMix.speedChanged[back] = it } // row 1475
+            val params = PlaybackParameters(next, 1f)
+            djMix.tempoOwned = params.takeIf { it != PlaybackParameters.DEFAULT }
+            back.playbackParameters = params
+            if (next == 1f) {
+                if (!isCrossfading) runCatching { scheduleCrossfade() } // row 1477
+                break
+            }
+        }
+    }
 }
 
 /** Row 2317: the beat [id] starts with, in its own ms, or 0. */
@@ -1203,6 +1240,8 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
     djMix.tempoJob = scope.launch {
         try {
             delay(DjBeatPlanning.PHASE_CHECK_MS)
+            var waits = 0
+            while (!inP.isPlaying && waits++ < 20) delay(150L) // row 2396: it may have to load where it goes back to
             var errMs = Double.NaN
             var aligned = 0
             var checks = 0
@@ -1214,12 +1253,13 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
                     if (abs(speed - djMix.ride) > 1e-6) {
                         djMix.ride = speed
                         djMix.speedChanged[outP] = plan.outId // row 1475
-                        outP.playbackParameters = PlaybackParameters(speed.toFloat(), 1f)
+                        val params = PlaybackParameters(speed.toFloat(), 1f)
+                        djMix.ridden = outP to params
+                        outP.playbackParameters = params
                         set(plan.ratio * nudged)
                     }
                     delay(RIDE_CHECK_MS)
                 }
-                if (outP === player) outP.playbackParameters = PlaybackParameters.DEFAULT // the change was undone: at once
             }
             val mostChecks = if (plan.ride) 2 * DjBeatPlanning.PHASE_CHECKS else DjBeatPlanning.PHASE_CHECKS
             while (checks < mostChecks && mixing()) {
@@ -1280,7 +1320,6 @@ private fun MusicService.djMixStartTempo(outId: String?, inId: String?) {
             if (eased && inP === player && !isCrossfading) runCatching { scheduleCrossfade() }
         } finally {
             djMix.ride = 1.0
-            if (plan.ride && outP === player) runCatching { outP.playbackParameters = PlaybackParameters.DEFAULT } // the change was undone
             runCatching { inP.removeListener(songChange) }
         }
     }
