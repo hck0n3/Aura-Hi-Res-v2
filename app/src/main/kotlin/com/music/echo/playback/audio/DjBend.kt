@@ -16,13 +16,6 @@ class DjBend private constructor(private val at: DoubleArray, private val hopMs:
     val firstMs = first * hopMs
     val beatMs = period * hopMs
 
-    /** Row 2401: where what was at [ms] is in the stretch made even. */
-    fun evenMs(ms: Double): Double {
-        val x = ms / hopMs
-        val i = at.binarySearch(x).let { if (it >= 0) it + 1 else -it - 1 }.coerceIn(1, at.size - 1)
-        return (i - 1 + (x - at[i - 1]) / (at[i] - at[i - 1])) * hopMs
-    }
-
     /** Where it was, in ms, what is at [ms] of the stretch made even. */
     fun real(ms: Double): Double {
         val x = ms / hopMs

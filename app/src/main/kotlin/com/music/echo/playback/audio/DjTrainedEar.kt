@@ -9,6 +9,7 @@ import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -16,6 +17,7 @@ import kotlin.math.ln
 import kotlin.math.ln1p
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -106,10 +108,10 @@ object DjTrainedEar {
             }
             said = from + there
         }
-        return Heard(peaks(beats), peaks(ones))
+        return Heard(peaks(beats), ones)
     }
 
-    /** Where one of the two things the model says stands out, between its frames. */
+    /** Where a beat stands out in what the model says, between its frames. */
     private fun peaks(said: DoubleArray): DoubleArray {
         val around = 3
         val found = ArrayList<Double>()
@@ -123,12 +125,17 @@ object DjTrainedEar {
         return found.toDoubleArray()
     }
 
-    /** Where the beats fall and where a bar begins, in ms of a stretch. */
-    class Heard(private val beats: DoubleArray, private val ones: DoubleArray) {
+    /**
+     * Where the [beats] fall, in ms of a stretch, and how much each moment of it, [FRAME_MS] long from [onesFromMs] on, is like the
+     * first of a bar ([ones]): above 0 when more so than not.
+     */
+    class Heard(private val beats: DoubleArray, private val ones: DoubleArray, private val onesFromMs: Double = 0.0) {
         /** What was heard from [fromMs] to [toMs], counted from there. */
         fun part(fromMs: Double, toMs: Double): Heard {
-            fun cut(all: DoubleArray) = all.filter { it >= fromMs && it < toMs }.map { it - fromMs }.toDoubleArray()
-            return Heard(cut(beats), cut(ones))
+            fun frame(ms: Double) = ceil((ms - onesFromMs) / FRAME_MS).coerceIn(0.0, ones.size.toDouble()).toInt()
+            val from = frame(fromMs)
+            val inside = beats.filter { it >= fromMs && it < toMs }.map { it - fromMs }.toDoubleArray()
+            return Heard(inside, ones.copyOfRange(from, max(from, frame(toMs))), onesFromMs + from * FRAME_MS - fromMs)
         }
 
         /**
@@ -140,30 +147,42 @@ object DjTrainedEar {
                 val from = span.first * hopMs
                 val to = (span.last + 1) * hopMs
                 val (beat, first) = Run.of(beats, from, to)?.steady() ?: continue
-                val (at, bar) = one(first, beat, from, to)
+                val (at, bar) = one(first, beat, from, to) { it }
                 return DjBeatAnalysis.Pulse(DjBeatAnalysis.Beat(bpm(beat), at, bar, CLEAR), null)
             }
             val every = Run.of(beats, 0.0, Double.MAX_VALUE)?.every() ?: return null
             val bend = DjBend.of(DoubleArray(every.size) { every[it] / hopMs }, hops, hopMs) ?: return null
             // Of the stretch made even.
-            val even = Heard(beats, DoubleArray(ones.size) { bend.evenMs(ones[it]) })
-            val (at, bar) = even.one(bend.firstMs, bend.beatMs, 0.0, Double.MAX_VALUE)
+            val (at, bar) = one(bend.firstMs, bend.beatMs, 0.0, hops * hopMs, bend::real)
             return DjBeatAnalysis.Pulse(DjBeatAnalysis.Beat(bpm(bend.beatMs), at, bar, CLEAR), bend)
         }
 
         /**
-         * The first beat of a stretch, and whether it is known to be the first of a bar: most of the ones from [from] to [to] agree on
-         * it, in a song that counts to four.
+         * Row 2402: the first beat of a stretch, and whether it is known to be the first of a bar: of every four beats from [from] to
+         * [to], one is more like it than the other three on the whole, in a song that counts to four. [real]: where in the stretch a
+         * moment of the even beat is.
          */
-        private fun one(firstMs: Double, beat: Double, from: Double, to: Double): Pair<Double, Boolean> {
+        private fun one(firstMs: Double, beat: Double, from: Double, to: Double, real: (Double) -> Double): Pair<Double, Boolean> {
             val first = firstMs.mod(beat)
-            val on = ones.filter { it in from..to }.map { (it - first) / beat }.filter { abs(it - it.roundToLong()) < 0.2 }.map { it.roundToLong() }
-            fun apart(a: Long, b: Long) = on.zipWithNext().count { (x, y) -> y - x == a || y - x == b }
-            val votes = IntArray(4)
-            on.forEach { votes[it.mod(4)]++ }
-            val best = votes.indices.maxBy { votes[it] }
-            val sure = votes[best] >= 3 && votes[best] >= 0.65 * on.size
-            return if (sure && apart(4, 8) > apart(3, 6)) first + best * beat to true else first to false
+            val end = min(to, onesFromMs + ones.size * FRAME_MS) + beat
+            val like = ArrayList<Pair<Int, Double>>()
+            var n = 0
+            while (first + n * beat <= end) {
+                val even = first + n * beat
+                val frame = ((real(even) - onesFromMs) / FRAME_MS).roundToInt()
+                // The model is off by a frame or two.
+                val near = max(0, frame - 2)..min(ones.size - 1, frame + 2)
+                if (even in from..to && frame >= 0 && !near.isEmpty()) like += n to near.maxOf { ones[it] }.coerceIn(-MOST, MOST)
+                n++
+            }
+            if (like.size < 12) return first to false
+            // For every [count] beats, how much like it each is on the whole.
+            fun each(count: Int) = List(count) { of -> like.filter { it.first % count == of }.map { it.second }.average() }
+            val four = each(4)
+            val three = each(3)
+            val sorted = four.sortedDescending()
+            val sure = sorted[0] - sorted[1] > CLEARLY && sorted[0] - four.average() > three.max() - three.average()
+            return if (sure) first + four.indexOf(sorted[0]) * beat to true else first to false
         }
 
         /** The tempo of a beat this long. A very slow one is counted at twice its beat, as the levels of a song are: the first of its bars still is one. */
@@ -172,6 +191,12 @@ object DjTrainedEar {
         private companion object {
             /** As [DjBeatAnalysis.Beat.confidence]: one of these is never doubted. */
             const val CLEAR = 10.0
+
+            /** How much more like the first of a bar one of every four beats is than the next. */
+            const val CLEARLY = 0.6
+
+            /** No single beat says more than this. */
+            const val MOST = 6.0
         }
     }
 

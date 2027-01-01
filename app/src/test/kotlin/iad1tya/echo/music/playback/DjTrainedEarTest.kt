@@ -14,12 +14,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Row 2401: what is done with what the trained ear hears. The model itself needs a phone. */
+/** Rows 2401 and 2402: what is done with what the trained ear hears. The model itself needs a phone. */
 class DjTrainedEarTest {
 
-    private fun heard(beats: List<Double>, ones: List<Double>) = DjTrainedEar.Heard(beats.toDoubleArray(), ones.toDoubleArray())
+    /** The [ones] as the model says them: what each 20 ms are like the first of a bar. */
+    private fun heard(beats: List<Double>, ones: List<Double>) = DjTrainedEar.Heard(
+        beats.toDoubleArray(),
+        DoubleArray(3_100) { -4.0 }.also { like -> ones.forEach { like[(it / 20.0).roundToInt()] = 4.0 } },
+    )
 
     private fun DjTrainedEar.Heard.pulse(hops: Int) = pulse(listOf(0 until hops), hops, 10.0)
 
@@ -73,6 +78,24 @@ class DjTrainedEarTest {
         assertTrue(beat.bar)
         assertEquals(1_600.0, beat.firstBeatMs, 1.0)
         assertNull("strokes that keep no time", heard(List(40) { 700.0 * it + 300.0 * (it * it % 7) }, emptyList()).pulse(3_000))
+    }
+
+    @Test
+    fun `the one is told from all four beats and not only from the clear ones`() {
+        val beats = DoubleArray(60) { 200.0 + 500.0 * it }
+        fun bar(vararg like: Double): Double? {
+            val ones = DoubleArray(1_500) { -5.0 }
+            beats.forEachIndexed { n, ms -> ones[(ms / 20.0).toInt()] = like[n % 4] }
+            val whole = DjTrainedEar.Heard(beats, ones)
+            val beat = whole.pulse(3_000)!!.beat
+            // What is left of a stretch is counted from where it was cut.
+            val part = whole.part(1_010.0, 30_000.0).pulse(2_899)!!.beat
+            assertEquals(beat.bar, part.bar)
+            if (beat.bar) assertEquals(0.0, DjBeatPlanning.wrap(part.firstBeatMs + 1_010.0 - beat.firstBeatMs, 2_000.0), 1.0)
+            return beat.firstBeatMs.takeIf { beat.bar }
+        }
+        assertEquals("no beat is clearly the one, and the third is the likeliest all the same", 1_200.0, bar(-3.0, -4.0, -0.5, -4.0)!!, 1.0)
+        assertNull("two that are as likely: nobody knows", bar(2.0, -4.0, 1.8, -4.0))
     }
 
     @Test
