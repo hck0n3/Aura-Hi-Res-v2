@@ -47,8 +47,8 @@ enum class DjLiveKind(val log: String) {
         const val TURNS = 18
 
         /**
-         * One after the other, with the effect of the mix that goes with each: no two mixes in a row are alike, and it takes two rounds
-         * of nine for one to come back just as it was (row 2418).
+         * One after the other, with the effect of the mix that goes with each: no two mixes in a row are alike. Nine make a
+         * round, and the second one plays three of them with another effect (row 2418).
          */
         fun ofTurn(turn: Int): Pair<DjLiveKind, DjOutStyle> {
             val second = turn.mod(TURNS) >= 9
@@ -93,6 +93,10 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
      */
     internal fun classic(v: Double): Double = (v / classicBars) + 0.5
     internal val classicBars: Double get() = 2.2 * GONE * after
+
+    /** Row 2418: for a mix of [fadeMs]: softly when there is no time for a whole effect. */
+    fun withRoom(fadeMs: Double): DjLive =
+        if (kind == DjLiveKind.CLASSIC && classicBars * fadeMs / bars < WHOLE_MS) copy(kind = DjLiveKind.OWN) else this
 
     /** Where the share [p] of the mix is. */
     fun v(p: Double): Double = p * bars - before
@@ -189,6 +193,9 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
 
         /** How much of what comes after the change the old song takes to fade away. */
         private const val GONE = 0.62
+
+        /** Shorter than this, a whole effect would be over at once. */
+        private const val WHOLE_MS = 8_000.0
 
         /** What a song is lifted by for the bass it does not have, in dB. */
         private const val LIFT = 2.0

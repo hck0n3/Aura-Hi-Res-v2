@@ -377,6 +377,11 @@ class DjProTest {
                 else -> assertTrue("$style ${at(400.0, 0.3)} ${at(7_000.0, 0.3)}", at(400.0, 0.3) > at(7_000.0, 0.3) + 6.0)
             }
         }
+        assertEquals(DjLiveKind.CLASSIC, DjLive(6.0, 6.0, kind = DjLiveKind.CLASSIC).withRoom(24_000.0).kind)
+        assertEquals("a jump near the end", DjLiveKind.OWN, DjLive(2.0, 1.0, kind = DjLiveKind.CLASSIC).withRoom(6_000.0).kind)
+        val dj = main("kotlin/com/music/echo/playback/DjMixEngine.kt")
+        assertEquals("both mixes go by turns", 2, Regex("pro = crossfadeDjProHint, // row 2418").findAll(dj).count())
+        assertEquals(2, Regex("echoes = echoes\\)\\.withRoom\\(").findAll(dj).count())
         val air = DjLive(3.0, 3.5, kind = DjLiveKind.AIR, echoes = true)
         assertTrue("a short mix always has the echo", air.rings && !air.copy(echoes = false).rings)
     }
