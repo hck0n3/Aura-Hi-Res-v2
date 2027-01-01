@@ -113,10 +113,10 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
         (if (leaves) (GONE * after - v) / (0.15 * after) else (v + before) / 0.15).coerceIn(0.0, 1.0)
 
     /** Row 2412, [DjLiveKind.ECHO]: how much of the old song goes into the echo. */
-    internal fun sent(v: Double): Double = (v / after).let { between(-0.05, 0.22, it) * (1.0 - between(0.45, 0.6, it)) }
+    internal fun sent(v: Double): Double = between(-0.05, 0.25, v / after)
 
     /** Row 2412: the volume of the old song's player while its filter takes the song away and leaves its echo ([DjLiveFx]). */
-    fun echoGain(p: Float): Float = (1.0 - between(0.8, 1.0, v(p.toDouble()) / after)).toFloat()
+    fun echoGain(p: Float): Float = (1.0 - between(0.4, 0.8, v(p.toDouble()) / after)).toFloat()
 
     /** The volume of a song's player at the share [p] of the mix; what goes over 1 is for its filter ([DjLiveFx]), which has a limiter. */
     fun gain(style: DjOutStyle, p: Float, leaves: Boolean): Float =
@@ -386,8 +386,8 @@ class DjLiveFx(
         private const val ECHO_FROM_HZ = 350.0
         private const val ECHO_TO_HZ = 3_800.0
         private const val ECHO_GAIN = 1.7
-        private const val ECHO_AGAIN = 0.84
-        private const val ECHO_MOST = 0.5
+        private const val ECHO_AGAIN = 0.66
+        private const val ECHO_MOST = 0.25
 
         /** How far the chain's clock may be from what the player reports (as [DjOutFx]). */
         private const val CLOCK_AHEAD_MS = 5_000.0
