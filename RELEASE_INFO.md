@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.82-beta5 — DJ Pro reconoce el ritmo
+# Aura Hi-Res v2.0.82-beta5 — DJ Pro reconoce el ritmo y varía más los efectos
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
@@ -6,6 +6,7 @@ Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 - 1. **DJ Pro reconoce el ritmo:** si las dos canciones se bailan igual, las mezcla largo; si no, hace un cambio más corto con eco.
 - 2. **Efectos en su momento:** el efecto crece poco a poco y llega a su punto justo cuando cambia la canción.
+- 3. **Más variedad en DJ Pro:** ahora también usa Filtro de graves, Espacio, Telón y Ola de mar completos, sin repetir el mismo dos veces seguidas.
 
 ## Beta 4
 
