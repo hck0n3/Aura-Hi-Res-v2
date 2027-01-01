@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.82-beta1 — DJ Pro con mejor oído para el ritmo
+# Aura Hi-Res v2.0.82-beta2 — La mezcla entra a su ritmo y se puede compartir
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 1 — lo nuevo
+## Beta 2 — lo nuevo
+
+- 1. **Entra a su ritmo:** cuando la canción cambia sola, la nueva se acomoda al ritmo antes de oírse. Al cambiarla a mano en DJ Pro todavía tarda unos 3 segundos.
+- 2. **Comparte tu última mezcla:** Aura guarda cómo sonó la última mezcla DJ y la envía junto con el registro cuando tú lo compartes, en Ajustes, Registros.
+
+## Beta 1
 
 - 1. **DJ Pro está de vuelta:** lo enciendes en Ajustes o en el parlante del reproductor. Viene apagado.
 - 2. **Mejor oído para el ritmo:** Aura reconoce mejor los golpes de cada canción y cuál es el primero del compás, para que caigan juntos.
