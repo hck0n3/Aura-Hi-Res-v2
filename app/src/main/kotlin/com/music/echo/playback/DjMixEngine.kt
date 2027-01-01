@@ -137,6 +137,7 @@ internal class DjMixState {
     /** Row 2413: and the least that change lasts. */
     var manualMs = DjProPlanning.MIN_MANUAL_MS
     var manualFadeMs = 0.0 // row 2421: as it was worked out when it came in
+    var entranceVol: Pair<String, Double>? = null // row 2422: how loud the song is that was listened to for that change
 
     /** Row 2371: the song «DJ Pro» let in already under way, and where (ms), until it is sought or left ([djMixHeardMs]). */
     var cameIn: Pair<String, Long>? = null
@@ -875,12 +876,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val outId = fadingPlayer?.currentMediaItem?.mediaId
     val inId = player.currentMediaItem?.mediaId
     val leadMs = djMixLeadLeftMs(outId, inId) // row 2405
-    val trimDb = DjMixPlanning.incomingTrimDb(
-        outLoudnessDb = outId?.let { loudnessHintCache[it] },
-        inLoudnessDb = inId?.let { loudnessHintCache[it] },
-        levelled = safeVolumeEnabledHint,
-        unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
-    )
+    val (trimDb, dropDb) = djMixLevels(outId, inId)
     // Row 1473 (punto 5): a song measured to end abruptly leaves on an echo instead of just stopping.
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = outFacts != null && outFacts.hard == 1 &&
@@ -926,7 +922,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0 // row 1474: on its tempo
     traceCrossfade(
         "dj-mix",
-        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} apart=${if (apart) 1 else 0} kind=${kind.log} " +
+        "in=$inId bassSwap=1 trimDb=$trimDb dropDb=$dropDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} apart=${if (apart) 1 else 0} kind=${kind.log} " +
             "flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
@@ -935,6 +931,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
     val roll = style == iad1tya.echo.music.playback.audio.DjOutStyle.LOOP_ROLL
     return DjFadePlan(
         incomingTrimDb = trimDb,
+        outgoingDropDb = dropDb,
         echoDelayMs = echoMs,
         style = style,
         rollStartMs = if (roll) rollMs else -1.0,
@@ -980,6 +977,15 @@ private fun MusicService.djMixTraceBeats(matched: Boolean) {
         else -> "no-time-or-own-speed"
     }
     traceCrossfade("dj-beats", "in=$inId old=${say(outP, outId, out)} new=${say(player, inId, inc)} speed=${fmt(plan?.ratio ?: 1.0, 4)} both=${if (plan?.ride == true) 1 else 0} why=$why", id = outId)
+}
+
+/** Row 1472: how much quieter a louder new song comes in. Row 2422: and how far down a louder old one goes to meet it. */
+private fun MusicService.djMixLevels(outId: String?, inId: String?): Pair<Float, Float> {
+    val out = outId?.let { loudnessHintCache[it] }
+    val inc = inId?.let { loudnessHintCache[it] }
+    val louder = djMixLouderDb(outId, inId)
+    fun trim(from: Double?, to: Double?, by: Double?) = DjMixPlanning.incomingTrimDb(from, to, levelled = safeVolumeEnabledHint, unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB, louderDb = by)
+    return trim(out, inc, louder) to trim(inc, out, louder?.let { -it })
 }
 
 /** Row 2394: whether one of the two songs is soft music, as far as is known. */
@@ -1033,12 +1039,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     if (!djOn) return DjFadePlan()
     val outId = fadingPlayer?.currentMediaItem?.mediaId
     val inId = player.currentMediaItem?.mediaId
-    val trimDb = DjMixPlanning.incomingTrimDb(
-        outLoudnessDb = outId?.let { loudnessHintCache[it] },
-        inLoudnessDb = inId?.let { loudnessHintCache[it] },
-        levelled = safeVolumeEnabledHint,
-        unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,
-    )
+    val (trimDb, dropDb) = djMixLevels(outId, inId)
     val outFacts = outId?.let { djMix.facts[it] }
     val hard = tailReached && outFacts != null && outFacts.hard == 1 &&
         TailSilenceHintStore.durationMatches(outFacts.durationMs, fadingPlayer?.duration ?: 0L)
@@ -1072,12 +1073,12 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
     val echoMs = if (style.echo) DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats) else 0
     traceCrossfade(
         "manual-dj-mix",
-        "in=$inId bassSwap=1 trimDb=$trimDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +
+        "in=$inId bassSwap=1 trimDb=$trimDb dropDb=$dropDb echoOut=${if (hard) 1 else 0} echoMs=$echoMs tail=${if (tailReached) 1 else 0} " +
             "style=${style.log} fam=${outCls.log}+${inCls.log} pair=${pair.log} apart=${if (apart) 1 else 0} kind=${kind.log} flavor=${iad1tya.echo.music.playback.audio.DjFlavor.ALL.indexOf(flavor)}",
         id = outId ?: "?",
     )
     return DjFadePlan(
-        incomingTrimDb = trimDb, echoDelayMs = echoMs,
+        incomingTrimDb = trimDb, outgoingDropDb = dropDb, echoDelayMs = echoMs,
         beatMs = if (outBpm > 0f) 60_000.0 / outBpm else 0.0, // row 2312
         tapeMs = DjMixPlanning.echoDelayMs(bpm = outBpm, beats = flavor.echoBeats).toDouble(), // row 2317
         inBeatMs = djMixIntroBeatMs(inId),

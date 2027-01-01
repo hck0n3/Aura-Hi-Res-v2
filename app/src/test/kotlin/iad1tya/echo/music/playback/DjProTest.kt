@@ -198,6 +198,36 @@ class DjProTest {
     }
 
     @Test
+    fun `row 2422 - the leaving song goes down to a softer one, little by little, before they change hands`() {
+        fun db(louder: Double, levelled: Boolean = false) = DjMixPlanning.incomingTrimDb(null, null, levelled, 7.0, louderDb = louder)
+        assertEquals(-3.5f, db(3.5), 1e-4f)
+        assertEquals(0f, db(-3.5), 0f)
+        assertEquals(-6f, db(12.0), 0f)
+        assertEquals("every song at one loudness already", 0f, db(6.0, levelled = true), 0f)
+        val live = DjProMix(DjLive(6.0, 6.0), 0.0, 0.0)
+        val plan = DjFadePlan(outgoingDropDb = -6f, live = live)
+        assertEquals(1f, plan.outgoingGain(0f), 0f)
+        assertEquals(0.501f, plan.outgoingGain(0.4f), 1e-3f)
+        for (i in 1..240) assertTrue(20 * kotlin.math.log10(plan.outgoingGain((i - 1) / 240f) / plan.outgoingGain(i / 240f)) in 0f..0.11f)
+        assertEquals("only DJ Pro", 1f, DjFadePlan(outgoingDropDb = -6f).outgoingGain(1f), 0f)
+    }
+
+    @Test
+    fun `row 2422 - loudness is told as an ear hears it`() {
+        fun tone(hz: Double, gain: Double): DjMono {
+            val rate = 44_100
+            val samples = ByteBuffer.allocateDirect(30 * rate * 2).order(ByteOrder.nativeOrder())
+            repeat(30 * rate) { samples.putShort((sin(2 * PI * hz * it / rate) * gain * 32_767).toInt().toShort()) }
+            samples.flip()
+            return DjMono().apply { feed(samples, isFloat = false, channels = 1, sampleRate = rate) }
+        }
+        assertEquals(-20.0, tone(997.0, 0.1).loudness(2_000.0), 0.2)
+        assertEquals(-6.0, tone(997.0, 0.5).loudness(0.0), 0.2)
+        assertTrue(tone(40.0, 0.5).loudness(0.0) < -9.0)
+        assertEquals("too little of it", 0.0, tone(997.0, 0.5).loudness(25_000.0), 0.0)
+    }
+
+    @Test
     fun `row 2371 - a song asked for by hand comes in under way`() {
         assertEquals(30_000.0, DjProPlanning.manualEnterMs(null, 200_000.0, 10_000.0)!!, 1e-6)
         assertEquals("its strong part lands where the songs change hands", 38_000.0, DjProPlanning.manualEnterMs(song(120.0), 200_000.0, 24_000.0)!!, 1e-3)

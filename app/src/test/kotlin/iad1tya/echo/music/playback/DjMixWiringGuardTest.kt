@@ -93,8 +93,12 @@ class DjMixWiringGuardTest {
         assertTrue("the outgoing side is untouched", engine.contains("fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain * outRamp\n"))
         val start = fn(dj, "internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {")
         assertTrue("DJ off: a plain fade", start.substringBefore("val outId").contains("return DjFadePlan()"))
-        assertTrue(start.contains("levelled = safeVolumeEnabledHint,"))
-        assertTrue(start.contains("unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,"))
+        assertTrue(start.contains("val (trimDb, dropDb) = djMixLevels(outId, inId)"))
+        val levels = fn(dj, "private fun MusicService.djMixLevels(outId: String?, inId: String?): Pair<Float, Float> {")
+        assertTrue(levels.contains("levelled = safeVolumeEnabledHint,"))
+        assertTrue(levels.contains("unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB,"))
+        // Row 2422: only in a mix of «DJ Pro» does the outgoing side go down to a softer song.
+        assertTrue(engine.contains("(if (live != null) djFade.outgoingGain(outP) else 1f) // row 2422"))
     }
 
     @Test

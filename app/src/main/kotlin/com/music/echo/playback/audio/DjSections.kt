@@ -9,6 +9,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
  * Row 2370 («DJ Pro»): where a song changes: the strong part a new one is brought in on, and the end of the phrase the old one
@@ -366,6 +367,37 @@ class DjMono(private val seconds: Double = MOST_SECS) {
         }
     }
 
+    /**
+     * Row 2422: how loud it is heard from [ms] on, in LUFS: its power, weighted as an ear does (ITU-R BS.1770), over [LOUD_SECS]; 0 = too
+     * little of it to say. Of one channel, which is enough to tell one song from another.
+     */
+    fun loudness(ms: Double): Double {
+        val from = max(0.0, ms / 1_000.0 * rate).toInt().coerceAtMost(size)
+        val to = min(size, from + (LOUD_SECS * rate).toInt())
+        if (to - from < LOUD_LEAST * rate || rate <= 0.0) return 0.0
+        // The head, and then the low end nobody hears.
+        val k = tan(PI * 1_681.974 / rate)
+        val high = 10.0.pow(3.99984 / 20.0)
+        val mid = high.pow(0.499667)
+        val a0 = 1.0 + k / 0.707175 + k * k
+        val head = doubleArrayOf((high + mid * k / 0.707175 + k * k) / a0, 2.0 * (k * k - high) / a0, (high - mid * k / 0.707175 + k * k) / a0, 2.0 * (k * k - 1.0) / a0, (1.0 - k / 0.707175 + k * k) / a0)
+        val l = tan(PI * 38.13547 / rate)
+        val c0 = 1.0 + l / 0.500327 + l * l
+        val low = doubleArrayOf(1.0, -2.0, 1.0, 2.0 * (l * l - 1.0) / c0, (1.0 - l / 0.500327 + l * l) / c0)
+        val kept = DoubleArray(4)
+        var power = 0.0
+        fun through(c: DoubleArray, at: Int, x: Double): Double {
+            val y = c[0] * x + kept[at]
+            kept[at] = c[1] * x - c[3] * y + kept[at + 1]
+            kept[at + 1] = c[2] * x - c[4] * y
+            return y
+        }
+        for (i in from until to) through(low, 2, through(head, 0, samples[i] / 32_768.0)).let { power += it * it }
+        // Both channels sound alike.
+        power *= 2.0 / (to - from)
+        return if (power > 1e-7) min(-0.01, 10.0 * log10(power) - 0.691) else 0.0
+    }
+
     /** How strong each of the twelve notes is within the beat at [ms]. */
     fun notes(ms: Double): DoubleArray {
         val from = max(0.0, (ms + 40.0) / 1_000.0 * rate).toInt().coerceAtMost(size)
@@ -393,6 +425,10 @@ class DjMono(private val seconds: Double = MOST_SECS) {
         const val RATE = 11_025.0
         const val MOST_SECS = 100.0
         const val NOTE_SECS = 0.37
+
+        /** Row 2422: this much of a song, in seconds, says how loud it is there, and the least that does. */
+        const val LOUD_SECS = 20.0
+        const val LOUD_LEAST = 8.0
 
         /** The C under the middle one, and four octaves from it. */
         const val LOWEST_HZ = 130.813

@@ -126,12 +126,15 @@ internal object DjMixPlanning {
      * loudness values are real ([unknownDb] is the app's guess for a song without one). Attenuate-only: never louder than
      * the song itself, so never a clip. YouTube convention: a higher value is a louder song.
      */
-    fun incomingTrimDb(outLoudnessDb: Double?, inLoudnessDb: Double?, levelled: Boolean, unknownDb: Double): Float {
-        if (levelled || outLoudnessDb == null || inLoudnessDb == null) return 0f
+    fun incomingTrimDb(outLoudnessDb: Double?, inLoudnessDb: Double?, levelled: Boolean, unknownDb: Double, louderDb: Double? = null): Float {
+        if (levelled) return 0f
+        if (louderDb != null) return trimDb(louderDb) // row 2422: measured where they meet
+        if (outLoudnessDb == null || inLoudnessDb == null) return 0f
         if (outLoudnessDb == unknownDb || inLoudnessDb == unknownDb) return 0f
-        val louder = (inLoudnessDb - outLoudnessDb).toFloat()
-        return if (louder < MIN_TRIM_DB) 0f else -louder.coerceAtMost(MAX_TRIM_DB)
+        return trimDb(inLoudnessDb - outLoudnessDb)
     }
+
+    private fun trimDb(louder: Double): Float = if (louder < MIN_TRIM_DB) 0f else -louder.toFloat().coerceAtMost(MAX_TRIM_DB)
 
     /**
      * Row 1472: the incoming song's extra gain at its own fade progress [p]: the full trim while the two songs share the
@@ -227,6 +230,8 @@ internal class DjProMix(val live: DjLive, val outStartMs: Double, val inStartMs:
 /** Row 1471/1472/1473: what one natural crossfade does on top of the DJ sweep (decided once, at the swap). Row 1587: [style]. */
 internal class DjFadePlan(
     val incomingTrimDb: Float = 0f,
+    /** Row 2422: how far down a louder leaving song goes to meet the new one, with «DJ Pro». */
+    val outgoingDropDb: Float = 0f,
     val echoDelayMs: Int = 0,
     val style: DjOutStyle = DjOutStyle.LOW_PASS,
     /** Row 1588: a loop roll's beat (media ms of the outgoing song, -1 = none) and the beat's length. */
@@ -267,4 +272,7 @@ internal class DjFadePlan(
     }
 
     fun incomingGain(p: Float): Float = DjMixPlanning.trimGain(incomingTrimDb, p)
+
+    /** Row 2422: so that nothing falls when the new song is left alone. It is not turned up instead: most songs already go as far as they can. */
+    fun outgoingGain(p: Float): Float = live?.let { 10.0.pow(outgoingDropDb * it.live.dropped(p) / 20.0).toFloat() } ?: 1f
 }

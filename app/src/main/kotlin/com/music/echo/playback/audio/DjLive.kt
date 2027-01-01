@@ -166,6 +166,9 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
     fun gain(style: DjOutStyle, p: Float, leaves: Boolean): Float =
         v(p.toDouble()).let { v -> (power(min(0.0, levelDb(style, v, leaves))) * edge(v, leaves)).toFloat() }
 
+    /** Row 2422: how much of the way down to a softer new song the old one has gone at [p]: all of it well before the songs change hands, little by little. */
+    fun dropped(p: Float): Double = between(0.0, DROPPED, p * bars / before)
+
     /**
      * The most both songs add up to. Their peaks hardly ever meet: told as a plain sum, as measured on eight pairs of songs, the whole
      * mix would sink by up to 5 dB for nothing. [outGone]: only the new one is left.
@@ -190,6 +193,9 @@ data class DjLive(val before: Double, val after: Double, val apart: Boolean = fa
 
         /** How much of the way to the change the new song takes to be as loud as the old one. */
         private const val RISEN = 0.36
+
+        /** Row 2422: of the way to the change, until where the old song goes down to the level of a softer new one. */
+        private const val DROPPED = 0.75
 
         /** How much of what comes after the change the old song takes to fade away. */
         private const val GONE = 0.62

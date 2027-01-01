@@ -1804,7 +1804,7 @@ internal fun MusicService.performCrossfadeSwap() {
                     val outClimb = manualHold?.takeIf { it.incoming === djInPlayer }?.outRampFrom
                         ?.let { from -> from + (1f - from) * (safety / ManualFadeIn.RAMP_MS.toFloat()).coerceIn(0f, 1f) } ?: 1f
                     // Row 2345: and the loud effects are held at the level of the others.
-                    val outRamp = outClimb * (shape?.level(outP) ?: 1f)
+                    val outRamp = outClimb * (shape?.level(outP) ?: 1f) * (if (live != null) djFade.outgoingGain(outP) else 1f) // row 2422
                     fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain * outRamp
                 } catch (e: Exception) { break }
                 if (djOn && djFade.style == iad1tya.echo.music.playback.audio.DjOutStyle.TAPE_STOP) {

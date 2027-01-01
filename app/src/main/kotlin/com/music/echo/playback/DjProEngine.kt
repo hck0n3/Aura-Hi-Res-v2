@@ -137,12 +137,31 @@ internal suspend fun MusicService.djMixProEntrance(item: MediaItem): Long {
             djMixSources(id, item.localConfiguration?.uri).maxByOrNull { DjAheadMeasure.headBytes(it) }
                 ?.takeIf { DjAheadMeasure.headBytes(it) >= DjAheadMeasure.PRO_HEAD_BYTES }
                 ?.let { DjAheadMeasure.proSide(this@djMixProEntrance, it, soon = true, going = { job.isActive }) }
-                ?.let { s -> DjSections.takeoff(DjSections.entering(s.bands))?.let { (s.fromMs + it.ms).roundToLong() to s.hiRes } }
+                ?.let { s ->
+                    DjSections.takeoff(DjSections.entering(s.bands))?.let {
+                        DjTrackFactsStore.Facts(takeA = (s.fromMs + it.ms).roundToLong(), hiResA = if (s.hiRes) 1 else 0, volA = s.bands.mono?.loudness(s.bands.monoMs + it.ms) ?: 0.0)
+                    }
+                }
         }.getOrNull()
     } ?: return -1L
-    djMixKnowFormat(id, side.second)
+    djMixKnowFormat(id, side.hiResA == 1)
+    djMix.entranceVol = id to side.volA
     val lengthMs = (item.metadata?.duration ?: 0) * 1_000.0
-    return DjProPlanning.manualEnterMs(DjTrackFactsStore.Facts(takeA = side.first), lengthMs, djMix.manualFadeMs)?.roundToLong() ?: -1L
+    return DjProPlanning.manualEnterMs(side, lengthMs, djMix.manualFadeMs)?.roundToLong() ?: -1L
+}
+
+/** Row 2422: a song is as loud as in its last 20 s while it is whole. */
+private const val LOUD_BEFORE_MS = 20_000.0
+
+/**
+ * Row 2422: how many dB louder [inId] is than [outId] where they meet in a mix of «DJ Pro», or null when that was not measured: then
+ * what YouTube says of each whole song is all there is.
+ */
+internal fun MusicService.djMixLouderDb(outId: String?, inId: String?): Double? {
+    if (!djMixProOn() || outId == null || inId == null) return null
+    val out = djMix.facts[outId]?.volZ?.takeIf { it < 0.0 } ?: return null
+    val inc = djMix.facts[inId]?.volA?.takeIf { it < 0.0 } ?: djMix.entranceVol?.takeIf { it.first == inId }?.second?.takeIf { it < 0.0 } ?: return null
+    return inc - out
 }
 
 /**
@@ -266,6 +285,7 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
     var bytes = 0L
     var levels: DjSections.Bands? = null
     var latin = -1.0
+    var loud = 0.0 // row 2422
     var hiRes: Boolean? = null
     val found: DjSections.Takeoff? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
@@ -282,13 +302,14 @@ private suspend fun MusicService.djMixMeasureProHead(item: MediaItem): Boolean {
             val bands = DjSections.entering(side.bands)
             val at = DjSections.takeoff(bands)
             levels = bands.levels()
+            if (at != null) loud = side.bands.mono?.loudness(side.bands.monoMs + at.ms) ?: 0.0
             DjSections.Takeoff(if (at == null) -2.0 else side.fromMs + at.ms, at?.bpm ?: 0.0, at?.bent == true, at?.figure.orEmpty())
         }.getOrNull()
     }
     if (bytes == 0L) return false
     djMix.proHeads[id] = bytes
     hiRes?.let { djMixKnowFormat(id, it) } // row 2420: without it no mix into this song would be matched
-    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, takeBent = if (found.bent) 1 else 0, keptA = 0, takesA = found.figure, latinA = latin))
+    if (found != null) djMixPut(id, (djMix.facts[id] ?: DjTrackFactsStore.Facts()).copy(takeA = found.ms.roundToLong(), takeBpmA = found.bpm, takeBent = if (found.bent) 1 else 0, keptA = 0, takesA = found.figure, latinA = latin, volA = loud))
     levels?.let { djMix.proHeadBands[id] = it }
     traceCrossfade("dj-pro-A", "takeMs=${found?.ms?.roundToLong() ?: -1L} beat=${if ((found?.bpm ?: 0.0) > 0.0) 1 else 0} latin=${(100 * latin).toInt()}", id = id)
     return found != null
@@ -301,6 +322,7 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
     var tried = false
     var levels: DjSections.Bands? = null
     var latin = -1.0
+    var loud = 0.0 // row 2422
     val found: DjSections.Exit? = withContext(DjAheadMeasure.dispatcher) {
         runCatching {
             val best = djMixSources(id, uri)
@@ -313,6 +335,7 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
             val bands = DjSections.leaving(side.bands)
             val at = DjSections.exit(bands)
             levels = bands.levels()
+            if (at != null) loud = side.bands.mono?.loudness(side.bands.monoMs + at.solidMs - LOUD_BEFORE_MS) ?: 0.0
             fun beforeEnd(ms: Double) = (durationMs - side.fromMs - ms).coerceAtLeast(0.0)
             if (at == null) DjSections.Exit(-2.0, 0.0, 0.0)
             else DjSections.Exit(beforeEnd(at.solidMs), at.bpm, if (at.bpm > 0.0) beforeEnd(at.phraseMs) else 0.0, at.figure)
@@ -325,7 +348,7 @@ private suspend fun MusicService.djMixMeasureProTail(id: String, uri: Uri?, dura
         val old = known() ?: djMix.facts[id]?.takeIf { it.durationMs == 0L } ?: DjTrackFactsStore.Facts()
         djMixPut(
             id,
-            old.copy(durationMs = durationMs, solidZ = found.solidMs.roundToLong(), exitZ = found.phraseMs.roundToLong(), exitBpmZ = found.bpm, keptZ = 0, leavesZ = found.figure, latinZ = latin),
+            old.copy(durationMs = durationMs, solidZ = found.solidMs.roundToLong(), exitZ = found.phraseMs.roundToLong(), exitBpmZ = found.bpm, keptZ = 0, leavesZ = found.figure, latinZ = latin, volZ = loud),
         )
         levels?.let { djMix.proTailBands[id] = it }
     }

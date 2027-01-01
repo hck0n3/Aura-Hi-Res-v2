@@ -134,7 +134,7 @@ class ManualCrossfadeGuardTest {
         val plan = main("playback/DjMixEngine.kt")
             .substringAfter("internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolean, matched: Boolean = false, fadeMs: Long = manualCrossfadeMs.toLong()): DjFadePlan {")
             .substringBefore("\n}\n")
-        assertTrue(plan.contains("levelled = safeVolumeEnabledHint,"))
+        assertTrue("with Volumen seguro nothing is trimmed ([djMixLevels])", plan.contains("val (trimDb, dropDb) = djMixLevels(outId, inId)"))
         assertTrue(plan.contains("val hard = tailReached && outFacts != null && outFacts.hard == 1 &&"))
         assertFalse("no tempo work here (row 2338: djMixManualCue does it): a stretch easing on the old song keeps easing", plan.contains("djMixStartTempo"))
         assertTrue(ManualDjTransition.reachesTail(remainingMs = 5_000L, fadeMs = 6_000L))
