@@ -74,7 +74,7 @@ import iad1tya.echo.music.utils.OpenLinkServices
 fun getAllSearchableSettings(): List<Triple<String, String, String>> {
     val liquidGlassTitle = stringResource(R.string.liquid_glass)
 
-    val djPro = stringResource(R.string.crossfade_dj_pro)
+    val djPro = listOf(stringResource(R.string.crossfade_dj_pro), stringResource(R.string.crossfade_dj_pro_desc))
     val all = listOf(
             // --- Cuentas / fork-only screens (hardcoded labels; these screens use literal titles) ---
             Triple("Cuenta de Google", "Cuentas", "settings/accounts"),
@@ -878,7 +878,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Aplicar automáticamente", "EQ por dispositivo", "settings/equalizer"),
     )
 
-    return all.filter { iad1tya.echo.music.constants.DJ_PRO_OFFERED || it.first != djPro } // row 2399
+    return all.filter { iad1tya.echo.music.constants.DJ_PRO_OFFERED || it.first !in djPro } // row 2399
 }
 
 /**

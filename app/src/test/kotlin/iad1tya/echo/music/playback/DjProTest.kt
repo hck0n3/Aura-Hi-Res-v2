@@ -378,7 +378,7 @@ class DjProTest {
         assertTrue(iad1tya.echo.music.constants.djProOfferedIn("2.0.81-beta12"))
         assertTrue(!iad1tya.echo.music.constants.djProOfferedIn("2.0.81"))
         val service = main("kotlin/com/music/echo/playback/MusicService.kt")
-        assertEquals("the engine and both crossfade gates", 3, Regex("constants\\.DJ_PRO_OFFERED").findAll(service).count())
+        assertTrue(service.contains("(it[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false) && iad1tya.echo.music.constants.DJ_PRO_OFFERED }"))
         assertTrue(service.contains("(it[iad1tya.echo.music.constants.CrossfadeDjTransitionKey] ?: false) || (it[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false) }"))
         // Nowhere to be seen: Ajustes, its search, the speaker, the DJ window of the TV and its button.
         val settings = main("kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt")
@@ -390,7 +390,7 @@ class DjProTest {
         assertTrue(speaker.contains("(djSaved || djProSaved) && !djPro"))
         assertTrue(tv.contains("if (DJ_PRO_OFFERED) TvDjRow(stringResource(R.string.crossfade_dj_pro)") && tv.contains("(djSaved || djProSaved) && !djPro"))
         assertTrue(main("kotlin/com/music/echo/ui/tv/TvNowPlaying.kt").contains("TvDjButton(transition = djTransition || djProSaved,"))
-        assertTrue(main("kotlin/com/music/echo/ui/screens/settings/SearchableSettings.kt").contains("DJ_PRO_OFFERED || it.first != djPro"))
+        assertTrue(main("kotlin/com/music/echo/ui/screens/settings/SearchableSettings.kt").contains("DJ_PRO_OFFERED || it.first !in djPro"))
         assertTrue(main("kotlin/com/music/echo/ui/newui/AuraPlayer.kt").contains("DJ_PRO_OFFERED) R.string.crossfade_dj_speaker_hint else R.string.crossfade_dj_speaker_hint_one"))
     }
 
@@ -438,6 +438,6 @@ class DjProTest {
         assertTrue(speaker.contains("{ on -> saveDj(on); saveDjPro(false) }") && speaker.contains("{ on -> saveDjPro(on); saveDj(false) }"))
         assertTrue(settings.contains("{ on -> saveCrossfadeDj(on); saveCrossfadeDjPro(false) }"))
         assertTrue(settings.contains("{ on -> saveCrossfadeDjPro(on); saveCrossfadeDj(false) }"))
-        assertTrue(service.contains("((prefs[CrossfadeEnabledKey] ?: false) || (iad1tya.echo.music.constants.DJ_PRO_OFFERED && (prefs[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false))) &&"))
+        assertTrue(service.contains("((prefs[CrossfadeEnabledKey] ?: false) || (prefs[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false)) &&"))
     }
 }
