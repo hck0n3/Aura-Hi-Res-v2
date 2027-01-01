@@ -1,8 +1,13 @@
-# Aura Hi-Res v2.0.82-beta2 — La mezcla entra a su ritmo y se puede compartir
+# Aura Hi-Res v2.0.82-beta3 — DJ a su ritmo y con efectos más notables
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 2 — lo nuevo
+## Beta 3 — lo nuevo
+
+- 1. **Ritmo del DJ:** las canciones se igualan también con «Procesado en 32 bits» encendido.
+- 2. **Efectos más notables:** los efectos entre canciones se oyen más, también en el parlante del teléfono.
+
+## Beta 2
 
 - 1. **Entra a su ritmo:** cuando la canción cambia sola, la nueva se acomoda al ritmo antes de oírse. Al cambiarla a mano en DJ Pro todavía tarda unos 3 segundos.
 - 2. **Comparte tu última mezcla:** Aura guarda cómo sonó la última mezcla DJ y la envía junto con el registro cuando tú lo compartes, en Ajustes, Registros.
