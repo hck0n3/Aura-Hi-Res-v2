@@ -662,7 +662,7 @@ fun AuraPlayerMenu(
                 // Row 2414: a cloud song is saved as the file the cloud has (the sheet says so).
                 if (enableExportAsMp3 && mediaMetadata.id.isCloudMediaId() && !fromPlayer) row(
                     icon = AuraIcons.Export,
-                    label = stringResource(if (isExporting) R.string.exporting else R.string.export_cloud_original),
+                    label = stringResource(if (isExporting) R.string.exporting else R.string.export_cloud_save),
                     onClick = { if (!isExporting) { ActionLog.tap(ActionId.PMENU_EXPORT); showExportFormatDialog = true } },
                 )
                 // Cut from YouTube's stream or a download of it: nothing to cut for a phone file, a podcast episode or a cloud

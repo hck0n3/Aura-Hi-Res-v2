@@ -60,6 +60,7 @@ import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.utils.exportedFileUriExists
+import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.parseExportedFileUriMap
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.CachePlaylistViewModel
@@ -148,7 +149,8 @@ internal fun rememberOfflineLibrary(): OfflineLibrary {
         value = withContext(Dispatchers.IO) {
             val uris = parseExportedFileUriMap(exportedFileUrisRaw)
             exportedSongRows.filter { song ->
-                uris[song.id]?.let { exportedFileUriExists(context, it) } == true
+                // Row 2414: a cloud song's saved file is never what plays.
+                !song.id.isCloudMediaId() && uris[song.id]?.let { exportedFileUriExists(context, it) } == true
             }
         }
     }

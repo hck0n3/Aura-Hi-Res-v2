@@ -52,5 +52,7 @@ class CloudOriginalExportTest {
     @Test
     fun `a saved file is not counted as playable offline`() {
         assertTrue(main("playback/MusicService.kt").contains("!mediaId.isCloudMediaId() && exportedUris[mediaId]?.takeIf"))
+        assertTrue(main("ui/newui/AuraOfflineSearch.kt").contains("!song.id.isCloudMediaId() && uris[song.id]?.let"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("takeIf { !it.isCloudMediaId() }?.let { parseExportedFileUriMap(exportedFileUris)[it] }"))
     }
 }

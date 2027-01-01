@@ -848,6 +848,7 @@
     <string name="cloud_share_busy">Se está preparando otra canción para compartir: espera un momento</string>
     <string name="export_cloud_original">Como está en tu nube</string>
     <string name="export_cloud_original_desc">El archivo original, sin convertir, en tu carpeta de descargas</string>
+    <string name="export_cloud_save">Guardar el archivo de tu nube</string>
     <string name="cloud_export_failed">No se pudo guardar la canción de tu nube</string>
     <string name="cloud_import_no_download">Importar no descarga nada: solo se leen los títulos y las portadas. Cada canción suena en streaming en cuanto la tocas.</string>
     <string name="artist_source_phone">En tu móvil</string>

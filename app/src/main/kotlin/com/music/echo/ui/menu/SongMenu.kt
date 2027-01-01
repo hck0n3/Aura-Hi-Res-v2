@@ -964,7 +964,7 @@ fun SongMenu(
                 Material3MenuGroup(
                     items = listOf(
                         Material3MenuItemData(
-                            title = { Text(text = stringResource(if (isExporting) R.string.exporting else R.string.export_cloud_original)) },
+                            title = { Text(text = stringResource(if (isExporting) R.string.exporting else R.string.export_cloud_save)) },
                             description = { Text(text = stringResource(R.string.export_cloud_original_desc)) },
                             icon = {
                                 if (isExporting) {

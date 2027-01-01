@@ -841,7 +841,7 @@ private fun AuraPlayerShape(
     val (exportedFileUris) = rememberPreference(ExportedFileUrisKey, "")
     // Taken as there until the disk answers, so an exported song's line does not change in front of the user.
     val exportedUri = remember(mediaMetadata?.id, exportedFileUris) {
-        mediaMetadata?.id?.let { parseExportedFileUriMap(exportedFileUris)[it] }
+        mediaMetadata?.id?.takeIf { !it.isCloudMediaId() }?.let { parseExportedFileUriMap(exportedFileUris)[it] }
     }
     var exportedFileHere by remember(exportedUri) { mutableStateOf(exportedUri != null) }
     LaunchedEffect(exportedUri) {

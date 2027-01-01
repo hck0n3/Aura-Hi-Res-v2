@@ -912,6 +912,7 @@
     <string name="cloud_share_busy">Another song is being prepared to share: wait a moment</string>
     <string name="export_cloud_original">As it is in your cloud</string>
     <string name="export_cloud_original_desc">The original file, not converted, in your downloads folder</string>
+    <string name="export_cloud_save">Save the file from your cloud</string>
     <string name="cloud_export_failed">Could not save the song from your cloud</string>
     <string name="cloud_import_no_download">Importing downloads nothing: only titles and covers are read. Each song streams the moment you play it.</string>
     <string name="artist_source_phone">On your phone</string>
