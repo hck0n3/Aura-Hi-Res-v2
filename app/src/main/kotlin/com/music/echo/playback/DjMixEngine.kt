@@ -982,7 +982,7 @@ private fun MusicService.djMixTraceBeats(matched: Boolean) {
 /** Row 1472: how much quieter a louder new song comes in. Row 2422: and how far down a louder old one goes to meet it. */
 private fun MusicService.djMixLevels(outId: String?, inId: String?): Pair<Float, Float> {
     val unknown = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB
-    fun level(id: String?): Double = id?.let { loudnessHintCache[it] }?.let(::evenLevelDb) ?: 0.0 // row 2424: counted once
+    fun level(id: String?): Double = id?.let { evenLevelDb(loudnessHintCache[it] ?: unknown) } ?: 0.0 // row 2424: counted once
     fun heard(id: String?): Double? = id?.let { loudnessHintCache[it] }?.let { if (it == unknown) it else it + level(id) }
     val out = heard(outId)
     val inc = heard(inId)

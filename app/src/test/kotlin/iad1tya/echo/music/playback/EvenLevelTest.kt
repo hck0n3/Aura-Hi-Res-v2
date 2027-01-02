@@ -62,7 +62,7 @@ class EvenLevelTest {
         assertTrue(service.substringAfter("override fun onMediaItemTransition(").substringBefore("flushPendingOffloadEnable()").contains("hearOwnLoudness()"))
         assertTrue(File(playback, "CrossfadeEngine.kt").readText().contains("hearOwnLoudness()"))
         // The level of the song that plays never moves: what was heard is for its next time.
-        assertTrue(File(playback, "OwnLoudness.kt").readText().contains("if (!heard.isNaN() && id != currentPlayingMediaId) loudnessHintCache[id] = heard"))
+        assertTrue(File(playback, "OwnLoudness.kt").readText().contains("if (!heard.isNaN() && !sounding) loudnessHintCache[id] = heard"))
     }
 
     @Test
@@ -70,5 +70,6 @@ class EvenLevelTest {
         val levels = File(playback, "DjMixEngine.kt").readText().substringAfter("private fun MusicService.djMixLevels(").substringBefore("\n}\n")
         assertTrue(levels.contains("djMixLouderDb(outId, inId)?.let { it + level(inId) - level(outId) }"))
         assertTrue(levels.contains("if (it == unknown) it else it + level(id)"))
+        assertTrue("a song nobody knows plays as a usual one", levels.contains("evenLevelDb(loudnessHintCache[it] ?: unknown)"))
     }
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sound_safe_volume_title">Volumen seguro</string>
-    <string name="sound_safe_volume_desc">Baja los temas muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave. Apagado, Aura igual empareja el volumen entre temas bajando los fuertes, sin subir ninguno.</string>
+    <string name="sound_safe_volume_desc">Apagado, Aura empareja el volumen entre temas bajando los fuertes, sin subir ninguno. Encendido, además sube los silenciosos (hasta +12 dB), con un limitador suave.</string>
     <string name="sound_glue_compressor_title">Compresor suave (pegamento)</string>
     <string name="sound_glue_compressor_desc">Compresión 2:1 por encima de −12 dB, sin ganancia de compensación: baja un poco los pasajes fuertes para unir la mezcla. Apagado por defecto.</string>
     <string name="welcome_sound_limiter_bullet">Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus</string>

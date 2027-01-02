@@ -401,6 +401,7 @@ public:
     // straight to a boosted value, and toggling Safe Volume on is an instant jump from unity. Ramping
     // makes every one of them inaudible.
     float safeVolumeGainCurrent = 1.0f;
+    bool levelStarted = false; // Row 2424: nothing has sounded yet, so there is nothing to ramp from.
     // The most recently APPLIED snapshot values (the audio thread's private working copy).
     float activePreampMultiplier = 1.0f;
     // Optional "Safe Volume" stage (user opt-in): a per-track loudness-normalization gain + the
@@ -1228,6 +1229,13 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
     // state so a freshly published set takes effect on this very block. No lock is taken here — see
     // the publication contract on SuperpoweredProcessor.
     if (processor) processor->consumeAndApplySnapshot();
+    if (processor && !processor->levelStarted) {
+        processor->levelStarted = true;
+        if (processor->activeSafeVolumeEnabled) {
+            const float level = processor->activeSafeVolumeGain;
+            processor->safeVolumeGainCurrent = (channels != 2 && level > 1.0f) ? 1.0f : level;
+        }
+    }
     if (processor && processor->flushPending.load(std::memory_order_relaxed) &&
         processor->flushPending.exchange(false, std::memory_order_acq_rel)) {
         if (processor->truePeakLimiter) processor->truePeakLimiter->reset();

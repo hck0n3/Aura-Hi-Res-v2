@@ -60,7 +60,7 @@ class TextsAndSwipeThresholdGuardTest {
         // is gone. Row 2424: it also says what stays on with the switch off.
         assertTrue(
             es.contains(
-                "<string name=\"sound_safe_volume_desc\">Baja los temas muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave. Apagado, Aura igual empareja el volumen entre temas bajando los fuertes, sin subir ninguno.</string>",
+                "<string name=\"sound_safe_volume_desc\">Apagado, Aura empareja el volumen entre temas bajando los fuertes, sin subir ninguno. Encendido, además sube los silenciosos (hasta +12 dB), con un limitador suave.</string>",
             ),
         )
         assertTrue(es.contains("<string name=\"sound_glue_compressor_title\">Compresor suave (pegamento)</string>"))

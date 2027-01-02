@@ -10461,7 +10461,10 @@ class MusicService :
                     val loudnessDb = effectiveLoudnessDb(
                         format?.loudnessDb, format?.perceptualLoudnessDb, format?.measuredLoudnessDb,
                     )
-                    if (hasKnownLoudness) loudnessHintCache[currentMediaId] = loudnessDb
+                    // Row 2424: not one heard while it plays: it keeps the level it has, and the DJ counts with that one.
+                    if (hasRealLoudness || hasKnownLoudness && !isPlayingLoudnessFrozen(currentMediaId, lastNormalizedId)) {
+                        loudnessHintCache[currentMediaId] = loudnessDb
+                    }
 
                     if (isPlayingLoudnessFrozen(currentMediaId, lastNormalizedId)) {
                         withContext(Dispatchers.Main) {
@@ -14300,13 +14303,21 @@ class MusicService :
             applyLevel(eq, safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup)
             return
         }
-        val loudnessDb = loudnessHintCache[id]
+        val loudnessDb = loudnessHintCache[id] ?: storedLoudness(id)?.also { loudnessHintCache.putIfAbsent(id, it) }
         if (loudnessDb == null) {
             if (!safeVolumeEnabledHint) applyLevel(eq, false, 1f, known = false)
+            // Its stream can have told it meanwhile, on another thread.
+            if (eq === currentEqProcessor && isPlayingLoudnessFrozen(id, lastNormalizedId)) {
+                applyLevel(eq, safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup)
+            }
             return
         }
         applyLevel(eq, safeVolumeEnabledHint, normalizationMultiplier(loudnessDb, enabled = true) * dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true)))
     }
+
+    /** What the database knows of it. Playback thread: one row by its key, as the stream loader reads it (row 1718). */
+    private fun storedLoudness(id: String): Double? =
+        runCatching { database.formatNow(id) }.getOrNull()?.let { it.loudnessDb ?: it.perceptualLoudnessDb ?: it.measuredLoudnessDb }
 
     /** FASE B: implementation moved verbatim to [VideoModeCoordinator.exitVideoMode]. */
     fun exitVideoMode() = videoCoordinator.exitVideoMode()
@@ -17537,6 +17548,10 @@ class MusicService :
                             // FormatEntity construction exactly. Preserve any existing row's loudness: only fill
                             // when missing, never overwrite a known loudness with null.
                             // Gated OFF in High-Performance Mode / battery saver (url-only prefetch there).
+                            // Row 2424: its level is known here, and a song played from this link does not ask again.
+                            if (urlOnlyPreload) {
+                                (data.audioConfig?.loudnessDb ?: data.audioConfig?.perceptualLoudnessDb)?.let { loudnessHintCache[mediaId] = it }
+                            }
                             if (!urlOnlyPreload) kotlin.runCatching {
                                 val existing = database.format(mediaId).firstOrNull()
                                 val merge = PreloadPlanning.mergeLoudness(

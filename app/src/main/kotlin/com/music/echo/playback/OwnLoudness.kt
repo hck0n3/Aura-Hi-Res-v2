@@ -28,7 +28,7 @@ internal fun MusicService.hearOwnLoudness() {
     ownLoudnessJob = scope.launch {
         for (wait in OWN_LOUDNESS_WAITS_MS) {
             delay(wait)
-            if (fidelityModeHint) return@launch
+            if (fidelityModeHint || !djBeatAllowed()) return@launch
             val p = player
             val next = p.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET && it < p.mediaItemCount }?.let { p.getMediaItemAt(it) }
             val left = listOfNotNull(next, p.currentMediaItem).count { !loudnessSettled(it) }
@@ -47,12 +47,14 @@ private suspend fun MusicService.loudnessSettled(item: MediaItem): Boolean {
             val known = format.loudnessDb ?: format.perceptualLoudnessDb ?: format.measuredLoudnessDb
             if (known != null) return@runCatching known
             val source = DjAheadMeasure.sources(id, uri, downloadCache, playerCache).firstOrNull { DjAheadMeasure.whole(it) } ?: return@runCatching null
-            val loudness = OwnLoudness.listen(this@loudnessSettled, source)?.minus(EvenLevel.TARGET_LUFS) ?: return@runCatching Double.NaN
+            // One that cannot be heard is not tried again every time.
+            val loudness = OwnLoudness.listen(this@loudnessSettled, source)?.minus(EvenLevel.TARGET_LUFS) ?: EvenLevel.USUAL_DB
             database.query { setMeasuredLoudness(id, loudness) }
             loudness
         }.getOrDefault(Double.NaN)
     } ?: return false
-    if (!heard.isNaN() && id != currentPlayingMediaId) loudnessHintCache[id] = heard
+    val sounding = id == currentPlayingMediaId || id == secondaryPlayer?.currentMediaItem?.mediaId
+    if (!heard.isNaN() && !sounding) loudnessHintCache[id] = heard
     return true
 }
 

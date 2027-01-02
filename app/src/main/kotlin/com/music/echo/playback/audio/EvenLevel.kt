@@ -18,7 +18,7 @@ object EvenLevel {
     const val TARGET_LUFS = -14.0
 
     /** What a song nobody knows the loudness of goes down, in dB: as the usual one. */
-    private const val USUAL_DB = 4.0
+    const val USUAL_DB = 4.0
 
     private val unknownGain = normalizationMultiplier(DEFAULT_UNKNOWN_LOUDNESS_DB, enabled = true)
 
