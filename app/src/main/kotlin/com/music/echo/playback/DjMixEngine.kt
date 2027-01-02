@@ -651,6 +651,12 @@ internal fun MusicService.djMixOneDrum(outId: String?, inId: String?): Boolean {
     return DjRhythm.oneDrum(djMix.facts[outId], kind(outId), djMix.facts[inId], kind(inId))
 }
 
+/** Row 2425: whether the bars of these two can be half a bar away from where they were heard. */
+internal fun MusicService.djMixByHalves(outId: String?, inId: String?): Boolean {
+    fun kind(id: String?) = id?.let { djMix.kinds[it] } ?: DjGenreTable.Kind(null, null)
+    return DjRhythm.byHalves(djMix.facts[outId], kind(outId), djMix.facts[inId], kind(inId))
+}
+
 /** Row 2413: what the song asked for by hand is was only learnt while it loaded: its mix is short after all. */
 internal fun MusicService.djMixManualBrief(): Boolean {
     val inId = player.currentMediaItem?.mediaId
@@ -1117,7 +1123,7 @@ internal fun MusicService.djMixCue(inAt: Double): Boolean {
     val both = djMixBothMove(outId)
     val ratio = DjBeatPlanning.stretchRatio(60_000.0 / outBeat.beatMs, 60_000.0 / inBeat.beatMs, both) ?: return false
     val pro = djMix.preparedPro?.let { it.outId == outId && it.inId == inId } == true
-    val (out, inc) = if (pro || djMix.manualPro == inId) DjBeatPlanning.onDrums(outBeat, inBeat, ratio) else outBeat to inBeat // row 2425
+    val (out, inc) = if (pro || djMix.manualPro == inId) DjBeatPlanning.onDrums(outBeat, inBeat, ratio, djMixByHalves(outId, inId)) else outBeat to inBeat // row 2425
     val lag = djMix.cueLagMs // how long it takes to sound again from there
     val skip = DjBeatPlanning.skipToBeatMs(out, outAt + lag, inc, inAt, ratio, mostMs = (inP.totalBufferedDuration - 1_000L).toDouble())
     djMix.beatPlan = BeatPlan(

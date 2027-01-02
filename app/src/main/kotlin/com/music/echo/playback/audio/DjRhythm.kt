@@ -152,6 +152,17 @@ internal object DjRhythm {
         }
 
     /**
+     * Row 2425: whether the first of a bar that was heard in these two can be half a bar away: nothing says that one of them is other
+     * music than tropical. Everywhere else it is heard right, and two songs whose drums are more alike half a bar later would have
+     * their phrases torn apart.
+     */
+    fun byHalves(out: DjTrackFactsStore.Facts?, outKind: DjGenreTable.Kind, next: DjTrackFactsStore.Facts?, nextKind: DjGenreTable.Kind): Boolean =
+        listOf(out to outKind, next to nextKind).all { (facts, kind) ->
+            if (kind.family != null) kind.family == "tropical"
+            else (facts?.let { tropical(it) } ?: -1.0).let { it < 0.0 || it >= NOT_TROPICAL }
+        }
+
+    /**
      * Whether «DJ Pro» keeps two songs together only for a moment (row 2413), and not for long: what is known of their genre says so, no
      * speed suits both, or they are heard to be danced apart. Where there is no beat to compare, nothing clashes. Two of [oneDrum] are
      * together for long all the same; known to be merengue, whatever is heard.

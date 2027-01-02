@@ -292,10 +292,11 @@ internal object DjBeatPlanning {
 
     /**
      * Row 2425: [out] and [inc], the new one played at [ratio], with the drums of one on those of the other: the anchor of the new one
-     * is moved on to where its bar begins as that of the old one does. As they are when their drums do not say.
+     * is moved on to where its bar begins as that of the old one does. As they are when their drums do not say, or when their bars are
+     * known for sure: not [halves] ([DjRhythm.byHalves]).
      */
-    fun onDrums(out: Pulse, inc: Pulse, ratio: Double): Pair<Pulse, Pulse> {
-        if (abs(inc.beatMs / (out.beatMs * ratio) - 1.0) >= 0.01) return out to inc
+    fun onDrums(out: Pulse, inc: Pulse, ratio: Double, halves: Boolean): Pair<Pulse, Pulse> {
+        if (abs(inc.beatMs / (out.beatMs * ratio) - 1.0) >= 0.01 || !halves && out.bar && inc.bar) return out to inc
         val turn = DjRhythm.turn(out.figure, inc.figure, out.bar && inc.bar) ?: return out to inc
         return Pulse(out.anchorMs, out.beatMs, true, out.figure) to Pulse(inc.anchorMs + turn * inc.beatMs, inc.beatMs, true, DjRhythm.turned(inc.figure, turn))
     }

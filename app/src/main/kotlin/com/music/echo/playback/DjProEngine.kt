@@ -88,6 +88,7 @@ private fun MusicService.djMixProNow(): DjProPlan? {
         both = djMixBothMove(outId),
         brief = djMixBrief(outId, next.mediaId),
         oneDrum = djMixOneDrum(outId, next.mediaId),
+        halves = djMixByHalves(outId, next.mediaId),
     )
 }
 
