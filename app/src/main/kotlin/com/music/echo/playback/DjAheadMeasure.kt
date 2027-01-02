@@ -23,6 +23,7 @@ import iad1tya.echo.music.playback.waveseek.WaveSeekDecoder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
 
 /**
  * Row 2338 (owner 2026-12-28: «siento que las transiciones no quedan sincronizadas»): the two ends of a song measured before they
@@ -90,12 +91,13 @@ internal object DjAheadMeasure {
 
     /** Row 2366: [length] bytes read piece by piece as they are asked for, kept in memory only. [fetch]: null when it failed. */
     class RemoteBytes(private val length: Long, private val pieceBytes: Long = PIECE, private val fetch: (Long, Long) -> ByteArray?) : MediaDataSource() {
-        private val pieces = HashMap<Long, ByteArray>()
+        /** Row 2427: also the ones on their way: who needs one of them waits for it, and nobody else does. */
+        private val pieces = HashMap<Long, FutureTask<ByteArray?>>()
 
         /** A piece could not be read: what was heard is not the whole of it. */
         @Volatile var failed = false
             private set
-        private var failedMs = 0L
+        @Volatile private var failedMs = 0L
 
         /** Row 2420: whether it can be read: [afterMs] after a piece could not be, it is asked for again. */
         @Synchronized
@@ -106,14 +108,18 @@ internal object DjAheadMeasure {
 
         override fun getSize(): Long = length
 
-        @Synchronized
+        private fun piece(from: Long): ByteArray? {
+            val task = synchronized(pieces) { pieces.getOrPut(from) { FutureTask { fetch(from, minOf(pieceBytes, length - from)) } } }
+            task.run() // nothing when somebody else has it
+            return runCatching { task.get() }.getOrNull() ?: null.also { synchronized(pieces) { if (pieces[from] === task) pieces.remove(from) } }
+        }
+
         override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
             if (size <= 0) return 0
             if (position < 0L || position >= length) return -1
-            val piece = position / pieceBytes
-            val from = piece * pieceBytes
+            val from = position / pieceBytes * pieceBytes
             if (failed) return -1
-            val bytes = pieces[piece] ?: fetch(from, minOf(pieceBytes, length - from))?.also { pieces[piece] = it }
+            val bytes = piece(from)
             if (bytes == null) {
                 failed = true
                 failedMs = SystemClock.elapsedRealtime()
@@ -127,6 +133,15 @@ internal object DjAheadMeasure {
         }
 
         override fun close() = Unit
+
+        /** Row 2427: where the pieces begin that [until] of these bytes take and nobody has: [there] says what is on the phone. */
+        fun lacks(until: Long, there: (Long, Long) -> Boolean): List<Long> =
+            (0L until minOf(until, length) step pieceBytes).filter { synchronized(pieces) { it !in pieces } && !there(it, minOf(pieceBytes, length - it)) }
+
+        /** Row 2427: the piece at [from], fetched before it is asked for and with nobody kept waiting meanwhile. One that fails is asked for again when it is read. */
+        fun bring(from: Long) {
+            piece(from)
+        }
 
         private companion object {
             const val PIECE = 128L * 1024L
@@ -157,6 +172,22 @@ internal object DjAheadMeasure {
     /** Row 2396: for what a mix under way waits for, a few seconds of a song at most. */
     val nowDispatcher: CoroutineDispatcher by lazy {
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "AuraDjNow").apply { isDaemon = true } }.asCoroutineDispatcher()
+    }
+
+    /** Row 2427: for where a song asked for by hand comes in, so that the beat of both can be heard meanwhile. */
+    val entranceDispatcher: CoroutineDispatcher by lazy {
+        Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "AuraDjEnter").apply { isDaemon = true } }.asCoroutineDispatcher()
+    }
+
+    /** Row 2427: whether what there is of the start of a song of [durationMs] can say where its rhythm begins. */
+    fun sayEntrance(s: Source, durationMs: Long): Boolean =
+        s.uri != null || s.online || whole(s) || durationMs > 0L && headBytes(s) >= length(s).toDouble() * DjSections.SECS * 1_000L / durationMs
+
+    /** Row 2427: the bytes that the first 90 s of a song of [durationMs] take, about: a fifth more, for a bit rate that is not the same all along. */
+    fun proHeadLacks(s: Source, durationMs: Long): List<Long> {
+        val length = length(s)
+        if (s.fill == null || length <= 0L || durationMs <= 0L) return emptyList()
+        return s.fill.lacks((length.toDouble() * DjSections.SECS * 1_000L * 1.2 / durationMs).toLong()) { from, size -> cachedFrom(s, from) >= size }
     }
 
     /** Row 2396: this much of a song is heard around where it is mixed. */
@@ -224,6 +255,9 @@ internal object DjAheadMeasure {
     /** Row 2420: with this much of a start its rhythm is known to have begun, or not to have; the end has to be whole. */
     private const val PRO_HEAD_HOPS = 60 * 100
 
+    /** Row 2427: somebody waits for it: after this long what was read of it has to do. */
+    private const val SOON_MS = 3_500L
+
     /** The levels of one end of a song and where in it they start ([fromMs]). */
     class Side(val bands: DjSections.Bands, val fromMs: Double, val hiRes: Boolean = false) {
         /** Row 2416: how much this end is heard as tropical music, 0 to 1; -1 = nobody knows. */
@@ -233,7 +267,7 @@ internal object DjAheadMeasure {
     /** The first 90 s of a song, or its last ones when [durationMs] is given; null when they are not there. [soon] (row 2421): only its levels, somebody waits, for as long as [going]. */
     fun proSide(context: Context, s: Source, durationMs: Long = 0L, soon: Boolean = false, going: () -> Boolean = { true }): Side? {
         val tail = durationMs > 0L
-        val r = decode(context, s, if (tail) DjAudioProbe.Mode.TAIL else DjAudioProbe.Mode.INTRO, durationMs, pro = true, going = going) ?: return null
+        val r = decode(context, s, if (tail) DjAudioProbe.Mode.TAIL else DjAudioProbe.Mode.INTRO, durationMs, pro = true, soon = soon, going = going) ?: return null
         val bass = r.result.bassDb ?: return null
         val all = r.result.allDb ?: return null
         val high = r.result.highDb ?: return null
@@ -252,7 +286,7 @@ internal object DjAheadMeasure {
     private fun cachedFrom(s: Source, position: Long): Long =
         s.cache?.getCachedLength(s.key, position, Long.MAX_VALUE - position)?.coerceAtLeast(0L) ?: 0L
 
-    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false, key: DjKey? = null, aroundMs: Long = -1L, going: () -> Boolean = { true }): Reading? {
+    private fun decode(context: Context, s: Source, mode: DjAudioProbe.Mode, durationMs: Long, pro: Boolean = false, key: DjKey? = null, aroundMs: Long = -1L, soon: Boolean = false, going: () -> Boolean = { true }): Reading? {
         val tailMs = if (pro) PRO_TAIL_MS else TAIL_MS
         val mono = if (key != null) null else DjMono(if (aroundMs >= 0L) AROUND_MS / 1_000.0 else if (mode == DjAudioProbe.Mode.TAIL) tailMs / 1_000.0 + 1.0 else if (pro) DjSections.SECS.toDouble() else DjAudioProbe.INTRO_BEAT_HOPS / 100.0)
         val fromMs = if (aroundMs >= 0L) aroundMs else if (mode == DjAudioProbe.Mode.TAIL) (durationMs - tailMs).coerceAtLeast(0L) else 0L
@@ -284,23 +318,25 @@ internal object DjAheadMeasure {
             var startUs = -1L // the first sample the probe hears; from there on its samples are counted, as playback does
             val info = MediaCodec.BufferInfo()
             var inputDone = false
-            val deadline = SystemClock.elapsedRealtime() + if (aroundMs >= 0L) AROUND_DEADLINE_MS else DEADLINE_MS
+            val deadline = SystemClock.elapsedRealtime() + if (aroundMs >= 0L) AROUND_DEADLINE_MS else if (soon) SOON_MS else DEADLINE_MS
             while (SystemClock.elapsedRealtime() < deadline && going()) {
-                if (!inputDone) {
-                    val inIndex = decoder.dequeueInputBuffer(TIMEOUT_US)
-                    if (inIndex >= 0) {
-                        val input = decoder.getInputBuffer(inIndex) ?: return null
-                        val size = extractor.readSampleData(input, 0)
-                        if (size < 0) {
-                            decoder.queueInputBuffer(inIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            decoder.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
-                            extractor.advance()
-                        }
+                // Row 2427: as many packets as the decoder takes, and not one at a time: each waited for the one before to come out.
+                var gave = false
+                while (!inputDone && going()) {
+                    val inIndex = decoder.dequeueInputBuffer(0L)
+                    if (inIndex < 0) break
+                    gave = true
+                    val input = decoder.getInputBuffer(inIndex) ?: return null
+                    val size = extractor.readSampleData(input, 0)
+                    if (size < 0) {
+                        decoder.queueInputBuffer(inIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        decoder.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                        extractor.advance()
                     }
                 }
-                val outIndex = decoder.dequeueOutputBuffer(info, TIMEOUT_US)
+                val outIndex = decoder.dequeueOutputBuffer(info, if (gave) 0L else TIMEOUT_US)
                 if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val out = decoder.outputFormat
                     sampleRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -326,6 +362,7 @@ internal object DjAheadMeasure {
                 if (ended && mode == DjAudioProbe.Mode.INTRO) probe.endIntro()
                 if (ended || startUs >= 0L && !probe.wants()) break
             }
+            if (soon && mode == DjAudioProbe.Mode.INTRO) probe.endIntro()
             val r = probe.result?.takeIf { it.final } ?: return null
             // A last minute that stopped short (bytes that went missing meanwhile) is not the song's end.
             if (mode == DjAudioProbe.Mode.TAIL && r.measuredMs < minOf(tailMs, durationMs) - 5_000L) return null

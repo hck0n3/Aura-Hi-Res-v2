@@ -113,7 +113,53 @@ class DjHearingTest {
         assertTrue("row 2420: only for DJ Pro, never with the data saver on, offline or for a download", sources.contains("if (!djMixProOn() || here.any { it.uri != null } || dataSaverEnabled || PlaybackOfflineSession.isActive || runCatching { downloadCache.isCached("))
         assertTrue("row 2420: the format is known with the start", pro.contains("hiRes?.let { djMixKnowFormat(id, it) }"))
         assertTrue("row 2421: a song nobody measured is let in where its rhythm is under way", hearing.contains("djMixFindEntrance(h, item)") && hearing.contains("internalSeek { p.seekTo(at) }"))
+        val enters = pro.substringAfter("internal fun MusicService.djMixProEnter(").substringBefore("\n}\n")
+        assertTrue("row 2427: where it comes in is looked for from the change on", enters.contains("scope.async { runCatching { djMixProEntrance(item) }.getOrDefault(-1L) }") && enters.contains("internalSeek { incoming.seekTo(found) }"))
+        assertTrue("row 2427: and one change never gets what another one found", enters.contains("djMix.entrance?.found?.cancel()") && enters.contains("djMix.entrance !== entrance"))
         val gate = engine.substringAfter("internal fun MusicService.djBeatAllowed(): Boolean {").substringBefore("\n}\n")
         assertTrue(gate.contains("highPerformanceModeHint") && gate.contains("THERMAL_STATUS_SEVERE"))
+    }
+
+    @Test
+    fun `row 2427 - the start of a song is brought at once and nothing is brought twice`() {
+        val asked = mutableListOf<Long>()
+        val song = ByteArray(1_000) { it.toByte() }
+        val far = DjAheadMeasure.RemoteBytes(1_000L, 100L) { from, size ->
+            asked += from
+            song.copyOfRange(from.toInt(), (from + size).toInt())
+        }
+        // What is on the phone already, from 300 to 499, is not asked for.
+        assertEquals(listOf(0L, 100L, 200L, 500L), far.lacks(550L) { from, size -> from >= 300L && from + size <= 500L })
+        far.bring(0L)
+        far.bring(900L)
+        assertEquals(listOf(100L), far.lacks(200L) { _, _ -> false })
+        assertEquals("never past its end", (1L..8L).map { it * 100L }, far.lacks(5_000L) { _, _ -> false })
+        val out = ByteArray(50)
+        assertEquals(50, far.readAt(25L, out, 0, 50))
+        assertEquals(25.toByte(), out[0])
+        assertEquals("read from what was brought", listOf(0L, 900L), asked)
+    }
+
+    @Test
+    fun `row 2427 - a piece on its way is waited for and not asked for again`() {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val go = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.CountDownLatch(1)
+        val far = DjAheadMeasure.RemoteBytes(100L, 100L) { _, size ->
+            asked.incrementAndGet()
+            started.countDown()
+            go.await()
+            ByteArray(size.toInt())
+        }
+        val brings = kotlin.concurrent.thread { far.bring(0L) }
+        started.await()
+        assertEquals("nobody is kept waiting to be told", emptyList<Long>(), far.lacks(100L) { _, _ -> false })
+        var read = 0
+        val reads = kotlin.concurrent.thread { read = far.readAt(0L, ByteArray(10), 0, 10) }
+        go.countDown()
+        brings.join()
+        reads.join()
+        assertEquals(10, read)
+        assertEquals(1, asked.get())
     }
 }

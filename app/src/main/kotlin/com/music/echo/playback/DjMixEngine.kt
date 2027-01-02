@@ -137,6 +137,7 @@ internal class DjMixState {
     /** Row 2413: and the least that change lasts. */
     var manualMs = DjProPlanning.MIN_MANUAL_MS
     var manualFadeMs = 0.0 // row 2421: as it was worked out when it came in
+    var entrance: DjEntrance? = null // row 2427
     var entranceVol: Pair<String, Double>? = null // row 2422: how loud the song is that was listened to for that change
 
     /** Row 2371: the song «DJ Pro» let in already under way, and where (ms), until it is sought or left ([djMixHeardMs]). */

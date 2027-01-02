@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
@@ -8,10 +9,18 @@ import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
 import iad1tya.echo.music.playback.audio.DjSections
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -106,6 +115,8 @@ private fun djMixProSong(item: MediaItem?): Boolean {
  */
 internal fun MusicService.djMixProEnter(incoming: Player, fromId: String?, wentBack: Boolean) {
     djMix.manualPro = null
+    djMix.entrance?.found?.cancel()
+    djMix.entrance = null
     val item = incoming.currentMediaItem ?: return
     if (!djMixProOn() || inListenRoom || _videoMode.value || wentBack || item.mediaId == fromId || !djMixProSong(item)) return
     if (incoming.currentPosition > 0L) return
@@ -121,11 +132,34 @@ internal fun MusicService.djMixProEnter(incoming: Player, fromId: String?, wentB
     djMix.cameIn = item.mediaId to at
     internalSeek { incoming.seekTo(at) } // row 1180: not a user seek
     traceCrossfade("dj-pro-enter", "startMs=$at measured=${if ((facts?.takeA ?: -1L) >= 0L) 1 else 0}", id = item.mediaId)
+    // Row 2427: looked for from this moment on, and not once the new player sounds: most of it is done by then.
+    val enough = left == null || left >= fadeMs + HEAR_MOST_MS + ENTRANCE_MOST_MS
+    if (!enough || !djMixProUnknown(item)) return
+    fadingPlayer?.takeIf { djMixCanMatch(it, incoming) }?.let { out -> scope.launch { djMixHearOld(out) } }
+    val entrance = DjEntrance(item.mediaId, scope.async { runCatching { djMixProEntrance(item) }.getOrDefault(-1L) })
+    djMix.entrance = entrance
+    scope.launch {
+        val found = runCatching { entrance.found.await() }.getOrDefault(-1L)
+        // Before it has sounded it is simply loaded from there; once it does, [djMixFindEntrance] takes it there.
+        if (found < 0L || djMix.entrance !== entrance || djMix.hearing != null || player !== incoming || incoming.isPlaying || manualHold?.blending == true) return@launch
+        if (incoming.currentMediaItem?.mediaId != item.mediaId || abs(incoming.currentPosition - at) > 100L) return@launch
+        entrance.entered = true
+        djMix.cameIn = item.mediaId to found
+        internalSeek { incoming.seekTo(found) } // row 1180: not a user seek
+        traceCrossfade("dj-pro-entrance", "atMs=$found moved=1 waitMs=0 ${entrance.took}", id = item.mediaId)
+    }
+}
+
+/** Row 2427: where the song [id] asked for by hand comes in, being looked for. [entered]: it was taken there before it sounded. [took]: how long each part of it was. */
+internal class DjEntrance(val id: String, val found: Deferred<Long>) {
+    var entered = false
+    @Volatile var took = ""
 }
 
 /** Row 2421: whether the song [item] of a change by hand was let in without anybody knowing where its rhythm begins. */
 internal fun MusicService.djMixProUnknown(item: MediaItem): Boolean =
-    djMix.factsLoaded && djMix.manualPro == item.mediaId && djBeatAllowed() && (djMix.facts[item.mediaId]?.takeA ?: -1L) == -1L
+    djMix.factsLoaded && djMix.manualPro == item.mediaId && djBeatAllowed() && (djMix.facts[item.mediaId]?.takeA ?: -1L) == -1L &&
+        djMix.entrance?.let { it.id == item.mediaId && it.entered } != true
 
 /**
  * Row 2421: where that song comes in, from the levels of its start alone ([DjTrainedEar] takes longer, and hears it when it is measured
@@ -133,23 +167,49 @@ internal fun MusicService.djMixProUnknown(item: MediaItem): Boolean =
  */
 internal suspend fun MusicService.djMixProEntrance(item: MediaItem): Long {
     val id = item.mediaId
-    val side = withContext(DjAheadMeasure.nowDispatcher) {
+    val lengthMs = (item.metadata?.duration ?: 0) * 1_000L
+    val sinceMs = SystemClock.elapsedRealtime()
+    fun spent() = SystemClock.elapsedRealtime() - sinceMs
+    suspend fun best() = withContext(DjAheadMeasure.entranceDispatcher) {
+        djMixSources(id, item.localConfiguration?.uri).maxByOrNull { DjAheadMeasure.headBytes(it) }?.takeIf { DjAheadMeasure.headBytes(it) >= DjAheadMeasure.PRO_HEAD_BYTES }
+    }
+    // Row 2427: its address is being asked for, when it is not on the phone.
+    var from = best()
+    while (from?.let { DjAheadMeasure.sayEntrance(it, lengthMs) } != true && djMatchLink(id) == null && spent() < LINK_MOST_MS) {
+        delay(LINK_AGAIN_MS)
+        from = best()
+    }
+    val source = from ?: return -1L
+    if (player.currentMediaItem?.mediaId != id) return -1L // another one was asked for meanwhile
+    val linkMs = spent()
+    var lastsMs = 0L
+    // Row 2427: its first 90 s at once, and not piece after piece as they are read.
+    val lacks = withContext(DjAheadMeasure.entranceDispatcher) { DjAheadMeasure.proHeadLacks(source, lengthMs) }
+    val brought = lacks.map { scope.launch(bringDispatcher) { runCatching { source.fill?.bring(it) } } }
+    try {
+        withTimeoutOrNull(BRING_MOST_MS) { brought.joinAll() }
+    } catch (e: CancellationException) {
+        brought.forEach { it.cancel() }
+        throw e
+    }
+    val bytesMs = spent() - linkMs
+    val side = withContext(DjAheadMeasure.entranceDispatcher) {
         val job = currentCoroutineContext().job
         runCatching {
-            djMixSources(id, item.localConfiguration?.uri).maxByOrNull { DjAheadMeasure.headBytes(it) }
-                ?.takeIf { DjAheadMeasure.headBytes(it) >= DjAheadMeasure.PRO_HEAD_BYTES }
-                ?.let { DjAheadMeasure.proSide(this@djMixProEntrance, it, soon = true, going = { job.isActive }) }
+            source.let { DjAheadMeasure.proSide(this@djMixProEntrance, it, soon = true, going = { job.isActive }) }
+                ?.also { lastsMs = (it.bands.all.size * it.bands.hopMs).roundToLong() }
                 ?.let { s ->
                     DjSections.takeoff(DjSections.entering(s.bands))?.let {
                         DjTrackFactsStore.Facts(takeA = (s.fromMs + it.ms).roundToLong(), hiResA = if (s.hiRes) 1 else 0, volA = s.bands.mono?.loudness(s.bands.monoMs + it.ms) ?: 0.0)
                     }
                 }
         }.getOrNull()
-    } ?: return -1L
+    }
+    djMix.entrance?.takeIf { it.id == id }?.took = "linkMs=$linkMs bytesMs=$bytesMs pieces=${lacks.size} readMs=${spent() - linkMs - bytesMs} ofMs=$lastsMs"
+    if (side == null) return -1L
     djMixKnowFormat(id, side.hiResA == 1)
     djMix.entranceVol = id to side.volA
-    val lengthMs = (item.metadata?.duration ?: 0) * 1_000.0
-    return DjProPlanning.manualEnterMs(side, lengthMs, djMix.manualFadeMs)?.roundToLong() ?: -1L
+    return DjProPlanning.manualEnterMs(side, lengthMs.toDouble(), djMix.manualFadeMs)?.roundToLong() ?: -1L
 }
 
 /** Row 2422: a song is as loud as in its last 20 s while it is whole. */
@@ -188,6 +248,12 @@ internal fun MusicService.djMixSources(id: String, uri: Uri?): List<DjAheadMeasu
     if (!far.ready(REMOTE_AGAIN_MS)) return here
     return here.filter { it.key != key } + DjAheadMeasure.Source(playerCache, key, null, fill = far)
 }
+
+/** Row 2427: the address of a song asked for is waited for this long, and then its pieces, four at once. */
+private const val LINK_MOST_MS = 4_000L
+private const val LINK_AGAIN_MS = 100L
+private const val BRING_MOST_MS = 2_500L
+private val bringDispatcher = Dispatchers.IO.limitedParallelism(4)
 
 private const val REMOTE_AGAIN_MS = 20_000L
 private const val REMOTE_PIECE = 256L * 1024L
