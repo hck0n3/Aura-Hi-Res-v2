@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.82-beta8 — DJ Pro con una sola batería a la vez
+# Aura Hi-Res v2.0.82-beta9 — DJ Pro entra donde empieza el ritmo
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 8 — lo nuevo
+## Beta 9 — lo nuevo
+
+- 1. **DJ Pro con la canción que tocas:** al tocar una canción de una lista, entra donde empieza su ritmo y ya no siempre en el segundo 30.
+
+## Beta 8
 
 - 1. **DJ Pro en todos los géneros:** solo suena una batería a la vez; la de la canción nueva entra justo en el cambio.
 
