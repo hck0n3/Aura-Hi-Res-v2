@@ -4,12 +4,13 @@ Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y
 
 ## Beta 6 — lo nuevo
 
-Todo esto es de DJ Pro. La Transición DJ de siempre no cambia.
+Los cuatro primeros son de DJ Pro.
 
 - 1. **Entra donde empieza su ritmo:** cada canción entra donde su propio ritmo ya comenzó, no siempre en el segundo 30.
 - 2. **Golpes más juntos:** Aura mide a tiempo las dos canciones, también con «Siguiente». Puede tardar unos segundos más en cambiar, mientras la que suena sigue igual.
 - 3. **Volumen parejo:** si la que viene suena más bajita, la que se va baja poco a poco hasta su nivel.
 - 4. **Cada efecto en su momento:** casi todos suenan al final de la canción que se va, y la nueva entra limpia.
+- 5. **Transiciones sin cortes:** cuando el DJ cambia la velocidad de las canciones ya no se oyen saltos, en la Transición DJ y en DJ Pro.
 
 ## Beta 5
 
