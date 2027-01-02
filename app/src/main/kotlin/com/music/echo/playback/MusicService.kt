@@ -15326,14 +15326,14 @@ class MusicService :
                     .setEnableFloatOutput(!lowEnd)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessorChain(
-                        DefaultAudioSink.DefaultAudioProcessorChain(
+                        iad1tya.echo.music.playback.audio.SeamlessSpeedChain(DefaultAudioSink.DefaultAudioProcessorChain(
                             highFrequencyRestorer, // row 1200: first, on the decoder's own output (its cutoff is measured there)
                             silenceProcessor,
                             djFilter, // row 1180: before the EQ, whose -1 dBFS limiter must follow the filter
                             eqProcessor,
                             normProcessor,
                             limiterProcessor
-                        )
+                        )) // row 2430: the speed changes with no jump
                     ).apply { tapeOutput?.let { setAudioOutputProvider(it) } }
                     .build()
                 // SINK-LEVEL silence tap: DefaultAudioSink routes the hi-res FLOAT pipeline AROUND the
