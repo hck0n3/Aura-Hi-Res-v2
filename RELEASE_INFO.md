@@ -1,8 +1,17 @@
-# Aura Hi-Res v2.0.82-beta5 — DJ Pro reconoce el ritmo y varía más los efectos
+# Aura Hi-Res v2.0.82-beta6 — DJ Pro entra a tiempo y con el volumen parejo
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 5 — lo nuevo
+## Beta 6 — lo nuevo
+
+Todo esto es de DJ Pro. La Transición DJ de siempre no cambia.
+
+- 1. **Entra donde empieza su ritmo:** cada canción entra donde su propio ritmo ya comenzó, no siempre en el segundo 30.
+- 2. **Golpes más juntos:** Aura mide a tiempo las dos canciones, también con «Siguiente». Puede tardar unos segundos más en cambiar, mientras la que suena sigue igual.
+- 3. **Volumen parejo:** si la que viene suena más bajita, la que se va baja poco a poco hasta su nivel.
+- 4. **Cada efecto en su momento:** casi todos suenan al final de la canción que se va, y la nueva entra limpia.
+
+## Beta 5
 
 - 1. **DJ Pro reconoce el ritmo:** si las dos canciones se bailan igual, las mezcla largo; si no, hace un cambio más corto con eco.
 - 2. **Efectos en su momento:** el efecto crece poco a poco y llega a su punto justo cuando cambia la canción.
