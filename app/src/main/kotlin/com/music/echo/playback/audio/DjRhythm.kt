@@ -28,6 +28,9 @@ internal object DjRhythm {
     /** Under this, two figures are two rhythms. */
     private const val ALIKE = 0.4
 
+    /** Row 2425: so much more alike from another beat, they are not on the same one. */
+    private const val TURNED = 0.18
+
     /** Over the first it is tropical music, and under the second it is not. */
     private const val TROPICAL = 0.3
     private const val NOT_TROPICAL = 0.1
@@ -89,7 +92,38 @@ internal object DjRhythm {
     }
 
     /** How alike two figures are, from about 0 to 1, each from the beat of its bar that suits best; null when there are not two. */
-    fun alike(one: String, other: String): Double? {
+    fun alike(one: String, other: String): Double? = byBeat(one, other)?.max()
+
+    /** Row 2425: the same [figure], counted from [beats] later. */
+    fun turned(figure: String, beats: Int): String =
+        if (figure.length != STEPS * BANDS) "" else figure.chunked(STEPS) { val at = 4 * beats.mod(4); it.substring(at) + it.substring(0, at) }.joinToString("")
+
+    /**
+     * Row 2425 (owner 2027-01-01: «en las de merengue escuché relajo»): how many beats later [other] has to come in for the drums of both
+     * to draw one figure. Many songs, a merengue above all, count to two, and nothing but their drums says which of the two halves of a
+     * bar is the first: half a bar apart they stumble over each other with every beat in its place. [bars]: the first of a bar is known
+     * in both, give or take that half. Null: they do not say.
+     */
+    fun turn(one: String, other: String, bars: Boolean): Int? {
+        if (bars) return turnBy(one, other, 2)
+        val by = byBeat(one, other) ?: return null
+        val best = by.indices.maxBy { by[it] }
+        val odd = max(by[(best + 1) % 4], by[(best + 3) % 4])
+        return best.takeIf { by[best] > ALIKE && by[best] > odd + TURNED }
+    }
+
+    /**
+     * Row 2425: the same where a bar can begin every [step] beats: two of a song counted as it is, one of a fast merengue, that is
+     * counted at half its speed.
+     */
+    fun turnBy(one: String, other: String, step: Int): Int? {
+        val by = byBeat(one, other) ?: return null
+        val best = (0 until 4 step step).maxBy { by[it] }
+        return if (by[best] > by[0] + TURNED) best else 0
+    }
+
+    /** How alike they are with [other] from each of its beats on. */
+    private fun byBeat(one: String, other: String): DoubleArray? {
         fun even(figure: String): List<DoubleArray>? {
             if (figure.length != STEPS * BANDS) return null
             val all = figure.map { it.digitToIntOrNull(16)?.toDouble() ?: return null }
@@ -101,22 +135,35 @@ internal object DjRhythm {
         }
         val a = even(one) ?: return null
         val b = even(other) ?: return null
-        return (0 until 4).maxOf { beat ->
+        return DoubleArray(4) { beat ->
             a.indices.sumOf { band -> (0 until STEPS).sumOf { a[band][it] * b[band][(it + 4 * beat) % STEPS] } } / (STEPS * BANDS)
         }
     }
 
     /**
+     * Row 2425: whether both are merengue, as far as anyone knows: their genre says so, or nothing but that they are heard as tropical
+     * music, which does not tell one from another. Their drums never stop, and two sets of them are too much however well they meet:
+     * those of the new song wait until it takes over (the owner chose it so by ear, 2027-01-02).
+     */
+    fun oneDrum(out: DjTrackFactsStore.Facts?, outKind: DjGenreTable.Kind, next: DjTrackFactsStore.Facts?, nextKind: DjGenreTable.Kind): Boolean =
+        listOf(out to outKind, next to nextKind).all { (facts, kind) ->
+            if (kind.style != null) kind.style == "merengue"
+            else (kind.family == null || kind.family == "tropical") && facts != null && tropical(facts) >= TROPICAL
+        }
+
+    /**
      * Whether «DJ Pro» keeps two songs together only for a moment (row 2413), and not for long: what is known of their genre says so, no
-     * speed suits both, or they are heard to be danced apart. Where there is no beat to compare, nothing clashes.
+     * speed suits both, or they are heard to be danced apart. Where there is no beat to compare, nothing clashes. Two of [oneDrum] are
+     * together for long all the same; known to be merengue, whatever is heard.
      */
     fun brief(out: DjTrackFactsStore.Facts?, outKind: DjGenreTable.Kind, next: DjTrackFactsStore.Facts?, nextKind: DjGenreTable.Kind): Boolean {
-        if (outKind.brief(nextKind)) return true
+        if (outKind.brief(nextKind) && !oneDrum(out, outKind, next, nextKind)) return true
         if (out == null || next == null) return false
         fun tempo(vararg bpm: Double) = bpm.firstOrNull { it > 0.0 } ?: 0.0
         val left = tempo(out.exitBpmZ, if (out.keptZ == 1) out.takeBpmA else 0.0, out.bpmZ)
         val came = tempo(next.takeBpmA, if (next.keptA == 1) next.exitBpmZ else 0.0, next.bpmA)
         if (left > 0.0 && came > 0.0 && DjBeatPlanning.stretchRatio(left, came, both = true) == null) return true
+        if (outKind.style == "merengue" && nextKind.style == "merengue") return false
         val a = tropical(out)
         val b = tropical(next)
         if (a >= 0.0 && b >= 0.0 && max(a, b) >= TROPICAL && min(a, b) < NOT_TROPICAL) return true

@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjLive
+import iad1tya.echo.music.playback.audio.DjRhythm
 import iad1tya.echo.music.playback.audio.DjSections
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -126,7 +127,8 @@ internal object DjProPlanning {
      * The mix from [out] ([durationMs] long, at [nowMs]) into [inc] ([nextMs] long, 0 = unknown), or null when there is no longer
      * time for any or the new song is too short. What was not measured is made up for: the new song comes in around its second 30
      * and the old one leaves near its end; with little left of the old one, the mix is as short as it takes. [matchable]: the
-     * new one's tempo may be changed; [both]: the old one's too (row 2397); [brief]: they are together only for a moment (row 2413).
+     * new one's tempo may be changed; [both]: the old one's too (row 2397); [brief]: they are together only for a moment (row 2413);
+     * [oneDrum]: both are merengue (row 2425).
      */
     fun plan(
         outId: String,
@@ -139,6 +141,7 @@ internal object DjProPlanning {
         matchable: Boolean,
         both: Boolean = false,
         brief: Boolean = false,
+        oneDrum: Boolean = false,
     ): DjProPlan? {
         val end = min(durationMs - max(0L, out.relTailMs), durationMs - END_HEADROOM_MS)
         val solid = if (out.solidZ >= 0L) durationMs - out.solidZ else if (out.fallsZ > 0L) durationMs - out.fallsZ else end
@@ -153,7 +156,7 @@ internal object DjProPlanning {
 
         val counted = counted(out, durationMs).second?.let { it to PHRASE }
             ?: DjBeatPlanning.pulse(out, durationMs.toLong(), durationMs)?.let { slow(it) to 1.0 }
-        val enter = if (counted == null) null else enter(inc, nextMs)
+        val enter = if (counted == null) null else enter(inc, nextMs, counted.first, both, oneDrum)
         val ratio = if (counted == null || enter == null) null
             else DjBeatPlanning.stretchRatio(60_000.0 / counted.first.beatMs, 60_000.0 / enter.beatMs, both)?.takeIf { matchable || it == 1.0 }
         val bar = counted?.let { 4.0 * it.first.beatMs } ?: APART_BAR_MS
@@ -203,25 +206,35 @@ internal object DjProPlanning {
      * when it keeps one tempo all along: then its phrases are those of its start. [durationMs]: 0 = unknown.
      */
     internal fun counted(f: DjTrackFactsStore.Facts, durationMs: Double): Pair<DjBeatPlanning.Pulse?, DjBeatPlanning.Pulse?> {
-        val a = if (f.takeA >= 0L && f.takeBpmA > 0.0) DjBeatPlanning.Pulse(f.takeA.toDouble(), 60_000.0 / f.takeBpmA, true) else null
-        val b = if (durationMs > 0.0 && f.solidZ >= 0L && f.exitBpmZ > 0.0) DjBeatPlanning.Pulse(durationMs - f.exitZ, 60_000.0 / f.exitBpmZ, true) else null
+        val a = if (f.takeA >= 0L && f.takeBpmA > 0.0) DjBeatPlanning.Pulse(f.takeA.toDouble(), 60_000.0 / f.takeBpmA, true, f.takesA) else null
+        val b = if (durationMs > 0.0 && f.solidZ >= 0L && f.exitBpmZ > 0.0) DjBeatPlanning.Pulse(durationMs - f.exitZ, 60_000.0 / f.exitBpmZ, true, f.leavesZ) else null
         if (b == null) return a to a?.takeIf { f.solidZ >= 0L && f.keptZ == 1 }
         val bar = 4.0 * b.beatMs
         if (a == null) {
             if (f.takeA < 0L || f.keptA != 1) return null to b
-            return DjBeatPlanning.Pulse(b.anchorMs - round((b.anchorMs - f.takeA) / bar) * bar, b.beatMs, true) to b
+            return DjBeatPlanning.Pulse(b.anchorMs - round((b.anchorMs - f.takeA) / bar) * bar, b.beatMs, true, b.figure) to b
         }
         val bars = (b.anchorMs - a.anchorMs) / (2.0 * (a.beatMs + b.beatMs))
         if (abs(bars - round(bars)) > NEAR_BARS) return a to b
-        return a to DjBeatPlanning.Pulse(b.anchorMs - round(bars).mod(PHRASE) * bar, b.beatMs, true)
+        return a to DjBeatPlanning.Pulse(b.anchorMs - round(bars).mod(PHRASE) * bar, b.beatMs, true, b.figure)
     }
+
+    /** Row 2425: no merengue has beats this long: it was counted at half its speed ([DjSections]). */
+    private const val HALVED_MS = 600.0
 
     /** The beat of the new song, and where it takes off when the mix has let [beforeMs] of it be heard. */
     private class Enter(val beatMs: Double, val takeoffMs: (Double) -> Double)
 
-    private fun enter(f: DjTrackFactsStore.Facts, lengthMs: Double): Enter? {
+    /** Row 2425: its drums on those of the old one, [out]. */
+    private fun enter(f: DjTrackFactsStore.Facts, lengthMs: Double, out: DjBeatPlanning.Pulse, both: Boolean, oneDrum: Boolean): Enter? {
         val y = counted(f, f.durationMs.toDouble()).first
-        if (y != null && (lengthMs <= 0.0 || lengthMs - y.anchorMs >= PLAY_MS)) return Enter(y.beatMs) { later(y.anchorMs, it, 4.0 * PHRASE * y.beatMs) }
+        if (y != null && (lengthMs <= 0.0 || lengthMs - y.anchorMs >= PLAY_MS)) {
+            val ratio = DjBeatPlanning.stretchRatio(60_000.0 / out.beatMs, 60_000.0 / y.beatMs, both)
+            val turn = if (ratio == null || abs(y.beatMs / (out.beatMs * ratio) - 1.0) >= 0.01) null
+                else DjRhythm.turnBy(out.figure, y.figure, if (oneDrum && min(out.beatMs, y.beatMs) > HALVED_MS) 1 else 2)
+            val at = y.anchorMs + (turn ?: 0) * y.beatMs
+            return Enter(y.beatMs) { later(at, it, 4.0 * PHRASE * y.beatMs) }
+        }
         val at = enterMs(lengthMs)
         val near = DjBeatPlanning.pulse(f, lengthMs.toLong(), at)?.let(::slow) ?: return null
         val bar = 4.0 * near.beatMs
