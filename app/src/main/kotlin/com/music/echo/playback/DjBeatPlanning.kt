@@ -1,6 +1,7 @@
 package iad1tya.echo.music.playback
 
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.audio.DjRhythm
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -262,8 +263,8 @@ internal object DjBeatPlanning {
         return if (p < 0.0) -1.0 else p
     }
 
-    /** Row 2338: the beats around some place of a song, in its own ms; the anchor is the first of a bar when [bar]. */
-    class Pulse(val anchorMs: Double, val beatMs: Double, val bar: Boolean)
+    /** Row 2338: the beats around some place of a song, in its own ms; the anchor is the first of a bar when [bar]. Row 2425: [figure], what its drums draw from there on ([DjRhythm.figure]), "" when not known. */
+    class Pulse(val anchorMs: Double, val beatMs: Double, val bar: Boolean, val figure: String = "")
 
     /** How far from the ends of a song the beats measured there are trusted, when the two do not say it keeps one tempo all along. */
     const val NEAR_START_MS = 35_000.0
@@ -277,6 +278,30 @@ internal object DjBeatPlanning {
      * or null. A song whose ends agree on the tempo, with a whole number of beats between them, has the same beat in between.
      */
     fun pulse(f: DjTrackFactsStore.Facts, durationMs: Long, atMs: Double): Pulse? {
+        val found = beatAt(f, durationMs, atMs) ?: return null
+        // Row 2425: the drums «DJ Pro» heard, of the end of the song that is closer, told from this anchor on.
+        val ends = listOfNotNull(
+            if (f.takesA.isNotEmpty() && f.takeA >= 0L && f.takeBpmA > 0.0) Pulse(f.takeA.toDouble(), 60_000.0 / f.takeBpmA, true, f.takesA) else null,
+            if (f.leavesZ.isNotEmpty() && durationMs > 0L && f.exitBpmZ > 0.0) Pulse((durationMs - f.exitZ).toDouble(), 60_000.0 / f.exitBpmZ, true, f.leavesZ) else null,
+        )
+        val drums = ends.minByOrNull { abs(it.anchorMs - atMs) } ?: return found
+        val beats = (found.anchorMs - drums.anchorMs) / drums.beatMs
+        if (abs(drums.beatMs / found.beatMs - 1.0) >= 0.01 || abs(beats - kotlin.math.round(beats)) >= 0.2) return found
+        return Pulse(found.anchorMs, found.beatMs, found.bar, DjRhythm.turned(drums.figure, kotlin.math.round(beats).toInt()))
+    }
+
+    /**
+     * Row 2425: [out] and [inc], the new one played at [ratio], with the drums of one on those of the other: the anchor of the new one
+     * is moved on to where its bar begins as that of the old one does. As they are when their drums do not say, or when their bars are
+     * known for sure: not [halves] ([DjRhythm.byHalves]).
+     */
+    fun onDrums(out: Pulse, inc: Pulse, ratio: Double, halves: Boolean): Pair<Pulse, Pulse> {
+        if (abs(inc.beatMs / (out.beatMs * ratio) - 1.0) >= 0.01 || !halves && out.bar && inc.bar) return out to inc
+        val turn = DjRhythm.turn(out.figure, inc.figure, out.bar && inc.bar) ?: return out to inc
+        return Pulse(out.anchorMs, out.beatMs, true, out.figure) to Pulse(inc.anchorMs + turn * inc.beatMs, inc.beatMs, true, DjRhythm.turned(inc.figure, turn))
+    }
+
+    private fun beatAt(f: DjTrackFactsStore.Facts, durationMs: Long, atMs: Double): Pulse? {
         val a = if (f.bpmA > 0.0 && f.beatA >= 0L) Pulse(f.beatA.toDouble(), 60_000.0 / f.bpmA, f.barA == 1) else null
         val z = if (durationMs > 0L && f.bpmZ > 0.0 && f.beatZ >= 0L && TailSilenceHintStore.durationMatches(f.durationMs, durationMs)) {
             Pulse((durationMs - f.beatZ).toDouble(), 60_000.0 / f.bpmZ, f.barZ == 1)

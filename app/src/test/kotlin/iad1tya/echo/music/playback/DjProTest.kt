@@ -10,6 +10,7 @@ import iad1tya.echo.music.playback.audio.DjLive
 import iad1tya.echo.music.playback.audio.DjLiveKind
 import iad1tya.echo.music.playback.audio.DjMono
 import iad1tya.echo.music.playback.audio.DjOutStyle
+import iad1tya.echo.music.playback.audio.DjRhythm
 import iad1tya.echo.music.playback.audio.DjSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -378,6 +379,74 @@ class DjProTest {
             assertEquals(0f, mix.gain(DjOutStyle.LOW_PASS, gone + 0.001f, leaves = true), 0f)
             assertTrue("$kind", kind == DjLiveKind.ECHO || mix.effect(0.62 * 6.0, leaves = false) > 0.3)
         }
+    }
+
+    /** «En las de merengue escuché relajo»: every beat in its place, and one tambora two beats off the other. */
+    @Test
+    fun `row 2425 - the drums of the new song fall on those of the old one`() {
+        val one = "b153d1d2b238f192c174a2f27737b1e1f1a7b0747837a1e1"
+        assertEquals(0, DjRhythm.turn(one, one, bars = true))
+        assertEquals(2, DjRhythm.turn(one, DjRhythm.turned(one, 2), bars = true))
+        assertEquals("a beat off is not half a bar", 0, DjRhythm.turn(one, DjRhythm.turned(one, 1), bars = true))
+        assertEquals(3, DjRhythm.turn(one, DjRhythm.turned(one, 1), bars = false))
+        assertNull("the same from any beat", DjRhythm.turn("f000".repeat(12), "f000".repeat(12), bars = false))
+        assertNull(DjRhythm.turn(one, "", bars = true))
+        // At the end of a song.
+        fun planned(turned: Int, halves: Boolean = true) = DjProPlanning.plan(
+            "a", "b", 10_000.0, 200_000.0, 180_000.0,
+            song(120.0).copy(leavesZ = one), song(125.0).copy(takesA = DjRhythm.turned(one, turned)), true, halves = halves,
+        )!!
+        assertEquals(planned(0).startMs, planned(2).startMs, 1e-6)
+        assertEquals(planned(0).takeoffMs + 2 * 480.0, planned(2).takeoffMs, 1e-6)
+        assertEquals(planned(0).inStartMs + 2 * 480.0, planned(2).inStartMs, 1e-6)
+        assertEquals("their bars are known for sure", planned(0).takeoffMs, planned(2, halves = false).takeoffMs, 1e-6)
+        // A fast merengue is counted at half its speed, and half a bar of it is one beat.
+        fun fast(turned: Int, merengue: Boolean) = DjProPlanning.plan(
+            "a", "b", 10_000.0, 200_000.0, 180_000.0,
+            song(75.0).copy(leavesZ = one), song(75.0).copy(takesA = DjRhythm.turned(one, turned)), true, oneDrum = merengue, halves = true,
+        )!!.takeoffMs
+        assertEquals(fast(0, true) + 3 * 800.0, fast(1, true), 1e-6)
+        assertEquals(fast(0, false), fast(1, false), 1e-6)
+        // By hand.
+        fun heard(at: Double, bar: Boolean, turned: Int) = DjBeatPlanning.Pulse(at, 500.0, bar, DjRhythm.turned(one, turned))
+        fun skip(bar: Boolean, turned: Int, halves: Boolean = true): Double {
+            val (a, b) = DjBeatPlanning.onDrums(heard(100_000.0, true, 0), heard(30_000.0, bar, turned), 1.0, halves)
+            return DjBeatPlanning.skipToBeatMs(a, 104_000.0, b, 30_000.0, 1.0, mostMs = 60_000.0)
+        }
+        assertEquals(0.0, skip(true, 0), 1e-6)
+        assertEquals(1_000.0, skip(true, 2), 1e-6)
+        assertEquals(1_500.0, skip(false, 1), 1e-6)
+        assertEquals(0.0, skip(true, 2, halves = false), 1e-6)
+        assertEquals(1_500.0, skip(false, 1, halves = false), 1e-6)
+        // What is known of a song is told from the beat it is asked about.
+        val f = song(120.0).copy(takesA = one)
+        val at = DjBeatPlanning.pulse(f, 0L, f.takeA.toDouble())!!
+        assertEquals(DjRhythm.turned(one, Math.round((at.anchorMs - f.takeA) / at.beatMs).toInt()), at.figure)
+    }
+
+    @Test
+    fun `row 2425 - two merengues are together for long, with the drums of one at a time`() {
+        val nobody = DjGenreTable.Kind(null, null)
+        fun tropical(style: String?) = DjGenreTable.Kind(style, "tropical")
+        val heard = song(126.0).copy(latinA = 0.7, latinZ = 0.5)
+        val club = song(126.0).copy(latinA = 0.0, latinZ = 0.0)
+        val merengue = tropical("merengue")
+        for ((a, b) in listOf(merengue to merengue, merengue to nobody, nobody to nobody, tropical(null) to merengue)) {
+            assertTrue("$a $b", DjRhythm.oneDrum(heard, a, heard, b) && !DjRhythm.brief(heard, a, heard, b))
+        }
+        for (other in listOf(tropical("salsa"), tropical("bachata"), DjGenreTable.Kind(null, "urbano"))) {
+            assertTrue("$other", !DjRhythm.oneDrum(heard, merengue, heard, other) && DjRhythm.brief(heard, merengue, heard, other))
+        }
+        assertFalse("chosen with both", DjRhythm.oneDrum(heard, tropical("bachata"), heard, tropical("bachata")))
+        assertFalse(DjRhythm.oneDrum(club, nobody, club, nobody) || DjRhythm.oneDrum(null, nobody, null, nobody))
+        assertFalse("known to be", DjRhythm.brief(heard, merengue, club, merengue))
+        assertTrue("no speed suits both", DjRhythm.brief(heard, merengue, song(90.0).copy(latinA = 0.7), merengue))
+        assertTrue("nobody hears a merengue", DjRhythm.brief(club, merengue, club, nobody))
+        for ((f, kind, halves) in listOf(Triple(heard, nobody, true), Triple(null, nobody, true), Triple(club, merengue, true), Triple(club, nobody, false), Triple(heard, DjGenreTable.Kind(null, "urbano"), false))) {
+            assertEquals(halves, DjRhythm.byHalves(heard, merengue, f, kind))
+        }
+        val dj = main("kotlin/com/music/echo/playback/DjMixEngine.kt")
+        assertEquals(2, Regex("apart = apart \\|\\| !echoes && djMixOneDrum\\(outId, inId\\)").findAll(dj).count())
     }
 
     /** «Dónde va el efecto en la transición»: over the last phrase of the song that goes, and on that one alone. */

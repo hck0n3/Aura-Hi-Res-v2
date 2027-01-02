@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.playback.audio.DjBeatAnalysis
+import iad1tya.echo.music.playback.audio.DjRhythm
 import iad1tya.echo.music.playback.audio.DjTrainedEar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,6 +38,14 @@ internal class DjHeardBeat(val pulse: DjBeatPlanning.Pulse, val bent: Boolean, v
             val at = if (beat.bent || untilMs < first) first else first + floor((untilMs - first) / step) * step
             return DjHeardBeat(DjBeatPlanning.Pulse(at, beatMs, beat.bar), beat.bent, trained)
         }
+    }
+
+    /** Row 2425: with what its drums draw in the first [size] of [samples], which start at [fromMs] of the song. A beat that moves is not told by a straight bar. */
+    fun withDrums(samples: ShortArray, size: Int, rate: Double, fromMs: Double): DjHeardBeat {
+        if (bent || size == 0) return this
+        val first = (pulse.anchorMs - fromMs).mod(4.0 * pulse.beatMs)
+        val figure = DjRhythm.figure(samples, size, rate) { (first + it * pulse.beatMs / 4.0) / 1_000.0 }
+        return DjHeardBeat(DjBeatPlanning.Pulse(pulse.anchorMs, pulse.beatMs, pulse.bar, figure), bent, trained)
     }
 }
 
@@ -107,7 +116,10 @@ private suspend fun MusicService.djMixHearOld(p: Player) {
     fun find(heard: DjTrainedEar.Heard?): DjHeardBeat? =
         if (live != null) {
             DjBeatAnalysis.atEdge(live.bassDb, live.hopMs, live.allDb, live.highDb, tail = true, heard = heard)
-                ?.let { DjHeardBeat.of(it, live.endMs - live.bassDb.size * live.hopMs, live.endMs, trained = heard != null) }
+                ?.let { beat ->
+                    val from = live.endMs - live.bassDb.size * live.hopMs
+                    DjHeardBeat.of(beat, from, live.endMs, trained = heard != null).withDrums(live.sound, live.sound.size, live.soundRate, from + live.soundMs)
+                }
         } else around?.let { djMixHeardAround(it, heard) }
     if (!known || !DjTrainedEar.works) withContext(DjAheadMeasure.nowDispatcher) { runCatching { find(null) }.getOrNull() }?.let { djMix.heard[item.mediaId] = it }
     val better = withContext(DjAheadMeasure.nowDispatcher) {
@@ -147,7 +159,8 @@ private fun djMixHeardAround(reading: DjAheadMeasure.Reading, heard: DjTrainedEa
     val r = reading.result
     val bass = r.bassDb ?: return null
     val beat = if (heard == null) reading.beat else DjBeatAnalysis.atEdge(bass, r.hopMs, r.allDb, r.highDb, tail = false, heard = heard)
-    return beat?.let { DjHeardBeat.of(it, reading.startMs, reading.startMs + bass.size * r.hopMs / 2, trained = heard != null) }
+    val found = beat?.let { DjHeardBeat.of(it, reading.startMs, reading.startMs + bass.size * r.hopMs / 2, trained = heard != null) } ?: return null
+    return reading.mono?.let { found.withDrums(it.samples, it.size, it.rate, reading.startMs) } ?: found
 }
 
 /** True once there is no more to find out of how [item] goes from [atMs] on. */
@@ -156,7 +169,7 @@ private suspend fun MusicService.djMixHearNew(item: MediaItem, atMs: Long, lengt
     val around = withContext(DjAheadMeasure.nowDispatcher) { runCatching { djMixAround(item, atMs, lengthMs) }.getOrNull() } ?: return false
     val reading = around.reading ?: return true
     djMixKnowFormat(id, reading.result.floatInput || reading.result.sampleRate > 48_000)
-    djMixHeardAround(reading, null)?.let { djMix.heard[id] = it } // for when there is no time for more
+    withContext(DjAheadMeasure.nowDispatcher) { runCatching { djMixHeardAround(reading, null) }.getOrNull() }?.let { djMix.heard[id] = it } // for when there is no time for more
     val better = withContext(DjAheadMeasure.nowDispatcher) {
         runCatching { reading.heard(this@djMixHearNew, tail = false, soon = true)?.let { it to djMixHeardAround(reading, it) } }.getOrNull()
     }

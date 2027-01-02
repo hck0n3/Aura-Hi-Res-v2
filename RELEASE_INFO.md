@@ -1,8 +1,15 @@
-# Aura Hi-Res v2.0.82-beta6 — DJ Pro entra a tiempo y con el volumen parejo
+# Aura Hi-Res v2.0.82-beta7 — Volumen parejo y merengue sin enredos
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 6 — lo nuevo
+## Beta 7 — lo nuevo
+
+Las canciones fuertes suenan un poco más bajo que antes: sube un poco el volumen y listo.
+
+- 1. **Volumen parejo:** todas las canciones suenan al mismo nivel, siempre, sin el bajonazo al cambiar de una a otra.
+- 2. **DJ Pro en merengue:** las tamboras de las dos canciones caen juntas y solo suena una percusión a la vez, así que ya no se siente relajo.
+
+## Beta 6
 
 Los cuatro primeros son de DJ Pro.
 

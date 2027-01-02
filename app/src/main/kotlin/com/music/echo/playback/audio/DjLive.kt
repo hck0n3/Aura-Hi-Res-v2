@@ -79,7 +79,8 @@ enum class DjLiveKind(val log: String) {
  * the owner chose these 24 s by ear.
  *
  * Everything is told by `v`: the bars since the songs change hands, negative before. The two are together for [before] and [after]
- * bars. [apart]: their beats cannot meet: the new one waits without its drums, and the old one leaves without them (row 2395).
+ * bars. [apart]: their beats cannot meet: the new one waits without its drums, and the old one leaves without them (row 2395);
+ * the same for two merengues, whose drums are too much together even on one beat (row 2425).
  */
 data class DjLive(val before: Double, val after: Double, val apart: Boolean = false, val kind: DjLiveKind = DjLiveKind.OWN, val gentle: Boolean = false, val echoes: Boolean = false) {
     val bars: Double get() = before + after

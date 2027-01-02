@@ -87,6 +87,8 @@ private fun MusicService.djMixProNow(): DjProPlan? {
         matchable = DjMixPlanning.stretchAllowedFormat(inc.hiResA, float32ProcessingOn) && djBeatAllowed(),
         both = djMixBothMove(outId),
         brief = djMixBrief(outId, next.mediaId),
+        oneDrum = djMixOneDrum(outId, next.mediaId),
+        halves = djMixByHalves(outId, next.mediaId),
     )
 }
 
