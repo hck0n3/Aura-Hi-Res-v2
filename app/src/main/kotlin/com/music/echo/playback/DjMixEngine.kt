@@ -981,9 +981,12 @@ private fun MusicService.djMixTraceBeats(matched: Boolean) {
 
 /** Row 1472: how much quieter a louder new song comes in. Row 2422: and how far down a louder old one goes to meet it. */
 private fun MusicService.djMixLevels(outId: String?, inId: String?): Pair<Float, Float> {
-    val out = outId?.let { loudnessHintCache[it] }
-    val inc = inId?.let { loudnessHintCache[it] }
-    val louder = djMixLouderDb(outId, inId)
+    val unknown = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB
+    fun level(id: String?): Double = id?.let { loudnessHintCache[it] }?.let(::evenLevelDb) ?: 0.0 // row 2424: counted once
+    fun heard(id: String?): Double? = id?.let { loudnessHintCache[it] }?.let { if (it == unknown) it else it + level(id) }
+    val out = heard(outId)
+    val inc = heard(inId)
+    val louder = djMixLouderDb(outId, inId)?.let { it + level(inId) - level(outId) }
     fun trim(from: Double?, to: Double?, by: Double?) = DjMixPlanning.incomingTrimDb(from, to, levelled = safeVolumeEnabledHint, unknownDb = iad1tya.echo.music.eq.audio.DEFAULT_UNKNOWN_LOUDNESS_DB, louderDb = by)
     return trim(out, inc, louder) to trim(inc, out, louder?.let { -it })
 }

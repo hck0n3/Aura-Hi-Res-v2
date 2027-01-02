@@ -217,7 +217,9 @@ fun PlayerSettings(
             userWantsOffload = audioOffload,
             crossfadeEnabled = crossfadeEnabled,
             highPerformanceMode = highPerformanceMode,
-            safeVolumeEnabled = safeVolumeEnabled,
+            // Row 2424: the same term as the service: the level stage brings loud songs down with Volumen seguro off too,
+            // except in Modo Fidelidad.
+            safeVolumeEnabled = safeVolumeEnabled || !fidelityMode,
             equalizerActive = eqActive,
             spatialEnabled = iad1tya.echo.music.playback.audio.AudioOffloadGate.eqToneStagesLive(
                 eqActive, spatialEnabled, tidalSignatureEnabled,

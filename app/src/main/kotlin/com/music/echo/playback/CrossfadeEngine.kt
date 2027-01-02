@@ -1357,7 +1357,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
             // from the FIRST fade-in sample (else it swells in at full native level, then drops at swap).
             // MUST be the SAME gain the main path applies when this track becomes current, or the swap jumps.
             // No fade timing/curve here.
-            if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+            applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
             primedSyncGain = true
             Timber.tag(TAG).d("Crossfade: pre-leveled incoming $incomingId from cache (loudnessDb=$loudnessDb)")
         }
@@ -1373,8 +1373,6 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     // gain (so it never overwrites an already-set instanceGain with a default).
     if (incomingId != null && !primedSyncGain) {
         scope.launch {
-            val normalize = withContext(Dispatchers.IO) { dataStore.data.map { it[AudioNormalizationKey] ?: true }.first() }
-            if (!normalize && !safeVolumeEnabledHint) return@launch
             val fmt = withContext(Dispatchers.IO) { database.format(incomingId).first() }
             val loudnessDb = effectiveLoudnessDb(fmt?.loudnessDb, fmt?.perceptualLoudnessDb, fmt?.measuredLoudnessDb)
             loudnessHintCache[incomingId] = loudnessDb
@@ -1384,7 +1382,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
                     val makeup = dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true))
                     playerNormProcessors[sec]?.instanceGain = mult
                     playerLimiterProcessors[sec]?.setInstanceMakeup(makeup, null)
-                    if (safeVolumeEnabledHint) playerEqProcessors[sec]?.applySafeVolume(true, safeVolumeAppliedGain(mult * makeup))
+                    applyLevel(playerEqProcessors[sec], safeVolumeEnabledHint, mult * makeup)
                     if (player === sec) {
                         lastAppliedGain = mult
                         lastAppliedMakeup = makeup
@@ -1434,6 +1432,7 @@ internal fun MusicService.performCrossfadeSwap() {
     val swapPreviousMediaId = currentPlayingMediaId
     currentPlayingMediaId = nextPlayer.currentMediaItem?.mediaId
     currentPlayingMediaId?.let { playStartContexts[it] = radioOriginContextId to (it in queueAddedIds) }
+    hearOwnLoudness() // row 2424: the swap skips onMediaItemTransition
     // Registry 811: the swap skips onMediaItemTransition, so the stream tier exemption learns the song change here.
     if (swapPreviousMediaId != currentPlayingMediaId) streamTierOpens.trackChanged(currentPlayingMediaId)
     // The UI's song identity ALSO only has two writers, and the other one lives in onEvents behind

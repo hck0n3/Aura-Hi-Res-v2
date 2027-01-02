@@ -185,6 +185,14 @@ internal object DjAheadMeasure {
                 .map { Source(playerCache, it, null) }
     }
 
+    /** Row 2424: whether the whole song is on the phone. */
+    fun whole(s: Source): Boolean = s.uri != null || length(s).let { it > 0L && cachedFrom(s, 0L) >= it }
+
+    /** Row 2424: [s] set as what [extractor] reads. */
+    fun open(context: Context, s: Source, extractor: MediaExtractor) {
+        if (s.cache != null) extractor.setDataSource(CachedBytes(s.cache, s.key, length(s), null)) else extractor.setDataSource(context, s.uri ?: return, null)
+    }
+
     /** How much of the start of the song is there, in bytes; 0 when it is too little to try. */
     fun headBytes(s: Source): Long =
         if (s.uri != null || s.online) Long.MAX_VALUE else cachedFrom(s, 0L).let { if (it >= MIN_HEAD_BYTES || it > 0L && it == length(s)) it else 0L }

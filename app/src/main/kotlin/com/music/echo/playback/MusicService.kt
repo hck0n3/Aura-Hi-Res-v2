@@ -190,6 +190,7 @@ import iad1tya.echo.music.models.PersistPlayerState
 import iad1tya.echo.music.models.PersistQueue
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.audio.AudioOffloadGate
+import iad1tya.echo.music.playback.audio.EvenLevel
 import iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor
 import iad1tya.echo.music.playback.queues.EmptyQueue
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -1074,6 +1075,7 @@ class MusicService :
     // because the stream resolver (loader thread) also reads/writes it when priming from the same
     // player-response that yields the URL — no extra network, no wait on Room.
     @Volatile internal var lastNormalizedId: String? = null
+    internal var ownLoudnessJob: kotlinx.coroutines.Job? = null // row 2424
     // The id of the track currently playing, updated from onMediaItemTransition on the player thread. Lets the
     // ResolvingDataSource loader thread know "is this the current track?" WITHOUT a runBlocking hop to Main
     // (which could deadlock/stall stream resolution when Main is busy).
@@ -4407,8 +4409,10 @@ class MusicService :
                     a?.loudnessDb == b?.loudnessDb &&
                     a?.perceptualLoudnessDb == b?.perceptualLoudnessDb
             },
+            // Row 2424: the old hidden «audioNormalization» key (its switch was removed) does not turn the levelling off: a stored
+            // false (an old backup) would leave the songs uneven with no way to see why.
             dataStore.data
-                .map { it[AudioNormalizationKey] ?: true }
+                .map { true }
                 .distinctUntilChanged(),
         ) { format, normalizeAudio ->
             format to normalizeAudio
@@ -4643,7 +4647,11 @@ class MusicService :
                 ((p[CrossfadeEnabledKey] ?: false) || (p[iad1tya.echo.music.constants.CrossfadeDjProKey] ?: false)) to
                     (p[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false)
             }.distinctUntilChanged(),
-            dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.distinctUntilChanged(),
+            // Row 2424: with Volumen seguro off the same stage still brings loud songs down, so it vetoes offload too, except in
+            // Modo Fidelidad, where nothing is levelled.
+            dataStore.data.map {
+                (it[SafeVolumeEnabledKey] ?: true) || !(it[iad1tya.echo.music.constants.FidelityModeKey] ?: false)
+            }.distinctUntilChanged(),
             combine(
                 eqProfileRepository.activeProfile,
                 eqProfileRepository.unsavedProfile,
@@ -10418,9 +10426,7 @@ class MusicService :
         lastNormalizedId = mediaId
         NormalizationGainAudioProcessor.gain = gain
         TruePeakLimiterAudioProcessor.loudnessMakeup = makeup
-        if (safeVolumeEnabledHint) {
-            currentEqProcessor?.applySafeVolume(true, safeVolumeAppliedGain(gain * makeup))
-        }
+        applyLevel(currentEqProcessor, safeVolumeEnabledHint, gain * makeup)
     }
 
     internal fun setupLoudnessEnhancer() {
@@ -10430,9 +10436,8 @@ class MusicService :
                     player.currentMediaItem?.mediaId
                 }
 
-                val normalizeAudio = withContext(Dispatchers.IO) {
-                    dataStore.data.map { it[AudioNormalizationKey] ?: true }.first()
-                }
+                // Row 2424: the hidden «audioNormalization» key does not turn the levelling off (see its collector).
+                val normalizeAudio = true
                 // Safe Volume (default ON): drives the live EQ processor's attenuate-only gain.
                 val safeVol = withContext(Dispatchers.IO) {
                     dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.first()
@@ -10462,10 +10467,7 @@ class MusicService :
                         withContext(Dispatchers.Main) {
                             NormalizationGainAudioProcessor.gain = lastAppliedGain
                             TruePeakLimiterAudioProcessor.loudnessMakeup = lastAppliedMakeup
-                            playerEqProcessors[player]?.applySafeVolume(
-                                safeVol,
-                                if (safeVol) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
-                            )
+                            applyLevel(playerEqProcessors[player], safeVol, lastAppliedGain * lastAppliedMakeup)
                         }
                         return@launch
                     }
@@ -10485,20 +10487,14 @@ class MusicService :
                         if (isPlayingLoudnessFrozen(currentMediaId, lastNormalizedId)) {
                             NormalizationGainAudioProcessor.gain = lastAppliedGain
                             TruePeakLimiterAudioProcessor.loudnessMakeup = lastAppliedMakeup
-                            playerEqProcessors[player]?.applySafeVolume(
-                                safeVol,
-                                if (safeVol) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
-                            )
+                            applyLevel(playerEqProcessors[player], safeVol, lastAppliedGain * lastAppliedMakeup)
                             return@withContext
                         }
                         lastAppliedGain = targetGain
                         lastAppliedMakeup = targetMakeup
                         NormalizationGainAudioProcessor.gain = targetGain
                         TruePeakLimiterAudioProcessor.loudnessMakeup = targetMakeup
-                        playerEqProcessors[player]?.applySafeVolume(
-                            safeVol,
-                            if (safeVol) safeVolumeAppliedGain(targetGain * targetMakeup) else 1f,
-                        )
+                        applyLevel(playerEqProcessors[player], safeVol, targetGain * targetMakeup)
                         lastNormalizedId = currentMediaId
                         playerNormProcessors[player]?.measureThisTrack = false
                         Timber.tag(TAG).i("Normalization set (loudnessDb=$loudnessDb, real=$hasRealLoudness, known=$hasKnownLoudness, makeup=${TruePeakLimiterAudioProcessor.loudnessMakeup})")
@@ -11098,9 +11094,17 @@ class MusicService :
         mediaItem?.mediaId?.let { id ->
             if (id != lastNormalizedId) lastNormalizedId = null
             if (normalizationEnabledHint || safeVolumeEnabledHint) {
-                loudnessHintCache[id]?.let { applyAndFreezeLoudness(id, it) }
+                val hint = loudnessHintCache[id]
+                if (hint != null) {
+                    applyAndFreezeLoudness(id, hint)
+                } else if (!safeVolumeEnabledHint && id != lastNormalizedId) {
+                    // Row 2424: a song nobody knows yet must not keep the level of the one before; its stream resolve
+                    // (lockLoudnessIfCurrent) gives it its own.
+                    applyLevel(currentEqProcessor, false, 1f, known = false)
+                }
             }
         }
+        hearOwnLoudness() // row 2424
         // A track boundary is the cheap moment to engage audio offload: the renderer re-init the
         // preference change causes is inaudible here. See publishOffloadDecision.
         flushPendingOffloadEnable()
@@ -14262,6 +14266,48 @@ class MusicService :
      */
     internal fun safeVolumeAppliedGain(baseGain: Float): Float = baseGain
 
+    /**
+     * Row 2424 ([EvenLevel]): the level stage of [eq] for a song whose Volumen seguro gain is [safeGain]. Volumen seguro on
+     * ([safeOn]): that gain, as before. Off: only what brings a loud song down. Modo Fidelidad: nothing (row 902). [known] false:
+     * [safeGain] is not this song's, which nobody knows yet.
+     */
+    internal fun applyLevel(eq: CustomEqualizerAudioProcessor?, safeOn: Boolean, safeGain: Float, known: Boolean = true) {
+        if (eq == null) return
+        if (safeOn) {
+            eq.applySafeVolume(true, safeVolumeAppliedGain(safeGain))
+            return
+        }
+        val gain = if (fidelityModeHint) 1f else EvenLevel.gain(safeGain, known)
+        eq.applySafeVolume(gain < 1f, gain)
+    }
+
+    /** Row 2424: how much quieter (dB, 0 or less) a song of [loudnessDb] plays with Volumen seguro off; for the DJ mixes (rows 1472, 2422). */
+    internal fun evenLevelDb(loudnessDb: Double): Double =
+        if (safeVolumeEnabledHint || fidelityModeHint) 0.0
+        else 20.0 * kotlin.math.log10(EvenLevel.gain(normalizationMultiplier(loudnessDb, enabled = true), known = true).toDouble())
+
+    /**
+     * Row 2424: the song that [config] starts, at its own level from its first sample. Without a crossfade its first half second is
+     * processed while the one before still sounds, before [onMediaItemTransition]. Playback thread.
+     */
+    private fun levelStream(eq: CustomEqualizerAudioProcessor, config: androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig) {
+        val uid = config.mediaPeriodId?.periodUid ?: return
+        val timeline = config.timeline
+        val period = timeline.getIndexOfPeriod(uid).takeIf { it != C.INDEX_UNSET } ?: return
+        val window = timeline.getPeriod(period, androidx.media3.common.Timeline.Period()).windowIndex
+        val id = timeline.getWindow(window, androidx.media3.common.Timeline.Window()).mediaItem.mediaId
+        if (eq === currentEqProcessor && isPlayingLoudnessFrozen(id, lastNormalizedId)) {
+            applyLevel(eq, safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup)
+            return
+        }
+        val loudnessDb = loudnessHintCache[id]
+        if (loudnessDb == null) {
+            if (!safeVolumeEnabledHint) applyLevel(eq, false, 1f, known = false)
+            return
+        }
+        applyLevel(eq, safeVolumeEnabledHint, normalizationMultiplier(loudnessDb, enabled = true) * dbToLinear(loudnessMakeupDb(loudnessDb, enabled = true)))
+    }
+
     /** FASE B: implementation moved verbatim to [VideoModeCoordinator.exitVideoMode]. */
     fun exitVideoMode() = videoCoordinator.exitVideoMode()
 
@@ -14607,12 +14653,7 @@ class MusicService :
             // this same track's values (never re-normalizes — no instanceGain pin, so nothing to clean up).
             // Full gain (attenuation x makeup) — must match what the main path applied for this same track,
             // or the published player starts at a different level than the one it replaces.
-            if (safeVolumeEnabledHint) {
-                playerEqProcessors[pre]?.applySafeVolume(
-                    true,
-                    safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup),
-                )
-            }
+            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId == player.currentMediaItem?.mediaId)
             // Row 1229 (review 2): the output picked in the app, set before prepare() as the crossfade does with its
             // secondary (CrossfadeEngine), so the published player plays where the speaker cap measures and its
             // AudioTrack is never rebuilt at the swap (row 421).
@@ -14735,10 +14776,7 @@ class MusicService :
             // before publish (mirrors the per-track re-assert at ~line 2801). This guarantees the published
             // player is level-identical to the running one at the swap instant — never a mid-song level jump
             // even if lastAppliedGain / the Safe Volume toggle changed between pre-prepare and this swap.
-            playerEqProcessors[pre]?.applySafeVolume(
-                safeVolumeEnabledHint,
-                if (safeVolumeEnabledHint) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
-            )
+            applyLevel(playerEqProcessors[pre], safeVolumeEnabledHint, lastAppliedGain * lastAppliedMakeup, known = lastNormalizedId == player.currentMediaItem?.mediaId)
 
             // ---- COMMIT: publish (mirrors performCrossfadeSwap's swap block) ----
             committed = true
@@ -15448,6 +15486,7 @@ class MusicService :
                         val inputFormat = audioSinkConfig.format
                         // Row 1200 (review 2): the period this stream starts; it decides the track on both routes.
                         highFrequencyRestorer.onSinkConfigured(audioSinkConfig.mediaPeriodId?.periodUid)
+                        levelStream(eqProcessor, audioSinkConfig) // row 2424
                         tapEncoding = inputFormat.pcmEncoding
                         tapSampleRate = inputFormat.sampleRate
                         tapChannels = inputFormat.channelCount

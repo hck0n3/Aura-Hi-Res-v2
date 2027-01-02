@@ -850,6 +850,10 @@ interface DatabaseDao {
     @Query("SELECT measuredLoudnessDb FROM format WHERE id = :id")
     fun measuredLoudnessDbForId(id: String): Double?
 
+    /** Row 2424: how loud one of the person's own songs was heard to be. */
+    @Query("UPDATE format SET measuredLoudnessDb = :loudnessDb WHERE id = :id")
+    fun setMeasuredLoudness(id: String, loudnessDb: Double)
+
     /** Row 2324: how many times each of the person's own songs was heard, and the last one (as [Event.timestamp] holds it). */
     @Query("SELECT songId AS id, COUNT(*) AS plays, MAX(timestamp) AS lastAt FROM event WHERE songId IN (SELECT id FROM song WHERE isLocal = 1) GROUP BY songId")
     fun ownSongPlays(): Flow<List<iad1tya.echo.music.localmedia.OwnSongPlays>>

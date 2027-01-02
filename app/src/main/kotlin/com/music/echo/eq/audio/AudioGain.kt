@@ -119,9 +119,8 @@ const val DEFAULT_UNKNOWN_LOUDNESS_DB: Double = 7.0
  * else [DEFAULT_UNKNOWN_LOUDNESS_DB]. Ensures EVERY track is normalized (none plays at its raw, un-leveled
  * volume).
  *
- * [measuredLoudnessDb] is the `format.measuredLoudnessDb` column. Nothing in the app measures loudness
- * (the playback-time measurer, `NormalizationGainAudioProcessor`, is an inert stub, and its dead reader in
- * MusicService was removed — row 791), so it is normally null; a value already stored there is still read.
+ * [measuredLoudnessDb] is the `format.measuredLoudnessDb` column: what the app heard in a song without the other two (row 2424,
+ * `playback/OwnLoudness.kt`).
  */
 fun effectiveLoudnessDb(
     loudnessDb: Double?,

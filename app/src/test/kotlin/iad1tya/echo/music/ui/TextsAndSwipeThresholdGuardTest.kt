@@ -57,10 +57,10 @@ class TextsAndSwipeThresholdGuardTest {
         val es = res("values-es/sound_texts_strings.xml")
         assertTrue(es.contains("<string name=\"sound_safe_volume_title\">Volumen seguro</string>"))
         // Row 1228 (owner 2026-12-14): Volumen seguro ships OFF for everyone («Aura Universal Pro v2»), so «Activado por defecto.»
-        // is gone; the rest of the wording is unchanged.
+        // is gone. Row 2424: it also says what stays on with the switch off.
         assertTrue(
             es.contains(
-                "<string name=\"sound_safe_volume_desc\">Iguala el volumen entre temas: baja los muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave.</string>",
+                "<string name=\"sound_safe_volume_desc\">Baja los temas muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave. Apagado, Aura igual empareja el volumen entre temas bajando los fuertes, sin subir ninguno.</string>",
             ),
         )
         assertTrue(es.contains("<string name=\"sound_glue_compressor_title\">Compresor suave (pegamento)</string>"))
