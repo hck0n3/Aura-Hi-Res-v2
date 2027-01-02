@@ -645,7 +645,7 @@ internal fun MusicService.djMixBrief(outId: String?, inId: String?): Boolean {
     return DjRhythm.brief(djMix.facts[outId], kind(outId), djMix.facts[inId], kind(inId))
 }
 
-/** Row 2425: whether only one of them is heard with its drums in a mix of «DJ Pro», even on one beat. */
+/** Row 2425: whether both are merengue, as far as anyone knows ([DjRhythm.oneDrum]). */
 internal fun MusicService.djMixOneDrum(outId: String?, inId: String?): Boolean {
     fun kind(id: String?) = id?.let { djMix.kinds[it] } ?: DjGenreTable.Kind(null, null)
     return DjRhythm.oneDrum(djMix.facts[outId], kind(outId), djMix.facts[inId], kind(inId))
@@ -957,7 +957,7 @@ internal fun MusicService.djMixOnFadeStart(djOn: Boolean): DjFadePlan {
         live = pro?.let { plan -> // row 2391
             // On its beat; or, when the mix could not start in time, together with the new song.
             val late = (fadingPlayer?.currentPosition ?: 0L) + leadMs - plan.startMs
-            DjProMix(plan.live.copy(apart = apart || !echoes && djMixOneDrum(outId, inId), kind = kind, gentle = djMixGentle(outCls, inCls), echoes = echoes).withRoom(plan.fadeMs), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition + leadMs * djMixInSpeed().toDouble() else plan.inStartMs, djMixBeatOf(outId, inId, outBpm))
+            DjProMix(plan.live.copy(apart = true /* row 2426 */, kind = kind, gentle = djMixGentle(outCls, inCls), echoes = echoes).withRoom(plan.fadeMs), plan.startMs + if (kotlin.math.abs(late) > DjBeatPlanning.LAG_MAX_MS + 50.0) late else 0.0, if (cued) player.currentPosition + leadMs * djMixInSpeed().toDouble() else plan.inStartMs, djMixBeatOf(outId, inId, outBpm))
         },
         flavor = flavor,
         leadMs = leadMs,
@@ -1100,7 +1100,7 @@ internal fun MusicService.djMixManualFadePlan(djOn: Boolean, tailReached: Boolea
         apart = apart,
         gentle = djMixGentle(outCls, inCls), // row 2398
         live = if (inId != null && djMix.manualPro == inId) DjProMix( // rows 2371, 2391
-            DjProPlanning.manual(fadeMs.toDouble()).copy(apart = apart || !echoes && djMixOneDrum(outId, inId), kind = kind, gentle = djMixGentle(outCls, inCls), echoes = echoes).withRoom(fadeMs.toDouble()),
+            DjProPlanning.manual(fadeMs.toDouble()).copy(apart = true /* row 2426 */, kind = kind, gentle = djMixGentle(outCls, inCls), echoes = echoes).withRoom(fadeMs.toDouble()),
             (fadingPlayer?.currentPosition ?: 0L).toDouble(), player.currentPosition.toDouble(), djMixBeatOf(outId, inId, outBpm),
         ) else null,
         style = style, flavor = flavor)

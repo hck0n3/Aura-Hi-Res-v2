@@ -425,7 +425,7 @@ class DjProTest {
     }
 
     @Test
-    fun `row 2425 - two merengues are together for long, with the drums of one at a time`() {
+    fun `rows 2425, 2426 - two merengues are together for long, and no two songs with the drums of both`() {
         val nobody = DjGenreTable.Kind(null, null)
         fun tropical(style: String?) = DjGenreTable.Kind(style, "tropical")
         val heard = song(126.0).copy(latinA = 0.7, latinZ = 0.5)
@@ -437,7 +437,7 @@ class DjProTest {
         for (other in listOf(tropical("salsa"), tropical("bachata"), DjGenreTable.Kind(null, "urbano"))) {
             assertTrue("$other", !DjRhythm.oneDrum(heard, merengue, heard, other) && DjRhythm.brief(heard, merengue, heard, other))
         }
-        assertFalse("chosen with both", DjRhythm.oneDrum(heard, tropical("bachata"), heard, tropical("bachata")))
+        assertFalse("nothing was chosen for them", DjRhythm.oneDrum(heard, tropical("bachata"), heard, tropical("bachata")))
         assertFalse(DjRhythm.oneDrum(club, nobody, club, nobody) || DjRhythm.oneDrum(null, nobody, null, nobody))
         assertFalse("known to be", DjRhythm.brief(heard, merengue, club, merengue))
         assertTrue("no speed suits both", DjRhythm.brief(heard, merengue, song(90.0).copy(latinA = 0.7), merengue))
@@ -446,7 +446,7 @@ class DjProTest {
             assertEquals(halves, DjRhythm.byHalves(heard, merengue, f, kind))
         }
         val dj = main("kotlin/com/music/echo/playback/DjMixEngine.kt")
-        assertEquals(2, Regex("apart = apart \\|\\| !echoes && djMixOneDrum\\(outId, inId\\)").findAll(dj).count())
+        assertEquals("row 2426: in every mix", 2, Regex("copy\\(apart = true ").findAll(dj).count())
     }
 
     /** «Dónde va el efecto en la transición»: over the last phrase of the song that goes, and on that one alone. */

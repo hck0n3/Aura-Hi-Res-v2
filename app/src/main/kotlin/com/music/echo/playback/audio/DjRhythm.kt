@@ -142,8 +142,7 @@ internal object DjRhythm {
 
     /**
      * Row 2425: whether both are merengue, as far as anyone knows: their genre says so, or nothing but that they are heard as tropical
-     * music, which does not tell one from another. Their drums never stop, and two sets of them are too much however well they meet:
-     * those of the new song wait until it takes over (the owner chose it so by ear, 2027-01-02).
+     * music, which does not tell one from another. The owner chose by ear to have two of them together for long (2027-01-02).
      */
     fun oneDrum(out: DjTrackFactsStore.Facts?, outKind: DjGenreTable.Kind, next: DjTrackFactsStore.Facts?, nextKind: DjGenreTable.Kind): Boolean =
         listOf(out to outKind, next to nextKind).all { (facts, kind) ->
