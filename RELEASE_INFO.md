@@ -1,8 +1,12 @@
-# Aura Hi-Res v2.0.82-beta7 — Volumen parejo y merengue sin enredos
+# Aura Hi-Res v2.0.82-beta8 — DJ Pro con una sola batería a la vez
 
 Sobre la 2.0.81. Se instala encima, sin desinstalar nada, y conserva tus datos y tu sesión.
 
-## Beta 7 — lo nuevo
+## Beta 8 — lo nuevo
+
+- 1. **DJ Pro en todos los géneros:** solo suena una batería a la vez; la de la canción nueva entra justo en el cambio.
+
+## Beta 7
 
 Las canciones fuertes suenan un poco más bajo que antes: sube un poco el volumen y listo.
 
